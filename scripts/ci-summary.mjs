@@ -121,13 +121,18 @@ if (section === "web") {
   vitest("vitest-report.json");
   bundle("bundle.json", ".bundle-baseline/bundle.json");
 } else if (section === "native") {
-  out(`## Native (${env.RUNNER_OS})`);
-  checks([
-    ["Clippy", env.CLIPPY],
-    ["Rust tests", env.TESTS],
-    ...(env.AUDIT === undefined ? [] : [["cargo audit", env.AUDIT]]),
-  ]);
-  cargoTests("cargo-test.log");
+  // The macOS runner splits the checks into parts that run side by side (ci.yml, native-macos), so a
+  // part shows only the checks it ran.
+  out(`## Native (${[env.RUNNER_OS, env.PART].filter(Boolean).join(", ")})`);
+  checks(
+    [
+      ["Clippy", env.CLIPPY],
+      ["Rust tests", env.TESTS],
+      ["Opened the app for 20 seconds", env.LAUNCH],
+      ["cargo audit", env.AUDIT],
+    ].filter(([, value]) => value),
+  );
+  if (env.TESTS) cargoTests("cargo-test.log");
   cargoAudit("cargo-audit.json");
 } else {
   console.error(`Unknown section "${section}". Use web or native.`);

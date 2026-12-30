@@ -16,7 +16,7 @@ An item is done when all of these hold:
 4. Performance: the budget in the spec is measured and met, and the measurement is named: the polling budget test, the bundle check, a bench, or `e2e/perf.mjs` with the feature on. New pages are lazy routes.
 5. Demo: a handler and a scenario for every new command, so flows, screenshots and the accessibility audit run against it.
 6. Accessibility: `pnpm a11y:demo` is clean for the new routes and states in all seven modes.
-7. Docs: the docs page (new or updated) and its nav entry; screenshots in `website/shots/<id>.json` used with `::shot`, with Mac and Linux captures where the UI differs; `website/src/app-links.mjs` entries for UI paths; compatibility rows for engine-dependent workflows; `CHANGELOG.md` under `## [Unreleased]`; the privacy page for new network calls or stored data; troubleshooting entries for known failures; MCP and CLI docs for new tools and subcommands; `DESIGN.md` for new UI patterns.
+7. Docs: the docs page (new or updated) and its nav entry; screenshots in `website/shots/<id>.json` used with `::shot`, with Mac and Linux captures where the UI differs; `website/src/app-links.mjs` entries for UI paths; compatibility rows for engine-dependent workflows; a changelog fragment in `changes/` ([changes/README.md](../../changes/README.md)); the privacy page for new network calls or stored data; troubleshooting entries for known failures; MCP and CLI docs for new tools and subcommands; `DESIGN.md` for new UI patterns.
 8. Agents: MCP tools where an agent would use the feature, in a toolset (never the core catalog) and within `CATALOG_BUDGET`. Anything that changes state goes through `src-tauri/src/mcp/confirm.rs` and `policy.rs`.
 9. Safety: arguments validated in Rust, no shell strings, paths checked, secrets in the keyring, timeouts on network calls and processes, cancellation for long work.
 
@@ -91,6 +91,7 @@ The automatic image update check is a setting, off by default, rather than a fla
 | Engine behavior | The feature's live tests on the engines you have (`cargo test --lib -- --ignored <test> --test-threads=1` from `src-tauri`) |
 | Docs | `pnpm site:build`, `pnpm site:shots --only <ids>`, then look at every captured image |
 | Workflows | `actionlint`, `zizmor .` |
+| Changelog fragments | `node scripts/changelog.mjs check` |
 
 A branch can run the full CI suite before it lands with `gh workflow run ci.yml --ref <branch>`; add `-f perf=true` to run the benches too, which a change to a hot path should.
 

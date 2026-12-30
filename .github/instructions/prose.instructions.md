@@ -4,7 +4,7 @@ applyTo: "**/*.md,website/**,src/**/*.tsx,src/**/*.ts"
 
 # Prose
 
-Every sentence a person reads follows [`.github/skills/writing-whip/SKILL.md`](../skills/writing-whip/SKILL.md), adapted from [tropes.fyi](https://tropes.fyi). That covers the docs site (`website/content/`, `website/src/`), `docs/`, `README.md`, `CHANGELOG.md`, pull request bodies, review comments, and UI strings in `src/`. Code comments and commit messages are out of scope.
+Every sentence a person reads follows [`.github/skills/writing-whip/SKILL.md`](../skills/writing-whip/SKILL.md), adapted from [tropes.fyi](https://tropes.fyi). That covers the docs site (`website/content/`, `website/src/`), `docs/`, `README.md`, `CHANGELOG.md` and the fragments in `changes/`, pull request bodies, review comments, and UI strings in `src/`. Code comments and commit messages are out of scope.
 
 Read the whole skill before writing. The tropes that show up most often here:
 

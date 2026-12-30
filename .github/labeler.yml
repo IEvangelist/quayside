@@ -35,6 +35,8 @@ release:
       - any-glob-to-any-file:
           - ".github/workflows/release.yml"
           - "scripts/version.mjs"
+          - "scripts/changelog.mjs"
+          - "scripts/changelog-rewrites.json"
           - "src-tauri/tauri.conf.json"
           - "docs/releasing.md"
 

@@ -6,11 +6,11 @@ Every change is tested at the layer closest to it, and every layer runs in CI. T
 
 | Layer | Tool | Run it | In CI |
 |---|---|---|---|
-| Unit | Rust `#[cfg(test)]`, Vitest | `cargo test --manifest-path src-tauri/Cargo.toml`, `pnpm test` | `native`, `web` |
-| DOM | Testing Library in jsdom (`src/test/*.dom.test.tsx`) | `pnpm test` | `web` |
+| Unit | Rust `#[cfg(test)]`, Vitest | `cargo test --manifest-path src-tauri/Cargo.toml`, `pnpm test` | `native`, `native-macos`, `web` |
+| DOM | Testing Library in jsdom (`src/test/*.dom.test.tsx`) | `pnpm test` | `web`, and `web (macos)` on macOS |
 | Budgets | The polling and render budget tests (`src/test/perf/`) | `pnpm test` | `web` |
-| Flows | The flow runner over the demo (`e2e/flows.mjs`) | `pnpm demo:build && pnpm flows` | `flows`, two shards |
-| Accessibility | `e2e/a11y-demo.mjs`, seven modes | `pnpm demo:build && pnpm a11y:demo` | `a11y` |
+| Flows | The flow runner over the demo (`e2e/flows.mjs`) | `pnpm demo:build && pnpm flows` | `flows`, four shards |
+| Accessibility | `e2e/a11y-demo.mjs`, seven modes | `pnpm demo:build && pnpm a11y:demo` | `a11y`, two runners per mode |
 | Live engines | `src-tauri/src/live.rs` and module live tests | `cargo test --lib -- --ignored ::docker --test-threads=1` from `src-tauri/` | `live.yml`, by hand |
 | Smoke | `e2e/smoke.mjs` on the Windows release build, then again with every shipped Labs flag on. CI runs each pass in a job object (`e2e/in-job.ps1`), which ends whatever Quayside leaves running and stops a pass at 9 minutes | `pnpm tauri build --no-bundle`, then `node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe` (add `--features all` for the second run) | `smoke` |
 | Install | `e2e/install.mjs` with each installer on a clean runner: install, start, upgrade from the release before, uninstall | `gh workflow run install.yml --ref <branch>` | `install.yml`, weekly, by hand and after each release |
@@ -18,6 +18,21 @@ Every change is tested at the layer closest to it, and every layer runs in CI. T
 | App performance | `e2e/perf.mjs` on a release build | see [performance.md](performance.md#measuring) | `app-perf.yml`, by hand before landing background work |
 
 The demo (`demo/`) is the real UI with its backend replaced by fixtures in `demo/fixtures`. Flows, the accessibility audit, the budget tests and the docs screenshots all run on it, so a new command needs a fixture before any of them can reach the page that calls it.
+
+## CI
+
+`ci.yml` runs the jobs a change needs side by side, and `CI passed` fails when any of them fails. The slow layers are split across runners so no single job holds a run up:
+
+| Job | Runners | Each runs |
+|---|---|---|
+| `native` | Windows, Ubuntu | clippy, then `cargo test` |
+| `native-macos` | macOS, three parts | clippy; the libraries' unit tests (`cargo test --lib`); or the app's other tests (`--bins --test '*'`, then `--doc`) and opening the app for 20 seconds. Each part compiles the main crate once, where one `cargo test` compiled it twice at the same time. |
+| `web (macos)` | macOS | the DOM tests (`vitest run .dom.test`) |
+| `flows` | Ubuntu, four shards | `node e2e/flows.mjs --shard <n>/4` |
+| `a11y` | Ubuntu, two per mode | `node e2e/a11y-demo.mjs --modes <mode> --shard <n>/2` |
+| `changelog` | Ubuntu | `node scripts/changelog.mjs check` ([releasing.md](releasing.md#changelog-fragments)) |
+
+Before the split, the median green run on 29 and 30 December took 46 minutes, and its longest job was the macOS one at 40, about 30 of them compiling the tests.
 
 ## Flows
 
@@ -121,7 +136,7 @@ pnpm flows --url http://localhost:1430/          # against pnpm demo:dev, withou
 pnpm flows --list                                # what would run
 ```
 
-`--shard 1/2` runs one share, as CI does, and `--retries 1` tries a failed flow again, reporting it as flaky when the retry passes. Results go to `e2e/_flows/`: `report.json`, `junit.xml`, `summary.md`, a screenshot of each failure in `failures/`, traces in `traces/` and the `shot` images in `shots/`. The server and the browser stay on 127.0.0.1.
+`--shard 1/4` runs one share, as CI does, and `--retries 1` tries a failed flow again, reporting it as flaky when the retry passes. Results go to `e2e/_flows/`: `report.json`, `junit.xml`, `summary.md`, a screenshot of each failure in `failures/`, traces in `traces/` and the `shot` images in `shots/`. The server and the browser stay on 127.0.0.1.
 
 A failure names the step, says what it expected and what the page had, and lists the last commands the UI sent:
 
@@ -191,6 +206,8 @@ Live tests drive a real engine: this computer's when you run them, and the runne
 - The clean-up removes the engine's containers (with their anonymous volumes), Compose apps, Podman pods, networks, volumes and images named from the test, and its temp folders. Something Quayside or a tool names, such as k3d's nodes, is registered with `live::claim(&b, Made::...)` before it's made, or `live::made(...)` after. A test that uses two engines at once runs through `run_test_between`.
 - Before the first test on each engine, a sweep removes anything named `quayside-live-*` that's more than an hour old, and what earlier versions of the tests left (`quayside-<area>-live-*`), and logs each thing it removes. The hour keeps a run going on elsewhere safe.
 - A test never removes what it didn't make. The `prune` test removes everything unused on the engine, so it runs on CI, or locally with `QUAYSIDE_LIVE_PRUNE=1`.
+
+[`live.yml`](../.github/workflows/live.yml) runs the live tests on a runner's Docker or Podman in two jobs side by side: the Kubernetes tests (`kube::` in the name), which make Quayside's own k3d cluster on the engine, and the rest of the suite. With `-f cluster=kind` or `-f cluster=minikube` it makes that cluster instead and runs only the Kubernetes tests against it. The NuGet, npm and Maven packages the Testcontainers samples download are cached between runs; a branch's first run restores main's copy when there is one. Each job stops its tests at 100 minutes (60 for the Kubernetes tests), inside the job's own limit, and its summary then says that the suite hit the limit and which test was running. A suite that stopped for another reason says that instead.
 
 ## The live suite on a Mac
 

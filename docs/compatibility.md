@@ -141,7 +141,7 @@ cargo test --lib -- --ignored ::podman --test-threads=1
 pnpm test:engine                                          # everything, every installed engine
 ```
 
-On Linux, the **Live engines** workflow (`.github/workflows/live.yml`, run from the Actions tab) runs the suite for Docker Engine or Podman on GitHub's Ubuntu runner, or makes a kind or minikube cluster there and runs the Kubernetes live tests against it.
+On Linux, the **Live engines** workflow (`.github/workflows/live.yml`, run from the Actions tab) runs the suite for Docker Engine or Podman on GitHub's Ubuntu runner, with the Kubernetes tests on Quayside's own cluster in a job of their own beside the rest, or makes a kind or minikube cluster there and runs the Kubernetes live tests against it ([testing.md](testing.md#live-tests)).
 
 Windows containers have tests of their own, `engine::windows::live` and `saver::live::windows_service_rests_and_wakes`, which **Live engines** runs with the engine `windows` on GitHub's `windows-latest` runner. There `QUAYSIDE_LIVE_WINDOWS_SETUP=1` lets the first test set up Quayside's engine beside the runner's own Docker, and the job's last step removes it with `QUAYSIDE_LIVE_WINDOWS_REMOVE=1`. The runner's Docker answers names on Windows' default `nat` network, which every engine on a PC shares, so the name lookup runs on a network of the test's own. On your own PC, set up Windows containers in Quayside, then run `cargo test --lib -- --ignored ::windows --test-threads=1` with the flag on (**Settings** > **Labs**, or `QUAYSIDE_FEATURES=windows-containers`); until the engine is set up, the tests skip.
 

@@ -3,7 +3,9 @@ name: Live engines
 # The live suite (src-tauri/src/live.rs and the other ignored live tests) against the engines a
 # GitHub runner has: Docker Engine and rootless Podman on Ubuntu, and Windows containers on
 # Windows Server, where Quayside sets up its own Windows engine beside the runner's Docker. Run it
-# from the Actions tab; it pulls small public images and takes a while.
+# from the Actions tab; it pulls small public images and takes a while. On Ubuntu the Kubernetes
+# tests, which make Quayside's own k3d cluster on the engine, run in a job of their own beside the
+# rest of the suite (docs/testing.md).
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +15,7 @@ on:
         options: [docker, podman, windows]
         default: docker
       cluster:
-        description: Kubernetes cluster to make on that engine for the Kubernetes live tests (Linux engines only)
+        description: A kind or minikube cluster to run the Kubernetes tests on instead of Quayside's own, with nothing else (Linux engines only)
         type: choice
         options: [none, kind, minikube]
         default: none
@@ -23,10 +25,18 @@ permissions:
 
 jobs:
   linux:
-    name: ${{ inputs.engine }}${{ inputs.cluster != 'none' && format(' with {0}', inputs.cluster) || '' }} on Ubuntu
+    name: ${{ inputs.engine }}${{ inputs.cluster != 'none' && format(' with {0}', inputs.cluster) || '' }} on Ubuntu, ${{ matrix.part == 'suite' && 'the suite' || 'Kubernetes' }}
     if: inputs.engine != 'windows'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.cluster == 'none' && '["suite", "kubernetes"]' || '["kubernetes"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      # How long the tests may run, building included. Stopping them inside the job's own limit
+      # leaves time for the summary, which says which test was running.
+      LIVE_MINUTES: ${{ matrix.part == 'suite' && 100 || 60 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,23 +63,40 @@ jobs:
       # Testcontainers' clients, which the live suite runs through Quayside's endpoint
       # (src-tauri/src/dockerapi/testcontainers.rs). Node.js is set up above.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        if: inputs.cluster == 'none'
+        if: matrix.part == 'suite'
         with:
           dotnet-version: 10.0.x
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        if: inputs.cluster == 'none'
+        if: matrix.part == 'suite'
         with:
           distribution: temurin
           java-version: 21
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: inputs.cluster == 'none'
+        if: matrix.part == 'suite'
         with:
           go-version-file: samples/testcontainers/go/go.mod
           cache: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: inputs.cluster == 'none'
+        if: matrix.part == 'suite'
         with:
           enable-cache: false
+      # The packages the Testcontainers samples download, kept between runs: those downloads failed
+      # more live runs than any test. A run restores main's copy until its branch saves one.
+      - name: Where npm keeps its downloads
+        id: npm
+        if: matrix.part == 'suite'
+        run: echo "cache=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+      - name: The samples' packages
+        id: packages
+        if: matrix.part == 'suite'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nuget/packages
+            ${{ steps.npm.outputs.cache }}
+            ~/.m2/repository
+          key: testcontainers-${{ runner.os }}-${{ hashFiles('samples/testcontainers/dotnet/*.csproj', 'samples/testcontainers/node/package-lock.json', 'samples/testcontainers/java/pom.xml') }}
+          restore-keys: testcontainers-${{ runner.os }}-
       # k3s in rootless Podman (Quayside's k3d cluster) needs the cpu, cpuset and io cgroup
       # controllers too, and a user's systemd only gets memory and pids by default.
       - name: Delegate cgroup controllers to the runner's user
@@ -103,7 +130,7 @@ jobs:
       # writes run /usr/bin/podman. Ubuntu's own Podman 4.9 has both, so point them at Homebrew's,
       # the Podman the suite tests. The Quadlet live test then fails rather than skips.
       - name: Quadlet for Homebrew's Podman
-        if: inputs.engine == 'podman' && inputs.cluster == 'none'
+        if: inputs.engine == 'podman' && matrix.part == 'suite'
         shell: bash
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
@@ -133,7 +160,7 @@ jobs:
       # Docker runtime. With QUAYSIDE_LIVE_GVISOR set, the sandbox tests fail rather than skip when
       # it doesn't give containers their own kernel (src-tauri/src/sandbox/live.rs).
       - name: gVisor
-        if: inputs.engine == 'docker' && inputs.cluster == 'none'
+        if: inputs.engine == 'docker' && matrix.part == 'suite'
         env:
           GVISOR_URL: https://storage.googleapis.com/gvisor/releases/release/20261228.0/x86_64/gvisor.tar.zstd
           GVISOR_SHA512: 4f1d599f3e72167a983111f6754be2915d649c90efba0dcd647b9096a8ba11132ea4a7f0ff956415e1a3315f41ac2e81fe231a8ac588da30cb5089c3a1c0b4a8
@@ -147,22 +174,55 @@ jobs:
           sudo systemctl restart docker
           docker run --rm --runtime=runsc alpine:3.21 uname -r
           echo "QUAYSIDE_LIVE_GVISOR=1" >> "$GITHUB_ENV"
+      # The suite runs every live test on the engine but the Kubernetes ones, which the other job runs.
       # Keys Quayside keeps, such as the Aspire dashboard's, go to the Secret Service, as on a Linux
       # desktop: here an unlocked GNOME Keyring on the runner's own session bus. Not a bus of its own:
       # rootless Podman asks systemd for each container's cgroup over that bus.
-      - name: Live suite
+      - name: Live tests
+        id: live
         if: inputs.cluster == 'none'
+        timeout-minutes: ${{ fromJSON(env.LIVE_MINUTES) }}
         env:
           ENGINE: ${{ inputs.engine }}
+          PART: ${{ matrix.part }}
           QUAYSIDE_LIVE_STRICT: "1"
         shell: bash
         run: |
+          date +%s > live.started
           if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
             export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           fi
           echo "Session bus: ${DBUS_SESSION_BUS_ADDRESS:-none}"
           printf quayside | gnome-keyring-daemon --unlock --components=secrets > /dev/null || echo "::warning::GNOME Keyring didn't start, so tests that keep keys fail"
-          cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "::$ENGINE" --test-threads=1 2>&1 | tee live.log
+          live=(cargo test --manifest-path src-tauri/Cargo.toml --lib --)
+          if [ "$PART" = suite ]; then
+            "${live[@]}" --ignored "::$ENGINE" --skip "kube::" --test-threads=1 2>&1 | tee live.log
+            exit
+          fi
+          # The tests the suite skips: libtest can't ask for two patterns at once, so list them by name.
+          "${live[@]}" --ignored --list --format terse > live-tests.txt
+          mapfile -t tests < <(sed -n 's/: test$//p' live-tests.txt | grep -F "kube::" | grep -F "::$ENGINE")
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "::error::Found no Kubernetes live tests for $ENGINE (kube:: and ::$ENGINE in the name)."
+            exit 1
+          fi
+          printf 'Kubernetes tests on %s:\n' "$ENGINE"
+          printf '  %s\n' "${tests[@]}"
+          "${live[@]}" --ignored --exact "${tests[@]}" --test-threads=1 2>&1 | tee live.log
+      # Saved after a failed run too, since the downloads are what failed. Maven remembers a failed
+      # download for a day without trying again, so its markers for them stay out of the cache.
+      - name: Leave out failed Maven downloads
+        if: always() && steps.packages.outcome == 'success' && steps.packages.outputs.cache-hit != 'true'
+        run: find ~/.m2/repository \( -name '*.lastUpdated' -o -name resolver-status.properties \) -delete 2>/dev/null || true
+      - name: Keep the samples' packages
+        if: always() && steps.packages.outcome == 'success' && steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nuget/packages
+            ${{ steps.npm.outputs.cache }}
+            ~/.m2/repository
+          key: ${{ steps.packages.outputs.cache-primary-key }}
       # kind and minikube come with the runner image.
       - name: Make the cluster
         if: inputs.cluster != 'none'
@@ -186,8 +246,11 @@ jobs:
           kubectl get nodes -o wide
       - name: Kubernetes live tests
         if: inputs.cluster != 'none'
+        timeout-minutes: ${{ fromJSON(env.LIVE_MINUTES) }}
         shell: bash
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored kube::tests::live kube::browse::tests::live_browse --test-threads=1 2>&1 | tee live.log
+        run: |
+          date +%s > live.started
+          cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored kube::tests::live kube::browse::tests::live_browse --test-threads=1 2>&1 | tee live.log
       # Containers a failed test left behind, with why they stopped.
       - name: Containers left behind
         if: failure() && inputs.cluster == 'none'
@@ -202,15 +265,9 @@ jobs:
           done
       - name: Summary
         if: always()
-        shell: bash
-        run: |
-          {
-            echo "### Live suite"
-            echo
-            echo '```'
-            grep -E '^test .*(FAILED|ok)$|^test result|panicked' live.log | tail -n 200 || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          TITLE: ${{ matrix.part == 'suite' && format('Live suite on {0}', inputs.engine) || inputs.cluster == 'none' && format('Kubernetes tests on {0}, in Quayside''s own cluster', inputs.engine) || format('Kubernetes tests on {0} with {1}', inputs.engine, inputs.cluster) }}
+        run: node scripts/live-summary.mjs live.log --title "$TITLE" --started live.started --limit "$LIVE_MINUTES"
 
   # Windows containers: the runner is an administrator without a UAC prompt, so the live suite sets
   # up Quayside's own engine (quayside-windows-engine on \\.\pipe\quayside_windows_engine) the way
@@ -224,6 +281,7 @@ jobs:
     env:
       QUAYSIDE_FEATURES: windows-containers
       QUAYSIDE_LIVE_STRICT: "1"
+      LIVE_MINUTES: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -258,6 +316,21 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
+      # The packages the Testcontainers samples download, kept between runs, as on Ubuntu.
+      - name: Where npm keeps its downloads
+        id: npm
+        shell: bash
+        run: echo "cache=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+      - name: The samples' packages
+        id: packages
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nuget/packages
+            ${{ steps.npm.outputs.cache }}
+            ~/.m2/repository
+          key: testcontainers-${{ runner.os }}-${{ hashFiles('samples/testcontainers/dotnet/*.csproj', 'samples/testcontainers/node/package-lock.json', 'samples/testcontainers/java/pom.xml') }}
+          restore-keys: testcontainers-${{ runner.os }}-
       - name: This runner's Windows and Docker
         continue-on-error: true
         shell: pwsh
@@ -266,15 +339,31 @@ jobs:
           'Containers', 'Microsoft-Hyper-V' | ForEach-Object { Get-WindowsOptionalFeature -Online -FeatureName $_ } | Select-Object FeatureName, State | Format-Table
           docker version
       - name: Live suite
+        timeout-minutes: ${{ fromJSON(env.LIVE_MINUTES) }}
         shell: bash
         env:
           QUAYSIDE_LIVE_WINDOWS_SETUP: "1"
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "::windows" --test-threads=1 --show-output 2>&1 | tee live.log
+        run: |
+          date +%s > live.started
+          cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "::windows" --test-threads=1 --show-output 2>&1 | tee live.log
       - name: Remove Quayside's Windows engine
         shell: bash
         env:
           QUAYSIDE_LIVE_WINDOWS_REMOVE: "1"
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored engine::windows::live::removes_the_engine_and_its_data --exact --test-threads=1 --show-output 2>&1 | tee -a live.log
+      - name: Leave out failed Maven downloads
+        if: always() && steps.packages.outcome == 'success' && steps.packages.outputs.cache-hit != 'true'
+        shell: bash
+        run: find ~/.m2/repository \( -name '*.lastUpdated' -o -name resolver-status.properties \) -delete 2>/dev/null || true
+      - name: Keep the samples' packages
+        if: always() && steps.packages.outcome == 'success' && steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.nuget/packages
+            ${{ steps.npm.outputs.cache }}
+            ~/.m2/repository
+          key: ${{ steps.packages.outputs.cache-primary-key }}
       - name: The engine's own log
         if: failure()
         shell: pwsh
@@ -289,11 +378,4 @@ jobs:
       - name: Summary
         if: always()
         shell: bash
-        run: |
-          {
-            echo "### Live suite"
-            echo
-            echo '```'
-            grep -E '^test .*(FAILED|ok)$|^test result|panicked|^skipped|set up in|started|pulled|rested|woke in|took|ran in|removed in|Windows containers via' live.log | tail -n 200 || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/live-summary.mjs live.log --title "Live suite on Windows containers" --started live.started --limit "$LIVE_MINUTES" --also '^skipped|set up in|started|pulled|rested|woke in|took|ran in|removed in|Windows containers via'

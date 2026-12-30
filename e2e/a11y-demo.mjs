@@ -4,16 +4,17 @@
 //
 // Usage: pnpm demo:build && pnpm a11y:demo [-- --url http://127.0.0.1:4600/] [--only ai,layers]
 //        [--modes light,dark,forced,reduced,text200,narrow,pseudo] [--shots <dir>] [--tabs 30] [--json <file>]
-//        [--workers <n>]
+//        [--workers <n>] [--shard <i>/<n>]
 // Without --url it serves dist-demo itself. CHROME_PATH overrides the browser; otherwise Edge (or Chrome).
 // Each route loads in a browser context of its own, and --workers of them run at once (one fewer than
-// the CPUs, at most 3).
+// the CPUs, at most 3). --shard audits one share of the routes, dealt round-robin, as CI's runners do.
 // Exits 1 when anything fails; --report-only always exits 0.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { axeFor, launchBrowser, repo, serveDemo } from "./lib/demo.mjs";
+import { shardOf } from "./lib/flow.mjs";
 import { hasTextParts, pseudoName } from "./lib/pseudoName.mjs";
 
 const argv = process.argv.slice(2);
@@ -30,7 +31,15 @@ const tabStops = Number(flag("tabs") ?? 30);
 const jsonOut = flag("json") ?? join(repo, "e2e", "_a11y", "report.json");
 const reportOnly = argv.includes("--report-only");
 const workers = Math.max(1, Number(flag("workers") ?? Math.min(3, Math.max(1, cpus().length - 1))));
+const shard = flag("shard");
 for (const m of modes) if (!ALL_MODES.includes(m)) throw new Error(`Unknown mode "${m}"; use ${ALL_MODES.join(", ")}`);
+// Checked before the demo is served, so a typo fails at once.
+try {
+  shardOf([], shard);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 
 // ───────────── Server ─────────────
 
@@ -178,7 +187,8 @@ if (existsSync(flowsDir)) {
   }
 }
 
-const routes = only ? ROUTES.filter((r) => only.some((o) => r.id === o || r.id.startsWith(`${o}-`) || r.id.includes(o))) : ROUTES;
+const chosen = only ? ROUTES.filter((r) => only.some((o) => r.id === o || r.id.startsWith(`${o}-`) || r.id.includes(o))) : ROUTES;
+const routes = shardOf(chosen, shard);
 
 // ───────────── Modes ─────────────
 
@@ -869,10 +879,10 @@ await server?.close();
 // ───────────── Report ─────────────
 
 mkdirSync(dirname(jsonOut), { recursive: true });
-writeFileSync(jsonOut, JSON.stringify({ base, modes, routes: routes.map((r) => r.id), results, probes }, null, 2));
+writeFileSync(jsonOut, JSON.stringify({ base, modes, shard: shard ?? null, routes: routes.map((r) => r.id), results, probes }, null, 2));
 const byCheck = new Map();
 for (const r of results) byCheck.set(r.check, (byCheck.get(r.check) ?? 0) + 1);
 for (const r of results) console.log(`${r.route} [${r.mode}] ${r.check}: ${r.target}\n    ${r.detail}`);
-console.log(`\n${routes.length} routes × ${modes.length} modes in ${Math.round((Date.now() - started) / 1000)}s with ${workers} worker${workers === 1 ? "" : "s"}. Report: ${jsonOut}`);
+console.log(`\n${routes.length} routes${shard ? ` (shard ${shard} of ${chosen.length})` : ""} × ${modes.length} modes in ${Math.round((Date.now() - started) / 1000)}s with ${workers} worker${workers === 1 ? "" : "s"}. Report: ${jsonOut}`);
 console.log(results.length === 0 ? "PASS: no issues" : `FAIL: ${results.length} issues (${[...byCheck].map(([k, v]) => `${k} ${v}`).join(", ")})`);
 process.exit(results.length === 0 || reportOnly ? 0 : 1);

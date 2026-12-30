@@ -62,15 +62,22 @@ node website/scripts/contributors.mjs   # refreshes website/contributors.json, t
 
 ## 5. Write the CHANGELOG section
 
-Turn `## [Unreleased]` in `CHANGELOG.md` into `## [$v] - yyyy-mm-dd` (today's date), shaped as [docs/releasing.md](../../../docs/releasing.md#write-the-release-notes) describes:
+Merge the notes for the release into `CHANGELOG.md`:
+
+```powershell
+node scripts/changelog.mjs preview          # what the release will get, without writing it
+node scripts/changelog.mjs release $v
+```
+
+`release` moves what's under `## [Unreleased]`, and every fragment in `changes/`, into a new `## [$v] - yyyy-mm-dd` section dated today (`--date` sets another), with each fragment under the section its front matter names, and deletes the fragments. Then edit the section into the shape [docs/releasing.md](../../../docs/releasing.md#write-the-release-notes) describes:
 
 1. A lead paragraph of two or three sentences: what the release is about and who it's for.
 2. `###` themes in sentence case, biggest first, then `### Other fixes`. The website's share card shows the first four theme headings.
 3. A link to the work at the end of each theme sentence or bullet, as full URLs: the pull request when the change came through one, otherwise the issue and commit. `git log --format="%h %s%n%b" "v$prev..HEAD"` lists them with their `Fixes #` lines.
 
-Merge in anything that landed without a changelog line. Every user-visible change in `git log "v$prev..HEAD"` should appear. Leave out CI, tests, refactors and docs-only changes unless a user would notice them.
+Merge in anything that landed without a fragment. Every user-visible change in `git log "v$prev..HEAD"` should appear. Leave out CI, tests, refactors and docs-only changes unless a user would notice them.
 
-Don't add a compare link, a contributor list or a pull request list. The release workflow appends them.
+Don't add a compare link, a contributor list or a pull request list. The release workflow appends them. Don't touch the sections of earlier releases: CI's `changelog` job fails when one differs from its tag's copy.
 
 ## 6. Set the version
 
@@ -78,7 +85,7 @@ Don't add a compare link, a contributor list or a pull request list. The release
 node scripts/version.mjs $v
 ```
 
-This writes `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `server.json` (the MCP Registry listing) and `src-tauri/Cargo.lock`. Without `cargo` on PATH the script fails after the first four: set the `quayside` entry's `version` in `src-tauri/Cargo.lock` by hand.
+This writes `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `server.json` (the MCP Registry listing) and the `quayside` entry in `src-tauri/Cargo.lock`. It needs only Node, not cargo.
 
 ## 7. Blog post (minor and major releases)
 
@@ -87,7 +94,8 @@ A release with a theme worth explaining gets a post in `website/content/blog/<sl
 ## 8. Check the release commit locally
 
 ```powershell
-npx vitest run scripts/release-notes.test.mjs
+npx vitest run scripts/release-notes.test.mjs scripts/changelog.test.mjs
+node scripts/changelog.mjs check --release $v   # the section is there, no fragment is left, earlier sections unchanged
 pnpm site:build                 # prose lint, changelog and version on the site
 ```
 
@@ -116,7 +124,7 @@ $run = gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0]
 gh run watch $run --exit-status
 ```
 
-`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles and publishes. For a Stable release its **Package managers** job then installs and publishes the Homebrew, Scoop and Chocolatey packages; one whose secret isn't set yet is skipped with a notice, which isn't a failure. Its **mcp-registry** job lists the version in the official MCP Registry. A failed listing doesn't fail the run: that job alone shows as failed, with the command that lists it again in its summary. Never move a tag after the release is published.
+`release.yml` checks that the tag matches `tauri.conf.json`, that the changelog has the section and that no fragment is left in `changes/`, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles and publishes. Each build runs `pnpm test` again and tries it once more when it fails; a warning titled **Flaky test** in the run means a test failed once and needs fixing on main. For a Stable release its **Package managers** job then installs and publishes the Homebrew, Scoop and Chocolatey packages; one whose secret isn't set yet is skipped with a notice, which isn't a failure. Its **mcp-registry** job lists the version in the official MCP Registry. A failed listing doesn't fail the run: that job alone shows as failed, with the command that lists it again in its summary. Never move a tag after the release is published.
 
 Code signing works the same way: a platform whose secrets aren't set is skipped with a notice. When SignPath is set up, the run stops at **sign-windows** until the maintainer approves the signing request in SignPath, so tell them it's waiting ([docs/releasing.md](../../../docs/releasing.md#approve-a-release)). If **check** fails because signing is only partly set up, its error names the missing secret or variable; only the maintainer can set it.
 

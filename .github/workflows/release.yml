@@ -53,6 +53,8 @@ jobs:
             exit 1
           fi
           grep -qF "## [$tag]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no ## [$tag] section."; exit 1; }
+          # Every fragment in changes/ merged into that section, and no released section changed.
+          node scripts/changelog.mjs check --release "$tag" || { echo "::error::The changelog isn't ready for $tag; the log above says why."; exit 1; }
           echo "version=$tag" >> "$GITHUB_OUTPUT"
           echo "dry_run=false" >> "$GITHUB_OUTPUT"
           if [[ "$tag" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
@@ -253,7 +255,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
+      # CI passed these tests on this commit, on Linux and the DOM tests on macOS, so a failure here
+      # that passes on a second run is a flaky test to fix, not a reason to stop the release. Two
+      # failures in a row stop it.
+      - name: Tests
+        id: tests
+        continue-on-error: true
+        run: pnpm test
+      - name: Tests, once more
+        if: steps.tests.outcome == 'failure'
+        run: |
+          echo "::warning title=Flaky test::pnpm test failed on this runner and runs once more. Fix the test that failed in the step before."
+          pnpm test
       # Most builds go straight to the draft release: tauri-action uploads the installers with
       # their updater signatures and adds them to latest.json. A dry run keeps its installers as the
       # run's artifacts instead, and so do the Windows builds when SignPath signs them: sign-windows
