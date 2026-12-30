@@ -1384,7 +1384,7 @@
       "id": "aspire-dashboard",
       "name": "Aspire dashboard",
       "category": "observability",
-      "icon": "dashboard",
+      "icon": "aspire",
       "summary": "OpenTelemetry dashboard",
       "description": "The Aspire dashboard on its own. Send any app's OpenTelemetry to it and read its logs, traces and metrics.",
       "image": "mcr.microsoft.com/aspire/dashboard:17.0.1@sha256:1a5bf5f466464c4e69e4a9c9de1051fd2e21f37376a66abde2625dc3d1170a6b",

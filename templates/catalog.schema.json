@@ -82,7 +82,7 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 40 },
         "category": { "$ref": "#/definitions/id" },
         "icon": {
-          "enum": ["database", "server", "leaf", "zap", "rabbit", "logs", "radio-tower", "mail", "archive", "key", "cloud", "cloud-cog", "dashboard", "activity", "chart", "layers"]
+          "enum": ["database", "server", "leaf", "zap", "rabbit", "logs", "radio-tower", "mail", "archive", "key", "cloud", "cloud-cog", "dashboard", "aspire", "activity", "chart", "layers"]
         },
         "summary": { "type": "string", "minLength": 1, "maxLength": 48 },
         "description": { "type": "string", "minLength": 1, "maxLength": 240 },

@@ -25,6 +25,7 @@ export type TemplateIcon =
   | "cloud"
   | "cloud-cog"
   | "dashboard"
+  | "aspire"
   | "activity"
   | "chart"
   | "layers";
