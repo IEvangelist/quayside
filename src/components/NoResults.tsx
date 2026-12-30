@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { T, useT } from "../lib/i18n";
+import { useT } from "../lib/i18n";
 import { afterStartup } from "./afterStartup";
 import { Button } from "./ui";
 
@@ -25,13 +25,14 @@ export function NoResults({
 }: {
   /** What was searched for, if anything. */
   query?: string;
-  /** What wasn't found, plural: "containers", "lines", "packages". It picks the quip, and builds the fact when there's no `fact`. */
+  /** What wasn't found, in English: "containers", "lines", "packages". It picks the quip and isn't shown. */
   what: string;
   /**
-   * The fact as a whole sentence in the window's language, such as "No images match “redis”.". A
-   * sentence built around `what` can't make its words agree with the noun in other languages.
+   * The fact as a whole sentence in the window's language, such as "No images match “redis”.", with
+   * the query in a `no-results-query` span. A sentence built around `what` can't make its words
+   * agree with the noun in other languages.
    */
-  fact?: ReactNode;
+  fact: ReactNode;
   onClear?: () => void;
   clearLabel?: string;
   actions?: ReactNode;
@@ -52,14 +53,7 @@ export function NoResults({
       <loaded.EmptyContainer />
       <div className="no-results-copy">
         <p className="no-results-quip">{quip}</p>
-        <p className="no-results-fact">
-          {fact ??
-            (q ? (
-              <T id="noResults.fact.query" message="No {{what}} match “{{query}}”." values={{ what, query: <span className="no-results-query">{q}</span> }} />
-            ) : (
-              t("noResults.fact.filters", "No {{what}} match these filters.", { what })
-            ))}
-        </p>
+        <p className="no-results-fact">{fact}</p>
         {children && <p className="no-results-hint">{children}</p>}
       </div>
       {(onClear || actions) && (

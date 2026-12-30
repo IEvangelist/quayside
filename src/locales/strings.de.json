@@ -7349,9 +7349,6 @@
 		"listAgain": "Erneut auflisten",
 		"listed": "{{when}} mit Syft {{version}} aufgelistet",
 		"loading": "Pakete werden geladen",
-		"noResults": {
-			"what": "Pakete"
-		},
 		"notListed": {
 			"list": "Pakete auflisten",
 			"title": "Pakete noch nicht aufgelistet",
@@ -11490,10 +11487,6 @@
 	},
 	"noResults": {
 		"clear": "Filter löschen",
-		"fact": {
-			"filters": "Keine {{what}} entsprechen diesen Filtern.",
-			"query": "Keine {{what}} entsprechen „{{query}}“."
-		},
 		"quip": {
 			"emptyCrane": "Der Kran kam leer zurück.",
 			"everyQuayside": "Wir haben jeden Kai abgesucht. Leer.",
@@ -13023,11 +13016,6 @@
 			"hint": "Durchsucht Docker Hub, Quay und Microsoft; geben Sie {{prefix}} ein, um GitHub-Pakete zu durchsuchen. Aus anderen Registrys pullen Sie über den vollständigen Namen.",
 			"label": "Image",
 			"placeholder": "Suchen oder vollständigen Namen eingeben, z. B. ghcr.io/org/app:1.2"
-		},
-		"noResults": {
-			"images": "Images",
-			"packages": "Pakete",
-			"tags": "Tags"
 		},
 		"pull": "Pullen",
 		"pullTarget": "{{target}} pullen",
@@ -16327,17 +16315,7 @@
 			"startingDebug": "Debug-Shell wird gestartet…"
 		},
 		"stopped": {
-			"body": {
-				"container": "Eine Shell läuft direkt im Container, daher muss er zuerst laufen.",
-				"machine": "Eine Shell läuft direkt in der Maschine, daher muss sie zuerst laufen.",
-				"other": "Eine Shell läuft direkt in der {{noun}}, daher muss sie zuerst laufen."
-			},
-			"start": "Starten",
-			"title": {
-				"container": "Container starten, um eine Shell zu öffnen",
-				"machine": "Maschine starten, um eine Shell zu öffnen",
-				"other": "{{noun}} starten, um eine Shell zu öffnen"
-			}
+			"start": "Starten"
 		},
 		"title": "Shell in {{name}}"
 	},
@@ -16905,8 +16883,7 @@
 		},
 		"noResults": {
 			"changes": "Nur Änderungen werden angezeigt.",
-			"problems": "Nur Probleme werden angezeigt.",
-			"what": "Einträge"
+			"problems": "Nur Probleme werden angezeigt."
 		},
 		"off": {
 			"body": "Wenn aktiviert, zeichnet Quayside ab dann auf, was mit {{name}} passiert: Abstürze und Neustarts, Änderungen anwenden und was dabei neu erstellt wurde, Image-Änderungen, neue Builds durch Watch und Aktionen von Agenten, jeweils mit Angabe, wer sie ausgelöst hat.",

@@ -7349,9 +7349,6 @@
 		"listAgain": "Listar novamente",
 		"listed": "Listado {{when}} com o Syft {{version}}",
 		"loading": "Carregando pacotes",
-		"noResults": {
-			"what": "pacotes"
-		},
 		"notListed": {
 			"list": "Listar pacotes",
 			"title": "Pacotes ainda não listados",
@@ -11490,10 +11487,6 @@
 	},
 	"noResults": {
 		"clear": "Limpar filtro",
-		"fact": {
-			"filters": "Não há {{what}} que correspondam a estes filtros.",
-			"query": "Não há {{what}} que correspondam a “{{query}}”."
-		},
 		"quip": {
 			"emptyCrane": "O guindaste voltou vazio.",
 			"everyQuayside": "Verificamos cada cais. Nada.",
@@ -13023,11 +13016,6 @@
 			"hint": "Pesquisa no Docker Hub, no Quay e na Microsoft; digite {{prefix}} para navegar pelos pacotes do GitHub. De outros registros, efetue pull pelo nome completo.",
 			"label": "Imagem",
 			"placeholder": "Pesquise ou digite um nome completo como ghcr.io/org/app:1.2"
-		},
-		"noResults": {
-			"images": "imagens",
-			"packages": "pacotes",
-			"tags": "marcas"
 		},
 		"pull": "Efetuar pull",
 		"pullTarget": "Efetuar pull de {{target}}",
@@ -16327,17 +16315,7 @@
 			"startingDebug": "Iniciando um shell de depuração…"
 		},
 		"stopped": {
-			"body": {
-				"container": "Um shell é executado dentro do próprio contêiner, que precisa estar em execução antes.",
-				"machine": "Um shell é executado dentro da própria máquina, que precisa estar em execução antes.",
-				"other": "Um shell é executado dentro do próprio {{noun}}, que precisa estar em execução antes."
-			},
-			"start": "Iniciar",
-			"title": {
-				"container": "Inicie o contêiner para abrir um shell",
-				"machine": "Inicie a máquina para abrir um shell",
-				"other": "Inicie o {{noun}} para abrir um shell"
-			}
+			"start": "Iniciar"
 		},
 		"title": "Shell em {{name}}"
 	},
@@ -16905,8 +16883,7 @@
 		},
 		"noResults": {
 			"changes": "Mostrando só alterações.",
-			"problems": "Mostrando só problemas.",
-			"what": "entradas"
+			"problems": "Mostrando só problemas."
 		},
 		"off": {
 			"body": "Quando ativada, o Quayside registra o que acontece com {{name}} a partir daí: falhas e reinicializações, Aplicar alterações e o que foi recriado, alterações de imagem, recompilações da Observação e o que os agentes fazem, cada item com quem o fez.",
