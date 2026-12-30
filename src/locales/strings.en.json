@@ -17273,6 +17273,19 @@
 			},
 			"title": "Engines"
 		},
+		"groups": {
+			"about": "About",
+			"appearance": "Appearance",
+			"collapse": "Collapse {{group}}",
+			"developer": "Developer tools",
+			"engines": "Engines",
+			"expand": "Expand {{group}}",
+			"general": "General",
+			"images": "Images and storage",
+			"labs": "Labs",
+			"networking": "Networking",
+			"organization": "Organization"
+		},
 		"images": {
 			"checkNow": {
 				"button": "Check Images",

@@ -3,10 +3,11 @@ import { Button } from "../../components/ui";
 import { useT } from "../../lib/i18n";
 import { LOG_LINE_LIMITS, LOG_LINE_PRESETS, usePreferences } from "../../lib/preferences";
 import { NumberChoice, switchRow } from "../controls";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "logs";
 export const order = 110;
+export const group: SettingsGroupId = "developer";
 
 export function useSection(): SettingsSection {
   const t = useT();

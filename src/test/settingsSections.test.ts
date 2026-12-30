@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GROUP_IDS } from "../settings/groups";
 import { sectionModules } from "../settings/registry";
 
 describe("settings sections", () => {
@@ -9,10 +10,11 @@ describe("settings sections", () => {
     expect(new Set(orders).size).toBe(orders.length);
   });
 
-  it("lists the sections in the order the page has always shown them", () => {
-    const ids = sectionModules.map((m) => m.id);
-    const known = ["about", "registries", "updates", "appearance", "engines", "resources", "docker-api", "kubernetes", "startup", "notifications", "logs", "ai", "keyboard", "backup"];
-    // New sections may sit anywhere; the ones that existed keep their relative order.
-    expect(ids.filter((id) => known.includes(id))).toEqual(known);
+  it("lists each group's sections together, About first", () => {
+    const groups = sectionModules.map((m) => m.group);
+    expect(groups[0]).toBe("about");
+    // A group's sections sit side by side: once the list leaves a group it never comes back.
+    expect(groups.filter((g, i) => g !== groups[i - 1])).toEqual([...new Set(groups)]);
+    expect(new Set(groups)).toEqual(new Set(GROUP_IDS));
   });
 });

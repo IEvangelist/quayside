@@ -6,13 +6,14 @@ import { useT } from "../../lib/i18n";
 import { usePreferences } from "../../lib/preferences";
 import { managedUpdate, useUpdates } from "../../lib/updates";
 import { Choice } from "../controls";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 // Only Flatpak and Scoop copies show the command, so it loads when one does.
 const UpdateCommand = lazy(() => import("../../components/UpdateCommand"));
 
 export const id = "updates";
 export const order = 30;
+export const group: SettingsGroupId = "general";
 
 /** Check Now, or the next step when an update is already in hand. */
 function UpdateCheck() {

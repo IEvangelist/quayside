@@ -7,10 +7,11 @@ import { useEngine } from "../../lib/engine";
 import { certificatesHint, proxyHint as containerProxyHint, useContainerNetwork, useFollowNetwork } from "../../lib/engineNetwork";
 import { useT } from "../../lib/i18n";
 import { joinNames, useInspection, useNetwork, type NetworkSettings } from "../../lib/network";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "network";
 export const order = 75;
+export const group: SettingsGroupId = "networking";
 
 export function useSection(): SettingsSection {
   const t = useT();

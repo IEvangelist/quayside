@@ -1,10 +1,11 @@
 import { EngineResourcesPanel } from "../../components/EngineResources";
 import { useEngine } from "../../lib/engine";
 import { useT } from "../../lib/i18n";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "resources";
 export const order = 60;
+export const group: SettingsGroupId = "engines";
 
 export function useSection(): SettingsSection | null {
   const t = useT();

@@ -6,10 +6,11 @@ import { Button } from "../../components/ui";
 import { useFeatures } from "../../lib/features";
 import { useT, type Translate } from "../../lib/i18n";
 import { useDomains, type DomainsStatus } from "../../lib/localDomains";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "local-domains";
 export const order = 77;
+export const group: SettingsGroupId = "networking";
 
 function HostsButton({ status }: { status: DomainsStatus }) {
   const t = useT();

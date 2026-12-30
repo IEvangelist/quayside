@@ -30,13 +30,17 @@ export interface SettingsSection {
   grid?: boolean;
 }
 
+/** The groups Settings' side list shows, one at a time; src/settings/groups.ts names them. */
+export type SettingsGroupId = "general" | "appearance" | "engines" | "images" | "networking" | "developer" | "organization" | "labs" | "about";
+
 /**
- * One file in src/settings/sections. `order` places the section on the page (gaps of 10 leave room
- * for new ones), and `useSection` builds it on every render, so it may call hooks. It returns null
- * when the section has nothing to show right now.
+ * One file in src/settings/sections. `group` says which page of Settings it's on, `order` places it
+ * within that group (gaps of 10 leave room for new ones), and `useSection` builds it on every render,
+ * so it may call hooks. It returns null when the section has nothing to show right now.
  */
 export interface SettingsSectionModule {
   id: string;
   order: number;
+  group: SettingsGroupId;
   useSection: () => SettingsSection | null;
 }

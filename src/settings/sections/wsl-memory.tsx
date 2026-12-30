@@ -5,11 +5,12 @@ import { Button } from "../../components/ui";
 import { useWslConfigRows } from "../../components/WslConfig";
 import { useT } from "../../lib/i18n";
 import { onWindows } from "../../lib/wsldoctor";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "wsl-memory";
 // After WSL distros: what WSL's VM may take of this PC's memory.
 export const order = 58;
+export const group: SettingsGroupId = "engines";
 
 /** `.wslconfig`'s memory settings (docs/specs/w2-wsl-doctor.md). What WSL holds now is on Storage. */
 export function useSection(): SettingsSection {

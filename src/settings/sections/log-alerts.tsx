@@ -9,10 +9,11 @@ import { T, useT, type Translate } from "../../lib/i18n";
 import { ALERTS_KEY, alertsApi, kubeApp, logsHref, ruleLamp, ruleState, useAlerts, whenWords } from "../../lib/logalerts";
 import type { QueryScope } from "../../lib/logquery";
 import { osName } from "../../lib/platform";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "log-alerts";
 export const order = 114;
+export const group: SettingsGroupId = "developer";
 
 /** What a rule watches, its kind in words: "Kubernetes app payments", "Pod ledger". */
 function watched(scope: QueryScope, t: Translate): string {

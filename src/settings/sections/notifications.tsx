@@ -1,10 +1,11 @@
 import { useT } from "../../lib/i18n";
 import { osName } from "../../lib/platform";
 import { switchRow } from "../controls";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "notifications";
 export const order = 100;
+export const group: SettingsGroupId = "general";
 
 export function useSection(): SettingsSection {
   const t = useT();

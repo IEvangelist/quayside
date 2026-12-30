@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -88,9 +88,10 @@ function renderSettings(entry = "/settings") {
 const sectionEl = (id: string) => document.getElementById(`settings-${id}`);
 
 describe("the Settings page", () => {
-  it("shows every section, and search finds a row from each", async () => {
+  it("opens on About, shows one group at a time, and search finds a row from every section", async () => {
     renderSettings();
-    await waitFor(() => expect(sectionModules.filter((m) => !sectionEl(m.id)).map((m) => m.id)).toEqual([]), { timeout: 20_000 });
+    await waitFor(() => expect(sectionEl("about")).not.toBeNull(), { timeout: 20_000 });
+    expect(sectionEl("updates")).toBeNull();
 
     // Each search is pasted in one go: typing it a key at a time renders the whole page per key,
     // which a machine busy with builds can't do inside the timeout.
@@ -109,6 +110,25 @@ describe("the Settings page", () => {
     expect(sectionModules.filter((m) => sectionEl(m.id))).toEqual([]);
     // The no-results yard loads after startup, so the first empty search waits for it.
     expect(await screen.findByRole("button", { name: "Clear Search" })).toBeTruthy();
+  }, 60_000);
+
+  it("expands a group in the side list without leaving the open one, and its sections open it", async () => {
+    renderSettings();
+    await waitFor(() => expect(sectionEl("about")).not.toBeNull(), { timeout: 20_000 });
+    const user = userEvent.setup({ delay: null });
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+
+    await user.click(within(nav).getByRole("button", { name: "Expand Engines" }));
+    expect(sectionEl("about")).not.toBeNull();
+    expect(sectionEl("engines")).toBeNull();
+
+    await user.click(within(nav).getByRole("button", { name: "WSL memory" }));
+    await waitFor(() => expect(sectionEl("engines")).not.toBeNull());
+    expect(sectionEl("about")).toBeNull();
+    expect(within(nav).getByRole("button", { name: "Engines", current: "page" })).toBeTruthy();
+
+    await user.click(within(nav).getByRole("button", { name: "Collapse Engines" }));
+    expect(within(nav).queryByRole("button", { name: "WSL memory" })).toBeNull();
   }, 60_000);
 
   it("keeps a deep-linked section in place while sections above it grow, until the user scrolls", async () => {

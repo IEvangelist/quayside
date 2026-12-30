@@ -4,11 +4,11 @@ description: Each Settings section in order, covering version details, registrie
 share: Themes, engine limits, sign-ins and log retention
 ---
 
-Settings holds Quayside's preferences and the facts about your install. Open it from **Settings** in the sidebar, press <kbd>Ctrl</kbd> <kbd>,</kbd>, or type "Open Settings" in the command palette. Selecting a section in the list on the left scrolls to it. Changes apply as you make them, and once anything in a section differs from the default, a button such as **Reset Appearance** appears beside its title.
+Settings holds Quayside's preferences and the facts about your install. Open it from **Settings** in the sidebar, press <kbd>Ctrl</kbd> <kbd>,</kbd>, or type "Open Settings" in the command palette. The list on the left sorts the sections into groups: About, General, Appearance, Engines, Images and storage, Networking, Developer tools, Organization and Labs. Selecting a group shows its sections. The chevron beside a group lists its sections without opening it, and selecting one of them opens the group at that section. Changes apply as you make them, and once anything in a section differs from the default, a button such as **Reset Appearance** appears beside its title.
 
 When your organization manages Quayside, a setting it locks shows a lock and "Set by your organization", its control is unavailable, and **Reset** leaves it alone. See [Managed settings](/docs/managed-settings).
 
-Press <kbd>Ctrl</kbd> <kbd>F</kbd> to search labels, hints and related words, such as "cpu" or "token".
+Press <kbd>Ctrl</kbd> <kbd>F</kbd> to search labels, hints and related words, such as "cpu" or "token". A search looks through every group, and the list shows only the groups and sections that match.
 
 ::shot settings-about | Settings open on About, with the version, system details and links to report a bug or open Diagnostics
 

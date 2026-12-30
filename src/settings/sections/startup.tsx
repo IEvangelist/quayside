@@ -9,10 +9,11 @@ import { useT } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import { useUpdates } from "../../lib/updates";
 import { switchRow } from "../controls";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "startup";
 export const order = 90;
+export const group: SettingsGroupId = "general";
 
 /** Reflects and changes whether the OS starts Quayside at sign-in; the OS owns this setting. */
 function StartAtLogin() {

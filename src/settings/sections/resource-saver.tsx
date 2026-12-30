@@ -25,10 +25,11 @@ import {
   type SaverView,
 } from "../../lib/resourceSaver";
 import { Choice } from "../controls";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "resource-saver";
 export const order = 62;
+export const group: SettingsGroupId = "engines";
 
 /** One sentence on where the engine in use is. */
 export function nowText(active: SaverActive, engine: SaverEngine | undefined, view: SaverView): string {

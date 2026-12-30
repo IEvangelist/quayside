@@ -3,10 +3,11 @@ import { Button } from "../../components/ui";
 import { useActivity } from "../../lib/activity";
 import { useT } from "../../lib/i18n";
 import { usePreferences, type Preferences } from "../../lib/preferences";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "backup";
 export const order = 140;
+export const group: SettingsGroupId = "general";
 
 export function useSection(): SettingsSection {
   const t = useT();

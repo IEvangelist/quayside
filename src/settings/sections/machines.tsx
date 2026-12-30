@@ -11,11 +11,12 @@ import { formatBytes } from "../../lib/format";
 import { useT } from "../../lib/i18n";
 import { KEEP_CHOICES, keepLabel, MACHINES_SETTINGS_KEY, machinesApi, useMachinesSettings } from "../../lib/machines";
 import { Choice } from "../controls";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "machines";
 // Beside Save points, the other snapshots Quayside keeps.
 export const order = 63;
+export const group: SettingsGroupId = "engines";
 
 /** Linux machines' settings (docs/specs/w3-linux-machines.md): how many snapshots each machine keeps. */
 export function useSection(): SettingsSection | null {

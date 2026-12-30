@@ -5,10 +5,11 @@ import { useT } from "../../lib/i18n";
 import { useCosign, useImageUpdates, useUpdateCheck } from "../../lib/imageUpdates";
 import { usePreferences } from "../../lib/preferences";
 import { Choice } from "../controls";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "images";
 export const order = 25;
+export const group: SettingsGroupId = "images";
 
 /** Check Images, with where the last check left things under the label. */
 function CheckNow() {

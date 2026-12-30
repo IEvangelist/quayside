@@ -2,10 +2,11 @@ import { AboutPanel } from "../../components/About";
 import { ViewPolicy } from "../../components/PolicyDialog";
 import { useT } from "../../lib/i18n";
 import { usePolicy } from "../../lib/policy";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "about";
 export const order = 10;
+export const group: SettingsGroupId = "about";
 
 export function useSection(): SettingsSection {
   const t = useT();

@@ -6,11 +6,12 @@ import { useEngine } from "../../lib/engine";
 import { useT } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import { remoteSentence, useRemoteOverview } from "../../lib/remoteEngines";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "remote-engines";
 // Between Engines (50) and WSL distros (55): engines on other computers sit with the local ones.
 export const order = 53;
+export const group: SettingsGroupId = "engines";
 
 /** Settings > Remote engines: Docker Engine or Podman on other computers, reached over SSH. */
 export function useSection(): SettingsSection {

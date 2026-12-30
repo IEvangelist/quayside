@@ -12,10 +12,11 @@ import { credentialStore } from "../../lib/platform";
 import { everyText, runLamp, savePoints, useBackupKeys, useSavePointSettings, useSavePoints, useSchedules, type SavePointSettings } from "../../lib/savepoints";
 import { useUi } from "../../lib/ui";
 import { Choice } from "../controls";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "save-points";
 export const order = 65;
+export const group: SettingsGroupId = "images";
 
 const GB = 1_000_000_000;
 

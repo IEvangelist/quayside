@@ -9,10 +9,11 @@ import { CLI_PATH_KEY, cliPathHint, cliPathLamp, cliPathSet, completionLine, use
 import { useT } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import { useUi } from "../../lib/ui";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "command-line";
 export const order = 72;
+export const group: SettingsGroupId = "developer";
 
 /** Where `quayside` stands: a lamp, and what a new terminal runs. */
 function CliPathState() {

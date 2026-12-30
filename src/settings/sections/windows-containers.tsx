@@ -5,10 +5,11 @@ import { useFeature } from "../../lib/features";
 import { useT } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import { useWindowsStatus, verdictLamp, verdictSentence, WINDOWS_ROUTE } from "../../lib/windowsContainers";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "windows-containers";
 export const order = 52;
+export const group: SettingsGroupId = "engines";
 
 /** Windows containers' state and their page, or the way to turn them on. On macOS and Linux, a note that they run on Windows. */
 export function useSection(): SettingsSection | null {

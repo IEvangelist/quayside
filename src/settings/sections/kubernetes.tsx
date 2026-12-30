@@ -16,10 +16,11 @@ import {
 import { useHelmStatus } from "../../lib/helm";
 import { useT } from "../../lib/i18n";
 import { useKubeCluster } from "../../lib/kube";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "kubernetes";
 export const order = 80;
+export const group: SettingsGroupId = "developer";
 
 export function useSection(): SettingsSection {
   const t = useT();

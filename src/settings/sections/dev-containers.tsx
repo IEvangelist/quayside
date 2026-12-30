@@ -3,10 +3,11 @@ import { ToolChecks } from "../../components/DevContainerParts";
 import { Button, SkeletonRows } from "../../components/ui";
 import { useDevTools } from "../../lib/devcontainers";
 import { useT } from "../../lib/i18n";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "dev-containers";
 export const order = 83;
+export const group: SettingsGroupId = "developer";
 
 /** What Rebuild and Open in VS Code need, as a checklist, with Check Again. */
 function DevTools() {

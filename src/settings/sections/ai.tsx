@@ -4,10 +4,11 @@ import { Button } from "../../components/ui";
 import { aiStateLine, useAi } from "../../lib/ai";
 import { useT } from "../../lib/i18n";
 import { mcpStateLine, useMcpStatus } from "../../lib/mcp";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "ai";
 export const order = 120;
+export const group: SettingsGroupId = "developer";
 
 /** AI and the MCP server in one line, under Settings' pointer to the AI page. */
 function AiStatusLine() {

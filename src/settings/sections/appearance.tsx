@@ -9,10 +9,11 @@ import { osName, platform } from "../../lib/platform";
 import { SettingLocked } from "../../lib/policy";
 import { accents, usePreferences, type Accent, type Preferences } from "../../lib/preferences";
 import { Choice, switchRow } from "../controls";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "appearance";
 export const order = 40;
+export const group: SettingsGroupId = "appearance";
 
 /** Accent colors as swatches: the color is the choice; the row's tag names the current one. */
 function AccentPicker({ label, value, onChange }: { label: string; value: Accent; onChange: (a: Accent) => void }) {

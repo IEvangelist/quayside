@@ -5,10 +5,11 @@ import { pipeWarnings } from "../../lib/dockerPipes";
 import { useEngine } from "../../lib/engine";
 import { useT } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "docker-api";
 export const order = 70;
+export const group: SettingsGroupId = "networking";
 
 export function useSection(): SettingsSection {
   const t = useT();

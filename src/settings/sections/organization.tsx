@@ -7,10 +7,11 @@ import { useEngine } from "../../lib/engine";
 import { useFeatures, type Feature } from "../../lib/features";
 import { useT, type Translate } from "../../lib/i18n";
 import { intervalText, useOrg, type OrgStatus } from "../../lib/org";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "organization";
 export const order = 15;
+export const group: SettingsGroupId = "organization";
 
 function reportingRow(t: Translate, words: string, status: OrgStatus, feature: Feature, turnOn: () => void): SettingRow {
   const r = status.reporting;

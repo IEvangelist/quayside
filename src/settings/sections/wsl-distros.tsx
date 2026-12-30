@@ -6,11 +6,12 @@ import { Button } from "../../components/ui";
 import { useDockerApi } from "../../lib/dockerApi";
 import { useT } from "../../lib/i18n";
 import { useWslDistros } from "../../lib/wslIntegration";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "wsl-distros";
 // Right after Engines: where Docker in each distro goes.
 export const order = 55;
+export const group: SettingsGroupId = "engines";
 
 /** Settings > WSL distros: Docker inside each WSL distro, turned on one at a time. */
 export function useSection(): SettingsSection {

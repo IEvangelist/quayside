@@ -1,17 +1,18 @@
 import { NoResults } from "../components/NoResults";
-import { RotateCcw } from "lucide-react";
+import { ChevronDown, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Switch } from "react-aria-components";
 import { LockTag } from "../components/LockTag";
-import { Button, SearchFilter } from "../components/ui";
+import { Button, IconButton, SearchFilter } from "../components/ui";
 import { usePreferences, type Preferences } from "../lib/preferences";
 import { SettingLocked } from "../lib/policy";
 import { Section } from "../components/Section";
 import { useNavigate, useSearchParams } from "react-router";
 import { PageHeading } from "../components/PageHeading";
 import { T, useT } from "../lib/i18n";
-import { useSettingsSections } from "../settings/registry";
-import type { SettingRow } from "../settings/types";
+import { useSettingsSections, groupOf } from "../settings/registry";
+import { useSettingsGroups } from "../settings/groups";
+import type { SettingRow, SettingsGroupId } from "../settings/types";
 
 /** Marks each case-insensitive occurrence of the search in a label or hint. */
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -50,19 +51,43 @@ export function SettingsPage() {
   const { preferences, update, reset, defaults, managed } = usePreferences();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const [currentSection, setCurrentSection] = useState("about");
-  // Each section is a file in src/settings/sections, in the order they set.
+  // Each section is a file in src/settings/sections, in its group and the order it sets.
   const sections = useSettingsSections();
+  const groups = useSettingsGroups();
 
   const q = query.trim().toLowerCase();
-  const filtered = sections
+  const matching = sections
     .map((s) => ({
       ...s,
       rows: q ? s.rows.filter((r) => `${s.title} ${r.label} ${r.hint ?? ""} ${r.keywords ?? ""}`.toLowerCase().includes(q)) : s.rows,
     }))
     .filter((s) => s.rows.length > 0);
+  // Settings shows one group at a time; a search looks through all of them.
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("section");
+  const asked = params.get("group") ?? (wanted ? groupOf(wanted) : undefined);
+  const group = groups.find((g) => g.id === asked && sections.some((s) => s.group === g.id))?.id ?? groups[0].id;
+  const filtered = q ? matching : matching.filter((s) => s.group === group);
+  const listed = groups.map((g) => ({ ...g, sections: (q ? matching : sections).filter((s) => s.group === g.id) })).filter((g) => g.sections.length > 0);
   const sectionKey = filtered.map((s) => s.id).join(",");
+  const [currentSection, setCurrentSection] = useState(filtered[0]?.id ?? "");
   const pinned = useRef<string | null>(null);
+
+  const openGroup = (id: SettingsGroupId) => {
+    pinned.current = null;
+    setParams({ group: id }, { replace: true });
+    document.getElementById("main")?.scrollTo({ top: 0 });
+  };
+
+  // Any group can be expanded in the side list; the open one expands when it's opened.
+  const [expanded, setExpanded] = useState<Set<SettingsGroupId>>(() => new Set([group]));
+  useEffect(() => setExpanded((was) => (was.has(group) ? was : new Set(was).add(group))), [group]);
+  const toggleGroup = (id: SettingsGroupId) =>
+    setExpanded((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
   // The page header (title and search) pins to the top while scrolling; CSS reads its height too.
   const header = useRef<HTMLElement>(null);
@@ -128,9 +153,7 @@ export function SettingsPage() {
     return () => ro.disconnect();
   }, []);
 
-  // Deep links such as /settings?section=about open on that section.
-  const [params] = useSearchParams();
-  const wanted = params.get("section");
+  // Deep links such as /settings?section=about open that section's group, scrolled to it.
   useEffect(() => {
     // AI and MCP Server used to be sections here; they're on the AI page now.
     if (wanted === "ai" || wanted === "mcp") {
@@ -160,16 +183,50 @@ export function SettingsPage() {
       </header>
       <div className="settings">
         <nav className="settings-nav" aria-label={t("settings.sections", "Settings sections")}>
-          {filtered.map((s) => (
-            <AriaButton
-              key={s.id}
-              className="nav-link settings-link"
-              aria-current={currentSection === s.id ? "location" : undefined}
-              onPress={() => goToSection(s.id)}
-            >
-              {s.title}
-            </AriaButton>
-          ))}
+          {listed.map((g) => {
+            const open = q !== "" || expanded.has(g.id);
+            const nested = g.sections.length > 1;
+            const Icon = g.icon;
+            const subnavId = `settings-subnav-${g.id}`;
+            return (
+              <div key={g.id} className="settings-group" data-open={(nested && open) || undefined}>
+                <div className="settings-group-row">
+                  <AriaButton
+                    className="nav-link settings-link settings-group-link"
+                    aria-current={!q && g.id === group ? "page" : undefined}
+                    onPress={() => (q ? goToSection(g.sections[0].id) : openGroup(g.id))}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    <span>{g.title}</span>
+                  </AriaButton>
+                  {nested && !q && (
+                    <IconButton
+                      size="sm"
+                      icon={ChevronDown}
+                      label={open ? t("settings.groups.collapse", "Collapse {{group}}", { group: g.title }) : t("settings.groups.expand", "Expand {{group}}", { group: g.title })}
+                      aria-expanded={open}
+                      aria-controls={open ? subnavId : undefined}
+                      onPress={() => toggleGroup(g.id)}
+                    />
+                  )}
+                </div>
+                {open && nested && (
+                  <div className="settings-subnav" id={subnavId}>
+                    {g.sections.map((s) => (
+                      <AriaButton
+                        key={s.id}
+                        className="nav-link settings-link"
+                        aria-current={(q || g.id === group) && currentSection === s.id ? "location" : undefined}
+                        onPress={() => (q || g.id === group ? goToSection(s.id) : setParams({ section: s.id }, { replace: true }))}
+                      >
+                        {s.title}
+                      </AriaButton>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
         <div className="settings-sections" ref={list}>
           {filtered.length === 0 && (

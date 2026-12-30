@@ -9,10 +9,11 @@ import type { EngineErrorPayload } from "../../lib/api";
 import { useFeatures } from "../../lib/features";
 import { T, useT } from "../../lib/i18n";
 import { FLAG, TESTS_KEY, testsApi, useTests, type TestsView } from "../../lib/tests";
-import type { SettingsSection } from "../types";
+import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "tests";
 export const order = 71;
+export const group: SettingsGroupId = "developer";
 
 function useChange() {
   const client = useQueryClient();

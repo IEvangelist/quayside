@@ -100,6 +100,7 @@ textarea {
       .tree-row[data-selected],
       .table .react-aria-Row[data-selected],
       .settings-link[aria-current="location"],
+      .settings-group-link[aria-current="page"],
       .engine-card2[data-current],
       .scanner-row[data-active],
       .palette-card[data-selected],
@@ -4592,7 +4593,7 @@ input[type="search"]::-webkit-search-cancel-button {
 .settings {
   display: grid;
   /* The section list stays beside the content at every supported size, narrowing with the page. */
-  grid-template-columns: clamp(8.5rem, 24cqi, 12rem) minmax(0, 1fr);
+  grid-template-columns: clamp(8.5rem, 24cqi, 13.5rem) minmax(0, 1fr);
   gap: var(--s8);
   align-items: start;
 }
@@ -4618,10 +4619,75 @@ input[type="search"]::-webkit-search-cancel-button {
   cursor: pointer;
 }
 
-.settings-link[aria-current="location"] {
+.settings-link[aria-current="location"],
+.settings-group:not(:has(.settings-subnav)) .settings-group-link[aria-current="page"] {
   background: var(--accent-soft);
   color: var(--ink);
   font-weight: var(--weight-semibold);
+}
+
+.settings-group {
+  display: grid;
+  gap: var(--s0);
+}
+
+.settings-group-link[aria-current="page"],
+.settings-group[data-open] .settings-group-link {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.settings-group-link svg {
+  flex: none;
+}
+
+.settings-group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s0);
+}
+
+.settings-group-row .settings-group-link {
+  flex: 1;
+}
+
+.settings-group-row .btn-icon svg {
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.settings-group-row .btn-icon[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+/* The open group's sections, indented under its name and lined up with its text. */
+.settings-subnav {
+  display: grid;
+  gap: var(--s0);
+  margin-inline-start: calc(var(--s3) + 0.5rem);
+  padding-inline-start: var(--s3);
+  border-inline-start: var(--hairline) solid var(--line);
+}
+
+.settings-subnav .settings-link {
+  position: relative;
+  min-height: 1.875rem;
+  font-size: var(--text-sm);
+}
+
+/* A sub-item is too small for a filled block: it gets accent text and a bar on the guide line. */
+.settings-subnav .settings-link[aria-current="location"] {
+  background: transparent;
+  color: var(--accent);
+}
+
+.settings-subnav .settings-link[aria-current="location"]::before {
+  position: absolute;
+  inset-block: var(--s1);
+  inset-inline-start: calc(-1 * var(--s3) - var(--hairline));
+  width: var(--ring);
+  border-radius: var(--r-round);
+  background: var(--accent);
+  content: "";
 }
 
 .settings-sections {
@@ -4717,6 +4783,10 @@ input[type="search"]::-webkit-search-cancel-button {
     display: flex;
     flex-wrap: wrap;
     max-height: none;
+  }
+
+  .settings-subnav {
+    display: none;
   }
 }
 
@@ -14340,9 +14410,13 @@ a.graph-node[data-hovered] {
 }
 
 /* Segmented choices built from radios: same look as toolbar segments, sized like controls. */
+/* `.choice` is also the dialogs' card radio (grid, padded); a segmented choice stays one joined row. */
 .segmented.choice {
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: var(--s0);
+  padding: var(--s0);
 }
 
 .segmented.choice .segment {

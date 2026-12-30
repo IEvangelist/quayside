@@ -1,10 +1,11 @@
 import { LabsEmpty, LabsFlag } from "../../components/Labs";
 import { hiddenCount, labsFeatures, useFeatures } from "../../lib/features";
 import { useT } from "../../lib/i18n";
-import type { SettingRow, SettingsSection } from "../types";
+import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "labs";
 export const order = 150;
+export const group: SettingsGroupId = "labs";
 
 /** Flags that change the system, need administrator rights, open a listener or run in the background, each off until turned on. */
 export function useSection(): SettingsSection {
