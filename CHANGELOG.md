@@ -17,6 +17,7 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 ### Other changes
 
 - The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer.
+- Quayside reads 28 KB less JavaScript before its window first shows, so startup is 879 KB of its 900 KB budget. The Activity panel, the MCP confirmation dialog and the picture an empty search shows load once Quayside is idle, or the moment one is needed before then.
 ### Security
 
 - Kubernetes YAML is read as Podman reads it. A field in another case (`HostNetwork`) or behind a merge key (`<<:`) got past `play_kube`'s check, and so did settings only Podman has: a claim backed by a disk or folder on the host (`volume.podman.io/device`), a device resource (`podman.io/device=/dev/sda`), a seccomp, AppArmor or SELinux setting from this computer, `procMount: Unmasked`, and annotations such as `io.podman.annotations.volumes-from` and `run.oci.*`. Agents are refused each of them, **Play Kubernetes YAML…** lists each one first, a field written twice in different case is refused, and Podman gets the YAML Quayside checked, written out again, from the window, the MCP server and the Docker API.

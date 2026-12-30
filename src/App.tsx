@@ -15,6 +15,7 @@ import { Sidebar } from "./components/Sidebar";
 import { canGoBack, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { McpConfirm } from "./components/McpConfirm";
+import { preloadNoResults } from "./components/NoResults";
 import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
 import { isOn, useFeatures } from "./lib/features";
@@ -485,6 +486,8 @@ export function App() {
   const { active, phase } = useEngine();
   const { setPaletteOpen } = useUi();
   useShortcuts(active ? {} : { palette: () => setPaletteOpen(true) });
+  // The no-results yard every list, the palette and the shortcuts sheet share, with or without an engine.
+  useEffect(() => whenIdle(() => void preloadNoResults().catch(() => undefined), 3000), []);
 
   return (
     <RouterProvider navigate={navigate} useHref={useHref}>
