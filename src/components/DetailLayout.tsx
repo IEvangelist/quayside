@@ -176,7 +176,7 @@ function FactsFold({ label, tiles, tilesId, after, children }: { label: string; 
           size="sm"
           icon={ChevronDown}
           label={open ? t("detailLayout.facts.hide", "Hide Details") : t("detailLayout.facts.show", "Show Details")}
-          tooltip={open ? t("detailLayout.facts.hideTooltip", "Hide details") : t("detailLayout.facts.showTooltip", "Show every detail")}
+          tooltip={open ? t("detailLayout.facts.hideTooltip", "Hide details") : t("detailLayout.facts.showTooltip", "Show details")}
           aria-expanded={open}
           aria-controls={tilesId}
           onPress={toggle}

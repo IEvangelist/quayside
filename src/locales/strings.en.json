@@ -4220,7 +4220,7 @@
 			"hide": "Hide Details",
 			"hideTooltip": "Hide details",
 			"show": "Show Details",
-			"showTooltip": "Show every detail"
+			"showTooltip": "Show details"
 		}
 	},
 	"devContainer": {
