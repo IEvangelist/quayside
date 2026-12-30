@@ -171,6 +171,8 @@ jobs:
               - "e2e/lib/**"
               - "samples/extension-hello/**"
               - "src-tauri/src/extensions/quayside/sdk.js"
+              # The docs' links into the app, which the docs-links flows open one by one.
+              - "website/src/app-links.mjs"
             # The benches and the code they measure.
             perf:
               - "src-tauri/**"
