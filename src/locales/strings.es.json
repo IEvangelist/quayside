@@ -17274,6 +17274,19 @@
 			},
 			"title": "Motores"
 		},
+		"groups": {
+			"about": "Acerca de",
+			"appearance": "Apariencia",
+			"collapse": "Contraer {{group}}",
+			"developer": "Herramientas para desarrolladores",
+			"engines": "Motores",
+			"expand": "Expandir {{group}}",
+			"general": "General",
+			"images": "Imágenes y almacenamiento",
+			"labs": "Labs",
+			"networking": "Redes",
+			"organization": "Organización"
+		},
 		"images": {
 			"checkNow": {
 				"button": "Comprobar imágenes",

@@ -17273,6 +17273,19 @@
 			},
 			"title": "引擎"
 		},
+		"groups": {
+			"about": "关于",
+			"appearance": "外观",
+			"collapse": "折叠 {{group}}",
+			"developer": "开发者工具",
+			"engines": "引擎",
+			"expand": "展开 {{group}}",
+			"general": "常规",
+			"images": "镜像和存储",
+			"labs": "Labs",
+			"networking": "网络",
+			"organization": "组织"
+		},
 		"images": {
 			"checkNow": {
 				"button": "检查镜像",

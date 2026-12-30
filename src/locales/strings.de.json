@@ -17274,6 +17274,19 @@
 			},
 			"title": "Engines"
 		},
+		"groups": {
+			"about": "Info",
+			"appearance": "Darstellung",
+			"collapse": "{{group}} reduzieren",
+			"developer": "Entwicklertools",
+			"engines": "Engines",
+			"expand": "{{group}} erweitern",
+			"general": "Allgemein",
+			"images": "Images und Speicher",
+			"labs": "Labs",
+			"networking": "Netzwerk",
+			"organization": "Organisation"
+		},
 		"images": {
 			"checkNow": {
 				"button": "Images prüfen",

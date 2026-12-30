@@ -17273,6 +17273,19 @@
 			},
 			"title": "エンジン"
 		},
+		"groups": {
+			"about": "バージョン情報",
+			"appearance": "外観",
+			"collapse": "{{group}} を折りたたむ",
+			"developer": "開発者ツール",
+			"engines": "エンジン",
+			"expand": "{{group}} を展開",
+			"general": "全般",
+			"images": "イメージとストレージ",
+			"labs": "Labs",
+			"networking": "ネットワーク",
+			"organization": "組織"
+		},
 		"images": {
 			"checkNow": {
 				"button": "イメージを確認",

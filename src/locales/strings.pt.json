@@ -17274,6 +17274,19 @@
 			},
 			"title": "Mecanismos"
 		},
+		"groups": {
+			"about": "Sobre",
+			"appearance": "Aparência",
+			"collapse": "Recolher {{group}}",
+			"developer": "Ferramentas de desenvolvedor",
+			"engines": "Mecanismos",
+			"expand": "Expandir {{group}}",
+			"general": "Geral",
+			"images": "Imagens e armazenamento",
+			"labs": "Labs",
+			"networking": "Rede",
+			"organization": "Organização"
+		},
 		"images": {
 			"checkNow": {
 				"button": "Verificar imagens",

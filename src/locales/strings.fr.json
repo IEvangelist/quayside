@@ -17278,6 +17278,19 @@
 			},
 			"title": "Moteurs"
 		},
+		"groups": {
+			"about": "À propos",
+			"appearance": "Apparence",
+			"collapse": "Réduire {{group}}",
+			"developer": "Outils de développement",
+			"engines": "Moteurs",
+			"expand": "Développer {{group}}",
+			"general": "Général",
+			"images": "Images et stockage",
+			"labs": "Labs",
+			"networking": "Réseau",
+			"organization": "Organisation"
+		},
 		"images": {
 			"checkNow": {
 				"button": "Vérifier les images",
