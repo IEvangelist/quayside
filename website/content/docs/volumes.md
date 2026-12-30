@@ -34,7 +34,7 @@ The filter box matches names, drivers and mount points, and every column sorts. 
 
 As with networks, the app comes from Compose's `com.docker.compose.project` label, or where an engine keeps no labels, from a name like `<app>_<volume>` that matches an app Quayside knows. A volume's page says the same under its name.
 
-::shot leftovers-volumes | The registry's anonymous volume, two anonymous volumes nothing uses, a volume whose app has no containers, and the cluster's volumes
+::shot leftovers-volumes | The registry's anonymous volume, three anonymous volumes nothing uses, a volume whose app has no containers, and the cluster's volumes
 
 > [!WARNING]
 > Deleting a volume deletes its data, and it can't be undone. Take a [save point](#save-points) or a [backup](#backups) first if you might need it.
