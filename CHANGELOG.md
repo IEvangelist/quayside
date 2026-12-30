@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Other fixes
+
+- Ports forwarded from a Podman engine on another computer no longer stop while their container runs. Podman can report a container's stop after it has started again, so Quayside checks the engine's containers before it stops a forward. When a container starts again with its port published on another number, its old forward stops, and Forward This App's Ports forwards the new one.
+
 ## [0.12.0] - 2026-12-29
 
 Quayside 0.12.0 reaches past the engine on your computer: Docker Engine or Podman on another machine runs over SSH with its ports forwarded here, and a new Engines page shows every engine side by side. Coding agents get sandboxes with a flight recorder, image updates can be checked, verified and rolled back, and Compose apps convert to Kubernetes, which now runs on every OS. Windows containers, USB devices, microVM sandboxes and more arrive in Labs, off until you turn them on. It's the largest Quayside release so far, and [Quayside 0.12.0, the biggest release yet](https://ievangelist.github.io/quayside/blog/quayside-0-12-0) walks through it.

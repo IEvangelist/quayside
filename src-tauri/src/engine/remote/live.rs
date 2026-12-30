@@ -502,6 +502,7 @@ async fn ports_over_ssh(host_engine: Backend, kind: RemoteKind) {
     let backend = commands::backend(&engine, &data).await.unwrap_or_else(|e| panic!("{e:?}"));
     let place = backend.remote().expect("a remote engine");
     ports::forwards().set_engine(place.clone(), Vec::new());
+    ports::forwards().set_lister(ports::lister_of(backend.clone()));
     let session = ports::session_of(&engine, place.clone(), &data).unwrap();
     assert_eq!(ports::forwards().check_config(&session).await, Ok(()), "an SSH config that opens forwards of its own would stop every forward");
 
@@ -579,10 +580,7 @@ async fn ports_over_ssh(host_engine: Backend, kind: RemoteKind) {
     // Started again, and the host 50 ms away: forwarding still listens within 2 s.
     backend.container_action(&name, ContainerAction::Start).await.unwrap();
     let spec = web_spec(&backend.containers().await.unwrap());
-    let delayed = host
-        .engine
-        .run(crate::engine::strings(&["exec", &host.name, "tc", "qdisc", "add", "dev", "eth0", "root", "netem", "delay", "50ms"]), ACTION_TIMEOUT)
-        .await;
+    let delayed = host.engine.run(crate::engine::strings(&["exec", &host.name, "sh", "-c", &netem("add", " netem delay 50ms")]), ACTION_TIMEOUT).await;
     match delayed {
         Ok(_) => {
             let (mut echo, _) = Echo::open(&target).await.unwrap();
@@ -594,7 +592,7 @@ async fn ports_over_ssh(host_engine: Backend, kind: RemoteKind) {
             assert_eq!(forward.state, ports::ForwardState::Listening, "{forward:#?}");
             eprintln!("host {rtt} ms away: listening after {took:?}");
             budget("forwarding a port on a host 50 ms away", took, Duration::from_secs(2));
-            let _ = host.engine.run(crate::engine::strings(&["exec", &host.name, "tc", "qdisc", "del", "dev", "eth0", "root"]), ACTION_TIMEOUT).await;
+            let _ = host.engine.run(crate::engine::strings(&["exec", &host.name, "sh", "-c", &netem("del", "")]), ACTION_TIMEOUT).await;
             assert!(fetch(std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, forward.local_port))).await.contains("Welcome to nginx!"));
         }
         Err(e) => {
@@ -648,6 +646,12 @@ async fn ports_over_ssh(host_engine: Backend, kind: RemoteKind) {
     let _ = backend.remove(ObjectType::Container, &name, true).await;
     forward::stop(&engine.id);
     super::unplace(&engine.id);
+}
+
+/// `tc qdisc <verb>` on the interface the host's default route uses: `eth0` on Docker's bridge,
+/// another name where Podman's network names it after the runner's own.
+fn netem(verb: &str, rest: &str) -> String {
+    format!("tc qdisc {verb} dev \"$(ip -o route show default | awk '{{for (i = 1; i < NF; i++) if ($i == \"dev\") {{ print $(i + 1); exit }}}}')\" root{rest}")
 }
 
 fn median_us(samples: &[Duration]) -> u64 {

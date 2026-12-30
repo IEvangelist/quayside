@@ -10,7 +10,7 @@ use std::{
 };
 
 use super::*;
-use crate::engine::model::PortBinding;
+use crate::engine::model::{EngineKind, PortBinding};
 
 /// What one run of the stand-in does.
 #[derive(Clone, Debug)]
@@ -255,26 +255,26 @@ async fn an_app_keeps_its_ports_forwarded_as_containers_come_and_go() {
         running("bbbb11112222", "shop-admin-1", Some("shop"), admin, ContainerState::Exited),
         running("cccc11112222", "blog-web-1", Some("blog"), other, ContainerState::Running),
     ];
-    forwards.reconcile(Some(s.clone()), &list).await;
+    forwards.reconcile(Some(s.clone()), &list, forwards.mark()).await;
     let ids = |f: &Forwards| f.overview().forwards.iter().map(|f| (f.container.clone(), f.by_app)).collect::<Vec<_>>();
     assert_eq!(ids(forwards), [("shop-web-1".to_string(), true)], "the running container of the app that's switched on");
     // A container that starts later joins.
     let mut later = list.clone();
     later[1].state = ContainerState::Running;
-    forwards.reconcile(Some(s.clone()), &later).await;
+    forwards.reconcile(Some(s.clone()), &later, forwards.mark()).await;
     assert_eq!(ids(forwards).len(), 2);
     // One stopped by hand stays off while its container runs, even with its app switched on.
     let admin_id = forward_id(&later[1].id, 80);
     forwards.stop(&admin_id);
-    forwards.reconcile(Some(s.clone()), &later).await;
+    forwards.reconcile(Some(s.clone()), &later, forwards.mark()).await;
     assert!(forwards.get(&admin_id).is_none());
     // A container that stops takes its forward with it; started again, it's forwarded again.
     forwards.container_stopped(&later[1].id[..12]);
-    forwards.reconcile(Some(s.clone()), &later).await;
+    forwards.reconcile(Some(s.clone()), &later, forwards.mark()).await;
     assert!(forwards.get(&admin_id).is_some(), "held back only until the container stopped");
     let mut stopped = later.clone();
     stopped[0].state = ContainerState::Exited;
-    forwards.reconcile(Some(s.clone()), &stopped).await;
+    forwards.reconcile(Some(s.clone()), &stopped, forwards.mark()).await;
     assert!(forwards.get(&forward_id(&later[0].id, 80)).is_none(), "a list without it running settles it too");
     // Turning the app off stops what it kept forwarded.
     forwards.set_apps(Vec::new());
@@ -344,4 +344,119 @@ fn a_remote_engines_ports_read_from_here() {
     let mut local = crate::endpoints::build(Some(crate::engine::model::EngineKind::Docker), &containers, &[], &[]);
     localize(&mut local, None);
     assert!(local.iter().all(|e| e.remote.is_none() && e.address.starts_with("localhost:")), "an engine here is left as it is");
+}
+
+/// Stands in for the engine's container list: one container, in `state`, publishing port 80 on
+/// `host_port`, or an engine that doesn't answer. Counts the reads.
+struct Engine {
+    state: ContainerState,
+    host_port: u16,
+    answers: bool,
+    reads: usize,
+}
+
+fn lister(id: &'static str, engine: Arc<Mutex<Engine>>) -> Lister {
+    Arc::new(move || {
+        let engine = engine.clone();
+        Box::pin(async move {
+            let mut e = engine.lock().unwrap();
+            e.reads += 1;
+            if !e.answers {
+                return Err(EngineError::Timeout(10));
+            }
+            Ok(vec![running(id, "shop-web-1", None, e.host_port, e.state)])
+        })
+    })
+}
+
+/// Sends a container event, as the engine's stream does, until the follower has read the
+/// containers once more: it subscribes when the first forward starts, a moment after.
+async fn sent(container_id: &str, action: &str, engine: &Arc<Mutex<Engine>>) {
+    let before = engine.lock().unwrap().reads;
+    let event = crate::engine::model::EngineEvent {
+        engine: EngineKind::Docker,
+        generation: 1,
+        object_type: "container".into(),
+        action: action.into(),
+        id: container_id.into(),
+        name: Some("shop-web-1".into()),
+        time: None,
+        details: Default::default(),
+    };
+    for _ in 0..20 {
+        crate::mcp::events::publish(&event);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < deadline {
+            if engine.lock().unwrap().reads > before {
+                // What the read found is settled right after it.
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+    panic!("the follower never read the containers after {action}");
+}
+
+#[tokio::test]
+async fn a_stop_that_arrives_after_the_container_started_again_keeps_its_forward() {
+    let (forwards, _) = registry(&[Act::Listen, Act::Listen]);
+    let s = session("e0000011");
+    forwards.set_engine(s.engine.clone(), Vec::new());
+    let port = free_port();
+    let engine = Arc::new(Mutex::new(Engine { state: ContainerState::Running, host_port: port, answers: true, reads: 0 }));
+    forwards.set_lister(lister("dddd11112222", engine.clone()));
+    let web = spec("dddd11112222", 80, port, None);
+    let (id, mut rx) = forwards.start(&s, web.clone(), false, Ok(())).unwrap();
+    settled(&mut rx).await;
+    // Podman reads its events from a file: a stop from the run before can arrive after the start.
+    sent(&web.container_id, "cleanup", &engine).await;
+    assert!(forwards.get(&id).is_some(), "the container runs, so its forward stays");
+    engine.lock().unwrap().state = ContainerState::Exited;
+    sent(&web.container_id, "died", &engine).await;
+    until("a container that stopped takes its forward", || forwards.get(&id).is_none()).await;
+}
+
+#[tokio::test]
+async fn a_container_running_again_on_another_port_loses_its_old_forward() {
+    let (forwards, _) = registry(&[Act::Listen]);
+    let s = session("e0000012");
+    forwards.set_engine(s.engine.clone(), Vec::new());
+    let engine = Arc::new(Mutex::new(Engine { state: ContainerState::Running, host_port: free_port(), answers: true, reads: 0 }));
+    forwards.set_lister(lister("eeee11112222", engine.clone()));
+    let web = spec("eeee11112222", 80, free_port(), None);
+    let (id, mut rx) = forwards.start(&s, web.clone(), false, Ok(())).unwrap();
+    settled(&mut rx).await;
+    sent(&web.container_id, "stop", &engine).await;
+    until("the old run's port isn't forwarded anymore", || forwards.get(&id).is_none()).await;
+}
+
+#[tokio::test]
+async fn a_stop_is_taken_at_its_word_when_the_engine_cant_be_read() {
+    let (forwards, _) = registry(&[Act::Listen]);
+    let s = session("e0000013");
+    forwards.set_engine(s.engine.clone(), Vec::new());
+    let port = free_port();
+    let engine = Arc::new(Mutex::new(Engine { state: ContainerState::Running, host_port: port, answers: false, reads: 0 }));
+    forwards.set_lister(lister("ffff11112222", engine.clone()));
+    let web = spec("ffff11112222", 80, port, None);
+    let (id, mut rx) = forwards.start(&s, web.clone(), false, Ok(())).unwrap();
+    settled(&mut rx).await;
+    sent(&web.container_id, "die", &engine).await;
+    until("the forward goes", || forwards.get(&id).is_none()).await;
+}
+
+#[tokio::test]
+async fn a_list_read_before_a_forward_started_leaves_it_be() {
+    let (forwards, _) = registry(&[Act::Listen]);
+    let s = session("e0000014");
+    forwards.set_engine(s.engine.clone(), Vec::new());
+    // The list was asked for, then the forward started from a newer view, then the list came.
+    let mark = forwards.mark();
+    let (id, mut rx) = forwards.start(&s, spec("abcd11112222", 80, free_port(), None), false, Ok(())).unwrap();
+    settled(&mut rx).await;
+    forwards.reconcile(None, &[], mark).await;
+    assert!(forwards.get(&id).is_some(), "a list older than the forward doesn't settle it");
+    forwards.reconcile(None, &[], forwards.mark()).await;
+    assert!(forwards.get(&id).is_none(), "a newer one does");
 }

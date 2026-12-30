@@ -20,8 +20,11 @@
 //!
 //! With no forwards and no app switched on, nothing runs: no process, no timer, no connection.
 //! While there are, one task follows the engine's events, so a container that stops takes its
-//! forwards with it and one that starts in a switched-on app gets its own. The window's container
-//! lists (`saw`) settle anything an event missed, without asking the engine again.
+//! forwards with it and one that starts in a switched-on app gets its own. An event only says when
+//! to look: once they settle, the containers are read and the forwards settled against them,
+//! because an engine can deliver a stop after the container is running again (Podman reads its
+//! events from a file). The window's container lists (`saw`) settle anything an event missed,
+//! without asking the engine again.
 
 pub mod commands;
 pub mod local;
@@ -58,7 +61,7 @@ use crate::{
     engine::{
         Backend, cli,
         error::{EngineError, EngineResult},
-        model::{Container, ContainerState},
+        model::{Container, ContainerState, EngineEvent},
     },
     locks::LockExt,
     state::AppState,
@@ -201,6 +204,24 @@ pub fn same_container(a: &str, b: &str) -> bool {
     !a.is_empty() && !b.is_empty() && (a.starts_with(b) || b.starts_with(a))
 }
 
+/// Whether `list` has `f`'s container still publishing its port where the forward reaches it. One
+/// started again on another port needs a forward of its own. A paused or restarting container that
+/// lists no ports keeps its forward.
+fn still_published(list: &[Container], f: &Forward) -> bool {
+    list.iter().any(|c| {
+        if !same_container(&c.id, &f.container_id) {
+            return false;
+        }
+        let published = specs(c, Some(f.container_port));
+        let same_port = published.iter().any(|s| s.host_port == f.host_port);
+        match c.state {
+            ContainerState::Running => same_port,
+            ContainerState::Paused | ContainerState::Restarting => same_port || published.is_empty(),
+            _ => false,
+        }
+    })
+}
+
 /// A container's published TCP ports as forwards would carry them, one per container port (an
 /// engine lists one binding per address family; the IPv4 one is kept). `only` keeps one port.
 pub fn specs(c: &Container, only: Option<u16>) -> Vec<Spec> {
@@ -286,6 +307,17 @@ pub enum Ended {
 /// Starts a forward's ssh and waits for it to end.
 pub type Runner = Arc<dyn Fn(Run) -> Pin<Box<dyn Future<Output = Ended> + Send>> + Send + Sync>;
 
+/// Reads the remote engine's containers, for the events' follower to check what they said.
+pub type Lister = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = EngineResult<Vec<Container>>> + Send>> + Send + Sync>;
+
+/// A `Lister` over `backend`.
+pub fn lister_of(backend: Backend) -> Lister {
+    Arc::new(move || {
+        let backend = backend.clone();
+        Box::pin(async move { backend.containers().await })
+    })
+}
+
 /// The pause before ssh starts again: 1 s, doubling to 30 s.
 #[derive(Debug, Default)]
 pub struct Backoff {
@@ -366,6 +398,15 @@ struct Registry {
     serial: u64,
     /// Engines whose SSH config was checked for forwards of its own.
     config_checked: HashSet<String>,
+    /// Reads the engine in use's containers.
+    lister: Option<Lister>,
+}
+
+/// What one engine event asks of the follower.
+enum Notice {
+    Nothing,
+    ReadAgain,
+    Closed,
 }
 
 /// Every forward Quayside runs.
@@ -453,6 +494,7 @@ impl Forwards {
             r.apps = apps;
             if other {
                 r.held_back.clear();
+                r.lister = None;
                 std::mem::take(&mut r.entries)
             } else {
                 Vec::new()
@@ -470,6 +512,17 @@ impl Forwards {
         self.sync_follow();
     }
 
+    /// How the events' follower reads the engine in use's containers.
+    pub fn set_lister(&self, lister: Lister) {
+        self.registry.lock_safe().lister = Some(lister);
+    }
+
+    /// Where the forwards' count stands: a container list read after this settles only the
+    /// forwards started before it (`reconcile`), since a newer one began from a newer view.
+    pub fn mark(&self) -> u64 {
+        self.registry.lock_safe().serial
+    }
+
     /// Stops every forward of engine `id`, which isn't in use anymore.
     pub fn engine_gone(&'static self, id: &str) {
         let stopped: Vec<Entry> = {
@@ -481,6 +534,7 @@ impl Forwards {
             r.apps.clear();
             r.held_back.clear();
             r.config_checked.remove(id);
+            r.lister = None;
             std::mem::take(&mut r.entries)
         };
         for entry in &stopped {
@@ -578,9 +632,13 @@ impl Forwards {
 
     /// Stops the forwards `gone` picks, without holding any back. Returns them.
     fn stop_where(&'static self, gone: impl Fn(&Forward) -> bool) -> Vec<Forward> {
+        self.stop_entries(|e| gone(&e.forward))
+    }
+
+    fn stop_entries(&'static self, gone: impl Fn(&Entry) -> bool) -> Vec<Forward> {
         let stopped: Vec<Entry> = {
             let mut r = self.registry.lock_safe();
-            let (stop, keep): (Vec<Entry>, Vec<Entry>) = r.entries.drain(..).partition(|e| gone(&e.forward));
+            let (stop, keep): (Vec<Entry>, Vec<Entry>) = r.entries.drain(..).partition(|e| gone(e));
             r.entries = keep;
             stop
         };
@@ -631,13 +689,16 @@ impl Forwards {
         self.registry.lock_safe().config_checked.insert(engine.to_string());
     }
 
-    /// Settles the forwards against `list`, the engine's containers now: forwards of containers
-    /// that stopped go, and switched-on apps' running containers get theirs. Asks the engine nothing.
-    pub async fn reconcile(&'static self, session: Option<Session>, list: &[Container]) {
+    /// Settles the forwards against `list`, the engine's containers when it was read: forwards of
+    /// containers that stopped, or that publish their port elsewhere now, go, and switched-on apps'
+    /// running containers get theirs. Forwards started after `mark` (`Forwards::mark`, taken
+    /// before the list was read) stay, since the list may be older than what started them. Asks
+    /// the engine nothing.
+    pub async fn reconcile(&'static self, session: Option<Session>, list: &[Container], mark: u64) {
         let alive = |id: &str| {
             list.iter().any(|c| same_container(&c.id, id) && matches!(c.state, ContainerState::Running | ContainerState::Paused | ContainerState::Restarting))
         };
-        self.stop_where(|f| !alive(&f.container_id));
+        self.stop_entries(|e| e.serial <= mark && !still_published(list, &e.forward));
         {
             let mut r = self.registry.lock_safe();
             r.held_back.retain(|(id, _)| alive(id));
@@ -833,43 +894,77 @@ impl Forwards {
                 () = cancel.cancelled() => return,
                 event = events.recv() => event,
             };
-            let read_again = match event {
-                Ok(e) if e.object_type.eq_ignore_ascii_case("container") => {
-                    let action = e.action.split(':').next().unwrap_or_default().trim().to_ascii_lowercase();
-                    if STOPS.contains(&action.as_str()) {
-                        self.container_stopped(&e.id);
-                        false
-                    } else {
-                        STARTS.contains(&action.as_str()) && e.details.project.as_deref().is_some_and(|p| self.app_on(p))
-                    }
-                }
-                Ok(_) => false,
-                Err(RecvError::Lagged(_)) => true,
-                Err(RecvError::Closed) => return,
-            };
-            if !read_again {
-                continue;
+            let mut stopped = Vec::new();
+            match self.notice(event, &mut stopped) {
+                Notice::Nothing => continue,
+                Notice::Closed => return,
+                Notice::ReadAgain => {}
             }
-            // An app's containers start together: read them once they have.
+            // Events come in bursts, as a container stops or an app's containers start: read the
+            // containers once they settle.
             let quiet = tokio::time::sleep(QUIET);
             tokio::pin!(quiet);
             loop {
                 tokio::select! {
                     () = &mut quiet => break,
                     () = cancel.cancelled() => return,
-                    event = events.recv() => match event {
-                        Err(RecvError::Closed) => return,
-                        Ok(e) if e.object_type.eq_ignore_ascii_case("container") && STOPS.contains(&e.action.split(':').next().unwrap_or_default().trim()) => {
-                            self.container_stopped(&e.id);
+                    event = events.recv() => {
+                        if let Notice::Closed = self.notice(event, &mut stopped) {
+                            return;
                         }
-                        _ => {}
-                    },
+                    }
                 }
             }
-            if let Some((session, backend)) = in_use_now()
-                && let Ok(list) = backend.containers().await
-            {
-                self.reconcile(Some(session), &list).await;
+            self.read_again(&stopped).await;
+        }
+    }
+
+    /// What one event asks for. A stop is only a reason to look, noted in `stopped` in case the
+    /// engine can't be read.
+    fn notice(&self, event: Result<EngineEvent, RecvError>, stopped: &mut Vec<String>) -> Notice {
+        match event {
+            Ok(e) if e.object_type.eq_ignore_ascii_case("container") => {
+                let action = e.action.split(':').next().unwrap_or_default().trim().to_ascii_lowercase();
+                if STOPS.contains(&action.as_str()) && self.watching(&e.id) {
+                    stopped.push(e.id);
+                    Notice::ReadAgain
+                } else if STARTS.contains(&action.as_str()) && e.details.project.as_deref().is_some_and(|p| self.app_on(p)) {
+                    Notice::ReadAgain
+                } else {
+                    Notice::Nothing
+                }
+            }
+            Ok(_) => Notice::Nothing,
+            Err(RecvError::Lagged(_)) => Notice::ReadAgain,
+            Err(RecvError::Closed) => Notice::Closed,
+        }
+    }
+
+    /// Whether a container has forwards, or ports held back from its app.
+    fn watching(&self, container_id: &str) -> bool {
+        let r = self.registry.lock_safe();
+        r.entries.iter().any(|e| same_container(&e.forward.container_id, container_id)) || r.held_back.iter().any(|(id, _)| same_container(id, container_id))
+    }
+
+    /// Reads the containers and settles the forwards against them. When the engine can't be read,
+    /// the stops are taken at their word.
+    async fn read_again(&'static self, stopped: &[String]) {
+        let mark = self.mark();
+        let session = in_use_now().map(|(session, _)| session);
+        let lister = self.registry.lock_safe().lister.clone();
+        let list = match lister {
+            Some(lister) => lister().await,
+            None => match in_use_now() {
+                Some((_, backend)) => backend.containers().await,
+                None => Err(EngineError::NoEngine),
+            },
+        };
+        match list {
+            Ok(list) => self.reconcile(session, &list, mark).await,
+            Err(_) => {
+                for id in stopped {
+                    self.container_stopped(id);
+                }
             }
         }
     }
@@ -1023,12 +1118,16 @@ pub fn engine_ready(app: &AppHandle, engine: &RemoteEngine, active: &crate::stat
     remember(app);
     let place = active.remote.clone().unwrap_or_else(|| RemoteRef { id: engine.id.clone(), name: engine.name.clone(), host: engine.host.clone() });
     forwards().set_engine(place, engine.forward_apps.clone());
+    if let Some(backend) = app.try_state::<AppState>().and_then(|state| state.backend_for(active.kind).ok()) {
+        forwards().set_lister(lister_of(backend));
+    }
     if !engine.forward_apps.is_empty() {
         spawn(async {
-            if let Some((session, backend)) = in_use_now()
-                && let Ok(list) = backend.containers().await
-            {
-                forwards().reconcile(Some(session), &list).await;
+            if let Some((session, backend)) = in_use_now() {
+                let mark = forwards().mark();
+                if let Ok(list) = backend.containers().await {
+                    forwards().reconcile(Some(session), &list, mark).await;
+                }
             }
         });
     }
@@ -1044,9 +1143,10 @@ pub fn stop_all() {
     forwards().stop_everything();
 }
 
-/// The window listed the containers of `backend`'s engine: forwards of containers that stopped go,
-/// and switched-on apps' new containers get theirs. Asks the engine nothing.
-pub fn saw(backend: &Backend, list: &[Container]) {
+/// The window listed the containers of `backend`'s engine, from a read that began at `mark`
+/// (`Forwards::mark`): forwards of containers that stopped go, and switched-on apps' new containers
+/// get theirs. Asks the engine nothing.
+pub fn saw(backend: &Backend, list: &[Container], mark: u64) {
     let Some(remote) = backend.remote() else { return };
     let interested = {
         let r = FORWARDS.registry.lock_safe();
@@ -1055,10 +1155,11 @@ pub fn saw(backend: &Backend, list: &[Container]) {
     if !interested {
         return;
     }
+    forwards().set_lister(lister_of(backend.clone()));
     let list = list.to_vec();
     spawn(async move {
         let session = in_use_now().map(|(s, _)| s);
-        forwards().reconcile(session, &list).await;
+        forwards().reconcile(session, &list, mark).await;
     });
 }
 
