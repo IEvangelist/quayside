@@ -565,13 +565,26 @@ fn presets_list(_req: Request) -> BoxFuture<Result<Value, Failure>> {
     Box::pin(async move { Ok(serde_json::to_value(sandbox::sandbox_presets(Caller::current()).await?).unwrap_or_default()) })
 }
 
-/// A folder as the app needs it: a full path, from where the command runs.
+/// A folder as the app needs it: a full path, from where the command runs. A folder on a network
+/// share is refused, as the app would refuse it: a sandbox shares folders on this computer's drives.
 fn full_path(folder: &str) -> Result<String, Failure> {
     let path = std::path::Path::new(folder);
     let full = if path.is_absolute() { path.to_path_buf() } else { std::env::current_dir().map_err(|e| Failure::failed(e.to_string()))?.join(path) };
     let full = full.canonicalize().map_err(|_| Failure::not_found(format!("There's no folder at {folder}.")))?;
-    let text = full.display().to_string();
-    Ok(text.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(text))
+    local_folder(&full.display().to_string())
+}
+
+/// A canonical path as people write it, `\\?\C:\src` as `C:\src` and `\\?\UNC\server\share` as
+/// `\\server\share`, or why a sandbox can't share it.
+fn local_folder(canonical: &str) -> Result<String, Failure> {
+    let plain = match canonical.strip_prefix(r"\\?\") {
+        Some(rest) => rest.strip_prefix(r"UNC\").map_or_else(|| rest.to_string(), |share| format!(r"\\{share}")),
+        None => canonical.to_string(),
+    };
+    if plain.starts_with(r"\\") {
+        return Err(Failure::unsupported(format!("{plain} is on a network share. A sandbox shares folders on this computer's own drives.")));
+    }
+    Ok(plain)
 }
 
 fn new_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
@@ -901,6 +914,17 @@ mod tests {
         assert_eq!(command_ok(&[]).unwrap_err().exit_code(), 2);
         assert!(command_ok(&["--rm".into()]).unwrap_err().message.contains("program to run"));
         assert!(command_ok(&vec!["x".to_string(); MAX_ARGS + 1]).is_err());
+    }
+
+    #[test]
+    fn a_folder_reads_as_typed_and_a_network_share_is_refused_by_its_own_name() {
+        assert_eq!(local_folder(r"\\?\C:\src\shop").unwrap(), r"C:\src\shop");
+        assert_eq!(local_folder("/home/dev/shop").unwrap(), "/home/dev/shop");
+        // B13: the share was named `UNC\server\share\proj`, which the app then refused as not a full path.
+        let share = local_folder(r"\\?\UNC\fileserver\team\shop").unwrap_err();
+        assert_eq!(share.message, r"\\fileserver\team\shop is on a network share. A sandbox shares folders on this computer's own drives.");
+        assert_eq!(share.exit_code(), exit::UNSUPPORTED);
+        assert!(local_folder(r"\\wsl.localhost\Ubuntu\home\dev").is_err());
     }
 
     #[test]
