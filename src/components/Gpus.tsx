@@ -4,6 +4,7 @@ import { Checkbox, Link } from "react-aria-components";
 import { engineNames, toEngineError, type EngineKind } from "../lib/api";
 import { apiLabels, choiceLine, useEngineGpus, useGpuHost, type GpuApiKind } from "../lib/gpus";
 import { useT } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { Segmented } from "./ui";
 
 // The Run dialog's GPUs, and the API chips Settings shares. The list's chip is in GpuChip.tsx, a
@@ -16,7 +17,7 @@ export type GpuMode = "none" | "all" | "choose";
 export function ApiChips({ apis }: { apis: GpuApiKind[] }) {
   const t = useT();
   if (!apis.length) return null;
-  const names = apis.map((a) => apiLabels[a]).reduce((first, second) => t("gpusPanel.apis.and", "{{first}} and {{second}}", { first, second }));
+  const names = formatList(apis.map((a) => apiLabels[a]));
   return (
     <span className="gpu-apis" aria-label={t("gpusPanel.apis.label", "Containers can use {{apis}}", { apis: names })} role="group">
       {apis.map((a) => (

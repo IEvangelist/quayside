@@ -61,13 +61,40 @@ const NAMESPACES: [string, string][] = [
   ["hostIPC", "which shares the host's shared memory with it"],
 ];
 
-/** The first indented `name:` under a top-level `metadata:` block. */
-const nameOf = (doc: string) => /^metadata:[ \t]*\n(?:[ \t]+.*\n)*?[ \t]+name:[ \t]*(\S+)/m.exec(`${doc}\n`)?.[1];
+/** A YAML document's lines, without the carriage returns Windows leaves. */
+const linesOf = (doc: string) => doc.split("\n").map((line) => line.replace(/\r$/, ""));
+const indentOf = (line: string) => line.length - line.replace(/^[ \t]+/, "").length;
 
-/** The annotations under a `metadata:` block at `indent`, as key and value. */
+/** The first indented `name:` under a top-level `metadata:` block. Read a line at a time, so no YAML can make it slow. */
+function nameOf(doc: string): string | undefined {
+  const lines = linesOf(doc);
+  const start = lines.findIndex((line) => /^metadata:[ \t]*$/.test(line));
+  if (start < 0) return undefined;
+  for (const line of lines.slice(start + 1)) {
+    if (!indentOf(line)) return undefined;
+    const name = /^[ \t]+name:[ \t]*(\S+)/.exec(line)?.[1];
+    if (name) return name;
+  }
+  return undefined;
+}
+
+/** The keys and values under the first `annotations:` line: the lines after it indented further. */
 function annotations(doc: string): [string, string][] {
-  const block = /^([ \t]*)annotations:[ \t]*\n((?:\1[ \t]+.*\n)*)/m.exec(`${doc}\n`)?.[2] ?? "";
-  return [...block.matchAll(/^[ \t]+"?([^":\s]+)"?:[ \t]*"?([^"\n]*?)"?[ \t]*$/gm)].map((m) => [m[1], m[2]]);
+  const lines = linesOf(doc);
+  const start = lines.findIndex((line) => /^[ \t]*annotations:[ \t]*$/.test(line));
+  if (start < 0) return [];
+  const indent = lines[start].slice(0, indentOf(lines[start]));
+  const out: [string, string][] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith(indent) || indentOf(line) <= indent.length) break;
+    const pair = /^"?([^":\s]+)"?:(.*)$/.exec(line.trim());
+    if (!pair) continue;
+    let value = pair[2].trim();
+    if (value.startsWith('"')) value = value.slice(1);
+    if (value.endsWith('"')) value = value.slice(0, -1);
+    if (!value.includes('"')) out.push([pair[1], value]);
+  }
+  return out;
 }
 
 /**

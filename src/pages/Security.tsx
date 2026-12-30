@@ -108,7 +108,7 @@ export function SecurityPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("security.page.title", "Security")}</PageHeading>
+          <PageHeading icon="security">{t("security.page.title", "Security")}</PageHeading>
           {images.data && (
             <span className="page-meta">
               {t("security.page.scanned", { one: "{{scanned}} of {{count}} image scanned", other: "{{scanned}} of {{count}} images scanned" }, { count: rows.length, scanned: scanned.length })}

@@ -24,8 +24,9 @@ import { useAi } from "../lib/ai";
 import type { EngineErrorPayload } from "../lib/api";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { useFeatures, type Feature } from "../lib/features";
-import { formatBytes, formatDateTime } from "../lib/format";
+import { formatBytes, formatDateTime, formatTime } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
 import {
   aiBlock,
@@ -72,7 +73,7 @@ const FIT_RANK = { fits: 0, partly: 1, cpu: 2, unknown: 3 } as const;
 function untilText(until: string | undefined, t: Translate): string | null {
   if (!until) return null;
   const at = Date.parse(until);
-  return Number.isFinite(at) ? t("models.page.loaded.until", "Until {{time}}", { time: new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }) : null;
+  return Number.isFinite(at) ? t("models.page.loaded.until", "Until {{time}}", { time: formatTime(at / 1000) }) : null;
 }
 
 /**
@@ -323,8 +324,7 @@ function ServerSection({
   const t = useT();
   const running = server.state.kind === "running";
   const lamp = serverLamp(server);
-  // "0.0.0.0:11434 and [::]:11434", joined a pair at a time so each language writes its own "and".
-  const listens = (server.exposure?.listens ?? []).reduce((list, address) => (list ? t("models.page.exposure.and", "{{list}} and {{address}}", { list, address }) : address), "");
+  const listens = formatList(server.exposure?.listens ?? []);
   return (
     <Section
       id={`server-${server.provider}`}

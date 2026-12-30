@@ -3,7 +3,8 @@ import { createElement, useCallback, useMemo } from "react";
 import type { DiffLine } from "./ai";
 import { call, engineNames, type AppModel, type EngineInfo, type EngineKind } from "./api";
 import { useEngine } from "./engine";
-import { t, useT } from "./i18n";
+import { useT } from "./i18n";
+import { formatList } from "./lists";
 import { useUi } from "./ui";
 
 /** What an engine does with one setting (`src-tauri/src/portability/facts.rs`). */
@@ -157,9 +158,7 @@ export function blockersOn(reports: PortabilityReport[], column: string): { name
 }
 
 /** "web", "web and api", "web, api and db". */
-export function namesList(list: string[]): string {
-  return list.length < 2 ? (list[0] ?? "") : t("portability.names.list", "{{names}} and {{last}}", { names: list.slice(0, -1).join(", "), last: list[list.length - 1] });
-}
+export const namesList = (list: string[]): string => formatList(list);
 
 /** An engine to switch to: one of this computer's, by kind, or a remote engine. */
 export type SwitchTarget = EngineKind | { remote: string; name: string };

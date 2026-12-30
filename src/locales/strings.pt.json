@@ -486,7 +486,6 @@
 			}
 		},
 		"summary": {
-			"and": "{{rest}} e {{last}}",
 			"apps": {
 				"one": "{{count}} aplicativo com problemas",
 				"other": "{{count}} aplicativos com problemas"
@@ -1548,7 +1547,6 @@
 			"title": "Bake de {{folder}}"
 		},
 		"node": {
-			"and": "{{list}} e {{name}}",
 			"buildsOn": "baseia-se em {{targets}}",
 			"cache": "Cache",
 			"cacheFrom": "De {{cache}}",
@@ -1680,7 +1678,6 @@
 		},
 		"toggle": "Avançado",
 		"why": {
-			"several": "{{kinds}} e {{last}}: {{reason}}",
 			"single": "{{kind}}: {{reason}}"
 		}
 	},
@@ -2884,7 +2881,6 @@
 		"whatChanged": {
 			"content": "conteúdo",
 			"linkTarget": "destino do link",
-			"list": "{{items}} e {{last}}",
 			"owner": "proprietário",
 			"permissions": "permissões",
 			"size": "tamanho",
@@ -3646,9 +3642,6 @@
 			"runtime": "Ambiente de execução",
 			"stack": "Tecnologias"
 		},
-		"joinNames": {
-			"list": "{{names}} e {{last}}"
-		},
 		"noProject": {
 			"chooseAnotherFolder": "Escolher outra pasta…",
 			"containerize": "Conteinerizar {{folder}}",
@@ -4308,7 +4301,6 @@
 				"one": "Adiciona {{count}} recurso: {{features}}.",
 				"other": "Adiciona {{count}} recursos: {{features}}."
 			},
-			"and": "{{rest}} e {{last}}",
 			"builds": "Compila {{dockerfile}}.",
 			"buildsNoCache": "Compila {{dockerfile}} sem o cache.",
 			"initialize": "Executa {{hook}} neste computador primeiro: {{command}}",
@@ -4915,9 +4907,6 @@
 			"inUseCount": {
 				"one": "Em uso por {{count}} contêiner, então permanece",
 				"other": "Em uso por {{count}} contêineres, então permanece"
-			},
-			"names": {
-				"more": "{{names}} e mais {{count}}"
 			},
 			"pinned": "Fixada, então permanece"
 		}
@@ -5724,9 +5713,6 @@
 		"lamp": {
 			"checking": "Verificando"
 		},
-		"listOf": {
-			"joined": "{{items}} e {{last}}"
-		},
 		"manifest": {
 			"bundle": "{{bundle}} em {{path}}, somente leitura",
 			"copied": "Variáveis copiadas",
@@ -5774,10 +5760,6 @@
 			"unsupported": "Sem suporte"
 		},
 		"stoppingSentence": {
-			"andMore": {
-				"one": "{{names}} e mais {{count}}",
-				"other": "{{names}} e mais {{count}}"
-			},
 			"named": {
 				"one": "O contêiner em execução {{list}} para; os que têm política de reinício iniciam de novo.",
 				"other": "Os contêineres em execução {{list}} param; os que têm política de reinício iniciam de novo."
@@ -7419,7 +7401,6 @@
 		}
 	},
 	"gpuStats": {
-		"and": "{{first}} e {{second}}",
 		"caption": "O uso de GPU é o da GPU inteira, compartilhada com tudo o que a usa, medido a cada {{seconds}} segundos enquanto esta guia está aberta.",
 		"chart": {
 			"memory": "Memória da GPU {{index}}",
@@ -7454,7 +7435,6 @@
 				"other": "{{count}} GPUs"
 			},
 			"every": "Todas as GPUs",
-			"list": "{{names}} e {{last}}",
 			"none": "Nenhuma GPU"
 		},
 		"line": {
@@ -7471,7 +7451,6 @@
 			"noGpu": "nenhuma GPU"
 		},
 		"reach": {
-			"both": "{{first}} e {{second}}",
 			"cdiDevices": "dispositivos CDI",
 			"cudaThroughCdi": "CUDA via CDI"
 		},
@@ -7486,7 +7465,6 @@
 	},
 	"gpusPanel": {
 		"apis": {
-			"and": "{{first}} e {{second}}",
 			"label": "Os contêineres podem usar {{apis}}"
 		},
 		"choices": {
@@ -7510,7 +7488,6 @@
 		}
 	},
 	"graphs": {
-		"and": "{{first}} e {{second}}",
 		"condition": {
 			"completed": "depois que terminar",
 			"healthy": "quando íntegro"
@@ -8285,9 +8262,6 @@
 			"stale": "Este relatório é de uma versão anterior da imagem",
 			"staleBody": "A imagem mudou desde a verificação. Verifique-a novamente para obter resultados atuais."
 		},
-		"scannedWith": {
-			"list": "{{rest}} e {{last}}"
-		},
 		"scanner": {
 			"grypeSize": "cerca de 30 MB",
 			"grypeStrength": "Classifica a gravidade pelo CVSS, então costuma marcar mais itens como alta. Uma boa segunda opinião, e funciona em conjunto com os SBOMs do Syft.",
@@ -8349,10 +8323,6 @@
 		"jobTitle": {
 			"rollBack": "Reverter {{reference}}",
 			"update": "Atualizar {{reference}}"
-		},
-		"nameList": {
-			"and": "{{names}} e {{last}}",
-			"more": "{{names}} e mais {{count}}"
 		},
 		"outcomeToast": {
 			"kept": "A imagem anterior é mantida até {{date}} caso você queira reverter.",
@@ -9571,7 +9541,6 @@
 				"one": "O k3s lançou {{versions}}. A tabela do Quayside vai até {{latest}}; atualize o Quayside para executá-la.",
 				"other": "O k3s lançou {{versions}}. A tabela do Quayside vai até {{latest}}; atualize o Quayside para executá-las."
 			},
-			"newerList": "{{all}} e {{next}}",
 			"option": "{{version}}, Kubernetes {{kubernetes}}, {{support}}",
 			"support": "Nessa data, o projeto original para de corrigir bugs e problemas de segurança do Kubernetes {{version}}."
 		}
@@ -10527,8 +10496,7 @@
 		"builtInField": {
 			"level": "O nível, como {{example}}",
 			"message": "A mensagem",
-			"service": "As linhas de um serviço, como {{example}}",
-			"stream": "{{stdout}} ou {{stderr}}"
+			"service": "As linhas de um serviço, como {{example}}"
 		},
 		"suggest": {
 			"entries": {
@@ -10640,7 +10608,6 @@
 				"kubeNoContext": "Uma regra aqui acompanha todos os contêineres nos pods do aplicativo, no contexto que a página Aplicativos mostra. O Quayside avisa quando a regra dispara, aqui e com uma notificação.",
 				"pod": "Uma regra aqui abrange todos os contêineres do pod {{name}}, cada um lido separadamente, então service: corresponde ao nome de um contêiner. Enquanto eles estão em execução, o Quayside acompanha os logs deles em segundo plano e avisa quando a regra dispara, aqui e com uma notificação."
 			},
-			"list": "{{first}} e {{last}}",
 			"loading": "Carregando regras…",
 			"minutes": {
 				"one": "{{count}} minuto",
@@ -11894,7 +11861,6 @@
 				"title": "Nenhum servidor de modelos em execução"
 			},
 			"exposure": {
-				"and": "{{list}} e {{address}}",
 				"copyCommand": "Copiar comando",
 				"listens": "Ele escuta em {{addresses}} e responde sem chave.",
 				"title": "Outros dispositivos na sua rede podem usar {{server}}",
@@ -12440,7 +12406,6 @@
 			"steps": "Etapas do rastreamento de {{source}} para {{target}}",
 			"subject": "{{source}} para {{target}}",
 			"targetHint": "Um nome de contêiner ou serviço, host:porta, ou uma URL http:// ou https://. Adicione /udp para UDP, como dns:53/udp.",
-			"targetPlaceholder": "{{name}}, {{nameAndPort}} ou {{url}}",
 			"title": "Rastrear uma solicitação",
 			"to": "Para",
 			"verdict": {
@@ -12501,9 +12466,6 @@
 			"valid": "Válido",
 			"validFrom": "Válido a partir de {{date}}",
 			"validUntil": "Válido até {{date}}"
-		},
-		"joinNames": {
-			"joined": "{{names}} e {{last}}"
 		},
 		"missingField": {
 			"pacUrl": "Insira o endereço do script de configuração automática, como {{example}}.",
@@ -12612,7 +12574,6 @@
 			"label": "Acesso"
 		},
 		"addresses": "Endereços",
-		"andList": "{{rest}} e {{last}}",
 		"cancel": "Cancelar",
 		"count": {
 			"networks": {
@@ -13112,7 +13073,6 @@
 			},
 			"createButton": "Criar pacote offline…",
 			"databases": {
-				"and": "{{list}} e {{name}}",
 				"offline": {
 					"one": "{{names}} faz varreduras com o banco de dados do pacote e não o atualiza.",
 					"other": "{{names}} fazem varreduras com o banco de dados do pacote e não o atualizam."
@@ -13214,7 +13174,6 @@
 			"imageId": "Um ID de imagem identifica uma imagem que já está no mecanismo.",
 			"label": "Verificar uma imagem",
 			"notAllowed": "Não permitida",
-			"placeholder": "{{first}} ou {{second}}",
 			"signed": "Os contêineres dela iniciam assim que o cosign verifica sua assinatura."
 		},
 		"preview": {
@@ -14445,9 +14404,6 @@
 			"status": "{{status}} em {{engine}}",
 			"title": "Em {{engine}}"
 		},
-		"names": {
-			"list": "{{names}} e {{last}}"
-		},
 		"remote": {
 			"test": "Testar conexão…"
 		},
@@ -14487,7 +14443,6 @@
 			}
 		},
 		"countsText": {
-			"and": "{{items}} e {{last}}",
 			"nothing": "Nada a alterar"
 		},
 		"statusLamp": {
@@ -14728,7 +14683,6 @@
 				"title": "A porta {{port}} está em uso"
 			},
 			"published": {
-				"and": "{{list}} e {{name}}",
 				"body": "Nada mais pode publicá-la enquanto ela estiver ocupada.",
 				"forward": "um encaminhamento de porta para {{resource}}",
 				"sandbox": "a área restrita {{name}}",
@@ -14903,7 +14857,6 @@
 				"one": "{{count}} guia de imagem",
 				"other": "{{count}} guias de imagem"
 			},
-			"list": "{{parts}} e {{last}}",
 			"nothing": "Ainda não adiciona nada",
 			"pages": {
 				"one": "{{count}} página",
@@ -15579,7 +15532,6 @@
 					"one": "Todos os dados deste volume serão excluídos. Isso não pode ser desfeito.",
 					"other": "Todos os dados destes volumes serão excluídos. Isso não pode ser desfeito."
 				},
-				"more": "{{names}} e mais {{count}}",
 				"partial": {
 					"one": "{{deleted}} de {{count}} volume excluído",
 					"other": "{{deleted}} de {{count}} volumes excluídos"
@@ -16275,10 +16227,6 @@
 			"unavailable": "{{engine}} não pode executar áreas restritas aqui",
 			"unread": "O Quayside não conseguiu ler os runtimes do mecanismo."
 		},
-		"join": {
-			"and": "{{a}} e {{b}}",
-			"or": "{{a}} ou {{b}}"
-		},
 		"keysRefusal": {
 			"apple": "Os contêineres da Apple só recebem valores de ambiente como argumentos, que outros programas podem ler, então o Quayside não passa chaves para eles. Em vez disso, autentique o agente dentro da área restrita.",
 			"remote": "As chaves ficam neste computador, então o Quayside não as passa para um mecanismo em outro. Em vez disso, autentique o agente dentro da área restrita."
@@ -16350,7 +16298,6 @@
 			"turnOn": "Ativar em Labs"
 		},
 		"networkSummary": {
-			"more": "{{host}} e mais {{count}}",
 			"noHosts": "Nenhum host",
 			"off": "Sem rede"
 		},
@@ -16852,7 +16799,6 @@
 				"imageUpdate": "De {{volumes}}, antes de atualizar {{image}}.",
 				"other": "De {{volumes}}, {{why}}."
 			},
-			"pair": "{{first}} e {{second}}",
 			"restore": "Restaurar…",
 			"settings": "Configurações",
 			"skipped": {
@@ -18370,7 +18316,6 @@
 		}
 	},
 	"templateLaunch": {
-		"and": "{{a}} e {{b}}",
 		"background": "Executar em segundo plano",
 		"cancel": "Cancelar",
 		"close": "Fechar",
@@ -19789,8 +19734,7 @@
 		},
 		"checkAgain": "Verificar novamente",
 		"engines": {
-			"apple": "contêineres da Apple",
-			"list": "{{engines}} ou {{last}}"
+			"apple": "contêineres da Apple"
 		},
 		"lede": {
 			"both": "O Quayside executa contêineres Linux em {{engines}} e contêineres do Windows no Windows Containers.",

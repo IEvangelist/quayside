@@ -13,6 +13,7 @@ import { call, type EngineErrorPayload, type EngineKind, type PackageChange, typ
 import { formatDateTime, formatRelative } from "./format";
 import { useActiveKind } from "./engine";
 import { t, useT } from "./i18n";
+import { formatList } from "./lists";
 import { publishedText, readUpdates, seconds, updatesKey, type AppliedUpdate, type ImageUpdates, type UpdateCheck } from "./imageUpdateResults";
 import { savePoints } from "./savepoints";
 import { useUi } from "./ui";
@@ -556,12 +557,7 @@ export function useCosign() {
 // ───────────── Updating and rolling back ─────────────
 
 /** "web, worker and 2 more". */
-export function nameList(names: string[], max = 3): string {
-  if (names.length <= max) {
-    return names.length > 1 ? t("imageUpdates.nameList.and", "{{names}} and {{last}}", { names: names.slice(0, -1).join(", "), last: names[names.length - 1] }) : (names[0] ?? "");
-  }
-  return t("imageUpdates.nameList.more", "{{names}} and {{count}} more", { names: names.slice(0, max).join(", "), count: names.length - max });
-}
+export const nameList = (names: string[], max = 3): string => formatList(names, "and", max);
 
 /** What to say once an update or roll back finished. */
 export function outcomeToast(o: UpdateOutcome, rolledBack: boolean): ToastContent {

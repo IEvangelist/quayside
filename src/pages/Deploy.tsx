@@ -219,7 +219,7 @@ export function DeployPage() {
     <div className="page deploy-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("deploy.title", "Deploy")}</PageHeading>
+          <PageHeading icon="deploy">{t("deploy.title", "Deploy")}</PageHeading>
           <span className="page-meta">{t("deploy.withAspire", "with Aspire")}</span>
         </div>
         <div className="header-actions">

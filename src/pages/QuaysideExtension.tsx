@@ -9,6 +9,7 @@ import { Lamp } from "../components/status";
 import { Banner, Button, EmptyState } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDuration, useCalls, type Call } from "../lib/diagnostics";
+import { formatTime } from "../lib/format";
 import { useT, type Translate } from "../lib/i18n";
 import { useTitleSubject } from "../lib/titles";
 import { pageHref, sourceText, stateOf, useQuaysideExtensions, type QuaysideExtension } from "../lib/quaysideExtensions";
@@ -42,7 +43,7 @@ function CallsPanel({ ext }: { ext: QuaysideExtension }) {
         <ol className="qext-call-list">
           {mine.map((c) => (
             <li key={c.id} className="qext-call">
-              <span className="num subtle qext-call-time">{new Date(c.at).toLocaleTimeString()}</span>
+              <span className="num subtle qext-call-time">{formatTime(c.at / 1000, true)}</span>
               <Lamp spec={callLamp(c, t)} />
               <span className="mono truncate qext-call-what" title={c.detail}>
                 {c.detail.slice(prefix.length)}

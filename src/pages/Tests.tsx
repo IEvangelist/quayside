@@ -312,7 +312,7 @@ export function TestsPage() {
     <div className="page tests-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("tests.page.title", "Tests")}</PageHeading>
+          <PageHeading icon="tests">{t("tests.page.title", "Tests")}</PageHeading>
           {data && (
             <span className="page-meta">
               {t("tests.page.list.count", { one: "{{count}} session", other: "{{count}} sessions" }, { count: all.length })}

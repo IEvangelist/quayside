@@ -35,6 +35,19 @@ describe("the English catalog", () => {
     expect(problemsIn(`<T id="a.b" message="Hello {{#b}}there{{/b}}" values={{ b: (x) => x }} />`, `t("a.b", "Hello {{#b}}there{{/b}}")`)).toEqual([]);
   });
 
+  it("refuses a message that only joins a list, since its words and commas stay English in every language", () => {
+    const joined = (id: string) => `${id}: joins a list by hand, so English's "and" and commas show in every language; pass the items to formatList in src/lib/lists.ts`;
+    expect(problemsIn(`t("a.and", "{{rest}} and {{last}}")`, `t("a.or", "{{a}} or {{b}}")`, `t("a.commas", "{{a}}, {{b}}, {{c}}")`, `t("a.oxford", "{{names}}, and {{count}} more")`)).toEqual([
+      joined("a.and"),
+      joined("a.or"),
+      joined("a.commas"),
+      joined("a.oxford"),
+    ]);
+    expect(problemsIn(`t("a.more", { one: "{{names}} and {{count}} more", other: "{{names}} and {{count}} more" }, { count })`)).toEqual([joined("a.more")]);
+    // A pair of facts, and a sentence a translator sees whole, are fine.
+    expect(problemsIn(`t("a.pair", "{{name}}, {{state}}")`, `t("a.sentence", "Deletes its {{workloads}} and {{services}} from {{namespace}}.")`)).toEqual([]);
+  });
+
   it("collects messages inside code attributes, such as an action's button", () => {
     const { messages } = scan(`<Empty action={<Button>{t("a.retry", "Retry")}</Button>} value={t("a.value", "Hello")} />`);
     expect(messages.map((m) => m.id)).toEqual(["a.retry", "a.value"]);

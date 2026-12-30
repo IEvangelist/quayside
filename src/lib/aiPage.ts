@@ -7,6 +7,7 @@ import type { AppModel, BuildRecord, Container, EngineKind, Preflight, ScanRepor
 import { appLamp } from "./apps";
 import type { Call } from "./diagnostics";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import type { Insight, InsightSeverity } from "./insights";
 
 /**
@@ -375,7 +376,7 @@ export function explainSummary(items: ExplainItem[]): string {
     [count(["vulnerability"]), (n) => t("aiPage.summary.vulnerabilities", { one: "{{count}} serious vulnerability", other: "{{count}} serious vulnerabilities" }, { count: n })],
   ];
   const said = parts.filter(([n]) => n > 0).map(([n, text]) => text(n));
-  return said.length <= 1 ? (said[0] ?? "") : t("aiPage.summary.and", "{{rest}} and {{last}}", { rest: said.slice(0, -1).join(", "), last: said.at(-1)! });
+  return formatList(said);
 }
 
 // ───────────── Agents ─────────────

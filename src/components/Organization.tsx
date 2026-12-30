@@ -37,6 +37,7 @@ import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import {
   checkReference,
   INTUNE_NAME,
@@ -118,7 +119,7 @@ export function ImageCheck({ allowlist, engine, signed }: { allowlist: Allowlist
         <Label className="field-label">{t("organization.imageCheck.label", "Check an image")}</Label>
         <Input
           className="input mono"
-          placeholder={t("organization.imageCheck.placeholder", "{{first}} or {{second}}", { first: "redis:7", second: "ghcr.io/contoso/api:1.4" })}
+          placeholder={formatList(["redis:7", "ghcr.io/contoso/api:1.4"], "or")}
           spellCheck={false}
           autoComplete="off"
         />
@@ -942,7 +943,7 @@ export function OfflineBundles({ status }: { status: OrgStatus }) {
             {t(
               "organization.bundles.databases.offline",
               { one: "{{names}} scans with the bundle's database and doesn't update it.", other: "{{names}} scan with the bundle's database and don't update it." },
-              { count: status.offlineDatabases.length, names: status.offlineDatabases.reduce((list, name) => t("organization.bundles.databases.and", "{{list}} and {{name}}", { list, name })) },
+              { count: status.offlineDatabases.length, names: formatList(status.offlineDatabases) },
             )}
           </span>
           <Button size="sm" variant="quiet" onPress={() => void release()}>

@@ -3,7 +3,7 @@ import { BellRing, Pencil, Plus, Trash2, Unplug, Webhook } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Dialog, Form, Heading, Input, Label, Modal, ModalOverlay, Switch, Text, TextField } from "react-aria-components";
 import { Link } from "react-router";
-import { formatRelative } from "../../lib/format";
+import { formatDateTime, formatRelative, formatTime } from "../../lib/format";
 import { T, useT, type Translate } from "../../lib/i18n";
 import {
   ALERTS_KEY,
@@ -49,7 +49,7 @@ function titleOf(target: AlertTarget, t: Translate): string {
   }
 }
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const clock = (ms: number) => formatTime(ms / 1000);
 
 function useDebounced<T>(value: T, ms: number): T {
   const [settled, setSettled] = useState(value);
@@ -192,8 +192,8 @@ function Editor({
   let previewText: ReactNode = null;
   const p = preview.data;
   if (p && p.from != null && p.to != null) {
-    const span = { from: clock.format(p.from), to: clock.format(p.to) };
-    const times = p.firings.map((at) => clock.format(at));
+    const span = { from: clock(p.from), to: clock(p.to) };
+    const times = p.firings.map(clock);
     previewText =
       p.count === 0
         ? t(
@@ -455,7 +455,7 @@ function RuleRow({ rule, on, now, onEdit, onView, onFail }: { rule: AlertRuleVie
         <ul className="alert-firings">
           {fired.map((f) => (
             <li key={f.at}>
-              <span className="alert-firing-time" title={new Date(f.at).toLocaleString()}>
+              <span className="alert-firing-time" title={formatDateTime(f.at / 1000)}>
                 {formatRelative(f.at / 1000, now)}
               </span>
               <span className="alert-firing-text">{firingSentence(f)}</span>

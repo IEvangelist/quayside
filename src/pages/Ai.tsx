@@ -623,7 +623,7 @@ export function AiPage() {
     <div className="page ai-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("ai.page.title", "AI")}</PageHeading>
+          <PageHeading icon="ai">{t("ai.page.title", "AI")}</PageHeading>
           <StateMeta readiness={readiness} />
         </div>
       </header>

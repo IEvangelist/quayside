@@ -6,6 +6,7 @@ import { Button as AriaButton, Checkbox, Input, ListBox, ListBoxItem, Popover, S
 import { api, type BuildSpec, type CacheOption, type EngineInfo } from "../lib/api";
 import { cacheProblem, unsupportedReason } from "../lib/buildkit";
 import { T, t, useT } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { Button, IconButton } from "./ui";
 
 type Stored = "local" | "registry";
@@ -150,11 +151,7 @@ function Why({ why }: { why: Map<string, string[]> }) {
       {[...why].map(([reason, labels]) => (
         <p key={reason} className="netc-why">
           <Ban size={14} aria-hidden="true" />
-          <span>
-            {labels.length < 2
-              ? t("buildAdvanced.why.single", "{{kind}}: {{reason}}", { kind: labels[0] ?? "", reason })
-              : t("buildAdvanced.why.several", "{{kinds}} and {{last}}: {{reason}}", { kinds: labels.slice(0, -1).join(", "), last: labels[labels.length - 1], reason })}
-          </span>
+          <span>{t("buildAdvanced.why.single", "{{kind}}: {{reason}}", { kind: formatList(labels), reason })}</span>
         </p>
       ))}
     </div>

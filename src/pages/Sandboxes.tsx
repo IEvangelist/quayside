@@ -18,6 +18,7 @@ import { useActiveKind, useEngine } from "../lib/engine";
 import { useFeature } from "../lib/features";
 import { formatRelative } from "../lib/format";
 import { T, t, useT } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { MCP_AGENTS, MCP_POLICIES_KEY, MCP_POLICY_LEVELS, mcpPolicyLevel, useMcpPolicies, useMcpStatus } from "../lib/mcp";
 import { isMicrovm, machineSummary, MICROVM_DEFAULTS, useMicrovmSetup, type MicrovmSetup } from "../lib/microvm";
 import { mcpDefault, usePolicy } from "../lib/policy";
@@ -56,9 +57,9 @@ import {
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
 
-/** "A or B or C" and "A and B", with the word in the window's language. */
-const orList = (items: string[]) => (items.length ? items.reduce((a, b) => t("sandboxes.join.or", "{{a}} or {{b}}", { a, b })) : "");
-const andList = (items: string[]) => (items.length ? items.reduce((a, b) => t("sandboxes.join.and", "{{a}} and {{b}}", { a, b })) : "");
+/** "A, B or C" and "A and B", in the window's language. */
+const orList = (items: string[]) => formatList(items, "or");
+const andList = (items: string[]) => formatList(items);
 
 function sandboxLamp(s: Sandbox): LampSpec {
   if (s.status === "otherEngine") return { tone: "idle", label: t("sandboxes.lamp.otherEngine", "On {{engine}}", { engine: engineNames[s.engine] }), icon: Unplug };
@@ -1039,7 +1040,7 @@ export function SandboxesPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("sandboxes.page.title", "Sandboxes")}</PageHeading>
+          <PageHeading icon="sandboxes">{t("sandboxes.page.title", "Sandboxes")}</PageHeading>
           {sandboxes.data && <span className="page-meta">{t("sandboxes.page.count", { one: "{{count}} sandbox", other: "{{count}} sandboxes" }, { count: list.length })}</span>}
         </div>
         <div className="header-actions">

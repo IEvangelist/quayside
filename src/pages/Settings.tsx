@@ -177,7 +177,7 @@ export function SettingsPage() {
     <div className="page">
       <header className="page-header" ref={header}>
         <div className="page-title">
-          <PageHeading>{t("settings.title", "Settings")}</PageHeading>
+          <PageHeading icon="settings">{t("settings.title", "Settings")}</PageHeading>
         </div>
         <SearchFilter label={t("settings.search.label", "Search settings")} value={query} onChange={setQuery} placeholder={t("settings.search.placeholder", "Search settings…")} />
       </header>

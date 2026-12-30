@@ -7,6 +7,7 @@
  */
 import { call } from "./api";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 
 // ───────────── Tokens ─────────────
 
@@ -325,7 +326,7 @@ const timePresets = (): [string, string][] => [
 const builtInFields = (): { name: string; detail: string; insert: string }[] => [
   { name: "level", detail: t("logquery.builtInField.level", "Its level, such as {{example}}", { example: "level>=warn" }), insert: "level>=" },
   { name: "message", detail: t("logquery.builtInField.message", "Its message"), insert: "message:" },
-  { name: "stream", detail: t("logquery.builtInField.stream", "{{stdout}} or {{stderr}}", { stdout: "stdout", stderr: "stderr" }), insert: "stream:" },
+  { name: "stream", detail: formatList(["stdout", "stderr"], "or"), insert: "stream:" },
 ];
 
 /** Suggestions for where the caret is, from the fields and values the view's entries have. */

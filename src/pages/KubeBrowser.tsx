@@ -542,7 +542,7 @@ export function KubeBrowserPage() {
       <header className="page-header">
         <div className="page-title">
           {/* i18n-ignore: a product name */}
-          <PageHeading>Kubernetes</PageHeading>
+          <PageHeading icon="kubernetes">Kubernetes</PageHeading>
         </div>
         <div className="header-actions">
           <KubeControls />

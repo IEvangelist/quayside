@@ -83,6 +83,7 @@ import {
   containerInspect,
   containerList,
   containerStats,
+  createVolume,
   defOf,
   engines,
   mountsFor,
@@ -866,7 +867,11 @@ export const handlers: Record<string, Handler> = {
     setPin(a.reference, false);
     return null;
   },
-  volume_create: (a) => a.name,
+  volume_create: (a) => {
+    const name = createVolume(String(a.name));
+    changed("volume", "create", name, name);
+    return name;
+  },
   prune: (a) => (a.target === "buildCache" ? "Total reclaimed space: 1.131GB" : "Total reclaimed space: 0B"),
   image_tag: noop,
   image_history: (a) => {

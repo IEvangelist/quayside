@@ -48,6 +48,6 @@ const lists: Record<string, () => Volume[]> = {
 const listed = (base: Volume[]) => [...lists[scenario]!(), ...base.filter((v) => v.name === "shop_pgdata")];
 
 export const wraps: Record<string, (base: Handler) => Handler> = {
-  volumes_list: (base) => async (args) => (scenario in lists ? listed((await base(args)) as Volume[]) : base(args)),
+  volumes_list: (base) => async (args) => (Object.hasOwn(lists, scenario) ? listed((await base(args)) as Volume[]) : base(args)),
   networks_list: (base) => async (args) => (scenario === `${id}-networks` ? [...((await base(args)) as Network[]), ...leftNetworks] : base(args)),
 };

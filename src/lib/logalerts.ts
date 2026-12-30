@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import type { LampSpec } from "../components/status";
 import { call, type EngineKind } from "./api";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import { bindListener } from "./listen";
 import type { QueryScope } from "./logquery";
 
@@ -274,10 +275,7 @@ export function followingWords(rule: AlertRuleView): string {
 }
 
 /** Names as a sentence lists them: "a", "a and b", "a, b and c". */
-export function list(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return t("logs.alerts.list", "{{first}} and {{last}}", { first: items.slice(0, -1).join(", "), last: items[items.length - 1] });
-}
+export const list = (items: string[]): string => formatList(items);
 
 /** How long a firing keeps a rule marked as fired. */
 export const FIRED_RECENTLY_MS = 60 * 60_000;

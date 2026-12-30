@@ -263,6 +263,14 @@ export function scanSource(file, code) {
 
 const placeholders = (text) => [...text.matchAll(TOKEN)].map((m) => `${m[1]}${m[2]}`);
 
+/**
+ * A message that only joins placeholders, such as "{{rest}} and {{last}}" or "{{names}} and {{count}}
+ * more": code that fills it joins a list by hand, which leaves English's words and commas in every
+ * language. Two placeholders with a comma alone, such as "{{name}}, {{state}}", are a pair, not a list.
+ */
+const JOINED = /^\{\{\w+\}\}(?:(?:, | and | or |, and |, or )\{\{\w+\}\})+(?: more)?$/;
+const joinsByHand = (text) => JOINED.test(text) && (/ (?:and|or) /.test(text) || placeholders(text).length > 2);
+
 /** Problems with one message on its own: its id, its forms and its placeholders. */
 function messageProblems({ id, message }) {
   const out = [];
@@ -270,6 +278,7 @@ function messageProblems({ id, message }) {
   if (id.split(".").some((s) => FORM_KEY.test(s))) out.push(`${id}: no part of an id can be a plural form (zero, one, two, few, many, other)`);
   const texts = typeof message === "string" ? [message] : Object.values(message);
   if (typeof message !== "string" && !("other" in message)) out.push(`${id}: plural and select forms need "other"`);
+  if (texts.some(joinsByHand)) out.push(`${id}: joins a list by hand, so English's "and" and commas show in every language; pass the items to formatList in src/lib/lists.ts`);
   for (const text of texts) {
     const open = [];
     for (const token of placeholders(text)) {

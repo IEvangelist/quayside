@@ -17,7 +17,7 @@ import { ActionMenu, Banner, Button, EmptyState, FormDialog, IconButton, SearchF
 import { api, type EngineErrorPayload, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useActiveKindOrNull } from "../lib/engine";
-import { formatBytes } from "../lib/format";
+import { formatBytes, formatCompact as compact, formatDate } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { registryRefusal, useAllowlist, useRefusal, type Refusal } from "../lib/org";
 import { useImages } from "../lib/queries";
@@ -26,7 +26,6 @@ import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 import { Lamp } from "../components/status";
-import { formatLocale } from "../lib/locale";
 import { T, useT, type Translate } from "../lib/i18n";
 import { fitLamp, fitWord, tagFit, useWindowsHost, useWindowsOn, type HostFit } from "../lib/windowsContainers";
 
@@ -118,8 +117,8 @@ const popular = (t: Translate): Record<Registry, { name: string; description: st
 
 const GHCR_EXAMPLES = ["dotnet", "linuxserver", "home-assistant", "github"];
 
-/** "12K", "3.4M", in the window's language. */
-const compact = (n: number) => new Intl.NumberFormat(formatLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
+/** A registry's ISO time as a date in the window's language. */
+const day = (iso: string) => formatDate(Date.parse(iso) / 1000);
 
 /** Names as people write them: Docker Hub's official images drop "library/". */
 const display = (name: string) => name.replace(/^library\//, "");
@@ -279,7 +278,7 @@ export function ExplorePage() {
     <div className="page explore-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("explore.title", "Explore")}</PageHeading>
+          <PageHeading icon="explore">{t("explore.title", "Explore")}</PageHeading>
           <span className="page-meta">{t("explore.imagesOnPublicRegistries", "Images on public registries and your own")}</span>
         </div>
       </header>
@@ -601,7 +600,7 @@ function TagDetail({ reference, field }: { reference: string; field: "size" | "c
   const [ref, near] = useNearView<HTMLSpanElement>();
   const details = useQuery({ queryKey: ["explore", "tagDetails", reference], queryFn: () => api.registryTagDetails(reference), enabled: near, staleTime: 30 * 60_000, retry: false });
   const d = details.data;
-  const value = field === "size" ? (d?.size != null ? formatBytes(d.size) : null) : d?.created ? new Date(d.created).toLocaleDateString() : d?.reproducible ? t("explore.tagDetail.notRecorded", "Not recorded") : null;
+  const value = field === "size" ? (d?.size != null ? formatBytes(d.size) : null) : d?.created ? day(d.created) : d?.reproducible ? t("explore.tagDetail.notRecorded", "Not recorded") : null;
   const title = details.error
     ? details.error.message
     : d
@@ -736,7 +735,7 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
                         <Cell>
                           {tag.updated ? (
                             <span className="muted num" title={tag.updated}>
-                              {new Date(tag.updated).toLocaleDateString()}
+                              {day(tag.updated)}
                             </span>
                           ) : (
                             <TagDetail reference={ref(tag)} field="created" />
@@ -848,7 +847,7 @@ export function ExploreRepoPage() {
                 </MetaItem>
               )}
               {r?.pulls != null && <MetaItem>{t("explore.repo.pulls", "{{pulls}} pulls", { pulls: compact(r.pulls) })}</MetaItem>}
-              {r?.updated && <MetaItem title={r.updated}>{t("explore.repo.updated", "Updated {{date}}", { date: new Date(r.updated).toLocaleDateString() })}</MetaItem>}
+              {r?.updated && <MetaItem title={r.updated}>{t("explore.repo.updated", "Updated {{date}}", { date: day(r.updated) })}</MetaItem>}
               {local.length > 0 && (
                 <MetaItem>
                   <Link className="cell-link" href={`/images/${encodeURIComponent(`${local[0].repository}:${local[0].tag}`)}`}>

@@ -18,6 +18,7 @@ import {
   type GpuReading,
 } from "../lib/gpus";
 import { useT } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { platform } from "../lib/platform";
 import { Chart } from "./Inspect";
 
@@ -81,7 +82,7 @@ export function GpuStats({ container }: { container: Container }) {
   const region = t("gpuStats.region", "GPU use");
   if (!nvidia) {
     const names = host.data.gpus.map((g) => t("gpuStats.gpuName", "the {{name}}", { name: g.name }));
-    const which = names.length ? names.reduce((first, second) => t("gpuStats.and", "{{first}} and {{second}}", { first, second })) : "";
+    const which = formatList(names);
     const busy = t(
       "gpuStats.noNvidia",
       {

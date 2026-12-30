@@ -32,7 +32,7 @@ import { api, type OciEntry, type Referrer, type ReferrerCategory, type Referrer
 import { useActivity } from "../lib/activity";
 import { type ColumnSpec, useColumnLayout } from "../lib/columns";
 import { useActiveKind } from "../lib/engine";
-import { formatBytes, shortId } from "../lib/format";
+import { formatBytes, formatDate, formatDateTime, shortId } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { Lamp } from "../components/status";
@@ -431,7 +431,7 @@ const referrerColumnsFor = (t: Translate): readonly Column<ReferrerRow>[] => [
     keep: true,
     render: (r) => (
       <span className="muted num" title={r.referrer.created ?? undefined}>
-        {r.referrer.created ? new Date(r.referrer.created).toLocaleDateString() : "—"}
+        {r.referrer.created ? formatDate(Date.parse(r.referrer.created) / 1000) : "—"}
       </span>
     ),
   },
@@ -750,7 +750,7 @@ function ManifestPage({ reference }: { reference: string }) {
             )}
             {created && (
               <Fact icon={Calendar} label={t("explore.manifest.manifestPage.created", "Created")}>
-                <span title={created}>{new Date(created).toLocaleString()}</span>
+                <span title={created}>{formatDateTime(Date.parse(created) / 1000)}</span>
               </Fact>
             )}
             {base && (

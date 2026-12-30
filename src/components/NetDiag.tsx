@@ -38,6 +38,7 @@ import {
 import { useSearchParams } from "react-router";
 import { useActivity } from "../lib/activity";
 import { T, t, useT } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import {
   countFindings,
   formatProbeTime,
@@ -585,7 +586,7 @@ function BetweenContainers({
           <div className="combo">
             <Input
               className="input mono"
-              placeholder={t("netDiagPanel.trace.targetPlaceholder", "{{name}}, {{nameAndPort}} or {{url}}", { name: "db", nameAndPort: "db:5432", url: "http://web/health" })}
+              placeholder={formatList(["db", "db:5432", "http://web/health"], "or")}
               spellCheck={false}
               autoComplete="off"
             />

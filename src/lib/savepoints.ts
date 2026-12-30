@@ -8,6 +8,7 @@ import { call, type EngineKind } from "./api";
 import { useActivity } from "./activity";
 import { formatBytes } from "./format";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import { bindListener } from "./listen";
 
 /**
@@ -351,12 +352,7 @@ export function takenToast(e: TakenEvent): { tone: "ok" | "warn"; title: string;
     };
   }
   const names = e.taken.map((p) => p.volume);
-  const volumes =
-    names.length === 1
-      ? names[0]
-      : names.length === 2
-        ? t("savepoints.taken.pair", "{{first}} and {{second}}", { first: names[0], second: names[1] })
-        : t("savepoints.taken.volumes", "{{count}} volumes", { count: names.length });
+  const volumes = names.length < 3 ? formatList(names) : t("savepoints.taken.volumes", "{{count}} volumes", { count: names.length });
   const restore = e.taken.length > 1 && e.group ? `restore=${encodeURIComponent(e.group)}&group=1` : `restore=${encodeURIComponent(e.taken[0].id)}`;
   // Quayside takes save points on its own before these three; any other trigger reads as its row does.
   const description = t(

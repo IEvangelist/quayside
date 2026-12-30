@@ -3,6 +3,7 @@ import { call, type ProposedWatchRule } from "./api";
 import type { DiffLine } from "./ai";
 import type { DockerfileFinding, DockerfileStage } from "./craft";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 
 /**
  * Containerize a Folder (src-tauri/src/craft/scaffold): Quayside reads a project folder, says what
@@ -169,10 +170,7 @@ export const STATE_WORDS: Record<FileState, string> = {
 };
 
 /** "Dockerfile, .dockerignore and compose.yaml". */
-export function joinNames(names: readonly string[]) {
-  if (names.length <= 1) return names.join("");
-  return t("containerize.joinNames.list", "{{names}} and {{last}}", { names: names.slice(0, -1).join(", "), last: names[names.length - 1] });
-}
+export const joinNames = (names: readonly string[]) => formatList(names);
 
 /** What Write Files does with each file: write new ones, replace changed ones only once their diff is shown, and leave ones already there. */
 export function writePlan(files: readonly Pick<ProposedFile, "name" | "state">[]) {

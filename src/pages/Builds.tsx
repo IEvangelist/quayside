@@ -41,7 +41,7 @@ import { ActionMenu, Banner, Button, EmptyState, IconButton, SearchFilter, Skele
 import { api, type BakeOrigin, type BuildProgress, type BuildRecord, type BuildSpec, type BuildStatus, type BuildStep, type CacheOption, type EngineKind } from "../lib/api";
 import { useActivity, useJobs } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
-import { formatBytes } from "../lib/format";
+import { formatBytes, formatDateTime } from "../lib/format";
 import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
@@ -134,7 +134,7 @@ function relative(t: Translate, ms: number, now: number) {
   return t("builds.ago.days", { one: "{{count}} day ago", other: "{{count}} days ago" }, { count: Math.round(s / 86_400) });
 }
 
-const absolute = (ms: number) => new Date(ms).toLocaleString();
+const absolute = (ms: number) => formatDateTime(ms / 1000);
 
 /** Ticks while something is running, so live durations count up. */
 function useNow(live: boolean) {
@@ -302,7 +302,7 @@ export function BuildsPage() {
       )}
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("builds.title", "Builds")}</PageHeading>
+          <PageHeading icon="builds">{t("builds.title", "Builds")}</PageHeading>
           {data && <span className="page-meta">{t("builds.count", { one: "{{count}} build", other: "{{count}} builds" }, { count: all.length })}</span>}
         </div>
         <div className="header-actions">

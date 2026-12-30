@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatCount } from "../lib/format";
 import { dockerTakes, healthWord, tidyUpstream, usageSentence, withMirror, withMirrorMoved, withoutMirror, type MirrorHealth, type MirrorUsage, type SavedRegistry } from "../lib/mirrors";
 
 const GCR = "https://mirror.gcr.io";
@@ -51,7 +52,7 @@ describe("words", () => {
 
   it("counts reads, one or many, and says nothing before the first", () => {
     expect(usageSentence({ ...none, served: 1, lastServedMs: now - 120_000 }, now, ago)).toBe("Served 1 read for Quayside, the last 2 min. ago.");
-    expect(usageSentence({ ...none, served: 1214 }, now, ago)).toBe(`Served ${(1214).toLocaleString()} reads for Quayside.`);
+    expect(usageSentence({ ...none, served: 1214 }, now, ago)).toBe(`Served ${formatCount(1214)} reads for Quayside.`);
     expect(usageSentence(none, now, ago)).toBeNull();
   });
 

@@ -10,7 +10,7 @@ import { useActivity } from "../lib/activity";
 import { engineNames, type EngineErrorPayload } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime } from "../lib/format";
-import { formatList } from "../lib/lists";
+import { formatList, formatListParts } from "../lib/lists";
 import { T, useT, type Translate } from "../lib/i18n";
 import { credentialStore } from "../lib/platform";
 import {
@@ -230,7 +230,7 @@ function LaunchForm({
       {t("templateLaunch.license.link", "the {{name}}", { name: l.name })}
     </a>
   ));
-  const licenses = licenseLinks.length ? licenseLinks.reduce((a, b) => <T id="templateLaunch.and" message="{{a}} and {{b}}" values={{ a, b }} />) : null;
+  const licenses = licenseLinks.length ? formatListParts(licenseLinks) : null;
 
   return (
     <form

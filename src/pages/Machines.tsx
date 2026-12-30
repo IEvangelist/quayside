@@ -245,7 +245,7 @@ function MachinesOff({ feature }: { feature: Feature | undefined }) {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("machines.page.title", "Machines")}</PageHeading>
+          <PageHeading icon="machines">{t("machines.page.title", "Machines")}</PageHeading>
         </div>
       </header>
       <EmptyState
@@ -563,7 +563,7 @@ function MachinesOn() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("machines.page.title", "Machines")}</PageHeading>
+          <PageHeading icon="machines">{t("machines.page.title", "Machines")}</PageHeading>
           {data && (
             <span className="page-meta">
               {t("machines.page.list.count", { one: "{{count}} machine", other: "{{count}} machines" }, { count })}

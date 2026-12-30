@@ -59,6 +59,7 @@ import {
 import { useActiveKind } from "../lib/engine";
 import { useFeature } from "../lib/features";
 import { T, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import type { AlertTarget } from "../lib/logalerts";
 import { useConfirmedMissing } from "../lib/queries";
 import { ServicesTable } from "./Apps";
@@ -777,14 +778,12 @@ function planItems(t: Translate, dev: DevContainerApp, created: boolean, noCache
   if (c?.features.length) {
     items.push({
       icon: Puzzle,
-      text: t("devContainer.plan.adds", { one: "Adds {{count}} feature: {{features}}.", other: "Adds {{count}} features: {{features}}." }, { count: c.features.length, features: c.features.map((f) => featureName(f.id)).join(", ") }),
+      text: t("devContainer.plan.adds", { one: "Adds {{count}} feature: {{features}}.", other: "Adds {{count}} features: {{features}}." }, { count: c.features.length, features: formatList(c.features.map((f) => featureName(f.id))) }),
     });
   }
   const inside = c?.lifecycle.filter((h) => !h.onHost && h.hook !== "postAttachCommand") ?? [];
   if (inside.length) {
-    const names = inside.map((h) => h.hook);
-    const hooks = names.length > 1 ? t("devContainer.plan.and", "{{rest}} and {{last}}", { rest: names.slice(0, -1).join(", "), last: names[names.length - 1] }) : names[0];
-    items.push({ icon: Workflow, text: t("devContainer.plan.runs", "Runs {{hooks}} in the new container.", { hooks }) });
+    items.push({ icon: Workflow, text: t("devContainer.plan.runs", "Runs {{hooks}} in the new container.", { hooks: formatList(inside.map((h) => h.hook)) }) });
   }
   items.push({ icon: FolderOpen, tone: "ok", text: t("devContainer.plan.leavesFolder", "Leaves your folder as it is.") });
   return items;

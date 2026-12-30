@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { call } from "./api";
 import { t } from "./i18n";
 import { bindListener } from "./listen";
+import { formatList } from "./lists";
 import { formatLocale } from "./locale";
 import { POLICY_EVENT } from "./policy";
 
@@ -176,10 +177,7 @@ export function missingField(s: NetworkSettings): string | null {
 }
 
 /** "Docker Hub and GitHub Container Registry", in a sentence. */
-export function joinNames(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return t("network.joinNames.joined", "{{names}} and {{last}}", { names: names.slice(0, -1).join(", "), last: names[names.length - 1] });
-}
+export const joinNames = (names: string[]): string => formatList(names);
 
 /** How the usual addresses connect, grouped: "Docker Hub and GitHub Container Registry connect through proxy:8080. Quayside updates connect directly." */
 export function routeSentence(routes: NetworkRoute[]): string {
