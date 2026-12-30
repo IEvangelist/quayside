@@ -1235,11 +1235,16 @@ const READY_WAIT: Duration = Duration::from_secs(240);
 /// Answers in a row, a second apart, that count as the API server answering steadily.
 const STEADY_ANSWERS: usize = 4;
 
-/// Waits until `want` nodes are Ready, pods can be made in `default`, and the API server says it's
-/// ready, and keeps saying so, through the kubeconfig's address. Right after a start, k3s lists
-/// the nodes it had before it stopped as soon as it first answers, then can drop connections for
-/// a moment while it finishes starting (its serving certificate changes when its address has), so
-/// one answer isn't enough.
+/// The longest the API server gets to answer steadily once the nodes are Ready.
+const STEADY_WAIT: Duration = Duration::from_secs(30);
+
+/// Waits until `want` nodes are Ready, pods can be made in `default`, and the API server answers
+/// steadily through the kubeconfig's address. Right after a start, k3s lists the nodes it had
+/// before it stopped as soon as it first answers, then can drop connections for a moment while it
+/// finishes starting (its serving certificate changes when its address has), so one answer isn't
+/// enough. It asks for `/version`, which doesn't wait on k3s's own checks: on Podman, `/readyz`
+/// didn't answer four times in a row within 4 minutes of a restart, while the cluster worked. When
+/// the answers aren't steady after `STEADY_WAIT`, the start goes on, as it did before it waited.
 async fn wait_nodes(k: &super::Kubectl, want: usize, token: &CancellationToken, log: Log<'_>) -> EngineResult<usize> {
     let started = Instant::now();
     let mut said = 0;
@@ -1262,20 +1267,17 @@ async fn wait_nodes(k: &super::Kubectl, want: usize, token: &CancellationToken, 
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     };
-    let readyz = || {
+    let answers = || {
         let waited = started.elapsed().as_secs();
         if waited / 15 > said {
             said = waited / 15;
             log(format!("{ready} of {want} nodes Ready; waiting for the API server ({waited}s)…"));
         }
-        async move { k.run(super::args(["get", "--raw", "/readyz"]), QUERY_TIMEOUT).await.is_ok() }
+        async move { k.run(super::args(["get", "--raw", "/version"]), QUERY_TIMEOUT).await.is_ok() }
     };
-    if !answers_steadily(readyz, STEADY_ANSWERS, Duration::from_secs(1), READY_WAIT.saturating_sub(started.elapsed()), token).await? {
-        let s = if ready == 1 { "" } else { "s" };
-        return Err(EngineError::Command {
-            message: format!("{ready} node{s} Ready, but the API server didn't answer steadily within 4 minutes."),
-            detail: None,
-        });
+    let within = READY_WAIT.saturating_sub(started.elapsed()).min(STEADY_WAIT);
+    if !answers_steadily(answers, STEADY_ANSWERS, Duration::from_secs(1), within, token).await? {
+        log(format!("{ready} of {want} nodes Ready; the API server isn't answering steadily yet, so going on."));
     }
     Ok(ready)
 }
