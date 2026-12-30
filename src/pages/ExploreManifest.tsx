@@ -598,7 +598,7 @@ function RefChip({ tag, digest }: { tag: string | null; digest: string | null })
 function ManifestPage({ reference }: { reference: string }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("", "view");
   const engine = useActiveKind();
   const { pull } = useActivity();
   const { setActivityOpen } = useUi();

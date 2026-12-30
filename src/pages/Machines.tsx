@@ -842,7 +842,7 @@ function MachineDetail({ overview, machine, onGone }: { overview: MachinesOvervi
   const navigate = useNavigate();
   const { notify } = useActivity();
   const [params, setParams] = useSearchParams();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("snapshots");
   const runs = useMachineRuns();
   const { act, pending } = useAct();
   const [dialog, setDialog] = useState<MachineDialog | null>(null);

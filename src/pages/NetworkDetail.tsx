@@ -125,7 +125,7 @@ export function NetworkDetailPage() {
   const remove = useRemove("network");
   const { confirm } = useUi();
   const { notify } = useActivity();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("containers");
   const [connecting, setConnecting] = useState(false);
   const members = useQuery({ queryKey: [engine, "networks", "members", name], queryFn: () => api.networkMembers(engine, name), staleTime: 5_000 });
   const disconnect = useMutation({
@@ -251,7 +251,7 @@ export function NetworkDetailPage() {
             </>
           }
         />
-        <Facts label={t("networkDetail.facts.label", "About {{name}}", { name })}>
+        <Facts fold label={t("networkDetail.facts.label", "About {{name}}", { name })}>
           <Fact icon={Route} label={t("networkDetail.facts.subnet", "Subnet")} wide={(summary?.subnets.length ?? 0) > 1}>
             {summary?.subnets.length ? (
               summary.subnets.map((s) => (

@@ -802,7 +802,7 @@ export function ExploreRepoPage() {
   const engine = useActiveKind();
   const { pull } = useActivity();
   const { setActivityOpen } = useUi();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("overview");
   const [running, setRunning] = useState<string | null>(null);
   const info = useQuery({ queryKey: ["explore", "info", name], queryFn: () => api.repositoryInfo(name), enabled: !!name, staleTime: 5 * 60_000, retry: false });
   const local = useLocal(name);

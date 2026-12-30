@@ -1028,7 +1028,7 @@ export function AppDetailPage() {
   const name = decodeURIComponent(raw);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("graph");
   const actions = useAppActions();
   const apps = useApps();
   const app = apps.data?.find((a) => a.name === name);
@@ -1197,7 +1197,6 @@ export function AppDetailPage() {
             </>
           }
         />
-        <PortabilityChips name={name} file={app.missing ? null : app.file} />
         {explain.panel}
         {harden.panel}
         <AppSavePointDialog
@@ -1207,7 +1206,7 @@ export function AppDetailPage() {
           isOpen={saving}
           onClose={() => setSaving(false)}
         />
-        <Facts label={t("apps.detail.about", "About {{name}}", { name })}>
+        <Facts fold label={t("apps.detail.about", "About {{name}}", { name })} before={<PortabilityChips name={name} file={app.missing ? null : app.file} />}>
           {app.file && (
             <Fact icon={FileText} label={t("apps.detail.composeFile", "Compose file")} wide action={<CopyButton value={app.file} label={t("apps.detail.copyComposeFilePath", "Copy compose file path")} />}>
               <span className="mono truncate fact-line" title={app.file} translate="no">

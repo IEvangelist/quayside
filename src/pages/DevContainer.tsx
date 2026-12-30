@@ -79,7 +79,7 @@ export function DevContainerPage() {
   const key = decodeURIComponent(raw);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("overview");
   const engine = useActiveKind();
   const list = useDevContainers();
   const dev = list.data?.find((d) => d.devcontainer.key === key);
@@ -196,7 +196,7 @@ export function DevContainerPage() {
             </>
           }
         />
-        <Facts label={t("devContainer.about", "About {{name}}", { name: dev.name })}>
+        <Facts fold label={t("devContainer.about", "About {{name}}", { name: dev.name })}>
           <Fact icon={FolderOpen} label={t("devContainer.folder", "Folder")} wide action={<CopyButton value={info.folder} label={t("devContainer.copyFoldersPath", "Copy the folder's path")} />}>
             <span className="mono truncate fact-line" title={info.folder} translate="no">
               {info.folder}

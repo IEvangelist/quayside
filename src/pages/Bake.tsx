@@ -343,7 +343,7 @@ export function BakePage() {
   const { cancel, notify } = useActivity();
   const startBake = useStartBake();
   const { openBuild } = useUi();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("graph");
   const folder = params.get("folder") ?? "";
   const files = params.getAll("file");
   const filesKey = files.join("\u0000");

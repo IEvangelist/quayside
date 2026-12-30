@@ -16,7 +16,9 @@ import preferencesLanguage from "./fixtures/v0.12.0/preferences-language.json";
 import compactWhenIdle from "./fixtures/v0.12.0/wsl-compact-when-idle.json";
 import sidebarLayout from "./fixtures/v0.12.0/sidebar-layout.json";
 import preferencesSingleKeys from "./fixtures/v0.12.1/preferences-single-keys.json";
+import detailFocus from "./fixtures/v0.13.1/detail-focus.json";
 import { sanitizeSidebarLayout } from "../lib/sidebarLayout";
+import { DETAIL_FOCUS_KEY, savedDetailFocus } from "../lib/detailFocus";
 import { RECENT_DOCKERFILES_KEY, recentDockerfiles as savedDockerfiles } from "../lib/craft";
 import { BROWSER_PORTS_KEY, chosenWebPort, reloadBrowserPorts, savedBrowserPorts } from "../lib/endpoints";
 import { defaultPreferences, sanitizePreferences } from "../lib/preferences";
@@ -122,5 +124,14 @@ describe("state saved by earlier versions", () => {
   it("keeps the sidebar groups 0.12.0 folded and the pages it hid, and drops what isn't a name", () => {
     expect(sanitizeSidebarLayout(sidebarLayout)).toEqual(sidebarLayout);
     expect(sanitizeSidebarLayout({ collapsed: "workflows", hidden: ["/tests", 3, null] })).toEqual({ collapsed: [], hidden: ["/tests"] });
+  });
+
+  it("keeps the tabs 0.13.1 left in focus mode, and drops what isn't one", () => {
+    store.set(DETAIL_FOCUS_KEY, JSON.stringify(detailFocus));
+    expect(savedDetailFocus()).toEqual(detailFocus);
+    store.set(DETAIL_FOCUS_KEY, JSON.stringify(["images/*:layers", 7, null]));
+    expect(savedDetailFocus()).toEqual(["images/*:layers"]);
+    store.set(DETAIL_FOCUS_KEY, JSON.stringify({ "containers/*:logs": true }));
+    expect(savedDetailFocus()).toEqual([]);
   });
 });
