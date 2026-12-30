@@ -31,8 +31,8 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
   const groups = useMemo<ShortcutGroup[]>(() => {
     const toItem = (s: (typeof shortcutList)[number]) => ({ label: s.label, keys: s.keys });
     const isNav = (id: string) => ["palette", "containers", "images", "volumes", "networks", "storage", "settings", "sidebar"].includes(id);
-    const goTo: ShortcutGroup = { title: t("shortcutsSheet.group.goTo", "Go to"), items: shortcutList.filter((s) => isNav(s.id)).map(toItem) };
-    const actions: ShortcutGroup = { title: t("shortcutsSheet.group.anywhere", "Anywhere"), items: shortcutList.filter((s) => !isNav(s.id)).map(toItem) };
+    const goTo: ShortcutGroup = { id: "goTo", title: t("shortcutsSheet.group.goTo", "Go to"), items: shortcutList.filter((s) => isNav(s.id)).map(toItem) };
+    const actions: ShortcutGroup = { id: "anywhere", title: t("shortcutsSheet.group.anywhere", "Anywhere"), items: shortcutList.filter((s) => !isNav(s.id)).map(toItem) };
     const all = [...contextShortcuts(location.pathname, location.search), goTo, actions];
     const q = query.trim().toLowerCase();
     if (!q) return all;
@@ -68,8 +68,8 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
               <NoResults what="shortcuts" fact={query.trim() ? <T id="shortcutsSheet.noResults.query" message="No shortcuts match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("shortcutsSheet.noResults.filters", "No shortcuts match these filters.")} query={query} onClear={() => setQuery("")} clearLabel={t("shortcutsSheet.clearSearch", "Clear Search")} />
             ) : (
               groups.map((g) => (
-                <section key={g.title} className="shortcuts-group" aria-labelledby={`kbd-${g.title}`}>
-                  <h3 id={`kbd-${g.title}`} className="stencil shortcuts-group-title">
+                <section key={g.id} className="shortcuts-group" aria-labelledby={`shortcuts-group-${g.id}`}>
+                  <h3 id={`shortcuts-group-${g.id}`} className="stencil shortcuts-group-title">
                     {g.title}
                   </h3>
                   <dl className="shortcuts-list">

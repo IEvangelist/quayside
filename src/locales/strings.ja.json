@@ -1415,7 +1415,6 @@
 		"couldntRead": "Bake は {{files}} を読み取れませんでした",
 		"couldntShowFolder": "フォルダーを表示できませんでした",
 		"crumbBuilds": "ビルド",
-		"defaultGroup": "既定のグループ",
 		"definitionSetsNoVariables": "定義では変数が設定されていません。",
 		"dontUseCache": "キャッシュを使用しない",
 		"enginesSettings": "設定のエンジン",
@@ -1486,8 +1485,7 @@
 			"viewBuild": "{{label}}。{{name}} のビルドを表示"
 		},
 		"unavailable": "{{engine}} では Bake を使用できません",
-		"variablesNote": "Bake が現在読み取っている値です。値は、同じ名前の環境変数か、コマンド ラインの {{flag}} で設定できます。",
-		"words": "{{rest}} と {{last}}"
+		"variablesNote": "Bake が現在読み取っている値です。値は、同じ名前の環境変数か、コマンド ラインの {{flag}} で設定できます。"
 	},
 	"bakeFiles": {
 		"folder": "フォルダーを Bake…",
@@ -1973,8 +1971,6 @@
 			"folder": "Bake ファイルを含むフォルダーを選択"
 		},
 		"bakeTask": {
-			"done": "{{label}} を Bake しました",
-			"title": "{{folder}} で {{label}} を Bake",
 			"view": "Bake を表示"
 		},
 		"builderName": {
@@ -3904,9 +3900,6 @@
 			"ownNotRunning": "Quayside のクラスターが実行されていません。先に開始してください。",
 			"ownStarting": "Quayside のクラスターを開始しています。"
 		},
-		"listOf": {
-			"and": "{{items}} と {{last}}"
-		},
 		"namespaceProblem": {
 			"characters": "英小文字、数字、ダッシュを使用し、先頭と末尾は英字または数字にします。",
 			"empty": "名前空間を入力してください。",
@@ -4040,11 +4033,6 @@
 			"retry": "再試行",
 			"title": "{{name}} でデバッグ シェルを開く"
 		},
-		"enginesText": {
-			"every": "すべての Linux エンジン",
-			"list": "{{engines}} と {{last}}",
-			"none": "エンジンなし"
-		},
 		"open": "デバッグ シェルを開く",
 		"strategyNames": {
 			"copy": "コンテナーにコピー",
@@ -4088,7 +4076,6 @@
 		"way": {
 			"copy": "シェルを開いている間、BusyBox ({{size}}) を {{name}} の {{folder}} にコピーし、閉じた後に削除します。",
 			"copySize": "約 1 MB",
-			"engines": "{{engines}} で動作します。",
 			"recommended": "推奨",
 			"toolbox": "{{toolbox}} を {{name}} と並べて実行し、プロセスとネットワークを共有します。コンテナーには手を加えません。コンテナーのファイルは /target にあります。"
 		},
@@ -5572,7 +5559,6 @@
 			"shareUnder": "このコンテナーはその 1% 未満"
 		},
 		"label": "エネルギー (推定)",
-		"missing": "このコンピューターで {{engine}} のプロセスが見つからなかったため、コンテナーのみを推定しています。",
 		"peak": "ピーク {{watts}}",
 		"reading": "このコンピューターのカウンターを読み取っています。",
 		"sampled": {
@@ -10596,8 +10582,7 @@
 				},
 				"label": "復元方法",
 				"new": {
-					"hint": "{{name}} はそのまま残り、スナップショットは別のディストリビューションとして並んで作成されます。",
-					"title": "新しい {{kind}}として"
+					"hint": "{{name}} はそのまま残り、スナップショットは別のディストリビューションとして並んで作成されます。"
 				}
 			},
 			"note": "「{{note}}」",
@@ -13402,11 +13387,6 @@
 			"notOnThisPodman": "この Podman では不可",
 			"remote": "リモート エンジンでは不可"
 		},
-		"startsWhen": {
-			"boot": "起動時",
-			"login": "ログイン時",
-			"machine": "マシンの起動時"
-		},
 		"support": {
 			"engineCant": "{{engine}} ではこの操作はできません。Podman ではできます。",
 			"thisEngineCant": "このエンジンではこの操作はできません。Podman ではできます。"
@@ -13579,15 +13559,11 @@
 			"to": "転送先"
 		},
 		"quadlet": {
-			"atLogin": {
-				"label": "{{when}}に開始する"
-			},
 			"checkFailed": "systemd を確認できませんでした",
 			"checking": "systemd を確認しています",
 			"container": {
 				"label": "コンテナー"
 			},
-			"description": "Quadlet はユニット ファイルを、コンテナーを実行する systemd サービスに変換します。そのため、Quayside の有無にかかわらず、コンテナーは{{when}}に開始され、停止すると再起動ポリシーに従って再開されます。",
 			"done": {
 				"running": "{{container}} は {{service}} として実行されています",
 				"written": "{{file}} を書き込みました"
@@ -13947,7 +13923,6 @@
 					"unit": "ユニット"
 				},
 				"empty": {
-					"body": "コンテナーをユニットにすると、以降は systemd が実行します。Quayside を開いているかどうかにかかわらず、{{when}}に開始され、再起動ポリシーに従って再起動されます。",
 					"title": "ユニットはまだありません"
 				},
 				"failed": {
@@ -14818,12 +14793,6 @@
 			"useToken": "代わりにアクセス トークンを使用",
 			"username": "ユーザー名",
 			"usernameMissing": "ユーザー名を入力してください。"
-		},
-		"how": {
-			"as": "{{username}} として",
-			"cli": "{{cli}} を使用",
-			"cliAs": "{{cli}} で {{username}} として",
-			"dockerCli": "docker CLI を使用"
 		},
 		"provider": {
 			"label": "レジストリ プロバイダー",
@@ -16332,7 +16301,6 @@
 			"title": "バックアップのインポート"
 		},
 		"keepNow": "現在の内容の保存ポイントを残す",
-		"nameList": "{{names}} と {{last}}",
 		"noFolder": "バックアップ先のフォルダーを選択してください。",
 		"passphrase": "パスフレーズ",
 		"pickFolder": "{{volume}} のバックアップ先…",
@@ -17318,11 +17286,7 @@
 		"registries": {
 			"registry": {
 				"browse": "参照",
-				"keywords": "レジストリ サインイン ログイン ログアウト docker hub ghcr acr ecr gcr artifact 資格情報 cli",
-				"signedIn": "サインイン済みです。",
-				"signedInExpires": "サインイン済みです。トークンは数時間で期限切れになります。プルやプッシュが失敗し始めたら、もう一度サインインしてください。",
-				"signedInHow": "サインイン済みです ({{how}})。",
-				"signedInHowExpires": "サインイン済みです ({{how}})。トークンは数時間で期限切れになります。プルやプッシュが失敗し始めたら、もう一度サインインしてください。"
+				"keywords": "レジストリ サインイン ログイン ログアウト docker hub ghcr acr ecr gcr artifact 資格情報 cli"
 			},
 			"registryAdd": {
 				"anotherLabel": "別のレジストリ",
@@ -19794,9 +19758,6 @@
 				"endsInS": "{{name}} のシステム ディスク",
 				"other": "{{name}} のシステム ディスク"
 			}
-		},
-		"listText": {
-			"and": "{{items}} と {{last}}"
 		},
 		"memoryText": {
 			"gb": "{{size}} GB",

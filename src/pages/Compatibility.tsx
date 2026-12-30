@@ -84,6 +84,7 @@ export function CompatibilityPage() {
   const [show, setShow] = useState<Show>("all");
   const [open, setOpen] = useState<Set<string>>(new Set());
 
+  // t: rows match a filter on each cell's label, which is in the window's language.
   const rows = useMemo(
     () =>
       compatibility.filter(
@@ -91,7 +92,7 @@ export function CompatibilityPage() {
           (show === "all" || (show === "differ" ? differs(r) : hasGap(r))) &&
           matches(query, r.workflow, r.evidence, ...ENGINE_ORDER.map((k) => `${r.cells[k].label} ${r.cells[k].note}`)),
       ),
-    [query, show],
+    [query, show, t],
   );
 
   const toggle = (key: string) =>

@@ -3,6 +3,7 @@ import { FlaskConical, GitBranch, Network as NetworkIcon, SquareTerminal, Trash,
 import { useNavigate } from "react-router";
 import type { AppModel } from "../lib/api";
 import { useActivity } from "../lib/activity";
+import { appSubject } from "../lib/apps";
 import { useActiveKind } from "../lib/engine";
 import { useFeatures } from "../lib/features";
 import { T, t as translate, useT, type Translate } from "../lib/i18n";
@@ -97,11 +98,18 @@ export function useStackActions() {
       confirmLabel: t("stackParts.remove.confirm", "Remove Stack and Its Volumes"),
     });
     if (!ok) return;
-    runTask(engine, t("stackParts.remove.job", "Remove {{name}}", { name: app.name }), (id, onOutput) => stacksApi.remove(engine, app.name, id, onOutput), {
-      title: t("stackParts.remove.done", "Removed {{name}}", { name: app.name }),
-      invalidate: ["apps", "containers", "networks", "volumes", "preflight", "mounts"],
-      after: () => void queryClient.invalidateQueries({ queryKey: [engine, "apps"] }),
-    });
+    runTask(
+      engine,
+      t("stackParts.remove.job", "Remove {{name}}", { name: app.name }),
+      (id, onOutput) => stacksApi.remove(engine, app.name, id, onOutput),
+      {
+        title: t("stackParts.remove.done", "Removed {{name}}", { name: app.name }),
+        invalidate: ["apps", "containers", "networks", "volumes", "preflight", "mounts"],
+        after: () => void queryClient.invalidateQueries({ queryKey: [engine, "apps"] }),
+      },
+      // The app's lamp says Remove… while it goes, as when Apps removes it.
+      { of: appSubject(app.name), action: "down" },
+    );
   };
 
   const copyCommand = async (app: Pick<AppModel, "name" | "file">) => {

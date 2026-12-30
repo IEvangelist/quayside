@@ -10,6 +10,7 @@ import { useActivity } from "../lib/activity";
 import { engineNames, type EngineErrorPayload } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime } from "../lib/format";
+import { formatList } from "../lib/lists";
 import { T, useT, type Translate } from "../lib/i18n";
 import { credentialStore } from "../lib/platform";
 import {
@@ -80,14 +81,14 @@ interface Form {
   inputs: Record<string, string>;
 }
 
-function initialForm(t: Template, plan: LaunchPlan): Form {
+function initialForm(tpl: Template, plan: LaunchPlan): Form {
   return {
     name: plan.name,
     ports: Object.fromEntries(plan.ports.map((p) => [p.id, String(p.host)])),
-    keepData: t.volumes.length > 0,
+    keepData: tpl.volumes.length > 0,
     expose: false,
     accept: plan.acceptedMs != null,
-    inputs: Object.fromEntries(t.values.filter((v) => v.kind === "input").map((v) => [v.id, ""])),
+    inputs: Object.fromEntries(tpl.values.filter((v) => v.kind === "input").map((v) => [v.id, ""])),
   };
 }
 
@@ -107,8 +108,6 @@ function formProblems(tpl: Template, plan: LaunchPlan, form: Form, t: Translate)
   const any = !!name || !!license || Object.values(ports).some(Boolean) || Object.values(inputs).some(Boolean);
   return { name, ports, inputs, license, any };
 }
-
-const andList = (items: string[], t: Translate) => (items.length ? items.reduce((a, b) => t("templateLaunch.and", "{{a}} and {{b}}", { a, b })) : "");
 
 /** Says what launching does, asks for a name, and starts it. Then shows how it goes and how to connect. */
 export function LaunchDialog({ template: tpl, flightKey, onFlight, onClose }: { template: Template; flightKey: string | null; onFlight: (key: string) => void; onClose: () => void }) {
@@ -299,11 +298,11 @@ function LaunchForm({
           <span className="field-label">{t("templateLaunch.keepData.label", "Keep data in a volume")}</span>
           <span className="field-description">
             {tpl.kind === "stack"
-              ? t("templateLaunch.keepData.stack", "Its data stays in {{volumes}} until you remove it with its data.", { volumes: andList(volumes, t) })
+              ? t("templateLaunch.keepData.stack", "Its data stays in {{volumes}} until you remove it with its data.", { volumes: formatList(volumes) })
               : tpl.volumes.length === 0
                 ? t("templateLaunch.keepData.nothing", "{{name}} keeps nothing worth saving.", { name: tpl.name })
                 : form.keepData
-                  ? t("templateLaunch.keepData.kept", { one: "In {{volumes}}, which stays if the container is removed.", other: "In {{volumes}}, which stay if the container is removed." }, { count: volumes.length, volumes: andList(volumes, t) })
+                  ? t("templateLaunch.keepData.kept", { one: "In {{volumes}}, which stays if the container is removed.", other: "In {{volumes}}, which stay if the container is removed." }, { count: volumes.length, volumes: formatList(volumes) })
                   : t("templateLaunch.keepData.gone", "Its data goes when the container is removed.")}
           </span>
         </div>
@@ -395,7 +394,7 @@ function LaunchForm({
                     <span className="checkbox-box" aria-hidden="true">
                       {isSelected && <Check size={12} strokeWidth={3} />}
                     </span>
-                    {t("templateLaunch.license.accept", "I accept the {{licenses}}", { licenses: andList(tpl.licenses.map((l) => l.name), t) })}
+                    {t("templateLaunch.license.accept", "I accept the {{licenses}}", { licenses: formatList(tpl.licenses.map((l) => l.name)) })}
                   </>
                 )}
               </Checkbox>

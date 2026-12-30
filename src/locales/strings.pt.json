@@ -1415,7 +1415,6 @@
 		"couldntRead": "O Bake não conseguiu ler {{files}}",
 		"couldntShowFolder": "Não foi possível mostrar a pasta",
 		"crumbBuilds": "Builds",
-		"defaultGroup": "o grupo padrão",
 		"definitionSetsNoVariables": "A definição não define nenhuma variável.",
 		"dontUseCache": "Não usar o cache",
 		"enginesSettings": "Mecanismos em Configurações",
@@ -1486,8 +1485,7 @@
 			"viewBuild": "{{label}}. Ver o build de {{name}}"
 		},
 		"unavailable": "O Bake não está disponível em {{engine}}",
-		"variablesNote": "Valores como o Bake os lê agora. Defina um com uma variável de ambiente de mesmo nome ou com {{flag}} na linha de comando.",
-		"words": "{{rest}} e {{last}}"
+		"variablesNote": "Valores como o Bake os lê agora. Defina um com uma variável de ambiente de mesmo nome ou com {{flag}} na linha de comando."
 	},
 	"bakeFiles": {
 		"folder": "Executar Bake em uma pasta…",
@@ -1973,8 +1971,6 @@
 			"folder": "Escolher uma pasta com um arquivo do Bake"
 		},
 		"bakeTask": {
-			"done": "Bake de {{label}} concluído",
-			"title": "Bake de {{label}} em {{folder}}",
 			"view": "Ver Bake"
 		},
 		"builderName": {
@@ -3904,9 +3900,6 @@
 			"ownNotRunning": "O cluster do Quayside não está em execução. Inicie-o primeiro.",
 			"ownStarting": "O cluster do Quayside está iniciando."
 		},
-		"listOf": {
-			"and": "{{items}} e {{last}}"
-		},
 		"namespaceProblem": {
 			"characters": "Letras minúsculas, dígitos e hifens, começando e terminando com uma letra ou dígito.",
 			"empty": "Insira um namespace.",
@@ -4040,11 +4033,6 @@
 			"retry": "Tentar novamente",
 			"title": "Abrir um shell de depuração em {{name}}"
 		},
-		"enginesText": {
-			"every": "todos os mecanismos Linux",
-			"list": "{{engines}} e {{last}}",
-			"none": "nenhum mecanismo"
-		},
 		"open": "Abrir shell de depuração",
 		"strategyNames": {
 			"copy": "Copiar para dentro",
@@ -4088,7 +4076,6 @@
 		"way": {
 			"copy": "Copia o BusyBox ({{size}}) para {{name}} em {{folder}} enquanto o shell está aberto e o remove depois.",
 			"copySize": "cerca de 1 MB",
-			"engines": "Funciona em {{engines}}.",
 			"recommended": "Recomendado",
 			"toolbox": "Executa {{toolbox}} ao lado de {{name}}, compartilhando processos e rede. Não altera o contêiner; os arquivos dele ficam em /target."
 		},
@@ -5572,7 +5559,6 @@
 			"shareUnder": "este contêiner representa menos de 1% disso"
 		},
 		"label": "Energia (estimada)",
-		"missing": "O Quayside não encontrou processos de {{engine}} neste computador, então só o contêiner é estimado.",
 		"peak": "Pico de {{watts}}",
 		"reading": "Lendo os contadores deste computador.",
 		"sampled": {
@@ -10596,8 +10582,7 @@
 				},
 				"label": "Como restaurar",
 				"new": {
-					"hint": "{{name}} fica como está, e o instantâneo vira uma segunda distribuição ao lado dela.",
-					"title": "Como uma nova {{kind}}"
+					"hint": "{{name}} fica como está, e o instantâneo vira uma segunda distribuição ao lado dela."
 				}
 			},
 			"note": "“{{note}}”",
@@ -13402,11 +13387,6 @@
 			"notOnThisPodman": "Indisponível neste Podman",
 			"remote": "Indisponível em mecanismo remoto"
 		},
-		"startsWhen": {
-			"boot": "com o sistema",
-			"login": "ao fazer login",
-			"machine": "com a máquina"
-		},
 		"support": {
 			"engineCant": "{{engine}} não consegue fazer isso. O Podman consegue.",
 			"thisEngineCant": "Este mecanismo não consegue fazer isso. O Podman consegue."
@@ -13579,15 +13559,11 @@
 			"to": "para"
 		},
 		"quadlet": {
-			"atLogin": {
-				"label": "Iniciá-lo {{when}}"
-			},
 			"checkFailed": "Não foi possível verificar o systemd",
 			"checking": "Verificando o systemd",
 			"container": {
 				"label": "Contêiner"
 			},
-			"description": "O Quadlet transforma um arquivo de unidade em um serviço do systemd que executa o contêiner, então ele inicia {{when}} e volta quando para, conforme sua política de reinicialização, com ou sem o Quayside.",
 			"done": {
 				"running": "{{container}} é executado como {{service}}",
 				"written": "{{file}} gravado"
@@ -13947,7 +13923,6 @@
 					"unit": "Unidade"
 				},
 				"empty": {
-					"body": "Transforme um contêiner em uma unidade e o systemd passa a executá-lo: ele inicia {{when}} e reinicia conforme sua política de reinicialização, com o Quayside aberto ou não.",
 					"title": "Nenhuma unidade ainda"
 				},
 				"failed": {
@@ -14818,12 +14793,6 @@
 			"useToken": "Usar um token de acesso em vez disso",
 			"username": "Nome de usuário",
 			"usernameMissing": "Insira seu nome de usuário."
-		},
-		"how": {
-			"as": "como {{username}}",
-			"cli": "com a {{cli}}",
-			"cliAs": "como {{username}} com a {{cli}}",
-			"dockerCli": "com a CLI do docker"
 		},
 		"provider": {
 			"label": "Provedor do registro",
@@ -16333,7 +16302,6 @@
 			"title": "Importar um backup"
 		},
 		"keepNow": "Guardar um ponto de salvamento do conteúdo atual",
-		"nameList": "{{names}} e {{last}}",
 		"noFolder": "Escolha uma pasta para o backup.",
 		"passphrase": "Frase secreta",
 		"pickFolder": "Fazer backup de {{volume}} em…",
@@ -17319,11 +17287,7 @@
 		"registries": {
 			"registry": {
 				"browse": "Procurar",
-				"keywords": "registro entrar login sair logout docker hub ghcr acr ecr gcr artifact credenciais cli",
-				"signedIn": "Conectado.",
-				"signedInExpires": "Conectado. O token expira após algumas horas; entre novamente quando pulls ou pushes começarem a falhar.",
-				"signedInHow": "Conectado {{how}}.",
-				"signedInHowExpires": "Conectado {{how}}. O token expira após algumas horas; entre novamente quando pulls ou pushes começarem a falhar."
+				"keywords": "registro entrar login sair logout docker hub ghcr acr ecr gcr artifact credenciais cli"
 			},
 			"registryAdd": {
 				"anotherLabel": "Outro registro",
@@ -19795,9 +19759,6 @@
 				"endsInS": "disco do sistema de {{name}}",
 				"other": "disco do sistema de {{name}}"
 			}
-		},
-		"listText": {
-			"and": "{{items}} e {{last}}"
 		},
 		"memoryText": {
 			"gb": "{{size}} GB",

@@ -33,6 +33,7 @@ import {
   seconds,
   sizeDelta,
   trustLamp,
+  trustSummary,
   undoableFor,
   updateLamp,
   useCosign,
@@ -446,7 +447,7 @@ export function TrustPanel({ reference, repository, digest, current, title }: { 
       <div className="trust" aria-busy={checking || undefined}>
         <div className="trust-head">
           <Lamp spec={trustLamp(report, checking && !report)} />
-          {report && <span className="trust-summary truncate" title={report.summary}>{report.summary !== trustLamp(report, false).label ? report.summary : null}</span>}
+          {report && <span className="trust-summary truncate" title={report.summary}>{trustSummary(report)}</span>}
           {report && <span className="subtle trust-when">{t("imageUpdatesPanel.checked", "checked {{when}}", { when: formatRelative(report.checkedMs / 1000) })}</span>}
         </div>
         {trust.error && (

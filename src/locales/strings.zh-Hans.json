@@ -1415,7 +1415,6 @@
 		"couldntRead": "Bake 无法读取 {{files}}",
 		"couldntShowFolder": "无法显示文件夹",
 		"crumbBuilds": "构建",
-		"defaultGroup": "默认组",
 		"definitionSetsNoVariables": "该定义未设置任何变量。",
 		"dontUseCache": "不使用缓存",
 		"enginesSettings": "设置中的引擎",
@@ -1486,8 +1485,7 @@
 			"viewBuild": "{{label}}。查看 {{name}} 的构建"
 		},
 		"unavailable": "Bake 在 {{engine}} 上不可用",
-		"variablesNote": "Bake 当前读取到的值。可通过同名环境变量或命令行上的 {{flag}} 进行设置。",
-		"words": "{{rest}} 和 {{last}}"
+		"variablesNote": "Bake 当前读取到的值。可通过同名环境变量或命令行上的 {{flag}} 进行设置。"
 	},
 	"bakeFiles": {
 		"folder": "用 Bake 构建文件夹…",
@@ -1973,8 +1971,6 @@
 			"folder": "选择包含 Bake 文件的文件夹"
 		},
 		"bakeTask": {
-			"done": "已用 Bake 构建 {{label}}",
-			"title": "在 {{folder}} 中用 Bake 构建 {{label}}",
 			"view": "查看 Bake"
 		},
 		"builderName": {
@@ -3904,9 +3900,6 @@
 			"ownNotRunning": "Quayside 的集群未在运行。请先启动它。",
 			"ownStarting": "Quayside 的集群正在启动。"
 		},
-		"listOf": {
-			"and": "{{items}} 和 {{last}}"
-		},
 		"namespaceProblem": {
 			"characters": "只能包含小写字母、数字和短划线，并以字母或数字开头和结尾。",
 			"empty": "请输入命名空间。",
@@ -4040,11 +4033,6 @@
 			"retry": "重试",
 			"title": "在 {{name}} 中打开调试 Shell"
 		},
-		"enginesText": {
-			"every": "所有 Linux 引擎",
-			"list": "{{engines}} 和 {{last}}",
-			"none": "无引擎"
-		},
 		"open": "打开调试 Shell",
 		"strategyNames": {
 			"copy": "复制到容器",
@@ -4088,7 +4076,6 @@
 		"way": {
 			"copy": "在 Shell 打开期间将 BusyBox（{{size}}）复制到 {{name}} 的 {{folder}}，并在之后将其删除。",
 			"copySize": "约 1 MB",
-			"engines": "适用于 {{engines}}。",
 			"recommended": "推荐",
 			"toolbox": "在 {{name}} 旁运行 {{toolbox}}，共享其进程和网络。不会改动容器；其文件位于 /target。"
 		},
@@ -5572,7 +5559,6 @@
 			"shareUnder": "此容器占其不到 1%"
 		},
 		"label": "能耗（估算）",
-		"missing": "Quayside 未在此电脑上找到 {{engine}} 进程，因此仅估算容器的能耗。",
 		"peak": "峰值 {{watts}}",
 		"reading": "正在读取此电脑的计数器。",
 		"sampled": {
@@ -10596,8 +10582,7 @@
 				},
 				"label": "还原方式",
 				"new": {
-					"hint": "{{name}} 保持不变，快照会成为与其并存的第二个发行版。",
-					"title": "作为新的 {{kind}}"
+					"hint": "{{name}} 保持不变，快照会成为与其并存的第二个发行版。"
 				}
 			},
 			"note": "“{{note}}”",
@@ -13402,11 +13387,6 @@
 			"notOnThisPodman": "此 Podman 上不可用",
 			"remote": "远程引擎上不可用"
 		},
-		"startsWhen": {
-			"boot": "开机时",
-			"login": "登录时",
-			"machine": "机器启动时"
-		},
 		"support": {
 			"engineCant": "{{engine}} 无法执行此操作。Podman 可以。",
 			"thisEngineCant": "此引擎无法执行此操作。Podman 可以。"
@@ -13579,15 +13559,11 @@
 			"to": "到"
 		},
 		"quadlet": {
-			"atLogin": {
-				"label": "在{{when}}启动"
-			},
 			"checkFailed": "无法检查 systemd",
 			"checking": "正在检查 systemd",
 			"container": {
 				"label": "容器"
 			},
-			"description": "Quadlet 会将单元文件转换为运行该容器的 systemd 服务，使容器在{{when}}启动，并在停止时按其重启策略恢复运行，无论 Quayside 是否运行。",
 			"done": {
 				"running": "{{container}} 作为 {{service}} 运行",
 				"written": "已写入 {{file}}"
@@ -13947,7 +13923,6 @@
 					"unit": "单元"
 				},
 				"empty": {
-					"body": "将容器转换为单元后，systemd 会从此运行它：它会在{{when}}启动，并按其重启策略重启，无论 Quayside 是否打开。",
 					"title": "还没有单元"
 				},
 				"failed": {
@@ -14818,12 +14793,6 @@
 			"useToken": "改用访问令牌",
 			"username": "用户名",
 			"usernameMissing": "请输入你的用户名。"
-		},
-		"how": {
-			"as": "以 {{username}} 身份",
-			"cli": "通过 {{cli}}",
-			"cliAs": "通过 {{cli}} 以 {{username}} 身份",
-			"dockerCli": "通过 docker CLI"
 		},
 		"provider": {
 			"label": "注册表提供商",
@@ -16332,7 +16301,6 @@
 			"title": "导入备份"
 		},
 		"keepNow": "为当前内容保留一个保存点",
-		"nameList": "{{names}} 和 {{last}}",
 		"noFolder": "请选择要备份到的文件夹。",
 		"passphrase": "密码短语",
 		"pickFolder": "将 {{volume}} 备份到…",
@@ -17318,11 +17286,7 @@
 		"registries": {
 			"registry": {
 				"browse": "浏览",
-				"keywords": "注册表 登录 注销 docker hub ghcr acr ecr gcr artifact 凭据 cli",
-				"signedIn": "已登录。",
-				"signedInExpires": "已登录。令牌会在几小时后过期；当拉取或推送开始失败时，请重新登录。",
-				"signedInHow": "已登录（{{how}}）。",
-				"signedInHowExpires": "已登录（{{how}}）。令牌会在几小时后过期；当拉取或推送开始失败时，请重新登录。"
+				"keywords": "注册表 登录 注销 docker hub ghcr acr ecr gcr artifact 凭据 cli"
 			},
 			"registryAdd": {
 				"anotherLabel": "其他注册表",
@@ -19794,9 +19758,6 @@
 				"endsInS": "{{name}} 的系统磁盘",
 				"other": "{{name}} 的系统磁盘"
 			}
-		},
-		"listText": {
-			"and": "{{items}} 和 {{last}}"
 		},
 		"memoryText": {
 			"gb": "{{size}} GB",

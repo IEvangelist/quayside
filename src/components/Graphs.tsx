@@ -582,8 +582,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
     const lines = ["---", `title: ${JSON.stringify(app.name)}`, "---", "flowchart LR"];
     for (const c of model.containers) {
       const { ports } = facts(c);
-      const tag = roleTag(c);
-      lines.push(`  ${ids.get(c.name)}[${mermaidLabel(tag ? `${c.name} (${tag.toLowerCase()})` : c.name, c.image, ports.length ? `:${ports.join(", :")}` : null)}]:::${serviceLamp(c).tone}`);
+      lines.push(`  ${ids.get(c.name)}[${mermaidLabel(t("graphs.mermaid.service", { init: "{{name}} (init)", sidecar: "{{name}} (sidecar)", other: "{{name}}" }, { select: c.role, name: c.name }), c.image, ports.length ? `:${ports.join(", :")}` : null)}]:::${serviceLamp(c).tone}`);
     }
     for (const { id, info } of model.models) {
       lines.push(`  ${modelIds.get(id)}([${mermaidLabel(t("graphs.mermaid.model", "{{name}} (model)", { name: info.key }), info.model, servedByText(info, modelsOn))}]):::${appModelLamp(info).tone}`);

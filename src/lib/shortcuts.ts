@@ -35,7 +35,7 @@ export const shortcutList: Shortcut[] = [
 
 export interface ShortcutGroup {
   /** What the group is in words no language changes, to key it on. */
-  id?: string;
+  id: string;
   title: string;
   items: { label: string; keys: string[] }[];
 }

@@ -165,9 +165,9 @@ describe("what Podman can do here", () => {
     );
     expect(quadletWhere({ host: { kind: "local", system: false }, dir: "/home/dev/.config/containers/systemd" })).toBe("Your user's units, in /home/dev/.config/containers/systemd");
     expect([startsWhen({ host: { kind: "local", system: false } }), startsWhen({ host: { kind: "local", system: true } }), startsWhen({ host: { kind: "machine", name: "m", system: true } })]).toEqual([
-      "at login",
-      "at boot",
-      "when the machine starts",
+      "login",
+      "boot",
+      "machine",
     ]);
   });
 

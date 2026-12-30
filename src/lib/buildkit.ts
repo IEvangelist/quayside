@@ -11,6 +11,7 @@ import { useActivity } from "./activity";
 import { call, type Builder, type BuildProgress, type BuildRecord, type BuildStatus, type EngineErrorPayload, type EngineInfo, type EngineKind, supportOf } from "./api";
 import { depthColumns } from "./graph";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import type { StepStatus, TraceVerdict } from "./netdiag";
 
 // ───────────── Bake ─────────────
@@ -533,15 +534,16 @@ const onBakePage = () => location.hash.startsWith("#/builds/bake");
 export function useStartBake() {
   const { runTask } = useActivity();
   const queryClient = useQueryClient();
-  return (engine: EngineKind, request: BakeRequest, label: string): string => {
+  return (engine: EngineKind, request: BakeRequest): string => {
     const key = sourceKey(request.source);
-    const folderName = baseName(request.source.folder);
+    // No targets asks for Bake's default group.
+    const named = { select: request.targets.length ? "targets" : "default", targets: formatList(request.targets), folder: baseName(request.source.folder) };
     let previous: RunReport | null = null;
     let listed = false;
     let started = "";
     runTask(
       engine,
-      t("buildkit.bakeTask.title", "Bake {{label}} in {{folder}}", { label, folder: folderName }),
+      t("buildkit.bakeTask.title", { default: "Bake the default group in {{folder}}", other: "Bake {{targets}} in {{folder}}" }, named),
       (jobId, onOutput) => {
         started = jobId;
         bakeRuns.set(key, { jobId, engine, key, asked: request.targets, report: null, status: "running", error: null, startedMs: Date.now() });
@@ -563,7 +565,7 @@ export function useStartBake() {
           .finally(() => void queryClient.invalidateQueries({ queryKey: ["builds"] }));
       },
       {
-        title: t("buildkit.bakeTask.done", "Baked {{label}}", { label }),
+        title: t("buildkit.bakeTask.done", { default: "Baked the default group", other: "Baked {{targets}}" }, named),
         action: { label: t("buildkit.bakeTask.view", "View Bake"), href: bakeHref(request.source) },
         invalidate: ["images"],
         quiet: onBakePage,

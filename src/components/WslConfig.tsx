@@ -42,7 +42,7 @@ export function useWslConfigRows(): { rows: SettingRow[]; message: string | null
   const change = changeOf(saved, shown);
   const dirty = Object.keys(change).length > 0;
   const hostGb = c.hostMemoryBytes ? Math.floor(c.hostMemoryBytes / GIB) : 64;
-  const presets = [{ value: 0, label: t("wslConfig.memory.wslDefault", "WSL's default") }, ...[4, 8, 16, 32].filter((g) => g < hostGb).map((g) => ({ value: g, label: `${g} GB` }))];
+  const presets = [{ value: 0, label: t("wslConfig.memory.wslDefault", "WSL's default") }, ...[4, 8, 16, 32].filter((g) => g < hostGb).map((g) => ({ value: g, label: memoryText(g * GIB) }))];
   const effective: Reclaim = shown.reclaim ?? "dropCache";
   const on = effective !== "disabled";
   const set = (next: Partial<ConfigDraft>) => setDraft({ ...shown, ...next });

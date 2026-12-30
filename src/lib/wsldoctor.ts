@@ -5,6 +5,7 @@ import type { DiffLine } from "./ai";
 import { call, type EngineKind } from "./api";
 import { formatBytes, formatRelative } from "./format";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import { platform } from "./platform";
 import { isRecord, readJson, writeJson } from "./storage";
 
@@ -326,11 +327,8 @@ export function planSentence(p: DiskPlan): string {
   return `${frees} ${stops}`;
 }
 
-/** "a", "a and b", "a, b and c". */
-export function listText(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return t("wsldoctor.listText.and", "{{items}} and {{last}}", { items: names.slice(0, -1).join(", "), last: names[names.length - 1] });
-}
+/** "a", "a and b", "a, b and c", in the window's language. */
+export const listText = (names: string[]): string => formatList(names);
 
 /** What Reclaim Now gave back, as its toast says it. */
 export function reclaimedText(r: Reclaimed): string {

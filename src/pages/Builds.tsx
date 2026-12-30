@@ -168,7 +168,7 @@ function useBuildActions() {
   return {
     again: (r: BuildRecord) => {
       if (!r.bake) return navigate(`/builds/${build(r.engine, r.spec)}`);
-      startBake(r.engine, rebakeRequest(r), r.bake.target);
+      startBake(r.engine, rebakeRequest(r));
       navigate(bakeHref({ folder: r.bake.folder, files: r.bake.files }, [r.bake.target]));
     },
     edit: (r: BuildRecord) => (r.bake ? navigate(bakeHref({ folder: r.bake.folder, files: r.bake.files }, [r.bake.target])) : openBuild(r.spec, (id) => navigate(`/builds/${id}`))),

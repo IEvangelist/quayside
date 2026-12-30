@@ -126,7 +126,7 @@ function TimelineOff({ feature, name }: { feature: Feature | undefined; name: st
         {locked
           ? t("timelinePanel.off.locked", "Your organization's policy manages it, so it can't be turned on here.")
           : unavailable
-            ? `${unavailable}.`
+            ? t("timelinePanel.off.unavailable", "{{reason}}.", { reason: unavailable })
             : t("timelinePanel.off.body", "Turned on, Quayside records what happens to {{name}} from then on: crashes and restarts, Apply Changes and what it recreated, image changes, Watch rebuilds and what agents do, each with who did it.", { name })}
       </EmptyState>
       <KeptNote />
@@ -207,8 +207,9 @@ function TimelineOn({ subject, label, file, live, diagnose }: TimelineProps) {
   const entries = useMemo(() => query.data?.pages.flatMap((p) => p.entries) ?? [], [query.data]);
   const periods = query.data?.pages[0]?.periods ?? [];
   const filtered = filter !== "all" || search.trim() !== "";
-  const rows = useMemo(() => shape(entries.filter((e) => matches(e, filter, search)), filtered ? [] : periods), [entries, filter, search, filtered, periods]);
-  const days = useMemo(() => byDay(rows), [rows]);
+  // t: the search reads who and what in the window's language, and each day's heading is in it.
+  const rows = useMemo(() => shape(entries.filter((e) => matches(e, filter, search)), filtered ? [] : periods), [entries, filter, search, filtered, periods, t]);
+  const days = useMemo(() => byDay(rows), [rows, t]);
   const recording = periods.find((p) => p.to == null);
 
   // New entries arriving while the tab shows are announced once, politely, by count.
@@ -526,7 +527,7 @@ function EntryView({ entry: e, rowKey, caused, subject, engineName, entries, key
     if (id === "logs") onLogs(e);
     if (id === "diagnose" && assist) openAssist({ label: t("timelinePanel.entry.diagnose", "Diagnose From Here"), subject: e.container ?? subject.name, input: () => assist });
     if (id === "compare" && e.detail?.images?.[0]) navigate(compareLink(e.detail.images[0].from, e.detail.images[0].to));
-    if (id === "copy") void navigator.clipboard.writeText(copyText(e)).then(() => notify({ tone: "ok", title: t("timelinePanel.entry.copied", "Copied the entry") }, "info"));
+    if (id === "copy") void navigator.clipboard.writeText(copyText(t, e)).then(() => notify({ tone: "ok", title: t("timelinePanel.entry.copied", "Copied the entry") }, "info"));
   };
   return (
     <div className="timeline-entry" id={rowId(rowKey)} data-tone={lamp.tone} data-open={isOpen || undefined} data-flash={flash === rowKey || undefined}>
@@ -794,10 +795,14 @@ function EntryDetail({ entry: e, caused, engineName }: { entry: TimelineEntry; c
   );
 }
 
-function copyText(e: TimelineEntry): string {
-  const who = actorLabel(e.by);
-  const where = e.service ?? e.container;
-  return `${new Date(e.at).toLocaleString(formatLocale())}  ${where ? `${where}: ` : ""}${e.title} (${who})${e.detail?.error ? `\n${e.detail.error}` : ""}`;
+function copyText(t: Translate, e: TimelineEntry): string {
+  const place = e.service ?? e.container;
+  const line = t(
+    "timelinePanel.copy.line",
+    { place: "{{time}}  {{place}}: {{title}} ({{who}})", other: "{{time}}  {{title}} ({{who}})" },
+    { select: place ? "place" : "other", time: new Date(e.at).toLocaleString(formatLocale()), place: place ?? "", title: e.title, who: actorLabel(e.by) },
+  );
+  return e.detail?.error ? `${line}\n${e.detail.error}` : line;
 }
 
 /** Logs Around This: the container's lines a minute either side of the entry, with the moment marked. */

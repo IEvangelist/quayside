@@ -7,6 +7,7 @@ import {
   entryJson,
   entryMatcher,
   entryText,
+  formatName,
   formatSummary,
   mergeEntries,
   nextError,
@@ -93,7 +94,7 @@ describe("viewEntries", () => {
     const view = viewEntries(entries, filters({}));
     expect(view.counts).toEqual({ errors: 2, warnings: 1, info: 1, debug: 1 });
     expect(view.shown).toHaveLength(6);
-    expect([...view.formats]).toEqual([["JSON · pino", 2]]);
+    expect([...view.formats]).toEqual([["json:pino", 2]]);
     expect(view.anyLevel && view.anyExpandable).toBe(true);
   });
 
@@ -160,16 +161,22 @@ describe("entryMatcher", () => {
 });
 
 describe("log formats", () => {
-  it("names the main format and lists the rest", () => {
+  it("names the main format and lists the rest, in the window's words", () => {
     const summary = formatSummary(
       new Map([
-        ["Text · .NET", 3],
-        ["JSON · Serilog", 40],
+        ["text:.NET", 3],
+        ["json:Serilog", 40],
       ]),
       String,
     );
     expect(summary).toEqual({ label: "JSON · Serilog + 1 more", detail: "JSON · Serilog: 40 entries\nText · .NET: 3 entries" });
     expect(formatSummary(new Map(), String)).toBeNull();
+  });
+
+  it("keeps a line's format as a key no language changes", () => {
+    const [plain, dotnet, json] = mergeEntries([], [line(ts(1), "hi"), line(ts(2), "info: Started", { flavor: ".NET" }), line(ts(3), "{}", { format: "json" })], "c", 10, ids()).entries;
+    expect([plain.format, dotnet.format, json.format]).toEqual([null, "text:.NET", "json"]);
+    expect(formatName("logfmt")).toBe("logfmt");
   });
 
   it("copies structured entries as JSON", () => {

@@ -69,7 +69,8 @@
 			"almost": "AI is almost ready",
 			"label": "{{status}}. Open AI",
 			"off": "AI is off",
-			"ready": "AI is ready: {{provider}}"
+			"ready": "AI is ready: {{provider}}",
+			"withAgents": "{{ai}}. {{agents}}"
 		},
 		"backup": {
 			"notDone": {
@@ -1073,6 +1074,18 @@
 			"sidecar": "Shares another container's network",
 			"sidecarOf": "Shares {{main}}'s network"
 		},
+		"serviceDots": {
+			"spoken": {
+				"init": "{{name}} (init), {{state}}",
+				"other": "{{name}}, {{state}}",
+				"sidecar": "{{name}} (sidecar), {{state}}"
+			},
+			"title": {
+				"init": "{{name}} (init): {{state}}",
+				"other": "{{name}}: {{state}}",
+				"sidecar": "{{name}} (sidecar): {{state}}"
+			}
+		},
 		"serviceLamp": {
 			"completed": "Completed",
 			"creating": "Creating",
@@ -1415,7 +1428,6 @@
 		"couldntRead": "Bake couldn't read {{files}}",
 		"couldntShowFolder": "Couldn't show the folder",
 		"crumbBuilds": "Builds",
-		"defaultGroup": "the default group",
 		"definitionSetsNoVariables": "The definition sets no variables.",
 		"dontUseCache": "Don't use the cache",
 		"enginesSettings": "Engines in Settings",
@@ -1486,8 +1498,7 @@
 			"viewBuild": "{{label}}. View the build of {{name}}"
 		},
 		"unavailable": "Bake isn't available on {{engine}}",
-		"variablesNote": "Values as Bake reads them now. Set one with an environment variable of the same name, or {{flag}} on the command line.",
-		"words": "{{rest}} and {{last}}"
+		"variablesNote": "Values as Bake reads them now. Set one with an environment variable of the same name, or {{flag}} on the command line."
 	},
 	"bakeFiles": {
 		"folder": "Bake a Folder…",
@@ -1973,8 +1984,14 @@
 			"folder": "Choose a folder with a Bake file"
 		},
 		"bakeTask": {
-			"done": "Baked {{label}}",
-			"title": "Bake {{label}} in {{folder}}",
+			"done": {
+				"default": "Baked the default group",
+				"other": "Baked {{targets}}"
+			},
+			"title": {
+				"default": "Bake the default group in {{folder}}",
+				"other": "Bake {{targets}} in {{folder}}"
+			},
 			"view": "View Bake"
 		},
 		"builderName": {
@@ -3904,9 +3921,6 @@
 			"ownNotRunning": "Quayside's cluster isn't running. Start it first.",
 			"ownStarting": "Quayside's cluster is starting."
 		},
-		"listOf": {
-			"and": "{{items}} and {{last}}"
-		},
 		"namespaceProblem": {
 			"characters": "Lowercase letters, digits and dashes, starting and ending with a letter or digit.",
 			"empty": "Enter a namespace.",
@@ -4040,11 +4054,6 @@
 			"retry": "Try Again",
 			"title": "Open a debug shell in {{name}}"
 		},
-		"enginesText": {
-			"every": "every Linux engine",
-			"list": "{{engines}} and {{last}}",
-			"none": "no engine"
-		},
 		"open": "Open Debug Shell",
 		"strategyNames": {
 			"copy": "Copy In",
@@ -4088,7 +4097,6 @@
 		"way": {
 			"copy": "Copies BusyBox ({{size}}) into {{name}} at {{folder}} while the shell is open, and removes it after.",
 			"copySize": "about 1 MB",
-			"engines": "Works on {{engines}}.",
 			"recommended": "Recommended",
 			"toolbox": "Runs {{toolbox}} beside {{name}}, sharing its processes and network. Leaves the container untouched; its files are at /target."
 		},
@@ -4098,6 +4106,11 @@
 		"where": {
 			"files": "The container's files are at {{path}}",
 			"tools": "BusyBox is in {{path}} until you close this shell"
+		},
+		"worksOn": {
+			"engines": "Works on {{engines}}.",
+			"every": "Works on every Linux engine.",
+			"none": "Works on no engine."
 		}
 	},
 	"deploy": {
@@ -5572,7 +5585,6 @@
 			"shareUnder": "this container is under 1% of it"
 		},
 		"label": "Energy (estimated)",
-		"missing": "Quayside didn't find {{engine}} processes on this computer, so only the container is estimated.",
 		"peak": "Peak {{watts}}",
 		"reading": "Reading this computer's counters.",
 		"sampled": {
@@ -7490,6 +7502,11 @@
 		},
 		"mermaid": {
 			"model": "{{name}} (model)",
+			"service": {
+				"init": "{{name}} (init)",
+				"other": "{{name}}",
+				"sidecar": "{{name}} (sidecar)"
+			},
 			"sharesNetwork": "shares network"
 		},
 		"model": {
@@ -9464,6 +9481,7 @@
 			"warn": "Not quite"
 		},
 		"steps": {
+			"current": "{{step}}…",
 			"none": "It stopped before its first step."
 		},
 		"upgrade": {
@@ -10597,7 +10615,13 @@
 				"label": "How to restore",
 				"new": {
 					"hint": "{{name}} stays as it is, and the snapshot becomes a second distro beside it.",
-					"title": "As a new {{kind}}"
+					"title": {
+						"apple": "As a new Apple container machine",
+						"lima": "As a new Lima instance",
+						"other": "As a new machine",
+						"podman": "As a new Podman machine",
+						"wsl": "As a new WSL distro"
+					}
 				}
 			},
 			"note": "“{{note}}”",
@@ -12800,13 +12824,22 @@
 	"org": {
 		"intervalText": {
 			"hour": "every hour",
+			"hourStart": "Every hour",
 			"hours": {
 				"one": "every {{count}} hour",
 				"other": "every {{count}} hours"
 			},
+			"hoursStart": {
+				"one": "Every {{count}} hour",
+				"other": "Every {{count}} hours"
+			},
 			"minutes": {
 				"one": "every {{count}} minute",
 				"other": "every {{count}} minutes"
+			},
+			"minutesStart": {
+				"one": "Every {{count}} minute",
+				"other": "Every {{count}} minutes"
 			}
 		}
 	},
@@ -13402,11 +13435,6 @@
 			"notOnThisPodman": "Not on this Podman",
 			"remote": "Not on a remote engine"
 		},
-		"startsWhen": {
-			"boot": "at boot",
-			"login": "at login",
-			"machine": "when the machine starts"
-		},
 		"support": {
 			"engineCant": "{{engine}} can't do this. Podman can.",
 			"thisEngineCant": "This engine can't do this. Podman can."
@@ -13580,14 +13608,22 @@
 		},
 		"quadlet": {
 			"atLogin": {
-				"label": "Start it {{when}}"
+				"label": {
+					"boot": "Start it at boot",
+					"machine": "Start it when the machine starts",
+					"other": "Start it at login"
+				}
 			},
 			"checkFailed": "Couldn't check for systemd",
 			"checking": "Checking for systemd",
 			"container": {
 				"label": "Container"
 			},
-			"description": "Quadlet turns a unit file into a systemd service that runs the container, so it starts {{when}} and comes back when it stops the way its restart policy says, with or without Quayside.",
+			"description": {
+				"boot": "Quadlet turns a unit file into a systemd service that runs the container, so it starts at boot and comes back when it stops the way its restart policy says, with or without Quayside.",
+				"machine": "Quadlet turns a unit file into a systemd service that runs the container, so it starts when the machine starts and comes back when it stops the way its restart policy says, with or without Quayside.",
+				"other": "Quadlet turns a unit file into a systemd service that runs the container, so it starts at login and comes back when it stops the way its restart policy says, with or without Quayside."
+			},
 			"done": {
 				"running": "{{container}} runs as {{service}}",
 				"written": "Wrote {{file}}"
@@ -13947,7 +13983,11 @@
 					"unit": "Unit"
 				},
 				"empty": {
-					"body": "Turn a container into a unit and systemd runs it from then on: it starts {{when}} and restarts the way its restart policy says, whether Quayside is open or not.",
+					"body": {
+						"boot": "Turn a container into a unit and systemd runs it from then on: it starts at boot and restarts the way its restart policy says, whether Quayside is open or not.",
+						"machine": "Turn a container into a unit and systemd runs it from then on: it starts when the machine starts and restarts the way its restart policy says, whether Quayside is open or not.",
+						"other": "Turn a container into a unit and systemd runs it from then on: it starts at login and restarts the way its restart policy says, whether Quayside is open or not."
+					},
 					"title": "No units yet"
 				},
 				"failed": {
@@ -13989,7 +14029,12 @@
 					"actions": "Actions for {{file}}",
 					"byHand": "By hand",
 					"byQuayside": "by Quayside",
-					"more": "More actions for {{file}}"
+					"more": "More actions for {{file}}",
+					"starts": {
+						"boot": "At boot",
+						"machine": "When the machine starts",
+						"other": "At login"
+					}
 				},
 				"table": "systemd units",
 				"unsupported": {
@@ -14819,12 +14864,6 @@
 			"username": "Username",
 			"usernameMissing": "Enter your username."
 		},
-		"how": {
-			"as": "as {{username}}",
-			"cli": "with the {{cli}}",
-			"cliAs": "as {{username}} with the {{cli}}",
-			"dockerCli": "with the docker CLI"
-		},
 		"provider": {
 			"label": "Registry provider",
 			"otherExample": "registry.example.com or localhost:5000",
@@ -14832,6 +14871,14 @@
 		},
 		"signInAgain": "Sign In Again",
 		"signInAgainFailed": "Couldn't sign in to {{server}}",
+		"signInHint": {
+			"as": "Signed in as {{username}}.",
+			"cli": "Signed in with the {{cli}}.",
+			"cliAs": "Signed in as {{username}} with the {{cli}}.",
+			"cliExpires": "Signed in with the {{cli}}. The token expires after a few hours; sign in again when pulls or pushes start failing.",
+			"dockerCli": "Signed in with the docker CLI.",
+			"plain": "Signed in."
+		},
 		"signOut": "Sign Out",
 		"signOutFailed": "Couldn't sign out of {{server}}",
 		"signedIn": "Signed in to {{server}}",
@@ -16332,7 +16379,6 @@
 			"title": "Import a Backup"
 		},
 		"keepNow": "Keep a save point of what's there now",
-		"nameList": "{{names}} and {{last}}",
 		"noFolder": "Choose a folder to back up to.",
 		"passphrase": "Passphrase",
 		"pickFolder": "Back up {{volume}} to…",
@@ -17318,11 +17364,7 @@
 		"registries": {
 			"registry": {
 				"browse": "Browse",
-				"keywords": "registry sign in login logout docker hub ghcr acr ecr gcr artifact credentials cli",
-				"signedIn": "Signed in.",
-				"signedInExpires": "Signed in. The token expires after a few hours; sign in again when pulls or pushes start failing.",
-				"signedInHow": "Signed in {{how}}.",
-				"signedInHowExpires": "Signed in {{how}}. The token expires after a few hours; sign in again when pulls or pushes start failing."
+				"keywords": "registry sign in login logout docker hub ghcr acr ecr gcr artifact credentials cli"
 			},
 			"registryAdd": {
 				"anotherLabel": "Another registry",
@@ -18403,6 +18445,26 @@
 			"started": "Started",
 			"stopped": "Stopped"
 		},
+		"markWords": {
+			"created": "created",
+			"exited": "exited with code {{code}}",
+			"healthy": "healthy",
+			"ready": "ready",
+			"removed": {
+				"other": "removed by something else",
+				"quayside": "removed by Quayside",
+				"ryuk": "removed by Ryuk",
+				"test": "removed by the tests"
+			},
+			"removedAboutThen": {
+				"other": "removed by something else, about then",
+				"quayside": "removed by Quayside, about then",
+				"ryuk": "removed by Ryuk, about then",
+				"test": "removed by the tests, about then"
+			},
+			"started": "started",
+			"stopped": "stopped"
+		},
 		"outcomeText": {
 			"cleanedUpByRyuk": "Ryuk removed what the tests left once they were done.",
 			"cleanedUpBySomethingElse": "Something other than the tests removed what they left.",
@@ -18453,6 +18515,10 @@
 					"image": "Image",
 					"readyIn": "Ready in",
 					"removed": "Removed"
+				},
+				"readyAfter": {
+					"healthCheck": "{{span}} · healthy",
+					"other": "{{span}} · ready"
 				},
 				"removedBy": {
 					"other": "By something else",
@@ -18771,6 +18837,12 @@
 			"failed": "Couldn't clear {{name}}'s timeline",
 			"title": "Clear {{name}}'s timeline?"
 		},
+		"copy": {
+			"line": {
+				"other": "{{time}}  {{title}} ({{who}})",
+				"place": "{{time}}  {{place}}: {{title}} ({{who}})"
+			}
+		},
 		"deleteAll": {
 			"body": "Quayside deletes everything the change timeline recorded for every app and container. The apps and containers stay as they are.",
 			"bodySize": "Quayside deletes the {{size}} the change timeline recorded for every app and container. The apps and containers stay as they are.",
@@ -18896,6 +18968,7 @@
 			"lockedTitle": "Your organization turned off the change timeline",
 			"title": "The change timeline is off",
 			"turnOn": "Turn On in Labs",
+			"unavailable": "{{reason}}.",
 			"unavailableTitle": "The change timeline can't run here"
 		},
 		"recordingSince": "Recording since {{date}}",
@@ -19794,9 +19867,6 @@
 				"endsInS": "{{name}}' system disk",
 				"other": "{{name}}'s system disk"
 			}
-		},
-		"listText": {
-			"and": "{{items}} and {{last}}"
 		},
 		"memoryText": {
 			"gb": "{{size}} GB",

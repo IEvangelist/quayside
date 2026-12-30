@@ -1,7 +1,7 @@
 import { KeyRound, Telescope } from "lucide-react";
 import { useNavigate } from "react-router";
 import { EngineRows } from "../../components/EngineNetwork";
-import { describeSignIn, SignInAgainButton, signInExpires, SignOutButton, useRegistries } from "../../components/Registries";
+import { signInExpires, signInHint, SignInAgainButton, SignOutButton, useRegistries } from "../../components/Registries";
 import { RegistryMirrors } from "../../components/RegistryMirrors";
 import { Button } from "../../components/ui";
 import { useEngine } from "../../lib/engine";
@@ -30,17 +30,10 @@ export function useSection(): SettingsSection {
     rows: [
       ...(registries.data ?? []).map<SettingRow>((r) => {
         const expires = signInExpires(r);
-        const how = describeSignIn(r);
         return {
           id: `registry-${r.server}`,
           label: r.server,
-          hint: how
-            ? expires
-              ? t("settings.registries.registry.signedInHowExpires", "Signed in {{how}}. The token expires after a few hours; sign in again when pulls or pushes start failing.", { how })
-              : t("settings.registries.registry.signedInHow", "Signed in {{how}}.", { how })
-            : expires
-              ? t("settings.registries.registry.signedInExpires", "Signed in. The token expires after a few hours; sign in again when pulls or pushes start failing.")
-              : t("settings.registries.registry.signedIn", "Signed in."),
+          hint: signInHint(r),
           keywords: t("settings.registries.registry.keywords", "registry sign in login logout docker hub ghcr acr ecr gcr artifact credentials cli"),
           render: () => (
             <div style={{ display: "flex", gap: "var(--s2)" }}>

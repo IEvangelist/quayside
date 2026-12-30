@@ -404,7 +404,8 @@ export function NetworkCreateDialog({ isOpen, onClose }: { isOpen: boolean; onCl
 
   const update = (set: Partial<NetworkForm>) => setForm((f) => ({ ...f, ...set }));
   const engineName = activeInfo?.displayName ?? t("networkCreateDialog.engineFallback", "The engine");
-  const drivers = useMemo(() => Object.fromEntries(DRIVERS.map((d) => [d.id, driverSupport(activeInfo, d.id, networks.data)])) as Record<NetworkDriver, ReturnType<typeof driverSupport>>, [activeInfo, networks.data]);
+  // t: each driver's reason it can't be used is in the window's language.
+  const drivers = useMemo(() => Object.fromEntries(DRIVERS.map((d) => [d.id, driverSupport(activeInfo, d.id, networks.data)])) as Record<NetworkDriver, ReturnType<typeof driverSupport>>, [activeInfo, networks.data, t]);
   const gateways = can(activeInfo, "networks.create.gateway");
   const dualStack = can(activeInfo, "networks.create.dualStack");
   const ipv4Only = can(activeInfo, "networks.create.ipv4Only");

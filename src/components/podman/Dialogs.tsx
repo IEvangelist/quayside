@@ -881,8 +881,12 @@ function QuadletDialog({ engine, initial, onClose }: Props & { initial?: Contain
       className="podman-quadlet"
       sub={t(
         "podmanDialogs.quadlet.description",
-        "Quadlet turns a unit file into a systemd service that runs the container, so it starts {{when}} and comes back when it stops the way its restart policy says, with or without Quayside.",
-        { when },
+        {
+          machine: "Quadlet turns a unit file into a systemd service that runs the container, so it starts when the machine starts and comes back when it stops the way its restart policy says, with or without Quayside.",
+          boot: "Quadlet turns a unit file into a systemd service that runs the container, so it starts at boot and comes back when it stops the way its restart policy says, with or without Quayside.",
+          other: "Quadlet turns a unit file into a systemd service that runs the container, so it starts at login and comes back when it stops the way its restart policy says, with or without Quayside.",
+        },
+        { select: when },
       )}
       onClose={onClose}
       onSubmit={submit}
@@ -954,7 +958,7 @@ function QuadletDialog({ engine, initial, onClose }: Props & { initial?: Contain
               <SkeletonRows rows={4} label={t("podmanDialogs.quadlet.writing", "Writing the unit")} />
             ))}
           <div className="podman-checks">
-            <CheckRow label={t("podmanDialogs.quadlet.atLogin.label", "Start it {{when}}", { when })} isSelected={atLogin} onChange={setAtLogin} />
+            <CheckRow label={t("podmanDialogs.quadlet.atLogin.label", { machine: "Start it when the machine starts", boot: "Start it at boot", other: "Start it at login" }, { select: when })} isSelected={atLogin} onChange={setAtLogin} />
             <CheckRow
               label={t("podmanDialogs.quadlet.replace.label", "Run it as a service now")}
               hint={

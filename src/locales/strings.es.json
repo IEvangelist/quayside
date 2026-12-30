@@ -1415,7 +1415,6 @@
 		"couldntRead": "Bake no pudo leer {{files}}",
 		"couldntShowFolder": "No se pudo mostrar la carpeta",
 		"crumbBuilds": "Compilaciones",
-		"defaultGroup": "el grupo predeterminado",
 		"definitionSetsNoVariables": "La definición no establece variables.",
 		"dontUseCache": "No usar la caché",
 		"enginesSettings": "Motores en Configuración",
@@ -1486,8 +1485,7 @@
 			"viewBuild": "{{label}}. Ver la compilación de {{name}}"
 		},
 		"unavailable": "Bake no está disponible en {{engine}}",
-		"variablesNote": "Valores tal como Bake los lee ahora. Establece uno con una variable de entorno del mismo nombre o con {{flag}} en la línea de comandos.",
-		"words": "{{rest}} y {{last}}"
+		"variablesNote": "Valores tal como Bake los lee ahora. Establece uno con una variable de entorno del mismo nombre o con {{flag}} en la línea de comandos."
 	},
 	"bakeFiles": {
 		"folder": "Compilar una carpeta con Bake…",
@@ -1973,8 +1971,6 @@
 			"folder": "Elegir una carpeta con un archivo de Bake"
 		},
 		"bakeTask": {
-			"done": "Bake compiló {{label}}",
-			"title": "Compilar {{label}} con Bake en {{folder}}",
 			"view": "Ver ejecución de Bake"
 		},
 		"builderName": {
@@ -3904,9 +3900,6 @@
 			"ownNotRunning": "El clúster de Quayside no se está ejecutando. Inícialo primero.",
 			"ownStarting": "El clúster de Quayside se está iniciando."
 		},
-		"listOf": {
-			"and": "{{items}} y {{last}}"
-		},
 		"namespaceProblem": {
 			"characters": "Letras minúsculas, dígitos y guiones; debe empezar y terminar por una letra o un dígito.",
 			"empty": "Escribe un espacio de nombres.",
@@ -4040,11 +4033,6 @@
 			"retry": "Reintentar",
 			"title": "Abrir un shell de depuración en {{name}}"
 		},
-		"enginesText": {
-			"every": "todos los motores Linux",
-			"list": "{{engines}} y {{last}}",
-			"none": "ningún motor"
-		},
 		"open": "Abrir shell de depuración",
 		"strategyNames": {
 			"copy": "Copiar dentro",
@@ -4088,7 +4076,6 @@
 		"way": {
 			"copy": "Copia BusyBox ({{size}}) a {{folder}} dentro de {{name}} mientras el shell está abierto, y lo quita después.",
 			"copySize": "aprox. 1 MB",
-			"engines": "Funciona en {{engines}}.",
 			"recommended": "Recomendado",
 			"toolbox": "Ejecuta {{toolbox}} junto a {{name}}, compartiendo sus procesos y su red. No modifica el contenedor; sus archivos están en /target."
 		},
@@ -5572,7 +5559,6 @@
 			"shareUnder": "este contenedor supone menos del 1 %"
 		},
 		"label": "Energía (estimada)",
-		"missing": "Quayside no encontró procesos de {{engine}} en este equipo, así que solo se estima el contenedor.",
 		"peak": "Pico de {{watts}}",
 		"reading": "Leyendo los contadores de este equipo.",
 		"sampled": {
@@ -10596,8 +10582,7 @@
 				},
 				"label": "Cómo restaurar",
 				"new": {
-					"hint": "{{name}} se queda como está y la instantánea se convierte en una segunda distribución junto a ella.",
-					"title": "Como nueva {{kind}}"
+					"hint": "{{name}} se queda como está y la instantánea se convierte en una segunda distribución junto a ella."
 				}
 			},
 			"note": "“{{note}}”",
@@ -13402,11 +13387,6 @@
 			"notOnThisPodman": "No disponible en este Podman",
 			"remote": "No disponible en un motor remoto"
 		},
-		"startsWhen": {
-			"boot": "al arrancar",
-			"login": "al iniciar sesión",
-			"machine": "cuando se inicia la máquina"
-		},
 		"support": {
 			"engineCant": "{{engine}} no puede hacer esto. Podman sí.",
 			"thisEngineCant": "Este motor no puede hacer esto. Podman sí."
@@ -13579,15 +13559,11 @@
 			"to": "a"
 		},
 		"quadlet": {
-			"atLogin": {
-				"label": "Iniciarlo {{when}}"
-			},
 			"checkFailed": "No se pudo comprobar si hay systemd",
 			"checking": "Comprobando si hay systemd",
 			"container": {
 				"label": "Contenedor"
 			},
-			"description": "Quadlet convierte un archivo de unidad en un servicio de systemd que ejecuta el contenedor, así que se inicia {{when}} y vuelve cuando se detiene según indique su directiva de reinicio, con o sin Quayside.",
 			"done": {
 				"running": "{{container}} se ejecuta como {{service}}",
 				"written": "Se escribió {{file}}"
@@ -13947,7 +13923,6 @@
 					"unit": "Unidad"
 				},
 				"empty": {
-					"body": "Convierte un contenedor en una unidad y systemd lo ejecutará desde entonces: se inicia {{when}} y se reinicia según indique su directiva de reinicio, esté Quayside abierto o no.",
 					"title": "Aún no hay unidades"
 				},
 				"failed": {
@@ -14818,12 +14793,6 @@
 			"useToken": "Usar un token de acceso en su lugar",
 			"username": "Nombre de usuario",
 			"usernameMissing": "Escribe tu nombre de usuario."
-		},
-		"how": {
-			"as": "como {{username}}",
-			"cli": "con {{cli}}",
-			"cliAs": "como {{username}} con {{cli}}",
-			"dockerCli": "con la CLI de docker"
 		},
 		"provider": {
 			"label": "Proveedor del registro",
@@ -16333,7 +16302,6 @@
 			"title": "Importar una copia de seguridad"
 		},
 		"keepNow": "Conservar un punto de guardado de lo que hay ahora",
-		"nameList": "{{names}} y {{last}}",
 		"noFolder": "Elige una carpeta donde guardar la copia de seguridad.",
 		"passphrase": "Frase de contraseña",
 		"pickFolder": "Hacer copia de seguridad de {{volume}} en…",
@@ -17319,11 +17287,7 @@
 		"registries": {
 			"registry": {
 				"browse": "Explorar",
-				"keywords": "registro iniciar sesión cerrar sesión docker hub ghcr acr ecr gcr artifact credenciales cli",
-				"signedIn": "Sesión iniciada.",
-				"signedInExpires": "Sesión iniciada. El token caduca al cabo de unas horas; vuelve a iniciar sesión cuando las extracciones o inserciones empiecen a fallar.",
-				"signedInHow": "Sesión iniciada {{how}}.",
-				"signedInHowExpires": "Sesión iniciada {{how}}. El token caduca al cabo de unas horas; vuelve a iniciar sesión cuando las extracciones o inserciones empiecen a fallar."
+				"keywords": "registro iniciar sesión cerrar sesión docker hub ghcr acr ecr gcr artifact credenciales cli"
 			},
 			"registryAdd": {
 				"anotherLabel": "Otro registro",
@@ -19795,9 +19759,6 @@
 				"endsInS": "el disco del sistema de {{name}}",
 				"other": "el disco del sistema de {{name}}"
 			}
-		},
-		"listText": {
-			"and": "{{items}} y {{last}}"
 		},
 		"memoryText": {
 			"gb": "{{size}} GB",

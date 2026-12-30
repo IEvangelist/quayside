@@ -95,7 +95,7 @@ function AiIndicator() {
       : ai.tone === "ok"
         ? t("activity.aiIndicator.ready", "AI is ready: {{provider}}", { provider: view?.ready ?? "" })
         : t("activity.aiIndicator.almost", "AI is almost ready");
-  const label = [said, agents].filter(Boolean).join(". ");
+  const label = agents ? t("activity.aiIndicator.withAgents", "{{ai}}. {{agents}}", { ai: said, agents }) : said;
   return (
     <TooltipTrigger delay={500}>
       <Link className="statusbar-button statusbar-icon" href="/ai" aria-label={t("activity.aiIndicator.label", "{{status}}. Open AI", { status: label })}>

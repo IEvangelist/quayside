@@ -37,6 +37,7 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { formatLocale } from "../lib/locale";
 import { credentialStore } from "../lib/platform";
 import {
@@ -132,11 +133,6 @@ function Tick({ isSelected, onChange, children, hint, isDisabled }: { isSelected
   );
 }
 
-function names(list: string[], t: Translate): string {
-  if (list.length <= 1) return list[0] ?? "";
-  return t("savePoints.nameList", "{{names}} and {{last}}", { names: list.slice(0, -1).join(", "), last: list[list.length - 1] });
-}
-
 /** How to hold the containers using what's copied, with Pause turned off where the engine can't. */
 function HoldChoice({ value, onChange, running, what }: { value: Hold; onChange: (h: Hold) => void; running: string[]; what: string }) {
   const t = useT();
@@ -149,7 +145,7 @@ function HoldChoice({ value, onChange, running, what }: { value: Hold; onChange:
   return (
     <RadioGroup className="sp-choices" aria-label={t("savePoints.hold.label", "While it copies")} value={value} onChange={(v) => onChange(v as Hold)}>
       <Choice value="stopped" title={t("savePoints.hold.stopped.title", "Stop while copying")}>
-        {t("savePoints.hold.stopped.body", { one: "{{names}} stops, and starts again once the copy is done. The safest copy of a database.", other: "{{names}} stop, and start again once the copy is done. The safest copy of a database." }, { count: running.length, names: names(running, t) })}
+        {t("savePoints.hold.stopped.body", { one: "{{names}} stops, and starts again once the copy is done. The safest copy of a database.", other: "{{names}} stop, and start again once the copy is done. The safest copy of a database." }, { count: running.length, names: formatList(running) })}
       </Choice>
       <Choice value="paused" title={t("savePoints.hold.paused.title", "Pause while copying")} why={noPause}>
         {t("savePoints.hold.paused.body", "Processes freeze for the seconds the copy takes, and nothing restarts.")}
@@ -225,10 +221,10 @@ export function RestoreDialog({ target, onClose }: { target: RestoreTarget | nul
   const volumes = points.map((p) => p.volume);
   const first = points[0];
   const title = !first ? t("savePoints.restore.title", "Restore a save point?") : volumes.length === 1 ? t("savePoints.restore.titleNamed", "Restore {{volume}}?", { volume: volumes[0] }) : t("savePoints.restore.titleCount", { one: "Restore {{count}} volume?", other: "Restore {{count}} volumes?" }, { count: volumes.length });
-  const replaced = first && { count: volumes.length, names: names(volumes.map((v) => v), t), size: formatBytes(points.reduce((sum, p) => sum + (p.sizeBytes ?? 0), 0)), taken: formatDateTime(seconds(first.createdMs)) };
+  const replaced = first && { count: volumes.length, names: formatList(volumes), size: formatBytes(points.reduce((sum, p) => sum + (p.sizeBytes ?? 0), 0)), taken: formatDateTime(seconds(first.createdMs)) };
   const restore = () => {
     if (!target || !first) return;
-    const label = names(volumes, t);
+    const label = formatList(volumes);
     runTask(engine, t("savePoints.restore.task", "Restore {{volumes}}", { volumes: label }), (id, onOutput) => savePoints.restore(engine, target, keep, id, onOutput).then(() => undefined), {
       title: t("savePoints.restore.done", "Restored {{volumes}}", { volumes: label }),
       action: { label: t("savePoints.viewVolume", "View Volume"), href: `/volumes/${encodeURIComponent(volumes[0])}?tab=files` },
@@ -262,13 +258,13 @@ export function RestoreDialog({ target, onClose }: { target: RestoreTarget | nul
                     {plan.data.missing.length > 0 && (
                       <p className="sp-restore-line">
                         <Info size={16} aria-hidden="true" />
-                        {t("savePoints.restore.missing", { one: "{{names}} is gone, so Quayside makes it again.", other: "{{names}} are gone, so Quayside makes them again." }, { count: plan.data.missing.length, names: names(plan.data.missing, t) })}
+                        {t("savePoints.restore.missing", { one: "{{names}} is gone, so Quayside makes it again.", other: "{{names}} are gone, so Quayside makes them again." }, { count: plan.data.missing.length, names: formatList(plan.data.missing) })}
                       </p>
                     )}
                     {plan.data.stops.length > 0 && (
                       <p className="sp-restore-line">
                         <Info size={16} aria-hidden="true" />
-                        {t("savePoints.restore.stops", { one: "{{names}} stops while the data is copied, and starts again after.", other: "{{names}} stop while the data is copied, and start again after." }, { count: plan.data.stops.length, names: names(plan.data.stops, t) })}
+                        {t("savePoints.restore.stops", { one: "{{names}} stops while the data is copied, and starts again after.", other: "{{names}} stop while the data is copied, and start again after." }, { count: plan.data.stops.length, names: formatList(plan.data.stops) })}
                       </p>
                     )}
                     <Tick isSelected={keep} onChange={setKeep} hint={t("savePoints.restore.keepHint", "So this restore can be undone. Takes room on the engine's disk.")}>
@@ -336,7 +332,7 @@ function SavePointRow({ point, mates, onRestore }: { point: SavePoint; mates: Sa
         {point.note && <span className="sp-row-note">{point.note}</span>}
         {mates.length > 0 && (
           <span className="subtle">
-            <T id="savePoints.row.mates" message="Taken with {{names}}, and restored together" values={{ names: <span className="mono">{names(mates.map((m) => m.volume), t)}</span> }} />
+            <T id="savePoints.row.mates" message="Taken with {{names}}, and restored together" values={{ names: <span className="mono">{formatList(mates.map((m) => m.volume))}</span> }} />
           </span>
         )}
         {point.xattrFiles > 0 && (
@@ -707,7 +703,7 @@ function BackUpDialog({ volume, users, isOpen, onClose }: { volume: string; user
       <EncryptFields volume={volume} {...enc} />
       {running.length > 0 && (
         <Tick isSelected={stop} onChange={setStop} hint={t("savePoints.backUp.stopHint", "For a database, so the archive holds a consistent copy. They start again once it's read.")}>
-          {t("savePoints.stopWhileRead", "Stop {{names}} while it's read", { names: names(running, t) })}
+          {t("savePoints.stopWhileRead", "Stop {{names}} while it's read", { names: formatList(running) })}
         </Tick>
       )}
     </FormDialog>
@@ -1011,7 +1007,7 @@ function ScheduleDialog({ volume, users, editing, isOpen, onClose }: { volume: s
       <EncryptFields volume={volume} {...enc} rememberForced />
       {running.length > 0 && (
         <Tick isSelected={stop} onChange={setStop} hint={t("savePoints.schedule.stopHint", "They start again once it's read.")}>
-          {t("savePoints.stopWhileRead", "Stop {{names}} while it's read", { names: names(running, t) })}
+          {t("savePoints.stopWhileRead", "Stop {{names}} while it's read", { names: formatList(running) })}
         </Tick>
       )}
     </FormDialog>
@@ -1270,7 +1266,7 @@ export function AppSavePointDialog({ app, volumes, running, isOpen, onClose }: {
     >
       <p className="muted sp-lead">
         {volumes.length ? (
-          <T id="savePoints.app.lead" message="Copies {{volumes}} together, so {{app}} can go back to this moment in one restore." values={{ volumes: <span className="mono">{names(volumes, t)}</span>, app }} />
+          <T id="savePoints.app.lead" message="Copies {{volumes}} together, so {{app}} can go back to this moment in one restore." values={{ volumes: <span className="mono">{formatList(volumes)}</span>, app }} />
         ) : (
           t("savePoints.app.leadAll", "Copies every named volume its containers mount together, so {{app}} can go back to this moment in one restore.", { app })
         )}

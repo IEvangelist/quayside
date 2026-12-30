@@ -1,6 +1,7 @@
 import { CircleCheck, CircleDashed, CircleX, LoaderCircle, TriangleExclamationPoint } from "lucide-react";
 import { containerLamp, type LampSpec } from "../components/status";
-import type { AppContainer, AppModel } from "./api";
+import type { Job } from "./activity";
+import type { AppContainer, AppModel, EngineKind } from "./api";
 import { depthColumns } from "./graph";
 import { t } from "./i18n";
 import type { AppModelInfo } from "./models";
@@ -101,6 +102,13 @@ export function roleNote(c: Pick<AppContainer, "role" | "sidecarOf">): string | 
   if (c.role === "sidecar") return c.sidecarOf ? t("apps.roleNote.sidecarOf", "Shares {{main}}'s network", { main: c.sidecarOf }) : t("apps.roleNote.sidecar", "Shares another container's network");
   return null;
 }
+
+/** What an app's jobs work on, so its lamp shows them whichever screen started them. */
+export const appSubject = (name: string) => `app:${name}`;
+
+/** The running task on `of` (an app's or a Kubernetes app's subject), on `engine` when given, whichever screen started it. */
+export const runningOn = (jobs: Job[], of: string, engine?: EngineKind): Job | undefined =>
+  jobs.find((j) => j.kind === "task" && j.status === "running" && j.subject?.of === of && (!engine || j.engine === engine));
 
 /** The last segment of a path, for chips: `C:\src\shop\data` → `data`. */
 export function baseName(path: string): string {

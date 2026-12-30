@@ -54,14 +54,11 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { T, useT, type Translate } from "../lib/i18n";
 import { SelectCheckbox, SortableColumn, TableFrame } from "../lib/list";
+import { formatList } from "../lib/lists";
 import { useUi } from "../lib/ui";
 
 /** "Read in 0.8 s", "Read in 120 ms". */
 const readTime = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
-
-/** "web, api and worker". */
-const words = (t: Translate, items: string[]) =>
-  items.length < 2 ? (items[0] ?? "") : t("bake.words", "{{rest}} and {{last}}", { rest: items.slice(0, -1).join(", "), last: items[items.length - 1] });
 
 /**
  * Which targets a run asks for: nothing for the default group, a group's name when the choice is
@@ -88,7 +85,7 @@ function RunBanner({ run, report, folder }: { run: { status: string; error: { me
       <Banner
         tone="ok"
         icon={CircleCheck}
-        title={t("bake.runBanner.baked", "Baked {{targets}}", { targets: words(t, built.map((target) => target.name)) })}
+        title={t("bake.runBanner.baked", "Baked {{targets}}", { targets: formatList(built.map((target) => target.name)) })}
         actions={
           <Button size="sm" icon={Hammer} onPress={() => navigate("/builds")}>
             {t("bake.runBanner.viewBuilds", "View Builds")}
@@ -123,7 +120,7 @@ function RunBanner({ run, report, folder }: { run: { status: string; error: { me
       }
     >
       {why && !/[.!?]$/.test(why) ? `${why}.` : why}
-      {built.length > 0 && <> {t("bake.runBanner.builtBeforeFailed", "{{targets}} built before it failed.", { targets: words(t, built.map((target) => target.name)) })}</>}
+      {built.length > 0 && <> {t("bake.runBanner.builtBeforeFailed", "{{targets}} built before it failed.", { targets: formatList(built.map((target) => target.name)) })}</>}
     </Banner>
   );
 }
@@ -386,7 +383,7 @@ export function BakePage() {
   const bake = () => {
     if (!d || !source) return;
     const request: BakeRequest = { source, targets: asked, options: { builder: builder || null, noCache, pull } };
-    startBake(engine, request, asked.length === 0 ? t("bake.defaultGroup", "the default group") : words(t, asked));
+    startBake(engine, request);
   };
 
   const reveal = () => void revealItemInDir(source?.files[0] ?? d?.files[0] ?? folder).catch((e: Error) => notify({ tone: "danger", title: t("bake.couldntShowFolder", "Couldn't show the folder"), description: e.message }, "failure"));
@@ -480,9 +477,9 @@ export function BakePage() {
                 ? t("bake.chooseTargetGroupBake", "Choose a target or a group to bake.")
                 : building.size > chosenSet.size
                   ? chosenSet.size === 1
-                    ? t("bake.plan.withItsBase", "Builds {{targets}}, with what it builds on first.", { targets: words(t, [...building]) })
-                    : t("bake.plan.withTheirBase", "Builds {{targets}}, with what they build on first.", { targets: words(t, [...building]) })
-                  : t("bake.plan.builds", "Builds {{targets}}.", { targets: words(t, [...building]) })}
+                    ? t("bake.plan.withItsBase", "Builds {{targets}}, with what it builds on first.", { targets: formatList([...building]) })
+                    : t("bake.plan.withTheirBase", "Builds {{targets}}, with what they build on first.", { targets: formatList([...building]) })
+                  : t("bake.plan.builds", "Builds {{targets}}.", { targets: formatList([...building]) })}
             </p>
           </div>
         )}

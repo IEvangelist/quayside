@@ -81,6 +81,16 @@ export interface Job {
   error?: EngineErrorPayload;
   startedAt: number;
   endedAt?: number;
+  /** What a task works on and does there, for finding it: its title is in the language of the moment it started. */
+  subject?: JobSubject;
+}
+
+/** What a task works on and does there, in words no language changes, so a page finds the jobs on what it shows, whichever screen started them. */
+export interface JobSubject {
+  /** What it works on, such as `app:shop`. */
+  of: string;
+  /** What it does there, such as `down` or `scale`. */
+  action: string;
 }
 
 export interface Notice {
@@ -112,6 +122,7 @@ interface ActivityContextValue {
     title: string,
     start: ImageFileOp | TaskStart,
     done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean; quietFailure?: () => boolean; after?: () => void },
+    subject?: JobSubject,
   ) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
   /**
@@ -332,9 +343,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       title: string,
       start: ImageFileOp | TaskStart,
       done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean; quietFailure?: () => boolean; after?: () => void },
+      subject?: JobSubject,
     ) => {
       const id = crypto.randomUUID();
-      addJob({ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now() });
+      addJob({ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now(), subject });
       const onOutput = (line: string) => patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) }));
       const onTransfer = (transfer: Transfer) => patchJob(id, { transfer });
       const onProgress = (progress: PullProgress) => patchJob(id, { progress });

@@ -489,7 +489,8 @@ function MachinesOn() {
   }, [params, data, setParams]);
 
   const all = useMemo(() => data?.machines ?? [], [data]);
-  const shown = useMemo(() => all.filter((m) => matches(query, m.name, m.os, providerNoun[m.provider], m.user, m.image)), [all, query]);
+  // t: the filter matches each machine's kind in the window's language.
+  const shown = useMemo(() => all.filter((m) => matches(query, m.name, m.os, providerNoun[m.provider], m.user, m.image)), [all, query, t]);
   const creators = data?.providers.filter((p) => p.available && p.create.available) ?? [];
   const cannot = data?.providers.find((p) => p.available && !p.create.available)?.create.reason ?? data?.providers.find((p) => !p.available)?.reason ?? null;
   const here = data ? ORDER.map((id) => data.providers.find((p) => p.provider === id)).filter((p): p is ProviderView => !!p && (p.available || all.some((m) => m.provider === p.provider))) : [];

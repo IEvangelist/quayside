@@ -21,7 +21,7 @@ import {
   type TerminalEvent,
 } from "./api";
 import type { DiffLine } from "./ai";
-import { useActivity } from "./activity";
+import { useActivity, type JobSubject } from "./activity";
 import { useActiveKind } from "./engine";
 import { t } from "./i18n";
 import type { FeedSpec } from "./logquery";
@@ -174,16 +174,25 @@ export function useKubePermissions(app: AppModel | undefined): Permission {
   return readPermissions(checks, answers.data);
 }
 
-/** Kubernetes actions run as Activity jobs, like Compose apps' do. */
+/** What a Kubernetes app's jobs work on, `app.kube.id` on a context, so its page shows them whichever screen started them. */
+export const kubeSubject = (context: string, id: string) => `kube:${context}/${id}`;
+
+/** Kubernetes actions run as Activity jobs, like Compose apps' do; `subject` says what they act on, for the app's lamp. */
 export function useKubeJob() {
   const engine = useActiveKind();
   const { runTask } = useActivity();
-  return (context: string, op: KubeOp, title: string, done: string, href?: string) =>
-    runTask(engine, title, (id, onOutput) => kubeApi.job(context, op, id, onOutput), {
-      title: done,
-      action: href ? { label: t("kube.kubeJob.viewApp", "View App"), href } : undefined,
-      invalidate: ["kubeApps"],
-    });
+  return (context: string, op: KubeOp, title: string, done: string, options: { href?: string; subject?: JobSubject } = {}) =>
+    runTask(
+      engine,
+      title,
+      (id, onOutput) => kubeApi.job(context, op, id, onOutput),
+      {
+        title: done,
+        action: options.href ? { label: t("kube.kubeJob.viewApp", "View App"), href: options.href } : undefined,
+        invalidate: ["kubeApps"],
+      },
+      options.subject,
+    );
 }
 
 /** Saves the context and namespace, and shows them. */

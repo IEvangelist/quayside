@@ -25,7 +25,7 @@ function MarkLamp({ mark, from, container }: { mark: Mark; from: number; contain
   const t = useT();
   const spec = MARKS[mark.kind];
   const Icon = spec.icon;
-  const word = mark.kind === "ready" ? readyWord(container) : mark.label.split(":")[0];
+  const word = mark.kind === "ready" ? readyWord(container) : mark.label;
   return (
     <span className="lane-mark" data-kind={mark.kind} data-tone={spec.tone} style={{ "--x": `${mark.x}%` } as CSSProperties} title={t("testSwimlane.mark.title", "{{mark}} at {{time}}", { mark: mark.label, time: formatSpan(mark.at - from) })}>
       <Icon size={12} strokeWidth={2.5} fill={spec.filled ? "currentColor" : "none"} aria-hidden="true" />

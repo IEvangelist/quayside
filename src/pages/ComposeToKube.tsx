@@ -163,7 +163,8 @@ export function ComposeToKubePage() {
   const app = apps.data?.find((a) => a.name === name && a.provider === "compose");
   const status = useKubeStatus();
   const cluster = useKubeCluster();
-  const targets = useMemo(() => deployTargets(status.data, cluster.data), [status.data, cluster.data]);
+  // t: each target's label, hint and blocked reason are in the window's language.
+  const targets = useMemo(() => deployTargets(status.data, cluster.data), [status.data, cluster.data, t]);
   const target = targets.find((target) => target.id === params.get("context")) ?? defaultTarget(targets, status.data);
   const context = target?.id ?? null;
   const settled = !status.isPending && !cluster.isPending;

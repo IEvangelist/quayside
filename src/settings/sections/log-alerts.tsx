@@ -58,7 +58,7 @@ function RuleList() {
                 <T
                   id="settings.logAlerts.rule.when"
                   message="{{when}} of {{query}}"
-                  values={{ when: whenWords(r.when).replace(/^./, (c) => c.toUpperCase()), query: <code translate="no">{r.query}</code> }}
+                  values={{ when: whenWords(r.when, true), query: <code translate="no">{r.query}</code> }}
                 />
                 {last && ` · ${t("settings.logAlerts.rule.lastFired", "last fired {{when}}", { when: formatRelative(last.at / 1000, now) })}`}
               </span>

@@ -200,11 +200,6 @@ export function sharedNote(e: EngineEnergy): string | null {
   return e.label === "WSL's VM" ? t("energy.sharedNote.wslDistros", "shared with your other WSL distros") : t("energy.sharedNote.engine", "shared with another engine");
 }
 
-/** "WSL Containers'", "Docker Engine's": English only. Text people read is a whole message with the name as a value, such as `processesMissing`. */
-export function possessive(name: string): string {
-  return name.endsWith("s") ? `${name}'` : `${name}'s`;
-}
-
 /** When an engine's own processes weren't found on this computer, so only the container is estimated. */
 export function processesMissing(engine: string): string {
   return t(

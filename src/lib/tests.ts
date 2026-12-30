@@ -288,20 +288,29 @@ export function readyWord(c: TestContainer): string {
   return c.readyBy === "healthCheck" ? t("tests.readyWord.healthy", "Healthy") : t("tests.readyWord.ready", "Ready");
 }
 
-function markLabel(kind: Mark["kind"], c: TestContainer): string {
+/** A mark's words, as its tooltip says them, or with `mid` as they read inside the lane's summary: "healthy", "exited with code 1". */
+function markLabel(kind: Mark["kind"], c: TestContainer, mid = false): string {
   switch (kind) {
     case "created":
-      return t("tests.markLabel.created", "Created");
+      return mid ? t("tests.markWords.created", "created") : t("tests.markLabel.created", "Created");
     case "started":
-      return t("tests.markLabel.started", "Started");
+      return mid ? t("tests.markWords.started", "started") : t("tests.markLabel.started", "Started");
     case "ready":
+      if (mid) return c.readyBy === "healthCheck" ? t("tests.markWords.healthy", "healthy") : t("tests.markWords.ready", "ready");
       return c.readyBy === "healthCheck" ? t("tests.markLabel.healthy", "Healthy: its health check passed") : c.readyBy === "log" ? t("tests.markLabel.readyLog", "Ready: the tests saw the log line they waited for") : t("tests.markLabel.readyMovedOn", "Ready: the tests stopped checking on it and moved on");
     case "exited":
-      return c.exitCode != null ? t("tests.markLabel.exited", "Exited with code {{code}}", { code: String(c.exitCode) }) : t("tests.markLabel.stopped", "Stopped");
-    case "removed":
+      if (c.exitCode == null) return mid ? t("tests.markWords.stopped", "stopped") : t("tests.markLabel.stopped", "Stopped");
+      return mid ? t("tests.markWords.exited", "exited with code {{code}}", { code: String(c.exitCode) }) : t("tests.markLabel.exited", "Exited with code {{code}}", { code: String(c.exitCode) });
+    case "removed": {
+      const by = { select: c.removedBy ?? "other" };
+      if (mid)
+        return c.approx
+          ? t("tests.markWords.removedAboutThen", { test: "removed by the tests, about then", ryuk: "removed by Ryuk, about then", quayside: "removed by Quayside, about then", other: "removed by something else, about then" }, by)
+          : t("tests.markWords.removed", { test: "removed by the tests", ryuk: "removed by Ryuk", quayside: "removed by Quayside", other: "removed by something else" }, by);
       return c.approx
-        ? t("tests.markLabel.removedAboutThen", { test: "Removed by the tests, about then", ryuk: "Removed by Ryuk, about then", quayside: "Removed by Quayside, about then", other: "Removed by something else, about then" }, { select: c.removedBy ?? "other" })
-        : t("tests.markLabel.removed", { test: "Removed by the tests", ryuk: "Removed by Ryuk", quayside: "Removed by Quayside", other: "Removed by something else" }, { select: c.removedBy ?? "other" });
+        ? t("tests.markLabel.removedAboutThen", { test: "Removed by the tests, about then", ryuk: "Removed by Ryuk, about then", quayside: "Removed by Quayside, about then", other: "Removed by something else, about then" }, by)
+        : t("tests.markLabel.removed", { test: "Removed by the tests", ryuk: "Removed by Ryuk", quayside: "Removed by Quayside", other: "Removed by something else" }, by);
+    }
   }
 }
 
@@ -333,10 +342,7 @@ export function lanes(containers: TestContainer[], session: Pick<SessionView, "s
     push("stopped", c.exited, end);
     // i18n-ignore: a product name, alone
     const name = c.ryuk ? "Ryuk" : (c.name ?? c.id.slice(0, 12));
-    const said = marks.map((m) => {
-      const word = m.kind === "ready" ? readyWord(c) : m.label;
-      return t("tests.laneSummary.markAt", "{{mark}} at {{time}}", { mark: `${word.charAt(0).toLowerCase()}${word.slice(1)}`, time: formatSpan(m.at - from) });
-    });
+    const said = marks.map((m) => t("tests.laneSummary.markAt", "{{mark}} at {{time}}", { mark: markLabel(m.kind, c, true), time: formatSpan(m.at - from) }));
     const events = said.join(", ") || t("tests.laneSummary.nothingYet", "nothing recorded yet");
     const select = c.removed == null ? "open" : "removed";
     const summary =

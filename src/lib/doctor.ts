@@ -112,9 +112,6 @@ export function useDoctorContext(enabled = true) {
 
 // ───────────── Words ─────────────
 
-/** "WSL Containers' network", "api's network". */
-export const possessive = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
-
 export const verdictWord: Record<"pass" | "warn" | "fail", string> = {
   get pass() { return t("doctor.verdict.pass", "The way out works"); },
   get warn() { return t("doctor.verdict.warn", "The way out works, with a warning"); },

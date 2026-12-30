@@ -40,6 +40,7 @@ import { Banner, Button, EmptyState, IconButton, Segmented, SkeletonRows } from 
 import { useAiOn, type AssistInput } from "../lib/ai";
 import { api, engineNames, type EngineErrorPayload, type ProposedWatchRule } from "../lib/api";
 import { useActivity } from "../lib/activity";
+import { appSubject } from "../lib/apps";
 import {
   chooseFolderToContainerize,
   containerizeApi,
@@ -393,13 +394,19 @@ function Steps({ proposal, updating, onChoose }: { proposal: Proposal; updating:
       void queryClient.invalidateQueries({ queryKey: [engine, "apps"] });
       const app = { name: project.name, file: project.file };
       const href = `/apps/${encodeURIComponent(app.name)}`;
-      // The Apps page's message, as the app shows it's busy while a job with its start title runs.
-      runTask(engine, t("apps.task.start", "Start {{app}}", { app: app.name }), (id, onOutput) => api.appJob(engine, { action: "up", name: app.name, file: app.file, removeVolumes: false }, id, onOutput), {
-        title: t("apps.task.started", "Started {{app}}", { app: app.name }),
-        action: { label: t("containerize.steps.viewApp", "View App"), href },
-        invalidate: ["apps", "containers", "networks", "volumes", "images", "preflight", "mounts"],
-        after: () => void setWatching(engine, app, true, { notify, queryClient }),
-      });
+      // As the Apps page starts an app, so the app shows it's busy there too.
+      runTask(
+        engine,
+        t("apps.task.start", "Start {{app}}", { app: app.name }),
+        (id, onOutput) => api.appJob(engine, { action: "up", name: app.name, file: app.file, removeVolumes: false }, id, onOutput),
+        {
+          title: t("apps.task.started", "Started {{app}}", { app: app.name }),
+          action: { label: t("containerize.steps.viewApp", "View App"), href },
+          invalidate: ["apps", "containers", "networks", "volumes", "images", "preflight", "mounts"],
+          after: () => void setWatching(engine, app, true, { notify, queryClient }),
+        },
+        { of: appSubject(app.name), action: "up" },
+      );
       navigate(href);
     } catch (e) {
       notify({ tone: "danger", title: t("containerize.steps.quaysideCantOpenApp", "Quayside can't open that as an app"), description: (e as EngineErrorPayload).message }, "failure");
