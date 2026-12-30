@@ -38,10 +38,12 @@ const base: KubeClusterStatus = {
   inKubeconfig: false,
   addContext: true,
   startWithQuayside: false,
+  startOnOpen: false,
   kubectl: null,
   kubectlDownloaded: false,
   kubectlVersion: "v1.37.4",
   error: null,
+  damage: null,
 };
 const nothing: KubeStatus = { kubectl: null, version: null, contexts: [], current: null, context: null, namespace: null, problem: "kubectl isn't on PATH." };
 

@@ -8,6 +8,7 @@ import { CodeView } from "../components/FilePreview";
 import { HelmReleases, HelmReleaseView } from "../components/HelmReleases";
 import { KubeControls } from "../components/Kube";
 import { KubeSetup, MetricsOff } from "../components/KubeCluster";
+import { KubeUnreachable } from "../components/KubeUnreachable";
 import { PageHeading } from "../components/PageHeading";
 import { Lamp, type LampSpec } from "../components/status";
 import { Banner, Button, EmptyState, SearchFilter, SkeletonRows } from "../components/ui";
@@ -17,6 +18,7 @@ import type { KubeObjectRow, KubeResourceKind } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useT, type Translate } from "../lib/i18n";
 import { KUBE_STATUS_KEY, kubeApi, since, useKubeSelect, useKubeStatus } from "../lib/kube";
+import { QUAYSIDE_CONTEXT, reachOf } from "../lib/kubeRecovery";
 import { formatCpu, formatMemory, useKubeMetrics, usageKey, usageSeries, useUsageVersion, type KubeMetrics, type MetricsScope } from "../lib/kubeMetrics";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { matches, SortableColumn, TableFrame } from "../lib/list";
@@ -182,6 +184,8 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
       ))}
       {list.isPending ? (
         <SkeletonRows rows={4} label={t("kubeBrowser.objects.loading", "Loading {{kind}}", { kind: kind.kind })} />
+      ) : list.error && reachOf(list.error) ? (
+        <KubeUnreachable context={context} error={list.error} onRetry={() => void list.refetch()} retrying={list.isFetching} />
       ) : list.error ? (
         <Problem error={list.error} />
       ) : rows.length === 0 ? (
@@ -546,6 +550,8 @@ export function KubeBrowserPage() {
       </header>
       {!context ? (
         <NoCluster />
+      ) : kinds.error && (reachOf(kinds.error) || context === QUAYSIDE_CONTEXT) ? (
+        <KubeUnreachable context={context} error={kinds.error} onRetry={() => void kinds.refetch()} retrying={kinds.isFetching} />
       ) : kinds.error ? (
         <Problem error={kinds.error} />
       ) : (

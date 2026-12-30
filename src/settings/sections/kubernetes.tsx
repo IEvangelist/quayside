@@ -27,6 +27,7 @@ export function useSection(): SettingsSection {
   const helm = useHelmStatus();
   const addContext = t("settings.kubernetes.context.label", "Add the quayside context to your kubeconfig");
   const autostart = t("settings.kubernetes.autostart.label", "Start the cluster with Quayside");
+  const startOnOpen = t("settings.kubernetes.startOnOpen.label", "Start the cluster when I open Kubernetes");
   return {
     id,
     // i18n-ignore: a product name
@@ -71,6 +72,16 @@ export function useSection(): SettingsSection {
               hint: autostartHint(kubeCluster.data),
               keywords: t("settings.kubernetes.autostart.keywords", "kubernetes cluster start automatically startup"),
               render: () => <KubeClusterSwitch field="startWithQuayside" label={autostart} />,
+            } satisfies SettingRow,
+            {
+              id: "kube-cluster-start-on-open",
+              label: startOnOpen,
+              hint: t(
+                "settings.kubernetes.startOnOpen.hint",
+                "When the Kubernetes page finds the cluster stopped, Quayside starts it, and the page loads once its API server answers.",
+              ),
+              keywords: t("settings.kubernetes.startOnOpen.keywords", "kubernetes cluster start open page stopped automatically"),
+              render: () => <KubeClusterSwitch field="startOnOpen" label={startOnOpen} />,
             } satisfies SettingRow,
           ]
         : []),

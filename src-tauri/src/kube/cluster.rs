@@ -160,6 +160,8 @@ pub struct Saved {
     /// Add the `quayside` context to the kubeconfig when the cluster starts.
     pub add_context: bool,
     pub start_with_quayside: bool,
+    /// Start the cluster when the Kubernetes page opens on its context and finds it stopped.
+    pub start_on_open: bool,
     pub kind: ClusterKind,
     /// The k3s release it runs. Unset for a cluster set up before there was a choice, which runs
     /// `versions::SHIPPED_FIRST`.
@@ -179,6 +181,7 @@ impl Default for Saved {
             port: 6443,
             add_context: true,
             start_with_quayside: false,
+            start_on_open: false,
             kind: ClusterKind::Wsl,
             version: None,
             metrics: false,
@@ -230,6 +233,58 @@ pub enum ClusterState {
     Failed,
 }
 
+/// A part of the cluster that something outside Quayside took away, so it can't start as it is.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Damage {
+    /// The network k3d made for its containers is gone, as a prune takes a stopped cluster's.
+    /// Starting makes it again as k3d made it, and what the cluster stores stays.
+    Network { network: String },
+    /// Containers or volumes of it are gone. Resetting makes the cluster again, empty.
+    Parts { containers: Vec<String>, volumes: Vec<String> },
+    /// Its WSL distro was unregistered, and its disk went with it. Setting up makes a new cluster.
+    Unregistered { distro: String },
+}
+
+impl Damage {
+    /// What's gone of a k3d cluster, worst first: parts only a reset brings back, then its network.
+    fn of(name: &str, missing: &k3d::Missing) -> Option<Damage> {
+        if !missing.containers.is_empty() || !missing.volumes.is_empty() {
+            Some(Damage::Parts { containers: missing.containers.clone(), volumes: missing.volumes.clone() })
+        } else if missing.network {
+            Some(Damage::Network { network: k3d::network_name(name) })
+        } else {
+            None
+        }
+    }
+
+    /// Why the cluster can't start as it is, and what brings it back.
+    pub fn sentence(&self) -> String {
+        match self {
+            Damage::Network { network } => format!("Its network, {network}, was removed, so it can't start. Start makes it again as k3d made it."),
+            Damage::Parts { containers, volumes } => {
+                format!("It can't start: {}. Reset makes the cluster again, empty.", gone(containers, volumes))
+            }
+            Damage::Unregistered { distro } => {
+                format!("Its WSL distro, {distro}, was removed outside Quayside, and what the cluster stored with it. Set it up again for a new one.")
+            }
+        }
+    }
+}
+
+/// "k3d-quayside-server-0 and the volume k3d-quayside-server-0-data are gone".
+pub fn gone(containers: &[String], volumes: &[String]) -> String {
+    let mut parts = Vec::new();
+    if !containers.is_empty() {
+        parts.push(and_list(containers));
+    }
+    if !volumes.is_empty() {
+        parts.push(format!("the volume{} {}", if volumes.len() == 1 { "" } else { "s" }, and_list(volumes)));
+    }
+    let verb = if containers.len() + volumes.len() == 1 { "is" } else { "are" };
+    format!("{} {verb} gone", parts.join(if containers.len() > 1 { ", and " } else { " and " }))
+}
+
 /// One way the cluster could run here, and whether it can.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -271,11 +326,14 @@ pub struct ClusterStatus {
     pub in_kubeconfig: bool,
     pub add_context: bool,
     pub start_with_quayside: bool,
+    pub start_on_open: bool,
     /// The kubectl Quayside uses, and whether it's the copy Quayside downloaded.
     pub kubectl: Option<String>,
     pub kubectl_downloaded: bool,
     pub kubectl_version: &'static str,
     pub error: Option<String>,
+    /// What's gone of a cluster that's set up, when something outside Quayside removed part of it.
+    pub damage: Option<Damage>,
 }
 
 #[derive(Default)]
@@ -355,8 +413,13 @@ fn in_distro(args: &[&str]) -> Vec<String> {
 /// which says nothing either way.
 async fn registered(wsl: &Path) -> EngineResult<bool> {
     let out = cli::capture(wsl, &strings(&["--list", "--quiet"]), Duration::from_secs(15)).await?;
-    // With no distros at all, WSL fails and prints a sentence, which holds no names.
-    Ok(docker::parse_wsl_names(&out.stdout).iter().any(|name| name == DISTRO))
+    Ok(lists_distro(&out.stdout))
+}
+
+/// Whether `wsl --list --quiet` lists the cluster's distro. With no distros at all, WSL fails and
+/// prints a sentence, which holds no names.
+fn lists_distro(listing: &str) -> bool {
+    docker::parse_wsl_names(listing).iter().any(|name| name == DISTRO)
 }
 
 fn port_open(port: u16) -> bool {
@@ -396,10 +459,12 @@ fn base(data_dir: &Path, s: &Saved) -> ClusterStatus {
         in_kubeconfig: kubeconfig_path().and_then(|p| read_kubeconfig(&p).ok()).is_some_and(|t| has_context(&t)),
         add_context: s.add_context,
         start_with_quayside: s.start_with_quayside,
+        start_on_open: s.start_on_open,
         kubectl,
         kubectl_downloaded,
         kubectl_version: KUBECTL_VERSION,
         error: None,
+        damage: None,
     }
 }
 
@@ -420,31 +485,47 @@ pub async fn status(data_dir: &Path) -> ClusterStatus {
     let s = saved(data_dir);
     let mut status = base(data_dir, &s);
     let Some(wsl) = wsl_exe().filter(|_| status.support == Support::Available) else { return with_version(status, &s) };
-    match registered(&wsl).await {
-        Ok(true) => {}
-        Ok(false) => return with_version(status, &s),
+    let listed = match registered(&wsl).await {
+        Ok(listed) => listed,
         Err(e) => {
             status.error = Some(format!("Couldn't list WSL's distros: {e}"));
             return with_version(status, &s);
         }
+    };
+    let (starting, child, error) = {
+        let rt = runtime();
+        (rt.starting, rt.child.is_some(), rt.error.clone())
+    };
+    let running = listed && child && port_open(s.port);
+    (status.kind, status.state, status.damage) = distro_state(listed, &s, starting, running, error.is_some());
+    if listed {
+        status.error = error;
     }
-    status.kind = Some(ClusterKind::Wsl);
-    let rt = runtime();
-    status.error = rt.error.clone();
-    status.state = if rt.starting {
+    with_version(status, &s)
+}
+
+/// How the distro cluster is, from whether WSL lists its distro, its settings, and what Quayside
+/// started: starting, running and answering, or failed. A cluster Quayside set up and didn't
+/// remove whose distro WSL no longer lists was unregistered outside Quayside.
+fn distro_state(listed: bool, s: &Saved, starting: bool, running: bool, failed: bool) -> (Option<ClusterKind>, ClusterState, Option<Damage>) {
+    if !listed {
+        let gone = (s.kind == ClusterKind::Wsl && s.location.is_some()).then(|| Damage::Unregistered { distro: DISTRO.into() });
+        return (None, ClusterState::NotInstalled, gone);
+    }
+    let state = if starting {
         ClusterState::Starting
-    } else if rt.child.is_some() && port_open(s.port) {
+    } else if running {
         ClusterState::Running
-    } else if rt.error.is_some() {
+    } else if failed {
         ClusterState::Failed
     } else {
         ClusterState::Stopped
     };
-    drop(rt);
-    with_version(status, &s)
+    (Some(ClusterKind::Wsl), state, None)
 }
 
-/// The k3d cluster's status, from its engine's container list and its API server's port.
+/// The k3d cluster's status, from its engine's container list and its API server's port, and
+/// when it isn't running, from the engine's volumes and networks too.
 async fn k3d_status(data_dir: &Path, s: &Saved, engines: &dyn Engines) -> ClusterStatus {
     let mut status = base(data_dir, s);
     status.kind = Some(ClusterKind::K3d);
@@ -452,8 +533,9 @@ async fn k3d_status(data_dir: &Path, s: &Saved, engines: &dyn Engines) -> Cluste
     (status.location, status.disk_bytes) = (None, None);
     (status.engine, status.agents, status.ports) = (s.engine, s.agents, s.ports.clone());
     let Some(engine) = s.engine else { return with_version(status, s) };
-    let containers = match engines.backend(engine) {
-        Some(b) => Some(k3d::containers(&b, &k3d::name()).await),
+    let spec = s.k3d_spec(false);
+    let found = match engines.backend(engine) {
+        Some(b) => Some(k3d::inventory(&b, &spec).await),
         None => None,
     };
     let (starting, error) = {
@@ -462,16 +544,20 @@ async fn k3d_status(data_dir: &Path, s: &Saved, engines: &dyn Engines) -> Cluste
     };
     let answering = port_open(s.port);
     status.error = error.clone();
+    if let Some(Ok(inventory)) = &found {
+        status.damage = Damage::of(&spec.name, &inventory.missing);
+    }
     status.state = if starting {
         ClusterState::Starting
     } else {
-        match containers {
+        match found.as_ref().map(|f| f.as_ref().map(|i| i.containers)) {
             Some(Ok(k3d::Containers::Running)) if answering => ClusterState::Running,
             Some(Ok(k3d::Containers::Running)) => ClusterState::Starting,
             Some(Ok(k3d::Containers::Partial)) if answering => {
                 status.error = Some("Some of its nodes are stopped. Start brings them back.".into());
                 ClusterState::Running
             }
+            Some(Ok(_)) if matches!(status.damage, Some(Damage::Parts { .. })) => ClusterState::Failed,
             Some(Ok(k3d::Containers::Partial | k3d::Containers::Stopped)) => {
                 if error.is_some() {
                     ClusterState::Failed
@@ -494,6 +580,9 @@ async fn k3d_status(data_dir: &Path, s: &Saved, engines: &dyn Engines) -> Cluste
             }
         }
     };
+    if let Some(damage) = status.damage.as_ref().filter(|_| !starting) {
+        status.error = Some(damage.sentence());
+    }
     with_version(status, s)
 }
 
@@ -646,6 +735,7 @@ async fn make_distro(data_dir: &Path, location: &Path, add_context: bool, releas
                 agents: 0,
                 ports: Vec::new(),
                 start_with_quayside: keep.start_with_quayside,
+                start_on_open: keep.start_on_open,
             },
         )?;
         // wsl.conf applies from the next start.
@@ -1591,6 +1681,7 @@ async fn setup_k3d(
             port: api_port,
             add_context: request.add_context,
             start_with_quayside: keep.start_with_quayside,
+            start_on_open: keep.start_on_open,
             kind: ClusterKind::K3d,
             version: Some(release.version.to_string()),
             metrics: false,
@@ -1834,11 +1925,91 @@ async fn k3d_parts(data_dir: &Path, engines: &dyn Engines, s: &Saved, token: &Ca
 }
 
 pub async fn start_any(data_dir: &Path, engines: &dyn Engines, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let mut send = as_lines(log);
+    Box::pin(start_stepped(data_dir, engines, token, &mut Steps::new(&mut send))).await
+}
+
+/// A run's steps as plain lines, for a job whose output is lines (Activity, `quayside cluster`):
+/// what each step prints, and what it came to.
+fn as_lines<'a>(log: Log<'a>) -> impl FnMut(SetupEvent) + Send + 'a {
+    move |event| match event {
+        SetupEvent::Log { line } => log(line),
+        SetupEvent::Step { status: StepStatus::Done | StepStatus::Warn, summary: Some(summary), .. } => log(summary),
+        _ => {}
+    }
+}
+
+/// What the Kubernetes page asks of Quayside's cluster when kubectl can't reach it.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Recovery {
+    /// Start it, making its network again first when that's gone.
+    Start,
+    /// Make it again, empty, when containers or volumes of it are gone.
+    Reset,
+}
+
+/// Starts the cluster or makes it again, reporting each step as setting up does.
+pub async fn recover(data_dir: &Path, engines: &dyn Engines, recovery: Recovery, token: &CancellationToken, steps: &mut Steps<'_>) -> EngineResult<()> {
+    match recovery {
+        Recovery::Start => Box::pin(start_stepped(data_dir, engines, token, steps)).await,
+        Recovery::Reset => Box::pin(remake(data_dir, engines, token, steps)).await,
+    }
+}
+
+/// The steps starting takes: making the network again when it's gone, starting, waiting for the
+/// nodes and adding the context.
+fn start_steps(s: &Saved, network: bool, engine: Option<EngineKind>) -> Vec<StepInfo> {
+    let step = |id, title: String| StepInfo { id, title };
+    let mut steps = Vec::new();
+    if s.k3d_set_up() {
+        if network {
+            steps.push(step("network", format!("Make its network, {}, again", k3d::network_name(&k3d::name()))));
+        }
+        let on = engine.or(s.engine).map_or("the engine", |e| e.display_name());
+        steps.push(step("start", format!("Start its containers on {on}")));
+        steps.push(step("ready", "Wait for the nodes".into()));
+    } else {
+        steps.push(step("start", format!("Start k3s in the {DISTRO} WSL distro")));
+    }
+    steps.push(step("context", format!("Add the {CONTEXT} context")));
+    steps
+}
+
+/// Starts the cluster, whichever way it runs, and adds its context when that's on. A k3d cluster
+/// whose network a prune took gets it back first, as k3d made it; one with containers or volumes
+/// gone can't start, and says so.
+async fn start_stepped(data_dir: &Path, engines: &dyn Engines, token: &CancellationToken, steps: &mut Steps<'_>) -> EngineResult<()> {
     let s = saved(data_dir);
     if !s.k3d_set_up() {
-        return start(data_dir, token, log).await;
+        steps.plan(start_steps(&s, false, None));
+        steps.begin("start");
+        let booted = {
+            let mut log = steps.logger();
+            boot(data_dir, token, &mut log).await
+        };
+        steps.ok(booted, |_| Some(format!("Ready on https://127.0.0.1:{}", s.port)))?;
+        if s.add_context {
+            steps.begin("context");
+            match add_wsl_context(s.port).await {
+                Ok(()) => steps.end(StepStatus::Done, Some(format!("kubectl reaches it as the {CONTEXT} context"))),
+                Err(e) => steps.end(StepStatus::Warn, Some(format!("Couldn't add the {CONTEXT} context to your kubeconfig: {e}"))),
+            }
+        } else {
+            steps.skip("context", "Off: Quayside reaches the cluster on its own");
+        }
+        return Ok(());
     }
-    let (backend, runner) = k3d_parts(data_dir, engines, &s, token, log).await?;
+    let (backend, runner) = {
+        let mut log = steps.logger();
+        k3d_parts(data_dir, engines, &s, token, &mut log).await?
+    };
+    let spec = s.k3d_spec(runner.rootless);
+    let found = k3d::inventory(&backend, &spec).await?;
+    if let Some(parts @ Damage::Parts { .. }) = Damage::of(&spec.name, &found.missing) {
+        return Err(EngineError::InvalidInput(parts.sentence()));
+    }
+    steps.plan(start_steps(&s, found.missing.network, Some(backend.kind)));
     {
         let mut rt = runtime();
         if rt.starting {
@@ -1847,36 +2018,153 @@ pub async fn start_any(data_dir: &Path, engines: &dyn Engines, token: &Cancellat
         rt.starting = true;
         rt.error = None;
     }
-    let started = if runner.engine == EngineKind::Podman {
-        log("Starting the cluster's containers…".into());
-        Box::pin(async {
-            k3d::start_containers(&backend, &s.k3d_spec(runner.rootless)).await?;
-            wait_started(&runner, &s, token, log).await
-        })
-        .await
-    } else {
-        k3d::start(&runner, &k3d::name(), token, log).await
-    };
+    let started = Box::pin(start_k3d(&backend, &runner, &s, &spec, &found, token, steps)).await;
     {
         let mut rt = runtime();
         rt.starting = false;
         rt.error = started.as_ref().err().map(ToString::to_string);
     }
     started?;
-    log(format!("The cluster is ready on https://127.0.0.1:{}", s.port));
     if s.add_context {
-        match k3d::kubeconfig(&runner, &k3d::name()).await.and_then(|yaml| merge_context(&yaml, s.port)) {
-            Ok(()) => log(format!("kubectl reaches it as the {CONTEXT} context")),
-            Err(e) => log(format!("Couldn't add the {CONTEXT} context to your kubeconfig: {e}")),
+        steps.begin("context");
+        match k3d::kubeconfig(&runner, &spec.name).await.and_then(|yaml| merge_context(&yaml, s.port)) {
+            Ok(()) => steps.end(StepStatus::Done, Some(format!("kubectl reaches it as the {CONTEXT} context"))),
+            Err(e) => steps.end(StepStatus::Warn, Some(format!("Couldn't add the {CONTEXT} context to your kubeconfig: {e}"))),
         }
+    } else {
+        steps.skip("context", "Off: Quayside reaches the cluster on its own");
     }
     Ok(())
 }
 
-/// Waits for a k3d cluster's nodes to be Ready once its containers have started.
-async fn wait_started(runner: &k3d::Runner, s: &Saved, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
-    let kc = OwnKubeconfig::write(&k3d::kubeconfig(runner, &k3d::name()).await?, s.port)?;
-    wait_nodes(&kc.kubectl()?, s.k3d_spec(runner.rootless).nodes().len(), token, log).await.map(drop)
+/// The k3d part of starting: its network when it's gone, its containers, then its nodes.
+async fn start_k3d(
+    backend: &Backend,
+    runner: &k3d::Runner,
+    s: &Saved,
+    spec: &k3d::Spec,
+    found: &k3d::Inventory,
+    token: &CancellationToken,
+    steps: &mut Steps<'_>,
+) -> EngineResult<()> {
+    if found.missing.network {
+        steps.begin("network");
+        let made = k3d::make_network(backend, &spec.name, &found.present).await;
+        steps.ok(made, |_| Some(format!("{} is back, made as k3d made it", k3d::network_name(&spec.name))))?;
+    }
+    steps.begin("start");
+    let started = if runner.engine == EngineKind::Podman {
+        k3d::start_containers(backend, spec).await
+    } else {
+        let mut log = steps.logger();
+        k3d::start(runner, &spec.name, token, &mut log).await
+    };
+    steps.ok(started, |_| Some(format!("Its containers run on {}", backend.kind.display_name())))?;
+    if super::locate().is_none() {
+        steps.skip("ready", "There's no kubectl here to ask the nodes");
+        return Ok(());
+    }
+    steps.begin("ready");
+    let waited = async {
+        let kc = OwnKubeconfig::write(&k3d::kubeconfig(runner, &spec.name).await?, s.port)?;
+        let mut log = |_: String| {};
+        wait_nodes(&kc.kubectl()?, spec.nodes().len(), token, &mut log).await
+    }
+    .await;
+    steps.ok(waited, |ready| Some(format!("{ready} node{} Ready", if *ready == 1 { "" } else { "s" })))?;
+    Ok(())
+}
+
+/// The steps making a k3d cluster again takes.
+fn remake_steps(s: &Saved) -> Vec<StepInfo> {
+    let step = |id, title: String| StepInfo { id, title };
+    let on = s.engine.map_or("the engine", |e| e.display_name());
+    vec![
+        step("delete", "Delete what's left of it, its volumes too".into()),
+        step("create", format!("Create {} on k3s {} on {on}", nodes_text(s.agents), s.version())),
+        step("ready", "Wait for the nodes".into()),
+        step("context", format!("Add the {CONTEXT} context")),
+        step("metrics", "Start metrics-server".into()),
+    ]
+}
+
+/// Makes a k3d cluster again, empty, on the version and with the nodes and ports it was set up
+/// with: what's left of it goes first, its volumes too.
+async fn remake(data_dir: &Path, engines: &dyn Engines, token: &CancellationToken, steps: &mut Steps<'_>) -> EngineResult<()> {
+    let s = saved(data_dir);
+    if !s.k3d_set_up() {
+        return Err(EngineError::InvalidInput("A cluster in a WSL distro starts again empty with Reset > Delete Everything, or is set up again.".into()));
+    }
+    let Some(_guard) = InstallGuard::acquire() else {
+        return Err(EngineError::InvalidInput("Quayside is already changing the cluster.".into()));
+    };
+    let (backend, runner) = {
+        let mut log = steps.logger();
+        k3d_parts(data_dir, engines, &s, token, &mut log).await?
+    };
+    let spec = s.k3d_spec(runner.rootless);
+    steps.plan(remake_steps(&s));
+    steps.begin("delete");
+    let deleted = {
+        let mut log = steps.logger();
+        match k3d::delete(&runner, &spec.name, token, &mut log).await {
+            Ok(()) => k3d::remove_volumes(&backend, &spec.name, s.agents).await,
+            Err(e) => Err(e),
+        }
+    };
+    steps.ok(deleted, |_| None)?;
+    steps.begin("create");
+    {
+        let mut rt = runtime();
+        rt.starting = true;
+        rt.error = None;
+    }
+    let made = {
+        let mut log = steps.logger();
+        Box::pin(k3d::create(&runner, &backend, &spec, None, token, &mut log)).await
+    };
+    {
+        let mut rt = runtime();
+        rt.starting = false;
+        rt.error = made.as_ref().err().map(ToString::to_string);
+    }
+    steps.ok(made, |_| Some(format!("{} on {}, empty", nodes_text(s.agents), backend.kind.display_name())))?;
+    steps.begin("ready");
+    let ready = async {
+        let yaml = k3d::kubeconfig(&runner, &spec.name).await?;
+        let kc = OwnKubeconfig::write(&yaml, s.port)?;
+        let mut log = |_: String| {};
+        let ready = wait_nodes(&kc.kubectl()?, spec.nodes().len(), token, &mut log).await?;
+        Ok::<_, EngineError>((yaml, kc, ready))
+    }
+    .await;
+    let (yaml, kc, _) = steps.ok(ready, |(_, _, ready)| Some(format!("{ready} node{} Ready", if *ready == 1 { "" } else { "s" })))?;
+    if s.add_context {
+        steps.begin("context");
+        match merge_context(&yaml, s.port) {
+            Ok(()) => steps.end(StepStatus::Done, Some(format!("kubectl reaches it as the {CONTEXT} context"))),
+            Err(e) => steps.end(StepStatus::Warn, Some(format!("Couldn't add the {CONTEXT} context to your kubeconfig: {e}"))),
+        }
+    } else {
+        steps.skip("context", "Off: Quayside reaches the cluster on its own");
+    }
+    if s.metrics {
+        steps.begin("metrics");
+        let on = match kc.kubectl() {
+            Ok(k) => {
+                let mut log = steps.logger();
+                Box::pin(metrics::turn_on(&k, token, &mut log)).await
+            }
+            Err(e) => Err(e),
+        };
+        match on {
+            Ok(()) => steps.end(StepStatus::Done, Some("CPU and memory show in the cluster browser".into())),
+            Err(e) => steps.end(StepStatus::Warn, Some(format!("{e} Turn it on again from Settings > Kubernetes."))),
+        }
+    } else {
+        steps.skip("metrics", "Off");
+    }
+    Ok(())
 }
 
 pub async fn stop_any(data_dir: &Path, engines: &dyn Engines) -> EngineResult<()> {
@@ -1893,39 +2181,15 @@ pub async fn reset_any(data_dir: &Path, engines: &dyn Engines, level: ResetLevel
     if !s.k3d_set_up() {
         return Box::pin(reset(data_dir, level, token, log)).await;
     }
-    let (backend, runner) = k3d_parts(data_dir, engines, &s, token, log).await?;
     if level == ResetLevel::System {
+        let (_, runner) = k3d_parts(data_dir, engines, &s, token, log).await?;
         log("Stopping the cluster's containers…".into());
         k3d::stop(&runner, &k3d::name()).await?;
         return Box::pin(start_any(data_dir, engines, token, log)).await;
     }
     log("Deleting the cluster's containers and data…".into());
-    k3d::delete(&runner, &k3d::name(), token, log).await?;
-    k3d::remove_volumes(&backend, &k3d::name(), s.agents).await?;
-    let spec = s.k3d_spec(runner.rootless);
-    {
-        let mut rt = runtime();
-        rt.starting = true;
-        rt.error = None;
-    }
-    let made = Box::pin(k3d::create(&runner, &backend, &spec, None, token, log)).await;
-    {
-        let mut rt = runtime();
-        rt.starting = false;
-        rt.error = made.as_ref().err().map(ToString::to_string);
-    }
-    made?;
-    let yaml = k3d::kubeconfig(&runner, &k3d::name()).await?;
-    let kc = OwnKubeconfig::write(&yaml, s.port)?;
-    let k = kc.kubectl()?;
-    wait_nodes(&k, spec.nodes().len(), token, log).await?;
-    if s.add_context {
-        merge_context(&yaml, s.port)?;
-    }
-    if s.metrics {
-        Box::pin(metrics::turn_on(&k, token, log)).await?;
-    }
-    Ok(())
+    let mut send = as_lines(log);
+    Box::pin(remake(data_dir, engines, token, &mut Steps::new(&mut send))).await
 }
 
 /// Removes the cluster whichever way it runs, its data with it, and its context.
@@ -1940,7 +2204,7 @@ pub async fn remove_any(data_dir: &Path, engines: &dyn Engines) -> EngineResult<
     }
     k3d::remove_volumes(&backend, &k3d::name(), s.agents).await?;
     drop_context()?;
-    save(data_dir, &Saved { add_context: s.add_context, start_with_quayside: s.start_with_quayside, ..Saved::default() })?;
+    save(data_dir, &Saved { add_context: s.add_context, start_with_quayside: s.start_with_quayside, start_on_open: s.start_on_open, ..Saved::default() })?;
     runtime().error = None;
     Ok(())
 }
@@ -2104,12 +2368,40 @@ pub async fn kube_cluster_remove(state: State<'_, AppState>) -> EngineResult<Clu
 }
 
 #[crate::telemetry::command]
-pub async fn kube_cluster_set(state: State<'_, AppState>, add_context: Option<bool>, start_with_quayside: Option<bool>) -> EngineResult<ClusterStatus> {
+pub async fn kube_cluster_set(
+    state: State<'_, AppState>,
+    add_context: Option<bool>,
+    start_with_quayside: Option<bool>,
+    start_on_open: Option<bool>,
+) -> EngineResult<ClusterStatus> {
     let data_dir = state.data_dir();
     let mut s = saved(&data_dir);
     s.add_context = add_context.unwrap_or(s.add_context);
     s.start_with_quayside = start_with_quayside.unwrap_or(s.start_with_quayside);
+    s.start_on_open = start_on_open.unwrap_or(s.start_on_open);
     save(&data_dir, &s)?;
+    Ok(current(&data_dir, &*state).await)
+}
+
+/// Starts Quayside's cluster, making its network again when that's gone, or makes it again, empty,
+/// when containers or volumes of it are gone: what the Kubernetes page offers when kubectl can't
+/// reach the cluster. Reports each step as setting up does.
+#[crate::telemetry::command]
+pub async fn kube_cluster_recover(
+    state: State<'_, AppState>,
+    recovery: Recovery,
+    job_id: String,
+    on_event: Channel<SetupEvent>,
+) -> EngineResult<ClusterStatus> {
+    let data_dir = state.data_dir();
+    let token = state.start_job(&job_id)?;
+    let mut send = move |e: SetupEvent| {
+        let _ = on_event.send(e);
+    };
+    let mut steps = Steps::new(&mut send);
+    let result = recover(&data_dir, &*state, recovery, &token, &mut steps).await;
+    state.finish_job(&job_id);
+    result?;
     Ok(current(&data_dir, &*state).await)
 }
 
@@ -2273,6 +2565,107 @@ mod tests {
         assert_eq!(k3d.ports, [PortMap { host: 8080, cluster: 80 }]);
         assert!(k3d.k3d_set_up());
         assert_eq!(k3d.k3d_spec(false).nodes().len(), 3);
+    }
+
+    #[test]
+    fn starting_when_kubernetes_opens_is_off_until_its_turned_on() {
+        let read = |version: &str| -> Saved {
+            serde_json::from_str(&std::fs::read_to_string(crate::persist::fixtures::path(&format!("{version}/kube-cluster.json"))).unwrap()).unwrap()
+        };
+        assert!(!read("v0.11.0").start_on_open && !read("v0.12.0").start_on_open, "settings from before it read as off");
+        let now = read("v0.12.1");
+        assert!(now.start_on_open);
+        assert_eq!((now.kind, now.engine, now.agents), (ClusterKind::K3d, Some(EngineKind::Podman), 1));
+        let written = serde_json::to_value(&now).unwrap();
+        assert_eq!(written["startOnOpen"], true);
+        assert!(!Saved::default().start_on_open);
+    }
+
+    #[test]
+    fn a_distro_wsl_no_longer_lists_was_removed_outside_quayside() {
+        let set_up = Saved { location: Some(PathBuf::from(r"D:\Quayside\kubernetes")), ..Saved::default() };
+        // What `wsl --list --quiet` prints, with and without the cluster's distro.
+        let with = "Ubuntu-24.04\r\nquayside-k3s\r\ndocker-desktop\r\n";
+        let without = "Ubuntu-24.04\r\ndocker-desktop\r\n";
+        assert!(lists_distro(with) && !lists_distro(without));
+        assert!(!lists_distro("Windows Subsystem for Linux has no installed distributions."), "a sentence holds no names");
+
+        assert_eq!(distro_state(lists_distro(with), &set_up, false, false, false), (Some(ClusterKind::Wsl), ClusterState::Stopped, None));
+        assert_eq!(distro_state(true, &set_up, true, false, false).1, ClusterState::Starting);
+        assert_eq!(distro_state(true, &set_up, false, true, false).1, ClusterState::Running);
+        assert_eq!(distro_state(true, &set_up, false, false, true).1, ClusterState::Failed);
+        assert_eq!(
+            distro_state(lists_distro(without), &set_up, false, false, false),
+            (None, ClusterState::NotInstalled, Some(Damage::Unregistered { distro: DISTRO.into() }))
+        );
+        // Quayside's own Remove forgets the folder, and a cluster never set up has none.
+        assert_eq!(distro_state(false, &Saved::default(), false, false, false), (None, ClusterState::NotInstalled, None));
+        let k3d = Saved { kind: ClusterKind::K3d, engine: Some(EngineKind::Docker), ..set_up };
+        assert_eq!(distro_state(false, &k3d, false, false, false).2, None, "a cluster in containers has no distro to lose");
+    }
+
+    #[test]
+    fn whats_gone_says_what_brings_it_back() {
+        let pruned = k3d::Missing { network: true, ..Default::default() };
+        let network = Damage::of(k3d::NAME, &pruned).unwrap();
+        assert_eq!(network, Damage::Network { network: "k3d-quayside".into() });
+        assert_eq!(network.sentence(), "Its network, k3d-quayside, was removed, so it can't start. Start makes it again as k3d made it.");
+        assert_eq!(serde_json::to_value(&network).unwrap(), json!({ "kind": "network", "network": "k3d-quayside" }));
+
+        let parts = k3d::Missing { containers: vec!["k3d-quayside-server-0".into()], volumes: vec!["k3d-quayside-server-0-data".into()], network: true };
+        let parts = Damage::of(k3d::NAME, &parts).unwrap();
+        assert!(matches!(parts, Damage::Parts { .. }), "a network alone can be made again; containers and volumes can't");
+        assert_eq!(
+            parts.sentence(),
+            "It can't start: k3d-quayside-server-0 and the volume k3d-quayside-server-0-data are gone. Reset makes the cluster again, empty."
+        );
+        let one = Damage::Parts { containers: vec![], volumes: vec!["k3d-quayside-agent-0-node".into()] };
+        assert_eq!(one.sentence(), "It can't start: the volume k3d-quayside-agent-0-node is gone. Reset makes the cluster again, empty.");
+        let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            gone(&names(&["k3d-quayside-server-0", "k3d-quayside-serverlb"]), &names(&["k3d-quayside-server-0-data", "k3d-quayside-server-0-node"])),
+            "k3d-quayside-server-0 and k3d-quayside-serverlb, and the volumes k3d-quayside-server-0-data and k3d-quayside-server-0-node are gone"
+        );
+        assert_eq!(Damage::of(k3d::NAME, &k3d::Missing::default()), None);
+    }
+
+    #[test]
+    fn starting_and_making_again_name_their_steps() {
+        let wsl = Saved { location: Some(PathBuf::from(r"D:\k3s")), ..Saved::default() };
+        let ids = |steps: Vec<StepInfo>| steps.into_iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ids(start_steps(&wsl, false, None)), ["start", "context"]);
+        assert_eq!(start_steps(&wsl, false, None)[0].title, "Start k3s in the quayside-k3s WSL distro");
+        let k3d = Saved { kind: ClusterKind::K3d, engine: Some(EngineKind::Docker), agents: 1, ..Saved::default() };
+        assert_eq!(ids(start_steps(&k3d, false, None)), ["start", "ready", "context"]);
+        let repair = start_steps(&k3d, true, Some(EngineKind::Docker));
+        assert_eq!(ids(repair.clone()), ["network", "start", "ready", "context"], "the network first, when it's gone");
+        assert_eq!((repair[0].title.as_str(), repair[1].title.as_str()), ("Make its network, k3d-quayside, again", "Start its containers on Docker Engine"));
+        let again = remake_steps(&k3d);
+        assert_eq!(ids(again.clone()), ["delete", "create", "ready", "context", "metrics"]);
+        assert_eq!(again[1].title, format!("Create 1 server and 1 agent on k3s {} on Docker Engine", versions::SHIPPED_FIRST));
+    }
+
+    #[test]
+    fn a_runs_steps_read_as_lines_where_lines_are_shown() {
+        let mut lines = Vec::new();
+        {
+            let mut log = |line: String| lines.push(line);
+            let mut send = as_lines(&mut log);
+            let mut steps = Steps::new(&mut send);
+            steps.plan(vec![StepInfo { id: "network", title: "Make its network, k3d-quayside, again".into() }]);
+            steps.begin("network");
+            steps.line("Creating network k3d-quayside".into());
+            steps.end(StepStatus::Done, Some("k3d-quayside is back, made as k3d made it".into()));
+            steps.skip("context", "Off");
+        }
+        assert_eq!(lines, ["Creating network k3d-quayside", "k3d-quayside is back, made as k3d made it"]);
+    }
+
+    #[test]
+    fn the_page_asks_for_a_start_or_a_reset() {
+        assert_eq!(serde_json::from_value::<Recovery>(json!("start")).unwrap(), Recovery::Start);
+        assert_eq!(serde_json::from_value::<Recovery>(json!("reset")).unwrap(), Recovery::Reset);
+        assert!(serde_json::from_value::<Recovery>(json!("remove")).is_err(), "nothing else");
     }
 
     #[test]

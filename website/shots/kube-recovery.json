@@ -1,0 +1,28 @@
+[
+  {
+    "id": "kube-recovery-stopped",
+    "alt": "The Kubernetes page on the quayside context while Quayside's cluster is stopped: a Stopped lamp beside quayside, the heading Quayside's cluster is stopped, a sentence saying Start Cluster starts k3s in its WSL distro and the page loads when its API server answers, Start Cluster, the Start it when I open Kubernetes checkbox under it, and Details folded.",
+    "route": "?scenario=kube-recovery-wsl-stopped#/kubernetes",
+    "settle": 900
+  },
+  {
+    "id": "kube-recovery-starting",
+    "alt": "Starting Quayside's cluster from the Kubernetes page: a Starting lamp, the step Start k3s in the quayside-k3s WSL distro running with the latest line k3s printed, Add the quayside context waiting, and Cancel.",
+    "route": "?scenario=kube-recovery-wsl-stopped#/kubernetes",
+    "steps": [{ "wait": 700 }, { "click": { "role": "button", "name": "Start Cluster" } }, { "wait": 950 }],
+    "settle": 200
+  },
+  {
+    "id": "kube-recovery-network",
+    "alt": "Quayside's cluster in containers on Docker Engine after a prune took its network: a Network gone lamp, the heading Its network was removed, so it can't start, a sentence naming the k3d-quayside network and saying Repair makes it again and keeps what the cluster stores, and Repair.",
+    "route": "?scenario=kube-recovery-k3d-network#/kubernetes",
+    "settle": 900
+  },
+  {
+    "id": "kube-recovery-refused",
+    "alt": "The kind-quayside context refusing connections: an Unreachable lamp, the heading Nothing answers at 127.0.0.1:43521, a sentence saying the cluster may be stopped or the context points at an old address, Try Again and Switch Context, and Details open on kubectl's own message.",
+    "route": "?scenario=kube-recovery-refused#/kubernetes",
+    "steps": [{ "wait": 700 }, { "click": { "text": "Details", "within": ".kube-reach" } }, { "wait": 200 }],
+    "settle": 300
+  }
+]

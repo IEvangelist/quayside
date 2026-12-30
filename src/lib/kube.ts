@@ -58,7 +58,7 @@ export const kubeApi = {
   clusterStop: () => call<KubeClusterStatus>("kube_cluster_stop"),
   clusterReset: (level: ResetLevel, jobId: string, onOutput: (line: string) => void) => call<KubeClusterStatus>("kube_cluster_reset", { level, jobId, onOutput: lines(onOutput) }),
   clusterRemove: () => call<KubeClusterStatus>("kube_cluster_remove"),
-  clusterSet: (change: { addContext?: boolean; startWithQuayside?: boolean }) => call<KubeClusterStatus>("kube_cluster_set", change),
+  clusterSet: (change: { addContext?: boolean; startWithQuayside?: boolean; startOnOpen?: boolean }) => call<KubeClusterStatus>("kube_cluster_set", change),
   clusterLoadImage: (engine: EngineKind, image: string, jobId: string, onOutput: (line: string) => void) =>
     call<void>("kube_cluster_load_image", { engine, image, jobId, onOutput: lines(onOutput) }),
   kubectlInstall: (jobId: string, onOutput: (line: string) => void) => call<KubeClusterStatus>("kubectl_install", { jobId, onOutput: lines(onOutput) }),

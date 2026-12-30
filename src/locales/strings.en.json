@@ -9335,6 +9335,8 @@
 		},
 		"line": {
 			"failed": "It stopped while starting.",
+			"network": "Its network, {{network}}, was removed. Start makes it again as k3d made it.",
+			"parts": "Part of it is gone from the engine, so it can't start. Reset > Delete Everything makes it again, empty.",
 			"runningContainers": "Running in containers on {{engine}} on {{address}}, {{nodes}}.",
 			"runningContainersTheEngine": "Running in containers on the engine on {{address}}, {{nodes}}.",
 			"runningDistro": "Running in its WSL distro on {{address}}.",
@@ -9342,7 +9344,8 @@
 			"settingUp": "Setting up…",
 			"starting": "Starting…",
 			"stopped": "Stopped.",
-			"stoppedDisk": "Stopped, {{disk}} on disk."
+			"stoppedDisk": "Stopped, {{disk}} on disk.",
+			"unregistered": "Its WSL distro, {{distro}}, was removed outside Quayside. Set it up again for a new cluster."
 		},
 		"metrics": {
 			"hint": "CPU and memory for nodes and pods in the cluster browser and on Kubernetes apps. metrics-server asks for about 70 MB of memory.",
@@ -9564,7 +9567,8 @@
 				"other": "This account can't list {{count}} kinds of object in {{context}}"
 			},
 			"failed": "Quayside can't list Kubernetes apps in {{context}}",
-			"failedHere": "Quayside can't list Kubernetes apps in this context"
+			"failedHere": "Quayside can't list Kubernetes apps in this context",
+			"open": "Open Kubernetes"
 		},
 		"picker": {
 			"hint": "Apps in a kubectl context show here beside Compose apps."
@@ -9574,6 +9578,125 @@
 		},
 		"trigger": {
 			"allNamespaces": "{{context}} · all namespaces"
+		}
+	},
+	"kubeRecovery": {
+		"autostart": {
+			"failed": "Couldn't save the setting",
+			"label": "Start it when I open Kubernetes"
+		},
+		"cancel": "Cancel",
+		"checkAgain": "Check Again",
+		"checking": "Checking Quayside's cluster",
+		"details": "Details",
+		"failed": {
+			"title": "Quayside's cluster stopped while starting"
+		},
+		"lamp": {
+			"failed": "Failed",
+			"networkGone": "Network gone",
+			"partsGone": "Parts gone",
+			"removed": "Removed",
+			"running": "Running",
+			"starting": "Starting",
+			"stopped": "Stopped",
+			"unreachable": "Unreachable"
+		},
+		"network": {
+			"body": "k3d connects the cluster's containers through a network named {{network}}, and something removed it, such as a prune. Repair makes it again as k3d made it and starts the cluster. What the cluster stores stays.",
+			"repair": "Repair",
+			"title": "Its network was removed, so it can't start"
+		},
+		"openBrowser": "Open Cluster Browser",
+		"parts": {
+			"body": "Something removed these from {{engine}}, such as a prune. Reset Cluster makes the cluster again as it was set up, empty.",
+			"bodyTheEngine": "Something removed these from the engine, such as a prune. Reset Cluster makes the cluster again as it was set up, empty.",
+			"container": "Container",
+			"list": "What's gone",
+			"reset": "Reset Cluster…",
+			"title": "Part of Quayside's cluster is gone, so it can't start",
+			"volume": "Volume"
+		},
+		"reach": {
+			"certificate": {
+				"body": "If the cluster was made again, its kubeconfig needs the new certificate authority. Get a fresh kubeconfig from the tool that made the cluster.",
+				"title": "{{address}} has a certificate this context doesn't trust",
+				"titleUnknown": "The cluster has a certificate {{context}} doesn't trust"
+			},
+			"closed": {
+				"body": "The cluster may be starting, or a load balancer in front of it has nothing to send it to.",
+				"title": "The connection to {{address}} closed",
+				"titleUnknown": "The connection to {{context}}'s cluster closed"
+			},
+			"credentials": {
+				"body": "They may have expired. Sign in again with the tool that made this context, such as az, aws or gcloud, then try again.",
+				"title": "The cluster refused {{context}}'s credentials"
+			},
+			"dns": {
+				"body": "The cluster may be gone, or it's only reachable on another network, such as a VPN.",
+				"title": "{{host}} doesn't resolve to an address",
+				"titleUnknown": "{{context}}'s cluster name doesn't resolve to an address"
+			},
+			"noRoute": {
+				"body": "The cluster may be on a network this computer isn't connected to, such as a VPN.",
+				"title": "No route to {{address}}",
+				"titleUnknown": "No route to {{context}}'s address"
+			},
+			"refused": {
+				"body": "The cluster may be stopped, or this context points at an old address.",
+				"title": "Nothing answers at {{address}}",
+				"titleUnknown": "Nothing answers at {{context}}'s address"
+			},
+			"timeout": {
+				"body": "The cluster may be busy or starting, or this network can't reach it. A VPN or firewall can be in the way.",
+				"title": "{{address}} didn't answer in time",
+				"titleUnknown": "{{context}} didn't answer in time"
+			}
+		},
+		"reset": {
+			"confirm": "Reset Cluster",
+			"goneAlready": "Gone already:",
+			"lost": "What the cluster stored is lost: every workload, Service and other object, persistent volumes and their data, and images loaded into it.",
+			"remake": "Quayside deletes what's left of it on {{engine}}, then makes {{nodes}} again on k3s {{version}}.",
+			"remakeTheEngine": "Quayside deletes what's left of it, then makes {{nodes}} again on k3s {{version}}.",
+			"title": "Make Quayside's cluster again, empty?"
+		},
+		"run": {
+			"cancelled": "Cancelled",
+			"failed": "It didn't finish",
+			"loading": "Loading what's in it…",
+			"remaking": "Making Quayside's cluster again",
+			"running": "Quayside's cluster is running",
+			"starting": "Starting Quayside's cluster",
+			"stopped": "Quayside's cluster didn't start"
+		},
+		"start": "Start Cluster",
+		"starting": {
+			"body": "This page loads once its API server answers.",
+			"title": "Quayside's cluster is starting"
+		},
+		"stopped": {
+			"containers": "Start Cluster starts its containers on {{engine}}, and this page loads when its API server answers.",
+			"containersTheEngine": "Start Cluster starts its containers, and this page loads when its API server answers.",
+			"distro": "Start Cluster starts k3s in its WSL distro, and this page loads when its API server answers.",
+			"title": "Quayside's cluster is stopped"
+		},
+		"switchContext": "Switch Context",
+		"switchContextMenu": "Contexts",
+		"task": {
+			"reset": "Make Quayside's cluster again",
+			"running": "Quayside's cluster is running",
+			"runningEmpty": "Quayside's cluster is running, empty",
+			"start": "Start Quayside's cluster"
+		},
+		"tryAgain": "Try Again",
+		"unknownError": {
+			"title": "kubectl couldn't read this cluster"
+		},
+		"unregistered": {
+			"body": "Its distro, {{distro}}, isn't registered in WSL anymore, and its disk went with it. Set it up again for a new, empty cluster.",
+			"setUp": "Set Up Again…",
+			"title": "Quayside's cluster was removed from WSL"
 		}
 	},
 	"labs": {
@@ -13334,6 +13457,9 @@
 			"check": "Check for Updates",
 			"restart": "Restart to Update"
 		},
+		"kubeCluster": {
+			"start": "Start Quayside's Cluster"
+		},
 		"watchCommand": {
 			"start": "Start Watching {{app}}",
 			"stop": "Stop Watching {{app}}"
@@ -17066,6 +17192,11 @@
 			"metrics": {
 				"keywords": "metrics-server cpu memory usage top kubernetes",
 				"label": "Run metrics-server"
+			},
+			"startOnOpen": {
+				"hint": "When the Kubernetes page finds the cluster stopped, Quayside starts it, and the page loads once its API server answers.",
+				"keywords": "kubernetes cluster start open page stopped automatically",
+				"label": "Start the cluster when I open Kubernetes"
 			},
 			"version": {
 				"keywords": "kubernetes k3s version upgrade end of life support",

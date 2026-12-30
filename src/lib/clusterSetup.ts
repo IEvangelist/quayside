@@ -133,9 +133,9 @@ export interface RunStep {
   last?: string;
 }
 
-/** A setup or upgrade, kept while it runs so its dialog can close and open again. */
+/** A setup, upgrade or recovery, kept while it runs so its dialog or page can close and open again. */
 export interface ClusterRun {
-  key: "setup" | "upgrade";
+  key: "setup" | "upgrade" | "recover";
   title: string;
   jobId: string;
   steps: RunStep[];

@@ -305,3 +305,142 @@ async fn end_to_end(b: Backend) {
 }
 
 crate::live::on_every_engine!(k3d_end_to_end);
+
+/// Takes the cluster's network away as a prune does. Docker Engine removes a stopped cluster's
+/// network when asked. Podman refuses while a container names it, stopped or not, so the test
+/// deletes the file Podman keeps it in: under its storage when rootless, in
+/// /etc/containers/networks when not, and inside its VM for a Podman machine.
+async fn remove_network(b: &Backend, network: &str) {
+    if b.kind != EngineKind::Podman {
+        crate::live::run(b, &["network", "rm", network]).await;
+        return;
+    }
+    let info: Value = serde_json::from_str(&crate::live::run(b, &["info", "--format", "json"]).await).unwrap();
+    let rootless = info.pointer("/host/security/rootless").and_then(Value::as_bool).unwrap_or(false);
+    let dir = match info.pointer("/store/graphRoot").and_then(Value::as_str) {
+        Some(root) if rootless => format!("{root}/networks"),
+        _ => "/etc/containers/networks".into(),
+    };
+    let file = format!("{dir}/{network}.json");
+    if cfg!(target_os = "linux") && rootless {
+        std::fs::remove_file(&file).unwrap_or_else(|e| panic!("couldn't remove {file}: {e}"));
+    } else {
+        let out = std::process::Command::new(&b.exe).args(["machine", "ssh", "sudo", "rm", "-f", &file]).output().unwrap();
+        assert!(out.status.success(), "couldn't remove {file} in the Podman machine: {}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+/// The labels a network carries, as Docker Engine (`Labels`) or Podman (`labels`) inspects it.
+fn labels(network: &Value) -> Value {
+    network.get("Labels").or_else(|| network.get("labels")).cloned().unwrap_or(Value::Null)
+}
+
+/// What the Kubernetes page and `quayside cluster start` do for a cluster in containers that lost
+/// part of itself: Start makes a pruned network again as k3d made it and keeps what the cluster
+/// stores; with its server and that node's data gone, Start refuses and Reset makes it again, empty.
+async fn k3d_repair(b: Backend) {
+    let run = std::thread::Builder::new()
+        .name("k3d-repair".into())
+        .stack_size(16 << 20)
+        .spawn(move || tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(repair(b)))
+        .unwrap();
+    if let Err(panic) = tokio::task::spawn_blocking(move || run.join()).await.unwrap() {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+async fn repair(b: Backend) {
+    if k3d::support(b.kind) != Support::Available {
+        return;
+    }
+    let data = crate::live::temp_dir(&format!("k3d-repair-{}", b.kind.display_name().replace(' ', "")));
+    let name = format!("quayside-repair-{}", std::process::id() % 100_000);
+    k3d::use_name(Some(&name));
+    let previous = std::env::var_os("KUBECONFIG");
+    // SAFETY: set before this test starts anything that reads the environment.
+    unsafe { std::env::set_var("KUBECONFIG", data.join("kubeconfig")) };
+    let token = CancellationToken::new();
+    let mut log = |line: String| eprintln!("  {line}");
+    let mut cleanup = Cleanup { runner: None, engine: b.clone(), name: name.clone(), kubeconfig: previous };
+    if super::super::locate().is_none() {
+        install_kubectl(&data, &token, &mut log).await.unwrap();
+        super::super::set_tools_dir(tools_dir(&data));
+    }
+    let engines = Active(b.clone());
+    let request = SetupRequest {
+        kind: ClusterKind::K3d,
+        version: versions::default_version().into(),
+        metrics: false,
+        add_context: false,
+        location: None,
+        agents: 0,
+        ports: Vec::new(),
+    };
+    {
+        let mut send = |e: SetupEvent| eprintln!("  {e:?}");
+        let mut steps = Steps::new(&mut send);
+        let release = versions::find(&request.version).unwrap();
+        cleanup.runner = Some(k3d::runner(&b, &data, &token, &mut log).await.unwrap());
+        let kc = setup_k3d(&data, &b, &request, release, free_port(), &token, &mut steps).await.unwrap();
+        finish_setup(&data, &request, &kc, &token, &mut steps).await;
+    }
+    let st = current(&data, &engines).await;
+    assert_eq!((st.state, st.damage), (ClusterState::Running, None), "{:?}", st.error);
+    let kc = own_kubeconfig(&data, &engines).await.unwrap();
+    kc.kubectl().unwrap().run(args(["create", "configmap", "keep-me", "--from-literal=kept=yes"]), QUERY_TIMEOUT).await.unwrap();
+
+    // A prune takes a stopped cluster's network and leaves its containers and volumes.
+    stop_any(&data, &engines).await.unwrap();
+    let network = k3d::network_name(&name);
+    remove_network(&b, &network).await;
+    let st = current(&data, &engines).await;
+    assert_eq!((st.state, st.damage.clone()), (ClusterState::Stopped, Some(Damage::Network { network: network.clone() })), "{:?}", st.error);
+    assert!(st.error.as_deref().is_some_and(|e| e.contains("was removed")), "{:?}", st.error);
+
+    let started = Instant::now();
+    let mut events = Vec::new();
+    {
+        let mut send = |e: SetupEvent| {
+            eprintln!("  {e:?}");
+            events.push(e);
+        };
+        recover(&data, &engines, Recovery::Start, &token, &mut Steps::new(&mut send)).await.unwrap();
+    }
+    eprintln!("repaired in {:.0?}", started.elapsed());
+    let done = |id: &str| events.iter().any(|e| matches!(e, SetupEvent::Step { id: i, status: StepStatus::Done, .. } if *i == id));
+    for step in ["network", "start", "ready"] {
+        assert!(done(step), "{step} didn't finish: {events:?}");
+    }
+    let st = current(&data, &engines).await;
+    assert_eq!((st.state, st.damage), (ClusterState::Running, None), "{:?}", st.error);
+    let made = b.inspect(ObjectType::Network, &network).await.unwrap();
+    assert_eq!(labels(&made).get("app").and_then(Value::as_str), Some("k3d"), "made as k3d makes it: {made}");
+    let kc = own_kubeconfig(&data, &engines).await.unwrap();
+    let k = kc.kubectl().unwrap();
+    assert_eq!(k.run(args(["get", "configmap", "keep-me", "-o", "jsonpath={.data.kept}"]), QUERY_TIMEOUT).await.unwrap(), "yes", "what it stores stays");
+
+    // With its server and that node's data gone, only a reset brings it back.
+    stop_any(&data, &engines).await.unwrap();
+    let server = format!("k3d-{name}-server-0");
+    crate::live::run(&b, &["rm", "-f", &server]).await;
+    crate::live::run(&b, &["volume", "rm", &format!("{server}-data")]).await;
+    let st = current(&data, &engines).await;
+    assert_eq!(st.state, ClusterState::Failed);
+    assert_eq!(st.damage, Some(Damage::Parts { containers: vec![server.clone()], volumes: vec![format!("{server}-data")] }));
+    let refused = start_any(&data, &engines, &token, &mut log).await.unwrap_err();
+    assert!(refused.to_string().starts_with("It can't start: "), "{refused}");
+    {
+        let mut send = |e: SetupEvent| eprintln!("  {e:?}");
+        recover(&data, &engines, Recovery::Reset, &token, &mut Steps::new(&mut send)).await.unwrap();
+    }
+    let st = current(&data, &engines).await;
+    assert_eq!((st.state, st.damage), (ClusterState::Running, None), "{:?}", st.error);
+    let kc = own_kubeconfig(&data, &engines).await.unwrap();
+    assert!(kc.kubectl().unwrap().run(args(["get", "configmap", "keep-me", "-o", "name"]), QUERY_TIMEOUT).await.is_err(), "made again, empty");
+
+    remove_any(&data, &engines).await.unwrap();
+    assert_eq!(k3d::containers(&b, &name).await.unwrap(), k3d::Containers::Missing);
+    drop(cleanup);
+}
+
+crate::live::on_every_engine!(k3d_repair);

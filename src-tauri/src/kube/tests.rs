@@ -235,7 +235,20 @@ fn rbac_denials_are_reported_as_the_api_server_said_them() {
 #[test]
 fn kubectl_errors_skip_klog_noise() {
     let stderr = "E1220 16:00:00.123456   1234 memcache.go:265] couldn't get current server API group list: Get \"https://127.0.0.1:43521/api\": dial tcp 127.0.0.1:43521: connectex: No connection could be made because the target machine actively refused it.\nUnable to connect to the server: dial tcp 127.0.0.1:43521: connectex: No connection could be made because the target machine actively refused it.";
-    assert!(kube_error(stderr, "").to_string().starts_with("Unable to connect to the server: dial tcp"));
+    let refused = kube_error(stderr, "");
+    assert_eq!(refused.code(), "unreachable");
+    assert_eq!(refused.to_string(), "Nothing answers at 127.0.0.1:43521. The cluster may be stopped, or this context points at an old address.");
+    assert_eq!(
+        refused.detail(),
+        Some(
+            "Unable to connect to the server: dial tcp 127.0.0.1:43521: connectex: No connection could be made because the target machine actively refused it."
+        ),
+        "kubectl's own words, without its klog lines"
+    );
+    let json = serde_json::to_value(&refused).unwrap();
+    assert_eq!(json["reach"], serde_json::json!({ "kind": "refused", "address": "127.0.0.1:43521", "host": null }));
+    let missing = "I1220 16:00:00.123456   1234 request.go:700] Waited for 1.04s due to client-side throttling, not priority and fairness\nerror: the server doesn't have a resource type \"psp\"";
+    assert_eq!(kube_error(missing, "").to_string(), "The server doesn't have a resource type \"psp\"", "klog lines aren't the message");
     assert_eq!(kube_error("error: context \"nope\" does not exist", "").to_string(), "Context \"nope\" does not exist");
 }
 
@@ -272,7 +285,11 @@ fn can_i_reads_yes_no_and_errors() {
     let no = read_can_i(&check, "shop", false, "no\n", "");
     assert_eq!((no.allowed, no.reason.as_deref()), (false, Some("This account isn't allowed to patch deployments.apps in shop.")));
     let broken = read_can_i(&check, "shop", false, "", "error: You must be logged in to the server (Unauthorized)");
-    assert_eq!(broken.reason.as_deref(), Some("You must be logged in to the server (Unauthorized)"));
+    assert_eq!(
+        broken.reason.as_deref(),
+        Some("The cluster refused this context's credentials, or they've expired. Sign in again with the tool that made the context."),
+        "what kubectl's words mean"
+    );
 }
 
 #[test]

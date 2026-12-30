@@ -19,7 +19,7 @@ Why: Quayside's cluster in a WSL distro (`quayside-k3s`) stops whenever WSL stop
   - The WSL distro unregistered: Set Up Again.
 - Under Start Cluster, a checkbox "Start it when I open Kubernetes", off by default, kept with the Kubernetes settings. A persisted field gets a fixture under `fixtures/v0.12.1/` and a test that loads the shapes before and after.
 - The command palette gets Start Quayside's Cluster while it's stopped.
-- `quayside cluster start` repairs a missing network the same way, and `quayside cluster` says when the cluster can't start and why.
+- `quayside cluster start` repairs a missing network the same way, and `quayside cluster` says when the cluster can't start and why. Every start goes through the same code (`start_any`), so Start in Settings and Start with Quayside repair it too.
 
 ## Other clusters
 
@@ -31,7 +31,7 @@ Why: Quayside's cluster in a WSL distro (`quayside-k3s`) stops whenever WSL stop
 ## Checks and docs
 
 - Rust tests: the status of a cluster in containers with its network missing, and with a volume missing; Repair makes the network with k3d's labels; each kubectl error maps to its kind.
-- Live tests on Docker Engine and Podman (`live.yml`'s cluster input): stop the cluster, remove its network, Repair brings it back. Never stop, reset or remove the `quayside-k3s` distro on this PC: it's the maintainer's cluster. Its WSL path is covered by tests with a fake distro.
+- Live tests on Docker Engine and Podman: stop the cluster, remove its network, Repair brings it back; then remove its server and that node's data, and Reset makes it again, empty. They're `kube::cluster::live::k3d_repair::{docker,podman}`, which `live.yml` runs with `cluster: none` (its k3d tests run there; the cluster input makes kind or minikube clusters for other tests). Podman refuses to remove a network a stopped container names, so the test deletes the file Podman keeps it in. Never stop, reset or remove the `quayside-k3s` distro on this PC: it's the maintainer's cluster. Its WSL path is covered by tests with a fake distro list.
 - DOM tests for each state; a flow `e2e/flows/kube-recovery.mjs` over demo scenarios (a stopped WSL cluster, a cluster in containers without its network, another context refusing), in every audit mode.
 - Performance: the page asks for the cluster's status only when kubectl fails, and polls nothing new while it waits.
 - The Kubernetes docs page gets a section on a cluster that doesn't answer, with screenshots in light and dark.

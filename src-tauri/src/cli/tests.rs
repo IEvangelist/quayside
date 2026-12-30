@@ -1233,6 +1233,64 @@ fn cluster_start_stop_and_load_pass_what_happens_on() {
 }
 
 #[test]
+fn a_cluster_that_cant_start_says_why_and_start_brings_its_network_back() {
+    let mut pruned = running_cluster();
+    pruned["state"] = json!("stopped");
+    pruned["damage"] = json!({ "kind": "network", "network": "k3d-quayside" });
+    pruned["error"] = json!("Its network, k3d-quayside, was removed, so it can't start. Start makes it again as k3d made it.");
+    let app = cluster_app("cluster-pruned", pruned);
+    let (code, out, _) = run(&app, "cluster", "");
+    assert_eq!(code, 0);
+    assert!(out.starts_with("Quayside's cluster is stopped, in containers on Docker Engine.\n"), "{out}");
+    assert!(
+        out.ends_with(
+            "Its network, k3d-quayside, was removed, so it can't start as it is. quayside cluster start makes it again as k3d made it, then starts it.\n"
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("Last error"), "the reason, once: {out}");
+    let (code, out, _) = run(&app, "cluster start", "");
+    assert_eq!((code, out.as_str()), (0, "Quayside's cluster is running, in containers on Docker Engine.\n"));
+    assert_eq!(app.methods().last().map(String::as_str), Some("cluster.start"), "the app makes the network again as it starts");
+
+    let mut gone = running_cluster();
+    gone["state"] = json!("failed");
+    gone["damage"] =
+        json!({ "kind": "parts", "containers": ["k3d-quayside-server-0"], "volumes": ["k3d-quayside-server-0-data", "k3d-quayside-server-0-node"] });
+    let app = cluster_app("cluster-parts", gone);
+    let (code, out, _) = run(&app, "cluster", "");
+    assert_eq!(code, 0);
+    assert!(out.starts_with("Quayside's cluster can't start, in containers on Docker Engine.\n"), "{out}");
+    let why = "It can't start: k3d-quayside-server-0 and the volumes k3d-quayside-server-0-data and k3d-quayside-server-0-node are gone. quayside cluster reset --everything makes it again, empty.";
+    assert!(out.ends_with(&format!("{why}\n")), "{out}");
+    let (code, _, err) = run(&app, "cluster start", "");
+    assert_eq!((code, err), (1, format!("Error: {why}\n")));
+    assert!(app.methods().iter().all(|m| m == "cluster.status"), "nothing ran: {:?}", app.methods());
+
+    let unregistered = json!({
+        "support": "available", "state": "notInstalled", "kind": null, "engine": null, "runtimes": [{ "kind": "wsl", "engine": null, "support": "available" }],
+        "damage": { "kind": "unregistered", "distro": "quayside-k3s" },
+    });
+    let app = cluster_app("cluster-unregistered", unregistered);
+    let (code, out, _) = run(&app, "cluster", "");
+    assert_eq!(
+        (code, out.as_str()),
+        (
+            0,
+            "Quayside's cluster can't start: its WSL distro, quayside-k3s, was removed outside Quayside, and what the cluster stored with it. Set it up again: quayside cluster setup\n"
+        )
+    );
+    let (code, _, err) = run(&app, "cluster start", "");
+    assert_eq!(
+        (code, err.as_str()),
+        (
+            5,
+            "Error: Quayside's cluster can't start: its WSL distro, quayside-k3s, was removed outside Quayside.\nSet it up again with quayside cluster setup.\n"
+        )
+    );
+}
+
+#[test]
 fn cluster_versions_need_no_quayside() {
     let away = nobody("cluster-versions");
     let (code, out, _) = run(&away, "cluster versions", "");

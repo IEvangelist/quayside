@@ -581,6 +581,14 @@ An agent's call to an extension's tool runs in the extension's page, in Quayside
 | k3d couldn't create the cluster, so Quayside removed what it had made | The step's message says why. Ports are not available means another program took a port while k3d started; set up again |
 | metrics-server started but the metrics API didn't answer within 3 minutes | The cluster runs without it. `kubectl -n kube-system describe deployment metrics-server` says why; turn **Run metrics-server** on again in Settings > Kubernetes once it's fixed |
 
+## The Kubernetes page says nothing answers at 127.0.0.1:6443
+
+kubectl's words for this are "Unable to connect to the server: dial tcp 127.0.0.1:6443: connectex: No connection could be made because the target machine actively refused it." On the `quayside` context it means Quayside's cluster isn't running: its WSL distro stops when WSL stops idle distros, and at every `wsl --shutdown` or restart of Windows. The [Kubernetes page](/docs/kubernetes#a-cluster-that-doesnt-answer) says so and offers **Start Cluster**; tick **Start it when I open Kubernetes** to have the page start it each time it finds it stopped, or turn on **Start the cluster with Quayside** in Settings > Kubernetes.
+
+A cluster in containers whose network a prune removed can't start until the network is back. **Repair** on the Kubernetes page, or `quayside cluster start`, makes it again as k3d made it. When a container or volume of the cluster is gone too, **Reset Cluster…** makes the cluster again, empty.
+
+For any other context, the page says what kubectl's error means. When the address is old, `kind export kubeconfig`, `k3d kubeconfig merge` or `minikube update-context` writes the cluster's current one.
+
 ## Quayside's cluster won't start on rootless Podman
 
 k3s in rootless Podman needs cgroup v2 with the cpu, cpuset and io controllers delegated to your user, which most Linux distributions don't do by default. Delegate them, then sign out and in again:

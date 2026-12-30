@@ -25,6 +25,13 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - Each tool is **Off**, **Ask First** or **Allow**, set on the server's page. **Ask First** shows the server, the tool and the exact arguments before the call goes through. Calls pass the same consent and IT policy as Quayside's own tools, with the scope `mcp:<server>`.
 - A server's page lists its tools and how much of an agent's context they take, its calls with the agent that made each one and what you answered, and its settings: name, secrets, idle time and the hosts it can reach. Its sandbox is marked as the server's on the Sandboxes page.
 - Every call goes to the call log and to OpenTelemetry with the server's secrets masked. The gateway adds about 5 ms to a call, and an idle server's flight recorder runs nothing until the server is used again.
+
+### A cluster that doesn't answer
+
+- When kubectl can't reach a cluster, the Kubernetes page says why in place of its content, and kubectl's own words stay under **Details**: nothing answers at the address, no answer in time, no route to it, a certificate the context doesn't trust, credentials the cluster refused or that expired, or a name that doesn't resolve. Each comes with **Try Again** and **Switch Context**, and the Apps page's Kubernetes notice says the same.
+- For Quayside's own cluster, the page says what's wrong with it. **Start Cluster** starts a stopped one with each step shown as it runs, and the page loads when the API server answers. **Repair** makes the network of a cluster in containers again after a prune removed it, as k3d made it, and keeps what the cluster stores. **Reset Cluster…** makes it again, empty, when a container or volume of it is gone, and **Set Up Again…** follows a WSL distro that was unregistered.
+- **Start it when I open Kubernetes**, under **Start Cluster** and in **Settings** > **Kubernetes**, has the page start a stopped cluster on its own. The command palette offers **Start Quayside's Cluster** while it's stopped, `quayside cluster` says why the cluster can't start, and `quayside cluster start` makes a missing network again before it starts it.
+
 ### Other changes
 
 - The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer.

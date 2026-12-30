@@ -530,6 +530,7 @@ pub fn run() {
             kube::cluster::kube_cluster_reset,
             kube::cluster::kube_cluster_remove,
             kube::cluster::kube_cluster_set,
+            kube::cluster::kube_cluster_recover,
             kube::cluster::kube_cluster_metrics,
             kube::cluster::kube_cluster_load_image,
             kube::cluster::kubectl_install,

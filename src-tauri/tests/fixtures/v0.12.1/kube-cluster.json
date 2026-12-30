@@ -1,0 +1,13 @@
+{
+  "location": null,
+  "port": 16443,
+  "addContext": true,
+  "startWithQuayside": false,
+  "startOnOpen": true,
+  "kind": "k3d",
+  "version": "v1.37.4+k3s1",
+  "metrics": false,
+  "engine": "podman",
+  "agents": 1,
+  "ports": []
+}

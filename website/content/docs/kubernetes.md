@@ -40,6 +40,7 @@ Every port the cluster publishes binds 127.0.0.1, so nothing outside this comput
 |---|---|
 | Add the quayside context to your kubeconfig | Each start puts a `quayside` cluster, user and context in your kubeconfig, so kubectl, Helm and your editor reach the cluster. It goes into the first file `KUBECONFIG` lists, and kubectl's current context changes only when none of the files sets one. The first change keeps a copy of the file beside it as `config.quayside-backup`. A kubeconfig Quayside can't read, or that isn't UTF-8 or UTF-16 text, is left alone |
 | Start the cluster with Quayside | Starts it when Quayside opens. The WSL distro stops when Quayside quits either way; containers keep running, like any others |
+| Start the cluster when I open Kubernetes | Off by default. When the Kubernetes page finds the cluster stopped, Quayside starts it and the page loads once its API server answers. The same setting sits under **Start Cluster** on that page ([A cluster that doesn't answer](#a-cluster-that-doesnt-answer)) |
 | **Stop** | Stops the distro or the cluster's containers, with everything running in the cluster |
 | **Reset** | A menu with two choices. **Reset the System…** restarts the distro or the containers, keeping workloads, volumes and loaded images. **Delete Everything…** deletes all of those and starts the cluster empty on the same k3s version |
 | **Remove…** | Unregisters the distro, which deletes its disk, or deletes the containers and their volumes. Either way it takes the context out of your kubeconfig |
@@ -75,6 +76,8 @@ quayside cluster load web:dev                     # copies an image you built in
 
 `setup` takes `--in containers` or `--in wsl`, `--version` (a whole release, or `1.36` for that version's newest), `--no-metrics` and `--no-context`. `setup`, `upgrade`, `reset` and `remove` say what happens and ask first, unless given `--yes`, and each shows in Activity as it runs. `quayside cluster versions` lists the k3s releases with where upstream support for each stands, without Quayside running.
 
+`quayside cluster` also says when the cluster can't start and why, and what brings it back. `quayside cluster start` makes a cluster's network again before it starts it, the way **Repair** does on the [Kubernetes page](#a-cluster-that-doesnt-answer).
+
 ### Other local clusters
 
 kind and k3d run on Docker Engine in WSL, and Quayside reaches them from Windows through WSL's localhost forwarding. Create the cluster inside the distro, then give Windows kubectl its kubeconfig: `kind get kubeconfig --name <cluster>` or `k3d kubeconfig get <cluster>`, saved into a file kubectl reads. k3d writes its server as `https://0.0.0.0:<port>`, which Windows can't connect to, so change it to `127.0.0.1`. The cluster runs only while its distro does; Quayside keeps the distro running while Docker Engine is your engine. kind, k3d and minikube's Docker driver need privileged containers, which WSL Containers can't run, so use Quayside's cluster in its WSL distro there. On Linux, Quayside's Kubernetes tests pass on kind, with Docker Engine or rootless Podman, and on minikube's Docker driver.
@@ -92,6 +95,40 @@ Once Quayside's cluster is running it's picked as the context, unless you'd pick
 
 > [!NOTE]
 > With **All namespaces**, Quayside leaves out the namespaces the cluster runs itself in, such as `kube-system`. Choose one of them as the namespace to see it.
+
+## A cluster that doesn't answer
+
+When kubectl can't reach the context Quayside shows, the [cluster browser](#the-cluster-browser) says why in place of its content, and kubectl's own words stay under **Details**. Nothing on the page asks again on a timer while it waits.
+
+For Quayside's own cluster, the page reads the cluster's status once and says what's wrong:
+
+| What's wrong | What the page offers |
+|---|---|
+| It's stopped. The WSL distro stops when WSL stops idle distros, and at every `wsl --shutdown` or restart of Windows | **Start Cluster**, which shows each step as it runs, as setting up does, and loads the page once the API server answers. Tick **Start it when I open Kubernetes** under it and the page starts the cluster on its own next time |
+| Its network, `k3d-quayside`, was removed, as `docker network prune` removes a stopped cluster's | **Repair** makes the network again as k3d made it (a bridge labeled `app=k3d`), connects the cluster's containers to it and starts the cluster. What the cluster stores stays |
+| A container or volume of it is gone | The page lists them. **Reset Cluster…** says what's lost and, once you confirm, makes the cluster again, empty, with the k3s version, nodes and ports it was set up with |
+| Its WSL distro was unregistered, and its disk with it | **Set Up Again…** opens the setup for a new cluster |
+
+::shot kube-recovery-stopped | Quayside's cluster stopped, with Start Cluster and the setting under it
+
+::shot kube-recovery-starting | Starting Quayside's cluster, each step with its lamp and time
+
+::shot kube-recovery-network | A cluster in containers whose network a prune took, with Repair
+
+For a context Quayside didn't make, the page says what kubectl's error means, with **Try Again** and **Switch Context**:
+
+| kubectl couldn't | What the page says |
+|---|---|
+| Connect, because nothing listens | Nothing answers at the address. The cluster may be stopped, or the context points at an old address |
+| Get an answer in time | The address didn't answer in time. The cluster may be busy or starting, or this network can't reach it |
+| Find a route to the address | The cluster may be on a network this computer isn't connected to, such as a VPN |
+| Trust the cluster's certificate | A cluster that was made again needs a fresh kubeconfig from the tool that made it |
+| Sign in | The cluster refused the context's credentials, or they expired. Sign in again with the tool that made the context, such as `az`, `aws` or `gcloud` |
+| Resolve the cluster's name | The cluster may be gone, or it's only reachable on another network |
+
+::shot kube-recovery-refused | Another context that refuses connections, with kubectl's words under Details
+
+The [Apps](/docs/apps) page says the same in its Kubernetes notice, with **Open Kubernetes**. The command palette offers **Start Quayside's Cluster** while the cluster is stopped.
 
 ## Which objects make an app
 

@@ -1,8 +1,10 @@
 //! `quayside cluster`: Quayside's own Kubernetes cluster, as Settings > Kubernetes runs it
-//! (src-tauri/src/kube/cluster.rs). It says where the cluster runs and how kubectl reaches it, lists
-//! the k3s versions it can run, and sets it up, starts, stops, upgrades, resets and removes it.
-//! Setting up, upgrading, resetting and removing say what happens and ask first, unless given
-//! `--yes`. Each change runs as a job in Quayside's Activity, which Ctrl+C in the terminal stops.
+//! (src-tauri/src/kube/cluster.rs). It says where the cluster runs and how kubectl reaches it, or
+//! why it can't start when something outside Quayside took part of it away, lists the k3s versions
+//! it can run, and sets it up, starts, stops, upgrades, resets and removes it. Starting makes the
+//! network of a cluster in containers again when a prune took it. Setting up, upgrading, resetting
+//! and removing say what happens and ask first, unless given `--yes`. Each change runs as a job in
+//! Quayside's Activity, which Ctrl+C in the terminal stops.
 
 use std::{collections::BTreeMap, sync::Mutex};
 
@@ -85,7 +87,7 @@ const SETUP: Command = Command {
 
 const START: Command = Command {
     name: "start",
-    summary: "Start the cluster",
+    summary: "Start the cluster, making its network again when a prune took it",
     run: Some(start_run),
     methods: &[Method { name: "cluster.start", handler: start }],
     ..Command::EMPTY
@@ -153,10 +155,32 @@ const LOAD: Command = Command {
 /// The cluster as the app reports it, when it's set up.
 fn set_up(ctx: &mut Ctx) -> Result<Value, Failure> {
     let s = ctx.call("cluster.status", json!({}))?;
+    if let Some(distro) = s["damage"]["distro"].as_str().filter(|_| s["damage"]["kind"] == "unregistered") {
+        return Err(Failure::not_found(format!("Quayside's cluster can't start: its WSL distro, {distro}, was removed outside Quayside."))
+            .with_hint("Set it up again with quayside cluster setup."));
+    }
     if s["state"] == "notInstalled" {
         return Err(Failure::not_found("Quayside's cluster isn't set up.").with_hint("Set it up with quayside cluster setup."));
     }
     Ok(s)
+}
+
+/// Why a cluster that's set up can't start as it is, and the command that brings it back.
+fn damage_line(damage: &Value) -> Option<String> {
+    match damage["kind"].as_str()? {
+        "network" => Some(format!(
+            "Its network, {}, was removed, so it can't start as it is. quayside cluster start makes it again as k3d made it, then starts it.",
+            damage["network"].as_str().unwrap_or("k3d-quayside")
+        )),
+        "parts" => {
+            let names = |key: &str| damage[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>();
+            Some(format!(
+                "It can't start: {}. quayside cluster reset --everything makes it again, empty.",
+                crate::kube::cluster::gone(&names("containers"), &names("volumes"))
+            ))
+        }
+        _ => None,
+    }
 }
 
 fn engine_name(engine: &Value) -> &'static str {
@@ -191,6 +215,14 @@ fn support_word(status: SupportStatus) -> &'static str {
 /// and how to reach them.
 fn describe(s: &Value) -> (Tone, Vec<String>) {
     if s["state"] == "notInstalled" {
+        if let Some(distro) = s["damage"]["distro"].as_str().filter(|_| s["damage"]["kind"] == "unregistered") {
+            return (
+                Tone::Bad,
+                vec![format!(
+                    "Quayside's cluster can't start: its WSL distro, {distro}, was removed outside Quayside, and what the cluster stored with it. Set it up again: quayside cluster setup"
+                )],
+            );
+        }
         let ways: Vec<String> =
             s["runtimes"].as_array().into_iter().flatten().filter(|r| r["support"] == "available").map(|r| place(&r["kind"], &r["engine"])).collect();
         if ways.is_empty() {
@@ -200,7 +232,9 @@ fn describe(s: &Value) -> (Tone, Vec<String>) {
         let ways: Vec<&str> = ways.iter().map(String::as_str).collect();
         return (Tone::Off, vec![format!("Quayside's cluster isn't set up. It can run {}: quayside cluster setup", args::list_or(&ways))]);
     }
+    let damage = damage_line(&s["damage"]);
     let (tone, state) = match s["state"].as_str() {
+        _ if s["damage"]["kind"] == "parts" => (Tone::Bad, "can't start"),
         Some("running") => (Tone::Run, "is running"),
         Some("starting") => (Tone::Busy, "is starting"),
         Some("failed") => (Tone::Bad, "failed to start"),
@@ -225,7 +259,9 @@ fn describe(s: &Value) -> (Tone, Vec<String>) {
     if !ports.is_empty() {
         lines.push(format!("LoadBalancer ports: {}", ports.join(", ")));
     }
-    if let Some(error) = s["error"].as_str() {
+    if let Some(damage) = damage {
+        lines.push(damage);
+    } else if let Some(error) = s["error"].as_str() {
         lines.push(format!("Last error: {error}"));
     }
     (tone, lines)
@@ -367,6 +403,9 @@ fn setup_run(ctx: &mut Ctx, parsed: &Parsed) -> Result<i32, Failure> {
 
 fn start_run(ctx: &mut Ctx, _: &Parsed) -> Result<i32, Failure> {
     let before = set_up(ctx)?;
+    if before["damage"]["kind"] == "parts" {
+        return Err(Failure::failed(damage_line(&before["damage"]).unwrap_or_else(|| "Parts of Quayside's cluster are gone, so it can't start.".into())));
+    }
     let s = if before["state"] == "running" {
         before
     } else {

@@ -27,6 +27,8 @@ import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
 import { osName, shortcutText } from "../lib/platform";
 import { catalogKey, templatesApi } from "../lib/templates";
+import { KUBE_CLUSTER_KEY, kubeApi } from "../lib/kube";
+import { canStart, useStartCluster } from "../lib/kubeRecovery";
 import { useAskBeforeSwitch } from "../lib/portability";
 import { commandsOf, pagesOf, runExtensionCommand, useQuaysideExtensions } from "../lib/quaysideExtensions";
 
@@ -80,6 +82,9 @@ export function PaletteBody({ close }: { close: () => void }) {
   const templates = useQuery({ queryKey: catalogKey(active?.kind ?? "docker"), queryFn: () => templatesApi.catalog(active!.kind), enabled: !!active, staleTime: Infinity }).data;
   // Pages and commands Quayside extensions add, while they're on.
   const extensions = useQuaysideExtensions().data;
+  // Quayside's cluster, read when the palette opens and at most twice a minute; nothing polls it here.
+  const cluster = useQuery({ queryKey: KUBE_CLUSTER_KEY, queryFn: kubeApi.clusterStatus, staleTime: 30_000 }).data;
+  const startCluster = useStartCluster();
 
   const sections = useMemo((): Section[] => {
     const go: Command[] = [
@@ -165,6 +170,7 @@ export function PaletteBody({ close }: { close: () => void }) {
           ]
         : []),
       { id: "activity", label: t("palette.actions.activity", "Show Activity"), icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
+      ...(cluster && canStart(cluster) ? [{ id: "kube-cluster-start", label: t("palette.kubeCluster.start", "Start Quayside's Cluster"), icon: ShipWheel, run: startCluster }] : []),
       ...(isOn(features, "linux-machines") ? [{ id: "new-machine", label: t("palette.actions.newMachine", "New Linux Machine…"), icon: Server, run: () => navigate("/machines?create=1") }] : []),
       { id: "sidebar", label: sidebarRail ? t("palette.actions.expandSidebar", "Expand Sidebar") : t("palette.actions.collapseSidebar", "Collapse Sidebar"), icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
       ...engines
@@ -318,7 +324,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(templateCommands.length ? [{ id: "templates", title: t("palette.sections.templates", "Templates"), items: templateCommands }] : []),
       ...(containerCommands.length ? [{ id: "containers", title: t("palette.sections.containers", "Containers"), items: containerCommands }] : []),
     ];
-  }, [active, aiOn, app, askBeforeSwitch, containers, engines, extensions, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+  }, [active, aiOn, app, askBeforeSwitch, cluster, containers, engines, extensions, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, startCluster, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.

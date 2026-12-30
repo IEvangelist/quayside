@@ -34,6 +34,15 @@ function runningLine(s: KubeClusterStatus, disk: string | null): string {
 /** One line on how Quayside's cluster is, for the setting's preview. */
 export function clusterLine(s: KubeClusterStatus | undefined): { tone?: string; text: string } | null {
   if (!s) return null;
+  if (s.damage?.kind === "unregistered") {
+    return { tone: "danger", text: t("kubeCluster.line.unregistered", "Its WSL distro, {{distro}}, was removed outside Quayside. Set it up again for a new cluster.", { distro: s.damage.distro }) };
+  }
+  if (s.damage?.kind === "network" && s.state !== "starting") {
+    return { tone: "warn", text: t("kubeCluster.line.network", "Its network, {{network}}, was removed. Start makes it again as k3d made it.", { network: s.damage.network }) };
+  }
+  if (s.damage?.kind === "parts" && s.state !== "starting") {
+    return { tone: "danger", text: t("kubeCluster.line.parts", "Part of it is gone from the engine, so it can't start. Reset > Delete Everything makes it again, empty.") };
+  }
   if (s.support === "unsupported" && s.state === "notInstalled") return { text: s.reason };
   const disk = s.kind === "wsl" && s.diskBytes ? formatBytes(s.diskBytes) : null;
   switch (s.state) {
@@ -215,6 +224,7 @@ export function KubeClusterActions() {
 
   const running = data.state === "running";
   const busy = data.state === "starting";
+  const partsGone = data.damage?.kind === "parts";
   return (
     <>
       <span style={{ display: "inline-flex", gap: "var(--s2)", flexWrap: "wrap" }}>
@@ -223,7 +233,7 @@ export function KubeClusterActions() {
             {t("kubeCluster.actions.stop", "Stop")}
           </Button>
         ) : (
-          <Button size="sm" icon={Play} isDisabled={busy} onPress={() => run(t("kubeCluster.task.start", "Start Quayside's cluster"), t("kubeCluster.task.running", "Quayside's cluster is running"), kubeApi.clusterStart)}>
+          <Button size="sm" icon={Play} isDisabled={busy || partsGone} onPress={() => run(t("kubeCluster.task.start", "Start Quayside's cluster"), t("kubeCluster.task.running", "Quayside's cluster is running"), kubeApi.clusterStart)}>
             {t("kubeCluster.actions.start", "Start")}
           </Button>
         )}
@@ -337,7 +347,7 @@ export function metricsHint(s: KubeClusterStatus | undefined): string {
   return base;
 }
 
-export function KubeClusterSwitch({ field, label }: { field: "addContext" | "startWithQuayside"; label: string }) {
+export function KubeClusterSwitch({ field, label }: { field: "addContext" | "startWithQuayside" | "startOnOpen"; label: string }) {
   const t = useT();
   const { data } = useKubeCluster();
   const client = useQueryClient();

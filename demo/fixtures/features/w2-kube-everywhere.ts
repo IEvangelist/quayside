@@ -169,6 +169,9 @@ function status(): KubeClusterStatus {
     kubectlDownloaded: !!cluster.kubectl?.includes(".quayside"),
     kubectlVersion: "v1.37.4",
     error: null,
+    // Quayside's cluster when kubectl can't reach it is demo/fixtures/features/kube-recovery.ts's.
+    startOnOpen: false,
+    damage: null,
   };
 }
 

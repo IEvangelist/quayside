@@ -219,10 +219,22 @@ export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | 
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks" | "buildCache";
 
 export interface EngineErrorPayload {
-  /** `blocked`: an organization's policy refuses it (a registry it leaves out, or a signature it can't verify). */
-  code: "noEngine" | "notReady" | "engineChanged" | "unsupported" | "command" | "timeout" | "cancelled" | "invalidInput" | "io" | "blocked";
+  /** `blocked`: an organization's policy refuses it (a registry it leaves out, or a signature it can't verify). `unreachable`: kubectl couldn't reach a cluster, and `reach` says why. */
+  code: "noEngine" | "notReady" | "engineChanged" | "unsupported" | "command" | "timeout" | "cancelled" | "invalidInput" | "io" | "blocked" | "unreachable";
   message: string;
   detail: string | null;
+  reach?: KubeReach;
+}
+
+/** Why kubectl couldn't reach a cluster (src-tauri/src/kube/reach.rs). */
+export type KubeReachKind = "refused" | "timeout" | "noRoute" | "certificate" | "credentials" | "dns" | "closed";
+
+export interface KubeReach {
+  kind: KubeReachKind;
+  /** `127.0.0.1:6443`, when kubectl named the address it tried. */
+  address: string | null;
+  /** The name that didn't resolve. */
+  host: string | null;
 }
 
 /** Normalizes anything thrown by `invoke` into the backend's error shape. */
@@ -1229,11 +1241,24 @@ export type KubeClusterStatus = ({ support: "available" } | { support: "unsuppor
   inKubeconfig: boolean;
   addContext: boolean;
   startWithQuayside: boolean;
+  /** Start it when the Kubernetes page opens on its context and finds it stopped. */
+  startOnOpen: boolean;
   kubectl: string | null;
   kubectlDownloaded: boolean;
   kubectlVersion: string;
   error: string | null;
+  /** What's gone of it, when something outside Quayside removed a part of it. */
+  damage: ClusterDamage | null;
 };
+
+/** A part of Quayside's cluster that something outside Quayside took away, so it can't start as it is. */
+export type ClusterDamage =
+  /** The network k3d made: Start makes it again, and what the cluster stores stays. */
+  | { kind: "network"; network: string }
+  /** Containers or volumes: Reset makes the cluster again, empty. */
+  | { kind: "parts"; containers: string[]; volumes: string[] }
+  /** Its WSL distro, unregistered with its disk: Set Up makes a new one. */
+  | { kind: "unregistered"; distro: string };
 
 export interface KubeApps {
   context: string;

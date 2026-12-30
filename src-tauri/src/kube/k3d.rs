@@ -360,6 +360,13 @@ impl Spec {
     pub fn volume_names(&self) -> Vec<String> {
         self.volumes().into_iter().map(|(name, ..)| name).collect()
     }
+
+    /// The containers k3d makes: the nodes, then the load balancer in front of them.
+    pub fn containers(&self) -> Vec<String> {
+        let mut all = self.nodes();
+        all.push(format!("k3d-{}-serverlb", self.name));
+        all
+    }
 }
 
 /// The names checked before anything is made: k3d's own rules and Kubernetes'.
@@ -625,6 +632,107 @@ pub async fn containers(backend: &Backend, name: &str) -> EngineResult<Container
     Ok(containers_state(&list, name))
 }
 
+// ───────────── What's gone, and making the network again ─────────────
+
+/// The network k3d makes for a cluster and connects its containers to: `k3d-quayside`.
+pub fn network_name(name: &str) -> String {
+    format!("k3d-{name}")
+}
+
+/// `network create`'s arguments for the network as k3d 5.9.0 makes it (its
+/// `pkg/runtimes/docker/network.go`): a bridge labeled `app=k3d`, with no subnet of its own. Docker
+/// Engine also gets the masquerade option k3d sets; Podman's bridge masquerades anyway and refuses
+/// Docker's name for it.
+pub fn network_create_args(kind: EngineKind, name: &str) -> Vec<String> {
+    let mut args = strings(&["network", "create", "--driver", "bridge", "--label", "app=k3d"]);
+    if kind != EngineKind::Podman {
+        args.extend(strings(&["--opt", "com.docker.network.bridge.enable_ip_masquerade=true"]));
+    }
+    args.push(network_name(name));
+    args
+}
+
+/// What's gone of what k3d and Quayside made for a cluster.
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
+pub struct Missing {
+    pub containers: Vec<String>,
+    pub volumes: Vec<String>,
+    pub network: bool,
+}
+
+/// What's gone of `spec`'s cluster, from the names of the engine's containers, volumes and networks.
+pub fn missing(spec: &Spec, containers: &[String], volumes: &[String], networks: &[String]) -> Missing {
+    let has = |list: &[String], name: &str| list.iter().any(|n| n.trim_start_matches('/') == name);
+    Missing {
+        containers: spec.containers().into_iter().filter(|c| !has(containers, c)).collect(),
+        volumes: spec.volume_names().into_iter().filter(|v| !has(volumes, v)).collect(),
+        network: !has(networks, &network_name(&spec.name)),
+    }
+}
+
+/// How the cluster's containers are and, when they aren't all running, what's gone of it.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct Inventory {
+    pub containers: Containers,
+    /// The cluster's containers the engine has, by name.
+    pub present: Vec<String>,
+    pub missing: Missing,
+}
+
+/// The cluster's containers and what's gone of it. A running cluster's network and volumes can't
+/// be removed, so only one that isn't running is asked about them: two more calls to the engine.
+pub async fn inventory(backend: &Backend, spec: &Spec) -> EngineResult<Inventory> {
+    let list: Vec<(String, ContainerState)> = backend.containers().await?.into_iter().map(|c| (c.name, c.state)).collect();
+    let containers = containers_state(&list, &spec.name);
+    // k3d's helper, when one was left behind, is on the network too.
+    let ours: Vec<String> = spec.containers().into_iter().chain([format!("k3d-{}-tools", spec.name)]).collect();
+    let present: Vec<String> = list.iter().map(|(n, _)| n.trim_start_matches('/').to_string()).filter(|n| ours.contains(n)).collect();
+    if containers == Containers::Running {
+        return Ok(Inventory { containers, present, missing: Missing::default() });
+    }
+    let (volumes, networks) = tokio::join!(backend.all_volumes(), backend.networks());
+    let volumes: Vec<String> = volumes?.into_iter().map(|v| v.name).collect();
+    let networks: Vec<String> = networks?.into_iter().map(|n| n.name).collect();
+    let missing = missing(spec, &present, &volumes, &networks);
+    Ok(Inventory { containers, present, missing })
+}
+
+/// One engine command of a repair, and whether its failure is expected and harmless.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct RepairStep {
+    pub args: Vec<String>,
+    pub may_fail: bool,
+}
+
+/// The engine commands that make the cluster's network again as k3d made it and put `containers`
+/// on it. Docker Engine remembers a container's network by its ID, so each container is
+/// disconnected from the one that's gone (which may fail: it isn't connected to the new one) and
+/// connected to the new one. Podman remembers it by name and finds the new one itself.
+pub fn repair_steps(kind: EngineKind, name: &str, containers: &[String]) -> Vec<RepairStep> {
+    let network = network_name(name);
+    let mut steps = vec![RepairStep { args: network_create_args(kind, name), may_fail: false }];
+    if kind != EngineKind::Podman {
+        for container in containers {
+            steps.push(RepairStep { args: strings(&["network", "disconnect", "--force", &network, container]), may_fail: true });
+            steps.push(RepairStep { args: strings(&["network", "connect", &network, container]), may_fail: false });
+        }
+    }
+    steps
+}
+
+/// Makes the cluster's network again and connects `containers` to it (`repair_steps`). A network
+/// of that name that's there already is fine.
+pub async fn make_network(backend: &Backend, name: &str, containers: &[String]) -> EngineResult<()> {
+    let containers = containers.iter().map(|c| cli::operand(c, "container")).collect::<EngineResult<Vec<_>>>()?;
+    for step in repair_steps(backend.kind, name, &containers) {
+        let out = cli::capture(&backend.exe, &backend.argv(step.args), ACTION_TIMEOUT).await?;
+        if !out.success && !step.may_fail && !format!("{}{}", out.stderr, out.stdout).to_lowercase().contains("already exists") {
+            return Err(cli::command_error(&out.stderr, &out.stdout));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -769,5 +877,66 @@ mod tests {
         let half = [c("k3d-quayside-server-0", ContainerState::Running), c("k3d-quayside-agent-0", ContainerState::Exited)];
         assert_eq!(containers_state(&half, NAME), Containers::Partial);
         assert_eq!(containers_state(&[c("k3d-other-server-0", ContainerState::Running)], NAME), Containers::Missing);
+    }
+
+    #[test]
+    fn repair_makes_the_network_as_k3d_makes_it() {
+        assert_eq!(
+            network_create_args(EngineKind::Docker, NAME),
+            strings(&[
+                "network",
+                "create",
+                "--driver",
+                "bridge",
+                "--label",
+                "app=k3d",
+                "--opt",
+                "com.docker.network.bridge.enable_ip_masquerade=true",
+                "k3d-quayside"
+            ])
+        );
+        let podman = network_create_args(EngineKind::Podman, "quayside-live-7");
+        assert_eq!(
+            podman,
+            strings(&["network", "create", "--driver", "bridge", "--label", "app=k3d", "k3d-quayside-live-7"]),
+            "Podman refuses Docker's option"
+        );
+        assert_eq!(spec(1).containers(), ["k3d-quayside-server-0", "k3d-quayside-agent-0", "k3d-quayside-serverlb"]);
+
+        // Docker Engine holds each container's network by ID: off the old one, onto the new one.
+        let present = strings(&["k3d-quayside-server-0", "k3d-quayside-serverlb"]);
+        let docker = repair_steps(EngineKind::Docker, NAME, &present);
+        let said: Vec<(String, bool)> = docker.iter().map(|s| (s.args.join(" "), s.may_fail)).collect();
+        assert_eq!(
+            said,
+            [
+                (network_create_args(EngineKind::Docker, NAME).join(" "), false),
+                ("network disconnect --force k3d-quayside k3d-quayside-server-0".into(), true),
+                ("network connect k3d-quayside k3d-quayside-server-0".into(), false),
+                ("network disconnect --force k3d-quayside k3d-quayside-serverlb".into(), true),
+                ("network connect k3d-quayside k3d-quayside-serverlb".into(), false),
+            ]
+        );
+        assert_eq!(repair_steps(EngineKind::Podman, NAME, &present).len(), 1, "Podman finds a network by its name");
+    }
+
+    #[test]
+    fn whats_gone_of_a_stopped_cluster_is_named() {
+        let s = spec(1);
+        let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let containers = names(&["/k3d-quayside-server-0", "k3d-quayside-agent-0", "k3d-quayside-serverlb"]);
+        let volumes = s.volume_names();
+        let networks = names(&["bridge", "k3d-quayside", "host"]);
+        assert_eq!(missing(&s, &containers, &volumes, &networks), Missing::default(), "nothing's gone");
+
+        // `docker network prune` takes a stopped cluster's network and nothing else.
+        let pruned = missing(&s, &containers, &volumes, &names(&["bridge", "host"]));
+        assert_eq!(pruned, Missing { containers: vec![], volumes: vec![], network: true });
+
+        // `docker volume rm` of a volume a container no longer holds, or Podman's `volume rm -f`.
+        let volume = missing(&s, &containers[1..], &volumes[2..], &networks);
+        assert_eq!(volume.containers, ["k3d-quayside-server-0"]);
+        assert_eq!(volume.volumes, ["k3d-quayside-server-0-data", "k3d-quayside-server-0-node"]);
+        assert!(!volume.network);
     }
 }

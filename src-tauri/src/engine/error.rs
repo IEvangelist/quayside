@@ -28,9 +28,19 @@ pub enum EngineError {
     /// `registries.requireSigned` can't verify. The message names the key and the registry.
     #[error("{0}")]
     Blocked(String),
+    /// kubectl couldn't reach a cluster. The message says why in a sentence; the detail keeps
+    /// kubectl's own words, and `reach` lets the window word it in its language.
+    #[error("{}", reach.sentence())]
+    Unreachable { reach: crate::kube::reach::Reach, detail: Option<String> },
 }
 
 impl EngineError {
+    /// kubectl couldn't reach a cluster for `reach`'s reason, as it said in `said`.
+    pub fn unreachable(reach: crate::kube::reach::Reach, said: impl Into<String>) -> EngineError {
+        let said = said.into();
+        EngineError::Unreachable { reach, detail: (!said.trim().is_empty()).then_some(said) }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             EngineError::NoEngine => "noEngine",
@@ -44,13 +54,14 @@ impl EngineError {
             EngineError::Io(_) => "io",
             EngineError::SessionStuck => "sessionStuck",
             EngineError::Blocked(_) => "blocked",
+            EngineError::Unreachable { .. } => "unreachable",
         }
     }
 
     pub fn detail(&self) -> Option<&str> {
         match self {
             EngineError::NotReady { detail, .. } => Some(detail),
-            EngineError::Command { detail, .. } => detail.as_deref(),
+            EngineError::Command { detail, .. } | EngineError::Unreachable { detail, .. } => detail.as_deref(),
             _ => None,
         }
     }
@@ -58,10 +69,17 @@ impl EngineError {
 
 impl Serialize for EngineError {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut s = serializer.serialize_struct("EngineError", 3)?;
+        let reach = match self {
+            EngineError::Unreachable { reach, .. } => Some(reach),
+            _ => None,
+        };
+        let mut s = serializer.serialize_struct("EngineError", if reach.is_some() { 4 } else { 3 })?;
         s.serialize_field("code", self.code())?;
         s.serialize_field("message", &self.to_string())?;
         s.serialize_field("detail", &self.detail())?;
+        if let Some(reach) = reach {
+            s.serialize_field("reach", reach)?;
+        }
         s.end()
     }
 }

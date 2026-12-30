@@ -11,6 +11,7 @@ pub mod k3d;
 pub mod map;
 pub mod metrics;
 pub mod objects;
+pub mod reach;
 #[cfg(test)]
 mod tests;
 pub mod versions;
@@ -172,7 +173,13 @@ impl Kubectl {
     }
 
     pub async fn capture<I: IntoIterator<Item = String>>(&self, rest: I, timeout: Duration) -> EngineResult<Captured> {
-        cli::capture(&self.exe, &self.argv(rest), timeout).await
+        match cli::capture(&self.exe, &self.argv(rest), timeout).await {
+            // A question kubectl can't get an answer to in that long has no cluster answering it.
+            Err(EngineError::Timeout(seconds)) if timeout <= QUERY_TIMEOUT => {
+                Err(EngineError::unreachable(reach::Reach::timeout(), format!("kubectl didn't finish within {seconds} seconds.")))
+            }
+            other => other,
+        }
     }
 
     pub async fn run<I: IntoIterator<Item = String>>(&self, rest: I, timeout: Duration) -> EngineResult<String> {
@@ -215,11 +222,16 @@ fn is_klog(line: &str) -> bool {
 }
 
 /// kubectl's error, readable: the first meaningful line, everything in the detail. `Warning:`
-/// lines are left out unless they're all kubectl printed.
+/// lines are left out unless they're all kubectl printed. When it couldn't reach the cluster at
+/// all, the message says why in a sentence and kubectl's words stay in the detail.
 pub fn kube_error(stderr: &str, stdout: &str) -> EngineError {
     let lines: Vec<&str> = stderr.lines().chain(stdout.lines()).map(str::trim).filter(|l| !l.is_empty()).collect();
     let errors: Vec<&str> = lines.iter().copied().filter(|l| !l.starts_with("Warning:")).collect();
     let all = if errors.is_empty() { lines } else { errors };
+    if let Some(reach) = reach::classify(&all.join("\n")) {
+        let said: Vec<&str> = all.iter().copied().filter(|l| !is_klog(l)).collect();
+        return EngineError::unreachable(reach, if said.is_empty() { all.join("\n") } else { said.join("\n") });
+    }
     let first = all.iter().find(|l| !is_klog(l)).or(all.first());
     let Some(first) = first else {
         return EngineError::Command { message: "kubectl reported an error without details.".into(), detail: None };

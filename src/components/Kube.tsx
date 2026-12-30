@@ -3,9 +3,11 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, FileUp, FolderUp, ShieldAlert, ShipWheel, TriangleExclamationPoint } from "lucide-react";
 import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Label, ListBox, ListBoxItem, Popover, Select, SelectValue, type Key } from "react-aria-components";
+import { useNavigate } from "react-router";
 import type { KubeApps, KubeStatus } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { KUBE_STATUS_KEY, kubeApi, useKubeJob, useKubeSelect, useKubeStatus } from "../lib/kube";
+import { reachOf, reachText, serverOf } from "../lib/kubeRecovery";
 import { Banner, Button } from "./ui";
 import { KubeSetup } from "./KubeCluster";
 
@@ -155,16 +157,35 @@ export function KubeControls() {
   );
 }
 
-/** What kept Kubernetes apps from listing: the cluster's error, or RBAC denials as the API server said them. */
+/** What kept Kubernetes apps from listing: why the cluster can't be reached, the cluster's error, or RBAC denials as the API server said them. */
 export function KubeNotices({ apps, error, context }: { apps: KubeApps | undefined; error: { message: string } | null; context: string | null }) {
   const t = useT();
+  const status = useKubeStatus().data;
+  const navigate = useNavigate();
   if (error) {
+    const title =
+      context != null ? t("kubePanel.notices.failed", "Quayside can't list Kubernetes apps in {{context}}", { context }) : t("kubePanel.notices.failedHere", "Quayside can't list Kubernetes apps in this context");
+    const reach = reachOf(error);
+    if (reach && context != null) {
+      const text = reachText(t, reach, context, serverOf(status, context));
+      return (
+        <Banner
+          tone="warn"
+          icon={TriangleExclamationPoint}
+          title={title}
+          actions={
+            <Button size="sm" icon={ShipWheel} onPress={() => navigate("/kubernetes")}>
+              {t("kubePanel.notices.open", "Open Kubernetes")}
+            </Button>
+          }
+        >
+          <p className="kube-notice-reach">{text.title}</p>
+          <p>{text.body}</p>
+        </Banner>
+      );
+    }
     return (
-      <Banner
-        tone="warn"
-        icon={TriangleExclamationPoint}
-        title={context != null ? t("kubePanel.notices.failed", "Quayside can't list Kubernetes apps in {{context}}", { context }) : t("kubePanel.notices.failedHere", "Quayside can't list Kubernetes apps in this context")}
-      >
+      <Banner tone="warn" icon={TriangleExclamationPoint} title={title}>
         {error.message}
       </Banner>
     );
