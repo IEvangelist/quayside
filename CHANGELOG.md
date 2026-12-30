@@ -4,9 +4,17 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Image updates keep every setting and volume
+
+**Update and Recreate** and **Roll Back** put a container back on an empty anonymous volume and without its GPUs, devices, network aliases, host name and other settings, though the question before them said they kept its settings and volumes. A container recreated on its own now gets everything it was created with and mounts the same anonymous volumes, so a database run without `-v` keeps its data. The container Quayside puts back when a new one won't start gets the same. Compose services that Apply Changes recreates keep their anonymous volumes too, as `docker compose up` does.
+
+Before you take an update, the image's Updates tab lists the containers it recreates, with any setting a container can't keep, such as `--publish-all` or a fixed address. A sandbox stays on the image you reviewed. The question before the update lists them too.
+
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- Automatic image update checks wait while live updates are paused, and a check that came due meanwhile runs once you resume.
+- After an update or a roll back, the notification about containers it couldn't recreate says "2 containers weren't recreated" rather than "wasn't".
 
 ## [0.13.0] - 2026-12-30
 

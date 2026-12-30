@@ -31,7 +31,7 @@ import {
   checkFor,
   digestGroups,
   imageUpdatesApi,
-  leftOutList,
+  leftOutSetting,
   nameList,
   publishedText,
   seconds,
@@ -263,7 +263,7 @@ function RecreateList({ containers }: { containers: UsedBy[] }) {
         return t("imageUpdatesPanel.recreate.refused", "It stays on the current image: {{reason}}", { reason: c.problem ?? "" });
       case "alone":
         return c.leftOut.length
-          ? t("imageUpdatesPanel.recreate.some", "It keeps its settings, networks, aliases and volumes, anonymous volumes included, but not {{settings}}.", { settings: leftOutList(c.leftOut) })
+          ? t("imageUpdatesPanel.recreate.some", "It keeps its settings, networks, aliases and volumes, anonymous volumes included, except:")
           : t("imageUpdatesPanel.recreate.all", "It keeps every setting, network, alias and volume it was created with, anonymous volumes included.");
     }
   };
@@ -281,6 +281,24 @@ function RecreateList({ containers }: { containers: UsedBy[] }) {
               <Lamp spec={recreationLamp(c)} />
             </span>
             <p className="upd-recreate-how">{how(c)}</p>
+            {c.recreation === "alone" && c.leftOut.length > 0 && (
+              <ul className="upd-recreate-left" aria-label={t("imageUpdatesPanel.recreate.leftOut", "Left out of {{name}}", { name: c.name })}>
+                {c.leftOut.map((o, i) => {
+                  const setting = leftOutSetting(o);
+                  return (
+                    <li key={i}>
+                      <Ban size={14} aria-hidden="true" />
+                      <span>{setting.text}</span>
+                      {setting.flag && (
+                        <code className="code upd-recreate-flag" translate="no">
+                          {setting.flag}
+                        </code>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </li>
         ))}
       </ul>

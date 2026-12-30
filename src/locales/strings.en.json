@@ -8352,19 +8352,20 @@
 		},
 		"leftOut": {
 			"address": "the fixed address {{address}} on {{network}}",
-			"groups": "the extra groups {{groups}} (--group-add)",
-			"links": "links to {{containers}} (--link)",
+			"groups": "the extra groups {{groups}}",
+			"links": "links to {{containers}}",
 			"mount": "the {{kind}} mount at {{target}}",
-			"pidHost": "the host's processes (--pid host)",
-			"publishAll": "every port the image exposes on a random host port (--publish-all)",
+			"pidHost": "the host's processes",
+			"publishAll": "every port the image exposes, on a random host port",
 			"restartLimit": {
 				"one": "the limit of {{count}} restart",
 				"other": "the limit of {{count}} restarts"
 			},
 			"sentence": "Leaves out {{settings}}",
-			"tuning": "the resource settings {{flags}}",
-			"userns": "the user namespace mode {{mode}} (--userns)",
-			"vmFolders": "folders from WSL Containers' VM"
+			"tuning": "resource settings",
+			"userns": "the user namespace mode {{mode}}",
+			"vmFolders": "folders from WSL Containers' VM",
+			"withFlag": "{{setting}} ({{flag}})"
 		},
 		"nameList": {
 			"and": "{{names}} and {{last}}",
@@ -8531,8 +8532,9 @@
 				"one": "{{count}} setting left out",
 				"other": "{{count}} settings left out"
 			},
+			"leftOut": "Left out of {{name}}",
 			"refused": "It stays on the current image: {{reason}}",
-			"some": "It keeps its settings, networks, aliases and volumes, anonymous volumes included, but not {{settings}}.",
+			"some": "It keeps its settings, networks, aliases and volumes, anonymous volumes included, except:",
 			"title": "Containers it recreates"
 		},
 		"rollBack": {

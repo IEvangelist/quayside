@@ -5,6 +5,8 @@ import {
   checkForContainer,
   digestGroups,
   foldPreview,
+  leftOutSetting,
+  leftOutText,
   mergeChecks,
   nameList,
   outcomeToast,
@@ -126,6 +128,21 @@ describe("what a check and an update say", () => {
     expect(outcomeToast({ ...outcome, keptUntilMs: null, restored: ["shop_pgdata"] }, true).description).toBe("Recreated shop-db-1. shop_pgdata has the data from before the update again.");
     expect(nameList(["a", "b", "c", "d", "e"])).toBe("a, b, c and 2 more");
     expect(nameList(["web", "worker"])).toBe("web and worker");
+  });
+
+  it("says what a container recreated on its own leaves out, as one list with each setting's flag", () => {
+    expect(leftOutText([{ key: "restartLimit", value: "1", detail: null }])).toBe("Leaves out the limit of 1 restart");
+    expect(
+      leftOutText([
+        { key: "restartLimit", value: "5", detail: null },
+        { key: "publishAll", value: "", detail: null },
+        { key: "address", value: "10.0.0.9", detail: "shop_back" },
+      ]),
+    ).toBe("Leaves out the limit of 5 restarts, every port the image exposes, on a random host port (--publish-all) and the fixed address 10.0.0.9 on shop_back");
+    expect(leftOutSetting({ key: "tuning", value: "--cpuset-cpus 0-1", detail: null })).toEqual({ text: "resource settings", flag: "--cpuset-cpus 0-1" });
+    expect(leftOutSetting({ key: "mount", value: "/run/docker.sock", detail: "npipe" }).text).toBe("the npipe mount at /run/docker.sock");
+    // A key a newer backend sends is shown as it came, rather than dropped.
+    expect(leftOutSetting({ key: "logDriver", value: "syslog", detail: null })).toEqual({ text: "logDriver", flag: "syslog" });
   });
 
   it("builds a preview from its streamed parts, whatever order the scans finish in", () => {

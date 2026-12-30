@@ -7,7 +7,8 @@ const SCENARIO = "w1-image-updates-trust-recreate";
 const tab = (reference) => `#/images/${encodeURIComponent(reference)}?tab=updates`;
 const POSTGRES = tab("postgres:17-alpine");
 const LIST = { role: "region", name: "Containers it recreates" };
-const LEFT_OUT = "the limit of 5 restarts and every port the image exposes on a random host port (--publish-all)";
+const LEFT_OUT = "the limit of 5 restarts and every port the image exposes, on a random host port (--publish-all)";
+const SCRATCH = { role: "list", name: "Left out of pg-scratch" };
 
 /** Extra routes for e2e/a11y-demo.mjs, in its ROUTES shape. */
 export const a11y = [
@@ -31,7 +32,10 @@ export const flows = [
       { expect: { text: "Through its app", within: LIST } },
       { expect: { text: "It keeps every setting, network, alias and volume it was created with, anonymous volumes included.", within: LIST } },
       { expect: { text: "Keeps everything", within: LIST } },
-      { expect: { text: `It keeps its settings, networks, aliases and volumes, anonymous volumes included, but not ${LEFT_OUT}.`, within: LIST } },
+      { expect: { text: "It keeps its settings, networks, aliases and volumes, anonymous volumes included, except:", within: LIST } },
+      { expect: { role: "listitem", within: SCRATCH }, count: 2 },
+      { expect: { role: "listitem", hasText: "the limit of 5 restarts", within: SCRATCH } },
+      { expect: { role: "listitem", hasText: "every port the image exposes, on a random host port", within: SCRATCH }, text: "--publish-all" },
       { expect: { text: "2 settings left out", within: LIST } },
       { expect: { text: /^It stays on the current image: This container is a sandbox\./, within: LIST } },
       { expect: { text: "Not recreated", within: LIST } },
