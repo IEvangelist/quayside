@@ -1,4 +1,4 @@
-import { Blocks, Boxes, Database, Layers, Network, Palette, PanelsTopLeft, ShieldCheck, Sparkles, Stethoscope, type LucideIcon } from "lucide-react";
+import { Blocks, Box, Boxes, Building, Database, FlaskConical, Gauge, Layers, Network, Palette, PanelsTopLeft, ShieldCheck, ShipWheel, Sparkles, Stethoscope, type LucideIcon } from "lucide-react";
 import { compatRow, type CompatRow } from "./data";
 
 /**
@@ -28,7 +28,7 @@ export interface Feature {
 const rows = (...queries: string[]) => queries.map(compatRow);
 
 /** The hero's pointer to what's new; shown only while it matches the latest release. */
-export const announcement = { version: "0.1.2", text: "AI that explains what went wrong, and an MCP server for your agent", to: "/docs/ai" };
+export const announcement = { version: "0.12.1", text: "Quayside in six more languages, and an MCP gateway in Labs", to: "/docs/release-notes" };
 
 export const features: Feature[] = [
   {
@@ -61,15 +61,15 @@ export const features: Feature[] = [
     rows: rows("Follow logs with timestamps", "Interactive exec terminal", "Browse container files", "Download and upload files", "Live CPU, memory"),
   },
   {
-    id: "networks",
-    icon: Network,
+    id: "every-engine",
+    icon: Gauge,
     layout: "bleed",
-    title: "Find out why a request fails",
-    body: "The network map shows which containers share which networks. A request trace resolves the name, checks for a shared network, looks for a listener, opens a connection and reads the HTTP response, then says what's wrong in one sentence.",
-    shot: "networks",
-    doc: "/docs/networks",
-    docLabel: "Networks",
-    rows: rows("Network details, connect", "Trace a request", "Network findings", "Container DNS"),
+    title: "Every engine, here or on another computer",
+    body: "Docker Engine or Podman on a build server can be the engine, over SSH, after you've compared its host key. The Engines page shows each engine on this computer and remote with what runs on it, Find on Every Engine searches them all, and Move Here brings an app over once Portability has said what won't run there.",
+    shot: "engines-at-a-glance",
+    doc: "/docs/engines",
+    docLabel: "Engines",
+    rows: rows("Remote engines over SSH", "Every engine at once", "Check how an app or container runs on every engine"),
   },
   {
     id: "apps",
@@ -83,32 +83,71 @@ export const features: Feature[] = [
     rows: rows("Watch and rebuild", "Event stream"),
   },
   {
+    id: "networks",
+    icon: Network,
+    layout: "bleed",
+    title: "Find out why a request fails",
+    body: "The network map shows which containers share which networks. A request trace resolves the name, checks for a shared network, looks for a listener, opens a connection and reads the HTTP response, then says what's wrong in one sentence.",
+    shot: "networks",
+    doc: "/docs/networks",
+    docLabel: "Networks",
+    rows: rows("Network details, connect", "Trace a request", "Network findings", "Container DNS"),
+  },
+  {
     id: "images",
     icon: Layers,
-    layout: "bleed",
+    layout: "tour",
     title: "Look inside any image",
-    body: "Pulls show progress for each layer. The Layers tab lists every build step with the files it added, changed or removed, and it works on remote tags too, downloading only the layers you open.",
+    body: "Pulls show progress for each layer. The Layers tab lists every build step with the files it added, changed or removed, and it works on remote tags too, downloading only the layers you open. Check for Updates asks the registry what a tag names now, and the Updates tab shows what the newer image changes and who signed it before you take it.",
     shot: "image-layers",
+    tabs: [
+      ["Layers", "image-layers"],
+      ["Updates", "image-updates-tab"],
+      ["Trust", "image-trust"],
+    ],
     doc: "/docs/image-details",
     docLabel: "Image details",
-    rows: rows("Image pull with live", "Browse the files in a local image", "Browse the files in a registry image", "Tag and push"),
+    rows: rows("Image pull with live", "Browse the files in a local image", "Browse the files in a registry image", "Tag and push", "Image updates"),
+  },
+  {
+    id: "sandboxes",
+    icon: Box,
+    layout: "bleed",
+    title: "Sandboxes for coding agents",
+    body: "Start Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider on a kernel of its own, with your project folder and only the hosts it needs. The flight recorder keeps its commands, requests and file changes, and a host that isn't on its list asks you first. No account needed.",
+    shot: "sandbox-recorder",
+    doc: "/docs/sandboxes",
+    docLabel: "Sandboxes",
+    rows: rows("Sandboxes for coding agents", "microVM sandboxes"),
   },
   {
     id: "ai",
     icon: Sparkles,
     layout: "tour",
     title: "Ask why, and let your agent look",
-    body: "Pick GitHub Copilot, an OpenAI-compatible endpoint or a model on your PC, and Explain buttons appear next to what went wrong: a container that stopped, a failed build, a serious vulnerability. You see exactly what will be sent first. Turn on the MCP server and the agent you already use can read your containers too, asking you before it changes anything.",
+    body: "Pick GitHub Copilot, an OpenAI-compatible endpoint or a model on your PC, and Explain buttons appear next to what went wrong: a container that stopped, a failed build, a serious vulnerability. You see exactly what will be sent first. Turn on the MCP server and the agent you already use can read your containers too, asking you before it changes anything. With the MCP gateway in Labs, it reaches other MCP servers through Quayside, each in a sandbox of its own.",
     shot: "ai-answer",
     tabs: [
       ["Explain", "ai-answer"],
       ["Before it's sent", "ai-preview"],
       ["Agents", "ai-agents"],
       ["Approval", "mcp-confirm"],
+      ["MCP gateway", "mcp-gateway"],
     ],
     doc: "/docs/ai",
     docLabel: "AI and agents",
     rows: [],
+  },
+  {
+    id: "kubernetes",
+    icon: ShipWheel,
+    layout: "bleed",
+    title: "Kubernetes on every OS",
+    body: "Quayside's own k3s cluster runs in containers on Docker Engine or Podman, or in a WSL distro on Windows. Browse every kind with each pod's CPU and memory, upgrade and roll back Helm releases with the API server's dry-run diff, and turn a Compose app into Kubernetes objects with every change of meaning listed.",
+    shot: "kube-metrics",
+    doc: "/docs/kubernetes",
+    docLabel: "Kubernetes",
+    rows: rows("Quayside's cluster in containers", "Kubernetes metrics", "Helm: history", "Compose to Kubernetes"),
   },
   {
     id: "security",
@@ -159,5 +198,29 @@ export const features: Feature[] = [
     docLabel: "Accessibility",
     rows: [],
     aside: "keys",
+  },
+  {
+    id: "labs",
+    icon: FlaskConical,
+    layout: "tile",
+    title: "Labs, off until you turn them on",
+    body: "Windows containers, local domains over HTTPS, USB devices, Resource saver, Linux machines, local models and more. Each says what it changes on your computer before you turn it on.",
+    shot: "settings-labs",
+    focus: [45, 12, 1.3],
+    doc: "/docs/labs",
+    docLabel: "Labs",
+    rows: [],
+  },
+  {
+    id: "organizations",
+    icon: Building,
+    layout: "tile",
+    title: "Settings your organization manages",
+    body: "Lock or preset any setting and Labs feature with Group Policy, Intune, a macOS profile or a Linux file, limit registries, require signed images and carry everything to computers without internet.",
+    shot: "settings-organization",
+    focus: [55, 12, 2],
+    doc: "/docs/managed-settings",
+    docLabel: "Managed settings",
+    rows: [],
   },
 ];

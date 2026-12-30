@@ -1264,9 +1264,11 @@ html:has(.lightbox[open]) {
 
 .tour-tabs {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: var(--s1);
   width: fit-content;
+  max-width: calc(100% - 2 * var(--gutter));
   margin: clamp(var(--s8), 5vw, var(--s12, 3rem)) auto 0;
   padding: var(--s1);
   border: var(--hairline) solid var(--line);
@@ -1476,6 +1478,14 @@ html:has(.lightbox[open]) {
   grid-column: span 4;
 }
 
+.tile:nth-child(5) {
+  grid-column: span 4;
+}
+
+.tile:nth-child(6) {
+  grid-column: span 2;
+}
+
 .tile-copy {
   padding: var(--s6) var(--s6) var(--s5);
 }
@@ -1523,7 +1533,8 @@ html:has(.lightbox[open]) {
 }
 
 .tile:nth-child(2) .tile-shot img,
-.tile:nth-child(3) .tile-shot img {
+.tile:nth-child(3) .tile-shot img,
+.tile:nth-child(6) .tile-shot img {
   width: 200%;
 }
 
@@ -4829,7 +4840,8 @@ html:has(.compat-drawer[open]) {
 }
 
 .tile:nth-child(2) .tile-shot[style] img,
-.tile:nth-child(3) .tile-shot[style] img {
+.tile:nth-child(3) .tile-shot[style] img,
+.tile:nth-child(6) .tile-shot[style] img {
   width: 100%;
 }
 
