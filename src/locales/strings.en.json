@@ -2397,6 +2397,10 @@
 			"title": {
 				"one": "Crashed and restarted {{count}} time",
 				"other": "Crashed and restarted {{count}} times"
+			},
+			"titleOn": {
+				"one": "{{#title}}Crashed and restarted {{count}} time{{/title}}{{#service}}{{#hidden}} on {{/hidden}}{{name}}{{/service}}",
+				"other": "{{#title}}Crashed and restarted {{count}} times{{/title}}{{#service}}{{#hidden}} on {{/hidden}}{{name}}{{/service}}"
 			}
 		},
 		"noResults": {
@@ -2412,7 +2416,6 @@
 			"turnOn": "Turn On in Labs",
 			"unavailableTitle": "The change timeline can't run here"
 		},
-		"onService": "{{#hidden}} on {{/hidden}}{{service}}",
 		"recordingSince": "Recording since {{date}}",
 		"search": {
 			"label": "Filter the timeline",
@@ -2429,7 +2432,8 @@
 		"start": {
 			"body": "The timeline starts here. Quayside keeps 30 days.",
 			"since": "The timeline starts here: Quayside began recording {{date}}, and keeps 30 days."
-		}
+		},
+		"titleOn": "{{#title}}{{text}}{{/title}}{{#service}}{{#hidden}} on {{/hidden}}{{name}}{{/service}}"
 	},
 	"titleBar": {
 		"ask": {

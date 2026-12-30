@@ -538,11 +538,14 @@ function EntryView({ entry: e, rowKey, caused, subject, engineName, entries, key
       <div className="timeline-main">
         <AriaButton className="timeline-title" aria-expanded={isOpen} aria-controls={isOpen ? detailId : undefined} onPress={() => onToggle(rowKey)}>
           <ChevronRight size={14} className="timeline-chevron" aria-hidden="true" />
-          <span className="timeline-title-text">{e.title}</span>
-          {showService && (
-            <span className="timeline-service mono" translate="no">
-              <T id="timelinePanel.onService" message="{{#hidden}} on {{/hidden}}{{service}}" values={{ hidden: (text) => <span className="visually-hidden">{text}</span>, service: e.service ?? e.container ?? "" }} />
-            </span>
+          {showService ? (
+            <T
+              id="timelinePanel.titleOn"
+              message="{{#title}}{{text}}{{/title}}{{#service}}{{#hidden}} on {{/hidden}}{{name}}{{/service}}"
+              values={{ title: (text) => <span className="timeline-title-text">{text}</span>, text: e.title, service: (text) => <span className="timeline-service mono" translate="no">{text}</span>, hidden: (text) => <span className="visually-hidden">{text}</span>, name: e.service ?? e.container ?? "" }}
+            />
+          ) : (
+            <span className="timeline-title-text">{e.title}</span>
           )}
         </AriaButton>
         <p className="timeline-meta">
@@ -594,11 +597,17 @@ function LoopView({ row, subject, engineName, entries, keyFor, open, flash, onTo
       <div className="timeline-main">
         <AriaButton className="timeline-title" aria-expanded={isOpen} aria-controls={isOpen ? detailId : undefined} onPress={() => onToggle(row.key)}>
           <ChevronRight size={14} className="timeline-chevron" aria-hidden="true" />
-          <span className="timeline-title-text">{t("timelinePanel.loop.title", { one: "Crashed and restarted {{count}} time", other: "Crashed and restarted {{count}} times" }, { count: row.crashes })}</span>
-          {subject.kind === "app" && (
-            <span className="timeline-service mono" translate="no">
-              <T id="timelinePanel.onService" message="{{#hidden}} on {{/hidden}}{{service}}" values={{ hidden: (text) => <span className="visually-hidden">{text}</span>, service: row.service ?? row.container }} />
-            </span>
+          {subject.kind === "app" ? (
+            <T
+              id="timelinePanel.loop.titleOn"
+              message={{
+                one: "{{#title}}Crashed and restarted {{count}} time{{/title}}{{#service}}{{#hidden}} on {{/hidden}}{{name}}{{/service}}",
+                other: "{{#title}}Crashed and restarted {{count}} times{{/title}}{{#service}}{{#hidden}} on {{/hidden}}{{name}}{{/service}}",
+              }}
+              values={{ title: (text) => <span className="timeline-title-text">{text}</span>, count: row.crashes, service: (text) => <span className="timeline-service mono" translate="no">{text}</span>, hidden: (text) => <span className="visually-hidden">{text}</span>, name: row.service ?? row.container }}
+            />
+          ) : (
+            <span className="timeline-title-text">{t("timelinePanel.loop.title", { one: "Crashed and restarted {{count}} time", other: "Crashed and restarted {{count}} times" }, { count: row.crashes })}</span>
           )}
         </AriaButton>
         <p className="timeline-meta">
