@@ -368,6 +368,7 @@
   "src/pages/Welcome.tsx": 0,
   "src/pages/WindowsContainers.tsx": 0,
   "src/settings/controls.tsx": 0,
+  "src/settings/groups.ts": 0,
   "src/settings/registry.ts": 0,
   "src/settings/sections/about.tsx": 0,
   "src/settings/sections/ai.tsx": 0,
