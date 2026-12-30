@@ -108,7 +108,7 @@ function useSidebarState() {
 }
 
 export function UiProvider({ children }: { children: ReactNode }) {
-  const { active } = useEngine();
+  const { active, activeInfo } = useEngine();
   const { sidebarRail, toggleSidebar } = useSidebarState();
   const { pull } = useActivity();
   const [pullOpen, setPullOpen] = useState(false);
@@ -210,6 +210,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           isOpen={pullOpen}
           initial={reference}
           intent={pullIntent}
+          engine={{ kind: active.kind, name: activeInfo?.displayName ?? "" }}
           onClose={() => setPullOpen(false)}
           onPull={(r) => {
             void pull(active.kind, r);

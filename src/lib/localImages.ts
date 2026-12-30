@@ -35,8 +35,8 @@ export function matchLocal(images: readonly LocalImage[], term: string): LocalIm
   return needle ? images.filter((i) => shortReference(i.reference).toLowerCase().includes(needle)) : [...images];
 }
 
-/** Whether `reference` is one of them, so running it needs no pull. */
-export function isLocal(images: readonly LocalImage[], reference: string): boolean {
+/** The image here that `reference` names, however Docker Hub's names are written, so running it needs no pull. */
+export function findLocal(images: readonly LocalImage[], reference: string): LocalImage | undefined {
   const wanted = shortReference(reference).toLowerCase();
-  return images.some((i) => shortReference(i.reference).toLowerCase() === wanted);
+  return images.find((i) => shortReference(i.reference).toLowerCase() === wanted);
 }

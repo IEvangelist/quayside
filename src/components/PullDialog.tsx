@@ -3,11 +3,10 @@ import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react
 import { BadgeCheck, Download, LoaderCircle, Search, Star, TriangleExclamationPoint, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, SearchField, Text, TextField } from "react-aria-components";
-import { api, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
-import { useActiveKind, useEngine } from "../lib/engine";
+import { api, type EngineKind, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { formatAge, formatBytes, formatRelative } from "../lib/format";
 import { T, useT } from "../lib/i18n";
-import { isLocal, localImages, matchLocal, type LocalImage } from "../lib/localImages";
+import { findLocal, localImages, matchLocal, type LocalImage } from "../lib/localImages";
 import { useRefusal } from "../lib/org";
 import { registryOf } from "../lib/registry";
 import { readString, writeString } from "../lib/storage";
@@ -74,6 +73,7 @@ export function PullDialog({
   isOpen,
   initial,
   intent = "pull",
+  engine,
   onClose,
   onPull,
   onRun,
@@ -81,6 +81,8 @@ export function PullDialog({
   isOpen: boolean;
   initial: string;
   intent?: "pull" | "run";
+  /** The engine in use, whose images Run… offers first. */
+  engine?: { kind: EngineKind; name: string };
   onClose: () => void;
   onPull: (reference: string) => void;
   /** Opens the Run dialog for the image, pulling it first when it isn't here. Without it there's no Pull and Run. */
@@ -94,11 +96,9 @@ export function PullDialog({
   const results = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const picking = intent === "run" && !!onRun;
-  const { activeInfo } = useEngine();
-  const engine = useActiveKind();
+  const picking = intent === "run" && !!onRun && !!engine;
   // The list the sidebar keeps; read here only while Run… is open, so a closed dialog never reaches the engine.
-  const images = useQuery({ queryKey: [engine, "images"], queryFn: () => api.images(engine), staleTime: 5_000, enabled: isOpen && picking });
+  const images = useQuery({ queryKey: [engine?.kind, "images"], queryFn: () => api.images(engine!.kind), staleTime: 5_000, enabled: isOpen && picking });
   const here = useMemo(() => localImages(images.data ?? []), [images.data]);
 
   useEffect(() => {
@@ -146,9 +146,10 @@ export function PullDialog({
   const untagged = !!term && !term.includes("@") && repositoryOf(term) === term;
   const fallbackTag = untagged && tagRepository === term && tags.data?.length && !tags.data.some((t) => t.name === "latest") ? tags.data[0].name : null;
   const target = !term || validateReference(term) ? "" : !untagged ? term : `${term}:${fallbackTag ?? "latest"}`;
-  // Run…: the images already here that match what's typed, and whether the name typed is one of them.
+  // Run…: the images already here that match what's typed, and the one the name typed is, if any.
   const found = picking ? matchLocal(here, term) : [];
-  const targetHere = picking && !!target && isLocal(here, target);
+  const local = picking && target ? findLocal(here, target) : undefined;
+  const targetHere = !!local;
   // A registry the organization's policy leaves out says so as soon as the name is whole; running an image that's here pulls nothing.
   const refusal = useRefusal(target || null);
   const blocked = !!refusal && !targetHere;
@@ -169,7 +170,7 @@ export function PullDialog({
     const problem = validateReference(reference);
     setError(problem);
     if (problem) return;
-    if (then === "run" && targetHere) onRun?.(target, false);
+    if (then === "run" && local) onRun?.(local.reference, false);
     else if (blocked) return;
     else if (then === "run") onRun?.(target, true);
     else onPull(target);
@@ -260,7 +261,7 @@ export function PullDialog({
 
             {picking && (found.length > 0 || !term) && (
               <div className="pull-results pull-picks" onKeyDown={onResultsKeyDown}>
-                <LocalImages key={term} images={found} engine={activeInfo?.displayName ?? ""} loading={images.isPending} onChoose={(name) => {
+                <LocalImages key={term} images={found} engine={engine?.name ?? ""} loading={images.isPending} onChoose={(name) => {
                   onRun?.(name, false);
                   onClose();
                 }} />
@@ -326,8 +327,8 @@ export function PullDialog({
               <Button onPress={onClose}>{t("pullDialog.cancel", "Cancel")}</Button>
               {picking ? (
                 <Button type="submit" variant="primary" icon={targetHere ? PlayIcon : Download} isDisabled={!target || blocked}>
-                  {targetHere
-                    ? t("pullDialog.runTarget", "Run {{target}}…", { target })
+                  {local
+                    ? t("pullDialog.runTarget", "Run {{target}}…", { target: local.reference })
                     : target
                       ? t("pullDialog.pullAndRunTarget", "Pull and Run {{target}}", { target })
                       : t("pullDialog.pullAndRun", "Pull and Run")}

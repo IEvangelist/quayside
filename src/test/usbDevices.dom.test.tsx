@@ -292,7 +292,11 @@ describe("the Run dialog's Devices", () => {
   function renderRun() {
     return show("/images", <RunDialog image="ghcr.io/esphome/esphome:2025.10.3" onClose={() => {}} />);
   }
-  const devicesField = async () => (await screen.findByText("Devices", { selector: "legend" }, { timeout: 10_000 })).closest("fieldset") as HTMLElement;
+  const devicesField = async () => {
+    // Devices wait under More Options until the container has one.
+    await userEvent.setup({ delay: null }).click(await screen.findByRole("button", { name: /^More Options/ }, { timeout: 10_000 }));
+    return (await screen.findByText("Devices", { selector: "legend" }, { timeout: 10_000 })).closest("fieldset") as HTMLElement;
+  };
 
   it("gives a new container a device Quayside found, at another path inside", async () => {
     activeEngine("docker");

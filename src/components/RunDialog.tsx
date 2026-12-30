@@ -332,7 +332,8 @@ export function RunDialog({
 
   // What each section under More Options holds: a value, or something it has to say.
   const filled: Record<MoreSection, boolean> = {
-    env: env.length > 0,
+    // What Settings > Network passes to new containers is in effect a value they get.
+    env: env.length > 0 || (!edit && !!passed),
     volumes: mounts.length > 0,
     secrets: secretRows.length > 0,
     command: command.trim() !== "",
