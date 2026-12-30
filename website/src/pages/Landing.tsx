@@ -263,7 +263,7 @@ function Tour({ feature, engine }: { feature: Feature; engine: EngineKind }) {
         <SupportList rows={feature.rows} engine={engine} />
       </div>
       <Tabs className="tour" defaultSelectedKey={tabs[0]?.[1]}>
-        <TabList className="tour-tabs" aria-label="Container views">
+        <TabList className="tour-tabs" aria-label={`${feature.docLabel} screenshots`}>
           {tabs.map(([label, id]) => (
             <Tab key={id} id={id} className="tour-tab">
               {label}
