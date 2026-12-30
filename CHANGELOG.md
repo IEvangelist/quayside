@@ -4,7 +4,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-Quayside's interface comes in six more languages, machine-translated for now and turned on in Labs. A new MCP gateway in Labs runs other publishers' MCP servers for your agents in sandboxes and asks you before their tools run, Portability checks apps and containers against your remote engines, and fixes from a fifth security review cover what agents can run, Windows containers' setup and the Docker API.
+Quayside's interface comes in six more languages, machine-translated for now and turned on in Labs. Dialogs grow with the window and keep their title and buttons in view, the Kubernetes page says why a cluster doesn't answer and gets Quayside's own back, and most of the gaps the accessibility conformance report found are fixed. A new MCP gateway in Labs runs other publishers' MCP servers for your agents in sandboxes and asks you before their tools run, Portability checks apps and containers against your remote engines, and fixes from a fifth security review cover what agents can run, Windows containers' setup and the Docker API.
 
 ### Six more languages (Labs)
 
@@ -14,6 +14,13 @@ With **Preview languages** on in **Settings** > **Labs**, Quayside's interface c
 - Text from engines and Quayside's backend, such as an engine's errors and notification bodies, stays in English, and so does the website.
 - A button or link whose name says more than it shows, such as **Test** for "Test Ubuntu-24.04", starts its name with the words it shows in every language, so voice control finds it by what it says ([7597f625](https://github.com/IEvangelist/quayside/commit/7597f625)).
 - Longer text has room: severity pills, About and its history, Apps' status lamps and a WSL distro's name wrap rather than run out of their boxes, and the log level column fits the language's longest level ([6dc00390](https://github.com/IEvangelist/quayside/commit/6dc00390)).
+
+### Dialogs that fit their content and the window
+
+- Dialogs use more of a large window and fit a small one. Confirmations stay compact, forms such as **Run** and **Pull** get more room, and explorers, diffs and logs take most of the window. A dialog taller than the window scrolls only its body, and its title and buttons stay in view. While a dialog is open, notifications appear at the top of the window, clear of its buttons.
+- Deleting or removing several containers, images, volumes or networks lists each one in its own row, with the first 12 characters of a 64-character id, and keeps any it leaves alone in the list with the reason, such as "In use by shop-db-1, so it stays". A part of Quayside's Kubernetes cluster says in its row that the cluster can't start without it. The title and the button count only what goes. Before the volumes confirmation opens, Quayside asks the engine which containers use each volume.
+- The Networks list has checkboxes, and **Remove…** removes the selected networks together, leaving built-in networks and ones in use.
+- Opening a dialog over a list of hundreds of rows no longer renders the whole list again. With 500 volumes that took about 4 seconds, and the confirmation now opens in about a quarter of a second.
 
 ### MCP gateway (Labs)
 
@@ -25,6 +32,19 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - Each tool is **Off**, **Ask First** or **Allow**, set on the server's page. **Ask First** shows the server, the tool and the exact arguments before the call goes through. Calls pass the same consent and IT policy as Quayside's own tools, with the scope `mcp:<server>`.
 - A server's page lists its tools and how much of an agent's context they take, its calls with the agent that made each one and what you answered, and its settings: name, secrets, idle time and the hosts it can reach. Its sandbox is marked as the server's on the Sandboxes page.
 - Every call goes to the call log and to OpenTelemetry with the server's secrets masked. The gateway adds about 5 ms to a call, and an idle server's flight recorder runs nothing until the server is used again.
+
+### Portability for remote engines and containers
+
+Portability's checks reach the remote engines you've added and single containers, so you know what won't run before you switch engines or move something ([1aae3e5a](https://github.com/IEvangelist/quayside/commit/1aae3e5a)).
+
+- Each remote engine you've added has a chip, a card and a column of its own on an app's Portability tab, after this computer's engines. Its verdicts come from what its last connection test read of its host: its processor, whether the engine is rootless, its cgroups, its runtimes and its GPUs. Checking still asks the host nothing.
+- A remote engine's column names what can't work there: folders and files an app mounts from this computer, an image that doesn't come for the host's processor, GPUs on a host without NVIDIA's runtime, and `build:` on Podman, which builds on its host. Published ports say they open on the host, such as `build-box:8080`, and that **Forward to This Computer** brings them here.
+- **Check Images** asks each image's registry which processors it comes for, when a remote host's processor isn't this computer's. A remote engine that hasn't been tested since you added it says *Not checked* for what depends on its host, with **Test Connection…**.
+- Switching to a remote engine asks first when an app on the engine in use won't start there as it's written, and names what's in the way, such as the folder it mounts.
+- Containers have a **Portability** tab too. Where a copy can fix a finding, **Duplicate with This Changed…** opens Duplicate with the change filled in: ports on 127.0.0.1, a setting another engine refuses taken out, or a restart policy WSL Containers can apply.
+- **Move** goes to and from remote engines, and **Move Here** on the Engines page offers what's on a remote engine too. Before anything moves, Move lists each image and volume that crosses SSH with its size, and folders from this computer stay a blocker there.
+- On Podman, a container's kernel parameters are read from the command that made it, so the `sysctls` row says what it found instead of *Not checked*.
+- `quayside check --engine` and the MCP server's `get_portability` take a remote engine's name.
 
 ### A cluster that doesn't answer
 
@@ -49,54 +69,6 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - A terminal's cursor stops blinking when **Motion** is **Reduce** in Settings, not only when your OS asks for reduced motion.
 - The command palette has **Go to Sandboxes**, and **Go to Windows Containers** while Windows containers is on in Labs.
 
-### Dialogs that fit their content and the window
-
-- Dialogs use more of a large window and fit a small one. Confirmations stay compact, forms such as **Run** and **Pull** get more room, and explorers, diffs and logs take most of the window. A dialog taller than the window scrolls only its body, and its title and buttons stay in view. While a dialog is open, notifications appear at the top of the window, clear of its buttons.
-- Deleting or removing several containers, images, volumes or networks lists each one in its own row, with the first 12 characters of a 64-character id, and keeps any it leaves alone in the list with the reason, such as "In use by shop-db-1, so it stays". A part of Quayside's Kubernetes cluster says in its row that the cluster can't start without it. The title and the button count only what goes. Before the volumes confirmation opens, Quayside asks the engine which containers use each volume.
-- The Networks list has checkboxes, and **Remove…** removes the selected networks together, leaving built-in networks and ones in use.
-- Opening a dialog over a list of hundreds of rows no longer renders the whole list again. With 500 volumes that took about 4 seconds, and the confirmation now opens in about a quarter of a second.
-
-### Other changes
-
-- The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer.
-- Quayside reads 28 KB less JavaScript before its window first shows, so startup is 879 KB of its 900 KB budget. The Activity panel, the MCP confirmation dialog and the picture an empty search shows load once Quayside is idle, or the moment one is needed before then.
-- The Templates page has filters beside its filter box: **All**, **Containers** or **Apps**, a category, and **Filters** for templates that run on this computer, have a web page, need no sign-in, have no license to accept or that you've launched, each saying how many templates it would show. **By Name** and **By Download Size** sort the catalog as one list. The filters that are on show as chips with **Clear Filters**, and **Back** keeps them. On a PC where some templates can't run, the page starts on those that can.
-- The Networks and Volumes lists say where each one came from: the Compose app that made it, with *Its app has no containers* once none of the app's containers is left; *Part of Quayside's Kubernetes cluster*; or *Anonymous*, with the container that made it. Each row's menu opens that app, the Kubernetes page or the container. **Remove Unused** lists what it takes before you confirm. For networks it keeps any network a stopped container is on, and for volumes it takes only anonymous volumes no container uses, on every engine. Both keep the parts of Quayside's Kubernetes cluster, even while it's stopped, and removing one of them by hand warns that the cluster can't start without it. Removing an app with its volumes now removes the anonymous volumes its containers made too, as `docker compose down -v` does.
-### Security
-
-- Kubernetes YAML is read as Podman reads it. A field in another case (`HostNetwork`) or behind a merge key (`<<:`) got past `play_kube`'s check, and so did settings only Podman has: a claim backed by a disk or folder on the host (`volume.podman.io/device`), a device resource (`podman.io/device=/dev/sda`), a seccomp, AppArmor or SELinux setting from this computer, `procMount: Unmasked`, and annotations such as `io.podman.annotations.volumes-from` and `run.oci.*`. Agents are refused each of them, **Play Kubernetes YAML…** lists each one first, a field written twice in different case is refused, and Podman gets the YAML Quayside checked, written out again, from the window, the MCP server and the Docker API.
-- An agent's `run_container` with `devices` asks every time, naming each device, and takes only the paths `list_usb_devices` shows for a USB device attached now. A disk, `/dev/mem` or the whole USB bus is refused. It used to take any path under `/dev`, and **Allow Changes** let it through without asking. `attach_usb_device` asks every time too.
-- An agent's `start_app`, app actions and `rebuild_dev_container` run only the files you were asked about. Quayside hashes the compose file, its env files, `.env`, override files, and `extends` and `include` targets, or devcontainer.json and the files it names, when it asks, reads them again just before the run, and refuses it if any changed, naming the file. A service whose `network_mode` reaches past the app's own networks is refused for agents, as `run_container` refuses it: `host`, which used to ask, and options such as `container:`, `ns:` and `slirp4netns:`, which used to pass.
-- Setting up Windows containers no longer reuses a data root someone else made first. Any account can make a folder in `C:\ProgramData`, and setup kept one it found there, with the permissions and `daemon.json` in it. Setup now keeps the data root only when SYSTEM and Administrators own it and no one else has access, moves anything else aside with a timestamp and says so on the page, makes a new one only they can open, and writes `daemon.json` fresh. A data root that 0.12.0 set up passes the check, so its images and containers stay. Removing the engine with its data deletes only a data root that passes, and never follows a link inside it.
-- Quayside uses its Windows engine's pipe only while the engine's own service serves it, as SYSTEM. While the service rested, another account could serve a pipe by that name, and detection, the Docker API endpoint and Resource saver would have talked to it. The setup page and the engine switcher now say who holds it, and Quayside sends it nothing.
-- Installing an offline bundle hashes the scanners' databases again as it unpacks them, so a bundle changed after its check installs nothing.
-- When your organization limits registries, the Docker API checks Docker's plugin pulls, upgrades and pushes, and Swarm's service creates and updates, against the list by the plugin or image they name. They used to pass unchecked.
-- On Linux, Quayside's D-Bus library is updated for [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740) and [RUSTSEC-2026-0741](https://rustsec.org/advisories/RUSTSEC-2026-0741): one crafted message could cut Quayside off from D-Bus or use up its memory.
-
-### Every engine at once
-
-- The tile of the remote engine in use on the **Engines** page counts its ports forwarded to this computer, with a lamp for any that are reconnecting or that the host refused. The count opens the Ports page, and reading it asks the engine nothing.
-
-### Other fixes
-
-- Pull counts in **Extensions** > **Marketplace** are Docker Hub's exact counts. Its catalog rounds them, so Disk Usage showed 100K where Docker Hub counts 2,482,628 pulls, and the most pulled extensions tied. Quayside now reads each extension's exact count from Docker Hub when the Marketplace opens and keeps it for a day. A card shows the catalog's figure as Docker Hub writes it ("100K+ pulls") until its count arrives, **Most Pulled** orders by the exact counts, and **Name** sorts alphabetically.
-- [Traces from your tests](https://ievangelist.github.io/quayside/docs/testcontainers#the-handler-in-net) now says to set .NET's trace handler on `TestcontainersSettings.OS`, before the first builder, and the .NET sample does. Testcontainers for .NET keeps one Docker client for each endpoint, so the handler given to a builder with `WithDockerEndpoint`, as 0.12.0 said, never reached it, and no request carried the test's trace.
-- Ports forwarded from a Podman engine on another computer no longer stop while their container runs. Podman can report a container's stop after it has started again, so Quayside checks the engine's containers before it stops a forward. When a container starts again with its port published on another number, its old forward stops, and Forward This App's Ports forwards the new one.
-- Copying a machine no longer fails with "The import stopped reading" when the import has everything it needs and finishes before the copy's last bytes, as tar does at an archive's end.
-
-### Portability for remote engines and containers
-
-Portability's checks reach the remote engines you've added and single containers, so you know what won't run before you switch engines or move something ([1aae3e5a](https://github.com/IEvangelist/quayside/commit/1aae3e5a)).
-
-- Each remote engine you've added has a chip, a card and a column of its own on an app's Portability tab, after this computer's engines. Its verdicts come from what its last connection test read of its host: its processor, whether the engine is rootless, its cgroups, its runtimes and its GPUs. Checking still asks the host nothing.
-- A remote engine's column names what can't work there: folders and files an app mounts from this computer, an image that doesn't come for the host's processor, GPUs on a host without NVIDIA's runtime, and `build:` on Podman, which builds on its host. Published ports say they open on the host, such as `build-box:8080`, and that **Forward to This Computer** brings them here.
-- **Check Images** asks each image's registry which processors it comes for, when a remote host's processor isn't this computer's. A remote engine that hasn't been tested since you added it says *Not checked* for what depends on its host, with **Test Connection…**.
-- Switching to a remote engine asks first when an app on the engine in use won't start there as it's written, and names what's in the way, such as the folder it mounts.
-- Containers have a **Portability** tab too. Where a copy can fix a finding, **Duplicate with This Changed…** opens Duplicate with the change filled in: ports on 127.0.0.1, a setting another engine refuses taken out, or a restart policy WSL Containers can apply.
-- **Move** goes to and from remote engines, and **Move Here** on the Engines page offers what's on a remote engine too. Before anything moves, Move lists each image and volume that crosses SSH with its size, and folders from this computer stay a blocker there.
-- On Podman, a container's kernel parameters are read from the command that made it, so the `sysctls` row says what it found instead of *Not checked*.
-- `quayside check --engine` and the MCP server's `get_portability` take a remote engine's name.
-
 ### Every engine at once
 
 - The tile of the remote engine in use on the **Engines** page counts its ports forwarded to this computer, with a lamp for any that are reconnecting or that the host refused. The count opens the Ports page, and reading it asks the engine nothing ([5ec0a5a3](https://github.com/IEvangelist/quayside/commit/5ec0a5a3)).
@@ -106,8 +78,6 @@ Portability's checks reach the remote engines you've added and single containers
 - A microVM sandbox starts about 100 ms sooner, in about half a second, and an idle one holds 14 MB less of this computer's memory. One with more than 3 GB of memory, as every coding agent's sandbox has, holds about 60 MB less. Quayside makes a copy of NVX's initramfs with only what a sandbox's boot runs, which adds 5 MB to the runtime in its data folder ([23bfa460](https://github.com/IEvangelist/quayside/commit/23bfa460)).
 
 ### Security
-
-A fifth security review found these in what agents can run, Windows containers' setup, offline bundles and the Docker API ([c6d4f577](https://github.com/IEvangelist/quayside/commit/c6d4f577)).
 
 - Kubernetes YAML is read as Podman reads it. A field in another case (`HostNetwork`) or behind a merge key (`<<:`) got past `play_kube`'s check, and so did settings only Podman has: a claim backed by a disk or folder on the host (`volume.podman.io/device`), a device resource (`podman.io/device=/dev/sda`), a seccomp, AppArmor or SELinux setting from this computer, `procMount: Unmasked`, and annotations such as `io.podman.annotations.volumes-from` and `run.oci.*`. Agents are refused each of them, **Play Kubernetes YAML…** lists each one first, a field written twice in different case is refused, and Podman gets the YAML Quayside checked, written out again, from the window, the MCP server and the Docker API.
 - An agent's `run_container` with `devices` asks every time, naming each device, and takes only the paths `list_usb_devices` shows for a USB device attached now. A disk, `/dev/mem` or the whole USB bus is refused. It used to take any path under `/dev`, and **Allow Changes** let it through without asking. `attach_usb_device` asks every time too.
@@ -120,6 +90,7 @@ A fifth security review found these in what agents can run, Windows containers' 
 
 ### Other fixes
 
+- Pull counts in **Extensions** > **Marketplace** are Docker Hub's exact counts. Its catalog rounds them, so Disk Usage showed 100K where Docker Hub counts 2,482,628 pulls, and the most pulled extensions tied. Quayside now reads each extension's exact count from Docker Hub when the Marketplace opens and keeps it for a day. A card shows the catalog's figure as Docker Hub writes it ("100K+ pulls") until its count arrives, **Most Pulled** orders by the exact counts, and **Name** sorts alphabetically.
 - [Traces from your tests](https://ievangelist.github.io/quayside/docs/testcontainers#the-handler-in-net) now says to set .NET's trace handler on `TestcontainersSettings.OS`, before the first builder, and the .NET sample does. Testcontainers for .NET keeps one Docker client for each endpoint, so the handler given to a builder with `WithDockerEndpoint`, as 0.12.0 said, never reached it, and no request carried the test's trace ([1ff1b21a](https://github.com/IEvangelist/quayside/commit/1ff1b21a)).
 - Ports forwarded from a Podman engine on another computer no longer stop while their container runs. Podman can report a container's stop after it has started again, so Quayside checks the engine's containers before it stops a forward. When a container starts again with its port published on another number, its old forward stops, and Forward This App's Ports forwards the new one ([0756a8e8](https://github.com/IEvangelist/quayside/commit/0756a8e8)).
 - Copying a machine no longer fails with "The import stopped reading" when the import has everything it needs and finishes before the copy's last bytes, as tar does at an archive's end ([c32a8aa0](https://github.com/IEvangelist/quayside/commit/c32a8aa0)).
@@ -128,8 +99,10 @@ A fifth security review found these in what agents can run, Windows containers' 
 
 ### Other changes
 
-- Quayside reads 28 KB less JavaScript before its window first shows, so startup is 879 KB of its 900 KB budget. The Activity panel, the MCP confirmation dialog and the picture an empty search shows load once Quayside is idle, or the moment one is needed before then ([649a8f83](https://github.com/IEvangelist/quayside/commit/649a8f83)).
 - The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer ([341bfebf](https://github.com/IEvangelist/quayside/commit/341bfebf)).
+- Quayside reads 28 KB less JavaScript before its window first shows, which leaves room for this release's features: startup is 885 KB of its 900 KB budget. The Activity panel, the MCP confirmation dialog and the picture an empty search shows load once Quayside is idle, or the moment one is needed before then ([649a8f83](https://github.com/IEvangelist/quayside/commit/649a8f83)).
+- The Templates page has filters beside its filter box: **All**, **Containers** or **Apps**, a category, and **Filters** for templates that run on this computer, have a web page, need no sign-in, have no license to accept or that you've launched, each saying how many templates it would show. **By Name** and **By Download Size** sort the catalog as one list. The filters that are on show as chips with **Clear Filters**, and **Back** keeps them. On a PC where some templates can't run, the page starts on those that can.
+- The Networks and Volumes lists say where each one came from: the Compose app that made it, with *Its app has no containers* once none of the app's containers is left; *Part of Quayside's Kubernetes cluster*; or *Anonymous*, with the container that made it. Each row's menu opens that app, the Kubernetes page or the container. **Remove Unused** lists what it takes before you confirm. For networks it keeps any network a stopped container is on, and for volumes it takes only anonymous volumes no container uses, on every engine. Both keep the parts of Quayside's Kubernetes cluster, even while it's stopped, and removing one of them by hand warns that the cluster can't start without it. Removing an app with its volumes now removes the anonymous volumes its containers made too, as `docker compose down -v` does.
 - The README and the website's front page show what 0.12.0 added: engines on other computers and the Engines page, sandboxes for coding agents, image updates, Kubernetes on every OS, Labs and managed settings. A docs page's links into Quayside now also open **Settings** > **WSL distros**, **Settings** > **Images** and **Diagnostics** > **Calls**.
 
 ## [0.12.0] - 2026-12-29
