@@ -54,6 +54,7 @@ import {
   holdersOf,
   isRelay,
   parsePort,
+  probesKey,
   programName,
   rangeText,
   rememberBrowserPort,
@@ -468,8 +469,8 @@ export function PortsPage() {
     try {
       // The shared container list, so a refresh costs the same as the other pages' own.
       await queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
-      const fresh = await endpointsApi.probe(probes.checks, true);
-      queryClient.setQueryData(["endpoint-probes", probes.checks], fresh);
+      const fresh = await endpointsApi.probe(probes.checks, true, probes.owners);
+      queryClient.setQueryData(probesKey(probes.checks, probes.owners), fresh);
       void queryClient.invalidateQueries({ queryKey: ["port-owners"] });
     } catch (e) {
       notify({ tone: "danger", title: t("ports.checkAgain.error", "Couldn't check the ports"), description: (e as { message: string }).message }, "failure");
