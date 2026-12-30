@@ -35,6 +35,10 @@ export function useTrayBridge() {
   }, [preferences.diagnosticsDays, preferences.diagnosticsMaxMb]);
 
   useEffect(() => {
+    void invoke("sandbox_flight_set_limit", { maxMb: preferences.flightRecordMb });
+  }, [preferences.flightRecordMb]);
+
+  useEffect(() => {
     const text = !activeInfo
       ? t("tray.status.noEngine", "No engine selected")
       : `${activeInfo.displayName} · ${restarting ? t("tray.status.restarting", "Restarting…") : engineLamp(activeInfo.state, connected).label}`;

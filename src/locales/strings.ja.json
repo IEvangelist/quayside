@@ -15966,8 +15966,7 @@
 				"one": "{{count}} 件のリクエスト、{{refused}} 件を拒否",
 				"other": "{{count}} 件のリクエスト、{{refused}} 件を拒否"
 			}
-		},
-		"truncated": "ここには最新の {{limit}} 件のイベントのみが表示されます。エクスポートにはすべて含まれます。"
+		}
 	},
 	"sandboxParts": {
 		"egress": {

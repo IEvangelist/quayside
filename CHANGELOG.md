@@ -27,6 +27,18 @@ Containers has a **Run…** button. It lists the images already on the engine, n
 ### Extension details
 
 Selecting an extension in **Extensions** > **Marketplace** opens a page for it, with its publisher, exact pull count, newest version and last update, **Install** or **Open**, and **View on Docker Hub**. Its tabs show what the extension's image labels say, read from Docker Hub without pulling the image: screenshots, the publisher's long description, links, the Extensions SDK version, its source, the changelog and recent versions. The labels' HTML shows as plain text, and screenshots load from Docker's copies on `desktop.docker.com`.
+### Scrub through a sandbox's flight record
+
+A sandbox's flight recorder can now go back to any moment of a run, while the sandbox is still running ([#103](https://github.com/IEvangelist/quayside/issues/103)).
+
+- Press a point on the **Flight Recorder** tab's lanes to put a playhead on the nearest event and mark its row in the list. A refused request or a failed command opens as well. Drag across the lanes to list only the events in that stretch of time.
+- While something is picked, the lanes and list hold still and new events wait behind **Jump to Live**, which counts them. The address keeps what's picked, so going back returns to it.
+- From the keyboard, the lanes are a slider: the arrow keys move by event, Shift with them by a step of time, Home and End go to either end, Enter starts and ends a stretch, and Esc lets go. A screen reader reads the time and the event at the playhead.
+- Pointing at the lanes shows the time under the pointer and the CPU and memory then.
+- **Settings** > **Developer tools** > **Sandboxes** sets how large each record may grow (4 MB unless you change it, up to 1,024 MB), how many events the tab loads (2,000, up to 50,000) and how far Shift and an arrow move the playhead (30 seconds). An organization can set or lock them as `flightRecordMb`, `flightEventsShown` and `flightStepSeconds`.
+### Newer template versions
+
+**Check for Newer Versions** on the Templates page finds templates whose image has a newer tag of the same kind, such as PostgreSQL `19.0-alpine` after `18.7-alpine`, and marks them on their rows. The Launch dialog then lets you pick the newer tag instead of the one Quayside tested, and warns when it's a new major version. With automatic update checks on under **Settings** > **Images**, the page checks as it opens; with them off, it asks no registry until you press the button.
 
 ### Other changes
 
@@ -43,7 +55,9 @@ Selecting an extension in **Extensions** > **Marketplace** opens a page for it, 
 ### Other fixes
 
 - The Extensions page's title has the puzzle icon beside it, as other pages' titles have their sidebar icon.
-- The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- A detail page, such as a sandbox's, a container's or a volume's, keeps room under its last panel when you scroll to the end. A tab taller than the window used to run its content right to the status bar.
+- Diagnostics and Tests offer Open in Dashboard only while Quayside's Aspire dashboard is running. Before, the button showed after the dashboard stopped and opened a page that wouldn't load.
+- The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5, and shows the Aspire logo.
 - The window stays responsive while a pull, push, build or agent's job reports its progress. Each report used to render the whole window again, up to 10 times a second, so a page with a few hundred rows stopped responding until the job ended. Now a report renders the job's line in the status bar and, while it's open, the Activity panel.
 - Dates, times and short numbers follow the language you chose instead of the system's in Builds, Explore, Ports, Models, alert rules, Pull an Image, a Quayside extension's calls and Local domains: with Deutsch chosen they read "30.12.2026" and "1,2 Mio." rather than "12/30/2026" and "1.2M".
 - Lists inside sentences are joined the way each language joins them, so three services read "web, api and worker" rather than "web and api and worker", and Japanese and Chinese get their own list punctuation.

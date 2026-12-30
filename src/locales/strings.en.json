@@ -16241,7 +16241,8 @@
 		},
 		"events": {
 			"label": "What happened in {{name}}, newest first",
-			"none": "No events match."
+			"none": "No events match.",
+			"noneInRange": "No events match in the time picked."
 		},
 		"export": {
 			"failed": "The flight record wasn't saved",
@@ -16272,10 +16273,33 @@
 			"label": "From {{from}} to {{to}}: {{summary}}."
 		},
 		"loading": "Reading the flight record",
+		"pick": {
+			"at": "At {{time}}",
+			"clear": "Clear the time picked",
+			"live": "Jump to Live",
+			"liveNew": {
+				"one": "Jump to Live ({{count}} new event)",
+				"other": "Jump to Live ({{count}} new events)"
+			},
+			"range": "{{from}} to {{to}}"
+		},
 		"recording": {
 			"off": "Not recording: it isn't running",
 			"on": "Recording",
 			"starting": "Starting to record"
+		},
+		"scrub": {
+			"at": "{{time}}, {{who}}: {{what}}",
+			"hint": "Left and Right move to the event before or after, Shift with them moves {{seconds}} seconds, and Home and End go to the first and newest event. Enter starts a stretch of time; move, then press Enter again to end it. Escape follows the recorder again.",
+			"label": "Moment in the record",
+			"live": "Following the recorder, newest at {{time}}",
+			"range": {
+				"one": "{{from}} to {{to}}, {{count}} event",
+				"other": "{{from}} to {{to}}, {{count}} events"
+			},
+			"readout": "{{time}} · {{use}}",
+			"saidLive": "Following the recorder again.",
+			"saidStart": "A stretch starts at {{time}}. Move, then press Enter to end it."
 		},
 		"search": {
 			"label": "Filter events",
@@ -16304,7 +16328,7 @@
 				"other": "{{count}} requests, {{refused}} refused"
 			}
 		},
-		"truncated": "Only the newest {{limit}} events show here. The exports have them all."
+		"truncatedSettings": "Only the newest {{limit}} events show here. Show more in Settings > Developer tools > Sandboxes, or export the record for all of them."
 	},
 	"sandboxParts": {
 		"egress": {
@@ -17976,6 +18000,43 @@
 			},
 			"title": "Engine resources"
 		},
+		"sandboxes": {
+			"eventsShown": {
+				"hint": "How many of a record's newest events the tab loads and its lanes show. The exports always have every event.",
+				"kept": "Newest",
+				"keywords": "sandbox flight recorder events shown list lanes timeline scrub",
+				"label": "Events on the Flight Recorder tab",
+				"preset": {
+					"one": "{{count}} event",
+					"other": "{{count}} events"
+				},
+				"unit": "events"
+			},
+			"recordSize": {
+				"hint": "How large each sandbox's flight record may grow. When it's full, its oldest events go until half is left, so a larger record reaches further back. A smaller size trims records that are already larger.",
+				"kept": "Up to",
+				"keywords": "sandbox flight recorder record size disk history retention mb",
+				"label": "Flight record size",
+				"preset": "{{count}} MB",
+				"unit": "MB"
+			},
+			"step": {
+				"by": "Moves by",
+				"hint": "How far Shift+Left and Shift+Right move the playhead on a flight recorder's lanes. Left and Right alone move one event.",
+				"keywords": "sandbox flight recorder playhead scrub keyboard step seconds shift arrow",
+				"label": "Playhead step",
+				"minutes": {
+					"one": "{{count}} minute",
+					"other": "{{count}} minutes"
+				},
+				"seconds": {
+					"one": "{{count}} second",
+					"other": "{{count}} seconds"
+				},
+				"unit": "seconds"
+			},
+			"title": "Sandboxes"
+		},
 		"savePoints": {
 			"automatic": {
 				"hint": "Before Apply Changes, an image update or an agent recreates a container that uses a volume, Quayside copies the volume first. A toast says so, with Restore.",
@@ -18560,6 +18621,7 @@
 		},
 		"facts": {
 			"download": "Downloads its images",
+			"downloadNewer": "Downloads it unless {{engine}} has it",
 			"downloadSize": "Downloads about {{size}}",
 			"downloaded": "Its images are already here",
 			"engine": "On {{engine}}"
@@ -18627,7 +18689,14 @@
 			"slowStart": "Some images take longer on their first start. Its logs say how it's getting on.",
 			"where": "{{template}} on {{engine}}"
 		},
-		"tryAgain": "Try Again"
+		"tryAgain": "Try Again",
+		"version": {
+			"label": "Version",
+			"majorWarning": "A new major version can change the ports, settings or data {{name}} expects. Quayside tested {{tested}}.",
+			"newer": "A newer version, which Quayside hasn't tested with this template.",
+			"newerMajor": "A newer major version, which Quayside hasn't tested with this template.",
+			"tested": "The version Quayside tested with this template."
+		}
 	},
 	"templateParts": {
 		"connection": {
@@ -18777,6 +18846,18 @@
 					"other": "{{label}}, {{count}} templates"
 				}
 			},
+			"newer": {
+				"check": "Check for Newer Versions",
+				"checking": "Checking…",
+				"error": "Quayside couldn't check for newer versions: {{message}}",
+				"failed": "Quayside couldn't reach the registry for {{templates}}.",
+				"found": {
+					"one": "{{count}} template has a newer version.",
+					"other": "{{count}} templates have a newer version."
+				},
+				"none": "Every template uses its newest version.",
+				"offline": "Quayside couldn't reach the registries. Check this computer's connection, then try again."
+			},
 			"noResults": {
 				"filters": "No templates match these filters: {{filters}}.",
 				"query": "No templates match “{{query}}”.",
@@ -18802,6 +18883,8 @@
 				"launch": "Launch…",
 				"launchLabel": "Launch {{name}}…",
 				"launched": "{{count}} launched",
+				"newer": "{{tag}} available",
+				"newerHint": "Quayside tested {{current}}. Choose {{newer}} when you launch it.",
 				"sizeHint": "What it downloads on this computer, before anything it already has"
 			},
 			"sort": {

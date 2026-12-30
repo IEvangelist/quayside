@@ -152,7 +152,30 @@ A terminal's commands aren't recorded one by one; that a terminal opened and clo
 
 Quayside reads the gateway's log and the samples through the engine's own API, on two connections it keeps while the sandbox runs. Where the engine serves a pipe or socket on this computer, as Docker Desktop and Podman do, Quayside opens it itself and recording starts no process, apart from one `podman info` that finds Podman's socket for the first recording after Quayside starts. Through WSL Containers, Docker Engine in a WSL distro or a remote engine's SSH connection, each connection is one process for as long as it's kept. Apple's containers have no API of their own, so Quayside answers for them by running Apple's `container` command: two for each sample, and one every second while it follows the gateway's log. When the API can't be reached, as when Podman isn't serving it, Quayside runs the engine's `logs` and `stats` commands instead until the sandbox next starts, and the [call log](/docs/diagnostics#call-log) says why.
 
-Four lanes show when each kind of event happened, with refused requests and failed commands marked, and the CPU as a line. Below them, the hosts the sandbox reached, and its events newest first: filter them by lane, search them, and open a command for its output. **Export Markdown…** and **Export JSON…** save the whole record. A record keeps up to 4 MB, dropping its oldest half when it's full, and stays on this computer in Quayside's data folder until the sandbox is deleted.
+Four lanes show when each kind of event happened, with refused requests and failed commands marked, and the CPU as a line. Below them, the hosts the sandbox reached, and its events newest first: filter them by lane, search them, and open a command for its output. **Export Markdown…** and **Export JSON…** save the whole record. A record keeps up to 4 MB unless you change that in **Settings** > **Developer tools** > **Sandboxes**. When it's full, its oldest events go until half is left. It stays on this computer in Quayside's data folder until the sandbox is deleted.
+
+#### Scrub through a run
+
+The lanes work as a scrubber, while the sandbox runs or after it stops. Pointing at them shows the time under the pointer and the CPU and memory then.
+
+- Press a point on the lanes to put the playhead on the nearest event. That event's row is marked in the list and scrolls into view. On a refused request or a failed command, the row opens too.
+- Drag across the lanes to pick a stretch of time. The list then shows only the events in it, still filtered by lane and search.
+
+While a moment or a stretch is picked, the lanes and the list hold still as they were. New events keep arriving and **Jump to Live** counts them; press it, or the clear button beside the time picked, to follow the recorder again.
+
+From the keyboard, Tab to the lanes:
+
+| Key | What it does |
+|---|---|
+| <kbd>←</kbd> <kbd>→</kbd> | The event before or after, among the events the list shows |
+| <kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd> | 30 seconds back or on, or the step set in **Settings** > **Developer tools** > **Sandboxes** |
+| <kbd>Home</kbd> <kbd>End</kbd> | The first or newest event |
+| <kbd>Enter</kbd> | Starts a stretch where the playhead is; move, then <kbd>Enter</kbd> again ends it |
+| <kbd>Esc</kbd> | Follows the recorder again |
+
+A screen reader reads the time and the event at the playhead, or a stretch's times and how many events are in it.
+
+The page's address keeps what's picked, as `?at=` or `?from=` and `&to=` with times in milliseconds, so going back returns to it. The tab loads the newest 2,000 events, and **Settings** > **Developer tools** > **Sandboxes** can raise that to 50,000. To scrub further back than that, export the record.
 
 ### Hosts a sandbox asks for
 

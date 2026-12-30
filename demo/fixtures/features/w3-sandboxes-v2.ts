@@ -519,7 +519,7 @@ export const handlers: Record<string, Handler> = {
     const s = findSandbox(a.id);
     if (scenario === `${ID}-error` && s.id === claudeShop.id)
       return fail(`Couldn't read C:\\Users\\dev\\.quayside\\sandboxes\\${s.id}\\flight.jsonl: The process cannot access the file because it is being used by another process. (os error 32)`, "io");
-    return { ...applyBatch(empty, recordOf(s.id)), recording: s.status === "running" };
+    return { ...applyBatch(empty, recordOf(s.id), Number(a.limit ?? 2_000)), recording: s.status === "running" };
   },
   sandbox_flight_export: () => null,
   sandbox_egress_requests: () => requests,

@@ -437,3 +437,67 @@ describe("the Templates page's filters", () => {
     expect(within(menu).getByRole("menuitemcheckbox", { name: "Launched, 1 template" }).getAttribute("aria-checked")).toBe("true");
   }, 30_000);
 });
+
+describe("newer versions of the templates' images", () => {
+  const PREFS = "quayside.preferences.v1";
+  afterEach(() => localStorage.removeItem(PREFS));
+  const found = { checkedMs: Date.now(), templates: [{ template: "postgres", current: "18.7-alpine", newer: "19.0-alpine", image: "postgres:19.0-alpine", major: true }], failed: [] };
+
+  it("reads no registry until asked when automatic checks are off, then marks the card and launches the newer tag", async () => {
+    localStorage.setItem(PREFS, JSON.stringify({ imageUpdateChecks: "off" }));
+    const check = answer("templates_newer_tags", () => found);
+    const launch = answer("templates_launch", original.templates_launch);
+    await renderTemplates();
+    const user = userEvent.setup();
+    expect(check).not.toHaveBeenCalled();
+    expect(within(row("PostgreSQL")).queryByText(/available/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Check for Newer Versions" }));
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ force: true }));
+    expect(await within(row("PostgreSQL")).findByText("19.0-alpine available")).toBeTruthy();
+    expect(await screen.findByText("1 template has a newer version.")).toBeTruthy();
+
+    await user.click(within(row("PostgreSQL")).getByRole("button", { name: "Launch PostgreSQL…" }));
+    await screen.findByRole("textbox", { name: "Name" });
+    const tested = within(dialog()).getByRole("radio", { name: /^18\.7-alpine/ }) as HTMLInputElement;
+    expect(tested.checked).toBe(true);
+    expect(within(dialog()).queryByText(/A new major version can change/)).toBeTruthy();
+    await user.click(within(dialog()).getByRole("radio", { name: /^19\.0-alpine/ }));
+    expect(within(dialog()).getByText("postgres:19.0-alpine")).toBeTruthy();
+    await user.click(within(dialog()).getByRole("button", { name: "Launch" }));
+    expect(launch.mock.calls[0][0].request).toMatchObject({ template: "postgres", tag: "19.0-alpine" });
+  }, 30_000);
+
+  it("launches the tested tag unless the newer one is picked", async () => {
+    answer("templates_newer_tags", () => found);
+    const launch = answer("templates_launch", original.templates_launch);
+    await renderTemplates();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Check for Newer Versions" }));
+    await within(row("PostgreSQL")).findByText("19.0-alpine available");
+    await user.click(within(row("PostgreSQL")).getByRole("button", { name: "Launch PostgreSQL…" }));
+    await screen.findByRole("textbox", { name: "Name" });
+    await user.click(within(dialog()).getByRole("button", { name: "Launch" }));
+    expect(launch.mock.calls[0][0].request).not.toHaveProperty("tag");
+  }, 30_000);
+
+  it("checks on its own as the page opens when automatic checks are on", async () => {
+    localStorage.setItem(PREFS, JSON.stringify({ imageUpdateChecks: "weekly" }));
+    const check = answer("templates_newer_tags", () => found);
+    await renderTemplates();
+    expect(await within(row("PostgreSQL")).findByText("19.0-alpine available")).toBeTruthy();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ force: false }));
+  }, 30_000);
+
+  it("says when no registry could be reached", async () => {
+    answer("templates_newer_tags", () => {
+      const catalog = original.templates_catalog({ engine: "wslc" }) as Catalog;
+      return { checkedMs: Date.now(), templates: [], failed: catalog.templates.filter((t) => t.kind === "container").map((t) => t.id) };
+    });
+    await renderTemplates();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Check for Newer Versions" }));
+    expect(await screen.findByText("Quayside couldn't reach the registries. Check this computer's connection, then try again.")).toBeTruthy();
+    expect(screen.queryByText(/ available$/)).toBeNull();
+  }, 30_000);
+});

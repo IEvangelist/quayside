@@ -2840,6 +2840,29 @@ a.port:hover {
 .page-detail {
   height: 100%;
   min-height: 38rem;
+  /* The ::after below stands in for the bottom padding, so a tab taller than its space still ends with room under it. */
+  padding-bottom: 0;
+}
+
+.page-detail::after {
+  flex: none;
+  height: var(--s6);
+  margin-top: calc(-1 * var(--stack-gap));
+  content: "";
+}
+
+/*
+ * A tab whose content flows, rather than filling the window and scrolling inside itself, lets the
+ * page grow to fit it, so the page scrolls to its end and the padding under it.
+ */
+.page-detail:not(:has(.tab-panel:not([hidden], [data-inert]) :is(.logs, .json, .terminal-host, .graph, .graph-viewport, .timeline-scroll, .build-log-body, .layer-files-body, .inspect, .summary, .explorer))) {
+  height: auto;
+  min-height: 100%;
+}
+
+/* A file browser is at least 28rem tall; its tab makes room for it, so the page's room below follows it. */
+.page-detail .tabs:has(.tab-panel:not([hidden], [data-inert]) .explorer) {
+  min-height: 32rem;
 }
 
 .page-detail .tabs {
@@ -22183,10 +22206,76 @@ tr[data-expanded] .compat-chevron {
   grid-column: 2;
 }
 
+/* The lanes are the flight recorder's scrubber: a press picks a moment, a drag a stretch of time. */
+.flight-scrub {
+  display: grid;
+  gap: var(--s1);
+  border-radius: var(--r2);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.flight-scrub:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--s1);
+}
+
+.flight-pick-range {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.flight-playhead {
+  stroke: var(--accent);
+  stroke-width: var(--ring);
+}
+
+.flight-hover-line {
+  stroke: var(--ink-3);
+  stroke-width: var(--hairline);
+  stroke-dasharray: 3 3;
+}
+
+.flight-lanes-axis {
+  grid-template-columns: 8.5rem auto minmax(0, 1fr) auto;
+}
+
+.flight-readout {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flight-pick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.flight-pick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding-inline-start: var(--s3);
+  border: var(--hairline) solid var(--accent);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
 @container page (max-width: 44rem) {
   .flight-lane,
   .flight-lanes-axis {
     grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  }
+
+  .flight-lanes-axis {
+    grid-template-columns: 5.5rem auto minmax(0, 1fr) auto;
   }
 
   .flight-lane-label {
@@ -22302,6 +22391,11 @@ button.flight-row-head[data-focus-visible] {
   color: var(--ink-2);
 }
 
+.flight-row[data-current] {
+  border-inline-start: var(--ring) solid var(--accent);
+  background: var(--accent-soft);
+}
+
 .flight-row-detail {
   max-height: 16rem;
   margin: 0 var(--s3) var(--s2);
@@ -22338,6 +22432,21 @@ button.flight-row-head[data-focus-visible] {
 
   .flight-lane-cpu {
     stroke: Highlight;
+  }
+
+  .flight-playhead {
+    stroke: Highlight;
+  }
+
+  .flight-pick-range {
+    fill: none;
+    stroke: Highlight;
+    stroke-width: var(--hairline);
+  }
+
+  .flight-row[data-current] {
+    border-inline-start-color: Highlight;
+    outline: var(--hairline) solid Highlight;
   }
 
   .agent-chip {
@@ -25454,6 +25563,25 @@ button.flight-row-head[data-focus-visible] {
 .tpl-row-reason {
   color: var(--ink-3);
   font-size: var(--text-xs);
+}
+
+/* A long tag, such as 4.4.10-management-alpine, wraps inside its chip rather than widening the row. */
+.tpl-row-newer {
+  gap: var(--s1);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* What a check for newer versions found. The live region stays mounted; empty, it leaves the page's flow so it adds no gap. */
+.tpl-newer-status {
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.tpl-newer-status:empty {
+  position: absolute;
 }
 
 .tpl-row[data-unsupported] .tpl-row-title {

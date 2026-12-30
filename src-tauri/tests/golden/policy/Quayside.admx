@@ -472,6 +472,30 @@
         <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
       </elements>
     </policy>
+    <policy name="settings_flightRecordMb" class="Both" displayName="$(string.settings_flightRecordMb)" explainText="$(string.settings_flightRecordMb_Help)" presentation="$(presentation.settings_flightRecordMb)" key="Software\Policies\Quayside\Settings\flightRecordMb">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <decimal id="Value" valueName="Value" minValue="1" maxValue="1024" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_flightEventsShown" class="Both" displayName="$(string.settings_flightEventsShown)" explainText="$(string.settings_flightEventsShown_Help)" presentation="$(presentation.settings_flightEventsShown)" key="Software\Policies\Quayside\Settings\flightEventsShown">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <decimal id="Value" valueName="Value" minValue="500" maxValue="50000" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
+    <policy name="settings_flightStepSeconds" class="Both" displayName="$(string.settings_flightStepSeconds)" explainText="$(string.settings_flightStepSeconds_Help)" presentation="$(presentation.settings_flightStepSeconds)" key="Software\Policies\Quayside\Settings\flightStepSeconds">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <decimal id="Value" valueName="Value" minValue="1" maxValue="3600" required="true" />
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
     <policy name="updates_channel" class="Both" displayName="$(string.updates_channel)" explainText="$(string.updates_channel_Help)" presentation="$(presentation.updates_channel)" key="Software\Policies\Quayside\Updates">
       <parentCategory ref="Updates" />
       <supportedOn ref="SUPPORTED_Quayside" />

@@ -44,6 +44,9 @@
 | `QUAYSIDE_SETTING_UPDATE_CHANNEL` | `settings.updateChannel` | `stable`, `preview` |
 | `QUAYSIDE_SETTING_IMAGE_UPDATE_CHECKS` | `settings.imageUpdateChecks` | `off`, `daily`, `weekly` |
 | `QUAYSIDE_SETTING_SINGLE_KEY_SHORTCUTS` | `settings.singleKeyShortcuts` | `1` or `0` |
+| `QUAYSIDE_SETTING_FLIGHT_RECORD_MB` | `settings.flightRecordMb` | A number from 1 to 1024 |
+| `QUAYSIDE_SETTING_FLIGHT_EVENTS_SHOWN` | `settings.flightEventsShown` | A number from 500 to 50000 |
+| `QUAYSIDE_SETTING_FLIGHT_STEP_SECONDS` | `settings.flightStepSeconds` | A number from 1 to 3600 |
 | `QUAYSIDE_UPDATES_CHANNEL` | `updates.channel` | `stable`, `preview` |
 | `QUAYSIDE_UPDATES_MODE` | `updates.mode` | `auto`, `notify`, `manual` |
 | `QUAYSIDE_AI_OFF` | `ai.off` | `1` or `0` |

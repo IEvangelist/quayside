@@ -16,6 +16,56 @@ const PORTS = { role: "list", name: "Ports of claude-shop" };
 const row = (name) => ({ role: "listitem", hasText: name });
 /** A New Sandbox choice card, clicked where a person would: on the card. */
 const startCard = (name) => ({ css: ".sandbox-starts .choice", hasText: name });
+/** The flight recorder's lanes, which are its scrubber. */
+const SCRUB = { role: "slider", name: "Moment in the record" };
+
+/** Where a fraction of the way across the lanes' tracks is on the page. */
+async function acrossLanes(page, fraction) {
+  const box = await page.locator(".flight-lane-track").first().boundingBox();
+  if (!box) throw new Error("The lanes aren't on screen");
+  return { x: box.x + box.width * fraction, y: box.y + box.height / 2 };
+}
+
+/** Moves the pointer over the lanes without pressing. */
+const overLanes = (fraction) => ({
+  run: async ({ page }) => {
+    const { x, y } = await acrossLanes(page, fraction);
+    await page.mouse.move(x, y);
+  },
+  title: `Point at the lanes ${Math.round(fraction * 100)}% of the way across`,
+});
+
+/** Presses and lets go on the middle of the first element a selector finds, as a click on the lanes. */
+const pressOn = (selector, title) => ({
+  run: async ({ page }) => {
+    const box = await page.locator(selector).first().boundingBox();
+    if (!box) throw new Error(`${selector} isn't on screen`);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  },
+  title,
+});
+
+/** Drags across the lanes from one fraction of the way to another. */
+const dragAcrossLanes = (from, to) => ({
+  run: async ({ page }) => {
+    const start = await acrossLanes(page, from);
+    const end = await acrossLanes(page, to);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 8 });
+    await page.mouse.up();
+  },
+  title: `Drag across the lanes from ${Math.round(from * 100)}% to ${Math.round(to * 100)}%`,
+});
+
+/** Fails if the address still names a moment or a stretch. */
+const noPickInUrl = {
+  run: async ({ page }) => {
+    const hash = await page.evaluate(() => location.hash);
+    if (/[?&](at|from|to)=/.test(hash)) throw new Error(`The address still names a pick: ${hash}`);
+  },
+  title: "The address names no pick",
+};
 
 /** Fails unless none of these scroll sideways. */
 const nothingScrollsSideways = (selector) => ({
@@ -401,6 +451,115 @@ export const flows = [
       { shot: "details" },
     ],
   },
+  {
+    id: "sandbox-flight-scrub",
+    title: "Scrubbing the flight recorder: a press on a failed command picks it and opens its output, a drag picks a stretch, and Jump to Live follows the recorder again",
+    route: `#/sandboxes/${SHOP}`,
+    scenario: "w3-sandboxes-v2",
+    steps: [
+      { expect: SCRUB, attr: { "aria-valuetext": /^Following the recorder, newest at / } },
+      { expect: { css: ".flight-pick-bar" }, count: 0 },
+      overLanes(0.5),
+      { expect: { css: ".flight-readout" }, text: /\d:\d\d:\d\d [AP]M · CPU \d+%/ },
+      pressOn(".flight-lane[data-lane=commands] .flight-mark[data-flag]", "Press the failed command's mark"),
+      { expectUrl: /[?&]at=\d+/ },
+      { expect: { css: ".flight-pick-chip" }, text: /^At \d/ },
+      { expect: { css: "[aria-current=true]", within: EVENTS }, text: "npm test" },
+      { expect: { role: "button", name: /Exit 1/, within: EVENTS }, attr: { "aria-expanded": "true" } },
+      { expect: EVENTS, text: "Tests  2 failed | 40 passed (42)" },
+      { shot: "moment" },
+      dragAcrossLanes(0.15, 0.45),
+      { expectUrl: /[?&]from=\d+&to=\d+/ },
+      { expect: { css: ".flight-pick-chip" }, text: / to / },
+      { expect: { role: "status" }, text: /\d+ events?$/ },
+      { expect: { css: ".flight-pick-range" }, count: 4 },
+      { shot: "stretch" },
+      { emit: "sandbox://flight", payload: { sandbox: SHOP, events: [{ kind: "egress", atMs: Date.parse("2027-01-01T00:00:00Z"), host: "example.org", port: 443, method: "CONNECT", allowed: false, status: 403, bytes: 0, durationMs: 0 }] } },
+      { expect: { role: "listitem", within: EVENTS, hasText: "example.org" }, count: 0 },
+      { click: { role: "button", name: "Jump to Live (1 new event)" } },
+      { expect: { role: "listitem", within: EVENTS, nth: 0 }, text: "Refused example.org:443" },
+      { expect: { css: ".flight-pick-bar" }, count: 0 },
+      noPickInUrl,
+      { expect: SCRUB, attr: { "aria-valuetext": /^Following the recorder/ } },
+    ],
+  },
+  {
+    id: "sandbox-flight-scrub-keyboard",
+    title: "The flight recorder's lanes from the keyboard: End and Left move by event, Shift+Left by the step Settings sets, Enter starts and ends a stretch, Escape lets go",
+    route: `#/sandboxes/${SHOP}`,
+    scenario: "w3-sandboxes-v2",
+    steps: [
+      { focus: SCRUB },
+      { press: "End" },
+      { expect: SCRUB, attr: { "aria-valuetext": /, Gateway: Refused pypi\.org:443$/ } },
+      { click: { role: "radio", name: "Commands" } },
+      { focus: SCRUB },
+      { press: "End" },
+      { expect: { css: "[aria-current=true]", within: EVENTS }, count: 1 },
+      { press: "ArrowLeft" },
+      { expectUrl: /[?&]at=\d+/ },
+      { expect: { css: ".flight-pick-chip" }, text: /^At / },
+      { press: "Enter" },
+      { expect: { role: "status" }, text: /^A stretch starts at .*Move, then press Enter to end it\.$/ },
+      { press: "Shift+ArrowLeft" },
+      { press: "Shift+ArrowLeft" },
+      { press: "Enter" },
+      { expectUrl: /[?&]from=\d+&to=\d+/ },
+      { expect: SCRUB, attr: { "aria-valuetext": / to .*, \d+ events?$/ } },
+      { press: "Escape" },
+      { expect: SCRUB, attr: { "aria-valuetext": /^Following the recorder/ } },
+      { expect: { role: "status" }, text: "Following the recorder again." },
+      noPickInUrl,
+    ],
+  },
+  {
+    id: "sandbox-flight-settings",
+    title: "Settings > Sandboxes sets the flight record's size, how many events the tab loads and how far Shift+arrow moves the playhead",
+    route: "#/settings?section=sandboxes",
+    scenario: "w3-sandboxes-v2",
+    steps: [
+      { expect: { role: "heading", name: "Sandboxes" } },
+      { expect: { role: "radio", name: "4 MB", exact: true }, state: "checked" },
+      { click: '#settings-sandboxes .segment:has-text("64 MB")' },
+      { expectIpc: { cmd: "sandbox_flight_set_limit", args: { maxMb: 64 } } },
+      { click: '#settings-sandboxes .segment:has-text("10,000 events")' },
+      { click: '#settings-sandboxes .segment:has-text("5 minutes")' },
+      { shot: "settings" },
+      { go: `#/sandboxes/${SHOP}` },
+      { expectIpc: { cmd: "sandbox_flight", args: { id: SHOP, limit: 10_000 } } },
+      { expect: SCRUB, attr: { "aria-describedby": /.+/ } },
+      { expect: { css: ".flight-lanes .visually-hidden" }, text: /Shift with them moves 300 seconds/ },
+      { go: "#/settings?section=sandboxes" },
+      { click: { role: "button", name: "Reset Sandboxes" } },
+      { expect: { role: "radio", name: "4 MB", exact: true }, state: "checked" },
+      { expectIpc: { cmd: "sandbox_flight_set_limit", args: { maxMb: 4 } } },
+    ],
+  },
+  {
+    id: "sandbox-flight-scrub-edges",
+    title: "A record with one event scrubs to that event, a link names a moment, and the lanes fit the smallest window in dark",
+    route: "#/sandboxes/0d3eaf17",
+    scenario: "w3-sandboxes-v2",
+    viewport: { width: 960, height: 640 },
+    theme: "dark",
+    steps: [
+      { focus: SCRUB },
+      { press: "Home" },
+      { expect: SCRUB, attr: { "aria-valuetext": /Made it/ } },
+      { press: "ArrowRight" },
+      { expect: SCRUB, attr: { "aria-valuetext": /Made it/ } },
+      pressOn(".flight-lane-track", "Press the lanes"),
+      { expect: { css: "[aria-current=true]", within: { role: "list", name: "What happened in orders-api, newest first" } }, text: "Made it" },
+      { go: `#/sandboxes/${SHOP}` },
+      { focus: SCRUB },
+      { press: "End" },
+      { press: "Enter" },
+      { press: "Shift+ArrowLeft" },
+      { press: "Enter" },
+      nothingScrollsSideways(".flight-lanes, .flight-pick-bar, .flight-list-bar, .flight-events-scroll"),
+      { shot: "small" },
+    ],
+  },
 ];
 
 const W3 = "?scenario=w3-sandboxes-v2";
@@ -427,6 +586,11 @@ export const a11y = [
     steps: [{ wait: 600 }, { click: 'li:has-text("claude-review") button:has-text("Review and Start")' }, { click: { role: "button", name: "Approve and Start" } }, { wait: 3_000 }],
   },
   { id: "sandbox-detail-flight", route: `${W3}#/sandboxes/c1a0de5b` },
+  {
+    id: "sandbox-detail-flight-picked",
+    route: `${W3}#/sandboxes/c1a0de5b`,
+    steps: [{ wait: 600 }, { focus: ".flight-scrub" }, { press: "End" }, { press: "Enter" }, { press: "Shift+ArrowLeft" }, { press: "Shift+ArrowLeft" }, { press: "Enter" }],
+  },
   { id: "sandbox-detail-settings", route: `${W3}#/sandboxes/c1a0de5b?tab=settings` },
   { id: "sandbox-detail-snapshots", route: `${W3}#/sandboxes/c1a0de5b?tab=snapshots` },
   { id: "sandbox-detail-review", route: `${W3}#/sandboxes/0d3eaf17`, steps: [{ wait: 600 }, { click: { role: "button", name: "Review and Start" } }, { wait: 300 }] },

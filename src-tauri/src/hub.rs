@@ -736,6 +736,11 @@ async fn hub_tags(path: &str) -> EngineResult<Vec<HubTag>> {
 /// Recent tags for a repository on any registry, newest first when the registry says.
 #[crate::telemetry::command]
 pub async fn image_tags(repository: String) -> EngineResult<Vec<HubTag>> {
+    list_tags(&repository).await
+}
+
+/// [`image_tags`], for Quayside's own checks.
+pub(crate) async fn list_tags(repository: &str) -> EngineResult<Vec<HubTag>> {
     let repository = repository.trim();
     if repository.is_empty() || !repository.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:".contains(c)) {
         return Err(EngineError::InvalidInput("That isn't a repository name.".into()));

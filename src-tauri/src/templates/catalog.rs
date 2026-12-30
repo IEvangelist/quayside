@@ -43,6 +43,7 @@ pub const ICONS: &[&str] = &[
     "cloud",
     "cloud-cog",
     "dashboard",
+    "aspire",
     "activity",
     "chart",
     "layers",

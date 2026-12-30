@@ -38,6 +38,12 @@ With **Keep data in a volume** on, the data lives in a volume named after the la
 
 The launch is a job in [Activity](/docs/activity), so **Run in Background** closes the dialog and the launch carries on. Until it finishes, the **Launched** list shows it with **Show Progress**. **Cancel**, or a launch that fails, removes the container, app, volumes and passwords it made and keeps the images it downloaded. A container that stops or reports unhealthy while Quayside waits for it fails the launch, and the dialog shows its last log lines. One that hasn't said it's ready in time counts as launched, with a warning to read its logs. Most templates get three minutes; the slower ones, such as SQL Server and the emulators, get up to seven.
 
+## Newer versions
+
+**Check for Newer Versions**, at the top of the page, asks each template's registry for a newer tag of the same kind as the one Quayside tested: `18.7-alpine` can move to `18.8-alpine` or `19.0-alpine`, never to `19.0` or `18.8-bookworm`. A template with one shows it on its row, such as "19.0-alpine available". When [automatic update checks](/docs/images#check-for-updates) are on under **Settings** > **Images**, the page checks as it opens. Quayside keeps the answer for six hours, so opening the page again doesn't ask the registries; the button asks again. Templates that are Compose files aren't checked.
+
+The Launch dialog of such a template has a **Version** choice: the tested tag, picked to start with, or the newer one. A newer tag runs by its name, without the digest Quayside pinned, and its download size isn't known beforehand. When the newer tag starts with a different number, such as PostgreSQL 19 after 18, the dialog warns that a new major version can change the ports, settings or data the template expects.
+
 ## Licenses and tokens
 
 SQL Server and the Service Bus and Event Hubs emulators ask you to accept a license. Their dialog links to it, and **Launch** stays off until you tick **I accept**. Quayside sets the image's acceptance, such as `ACCEPT_EULA=Y`, only after you tick it, and remembers that you accepted it for the next launch.

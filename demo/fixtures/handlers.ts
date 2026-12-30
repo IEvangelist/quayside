@@ -1446,6 +1446,7 @@ export const handlers: Record<string, Handler> = {
   diagnostics_export: (a) => a.path,
   diagnostics_clear_logs: noop,
   diagnostics_set_retention: noop,
+  sandbox_flight_set_limit: noop,
   diagnostics_ui_calls: noop,
   otel_status: () => otelStatus(),
   otel_save: (a) => {

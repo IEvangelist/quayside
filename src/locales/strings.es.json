@@ -15967,8 +15967,7 @@
 				"one": "{{count}} solicitud, {{refused}} rechazada",
 				"other": "{{count}} solicitudes, rechazadas: {{refused}}"
 			}
-		},
-		"truncated": "Aquí solo se muestran los {{limit}} eventos más recientes. Las exportaciones los incluyen todos."
+		}
 	},
 	"sandboxParts": {
 		"egress": {

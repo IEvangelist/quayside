@@ -32,8 +32,9 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import { LayerBlocks } from "./ActivityPanel";
+import { AspireMark } from "./art";
 import { Lamp, type LampSpec } from "./status";
 import { Button, IconButton } from "./ui";
 import { useActivity, type Job } from "../lib/activity";
@@ -43,7 +44,7 @@ import { formatProbeTime } from "../lib/netdiag";
 import { credentialStore } from "../lib/platform";
 import { shownStatus, templatesApi, type Flight, type Launch, type LaunchState, type Revealed, type Step, type TemplateIcon } from "../lib/templates";
 
-export const TEMPLATE_ICONS: Record<TemplateIcon, LucideIcon> = {
+export const TEMPLATE_ICONS: Record<TemplateIcon, LucideIcon | ComponentType<{ size?: number }>> = {
   database: Database,
   server: Server,
   leaf: Leaf,
@@ -57,6 +58,7 @@ export const TEMPLATE_ICONS: Record<TemplateIcon, LucideIcon> = {
   cloud: Cloud,
   "cloud-cog": CloudCog,
   dashboard: LayoutDashboard,
+  aspire: AspireMark,
   activity: ActivityIcon,
   chart: ChartLine,
   layers: Layers,

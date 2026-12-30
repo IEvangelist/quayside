@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     catalog::{self, Template},
+    newer,
     plan::{self, Taken},
     records::{self, Launch, LaunchKind, LaunchPort, Secrets},
 };
@@ -54,6 +55,9 @@ pub struct Request {
     /// Values typed in, such as an auth token.
     #[serde(default)]
     pub inputs: BTreeMap<String, String>,
+    /// A newer tag of the same kind than the one Quayside tested, for a single-image template.
+    #[serde(default)]
+    pub tag: Option<String>,
 }
 
 fn yes() -> bool {
@@ -70,6 +74,7 @@ impl Request {
             expose: false,
             accept_licenses: false,
             inputs: BTreeMap::new(),
+            tag: None,
         }
     }
 }
@@ -204,6 +209,7 @@ pub async fn launch(cx: &Context<'_>, request: &Request, events: &mut (dyn FnMut
     if t.accept.is_some() && !request.accept_licenses {
         return Err(EngineError::InvalidInput(format!("Accept {}'s licenses to launch it.", t.name)));
     }
+    let image = newer::launch_image(t, request.tag.as_deref())?;
     let taken = Taken::read(cx.backend, cx.data_dir).await?;
     if let Some(problem) = taken.name_problem(t, &request.name) {
         return Err(EngineError::InvalidInput(problem));
@@ -233,7 +239,7 @@ pub async fn launch(cx: &Context<'_>, request: &Request, events: &mut (dyn FnMut
     let ran = if t.is_stack() {
         run_stack(cx, t, &values, &secret_values, &mut launch, &mut made, events).await
     } else {
-        run_container(cx, t, &values, &secret_values, keep_data, &mut launch, &mut made, events).await
+        run_container(cx, t, image.unwrap_or_default(), &values, &secret_values, keep_data, &mut launch, &mut made, events).await
     };
     let saved = ran.and_then(|ready| {
         records::update(cx.data_dir, |saved| {
@@ -300,6 +306,7 @@ async fn undo(cx: &Context<'_>, made: &Made, launch: &Launch) {
 async fn run_container(
     cx: &Context<'_>,
     t: &Template,
+    image: String,
     values: &BTreeMap<String, String>,
     secret_values: &BTreeMap<String, String>,
     keep_data: bool,
@@ -307,7 +314,6 @@ async fn run_container(
     made: &mut Made,
     events: &mut (dyn FnMut(Event) + Send),
 ) -> EngineResult<bool> {
-    let image = t.image.clone().unwrap_or_default();
     let present = cx.backend.inspect(ObjectType::Image, &image).await.is_ok();
     let mut steps = vec![StepInfo { id: "pull".into(), title: format!("Download {}", catalog::display_image(&image)) }];
     if keep_data {
@@ -346,6 +352,7 @@ async fn run_container(
 
     let step = Stepper::start(events, "start");
     let mut spec = plan::run_spec(t, &launch.name, &launch.id, values, &launch.ports, &launch.bind, keep_data)?;
+    spec.image = image;
     // The proxy and certificates Settings > Network gives new containers.
     crate::engine::proxy::containers::add_to_spec(&mut spec, cx.backend, &[]).await;
     let id = cx.backend.run_container(&spec).await?;
@@ -716,7 +723,9 @@ mod tests {
     #[test]
     fn requests_from_the_window_are_strict() {
         let ok: Request = serde_json::from_value(serde_json::json!({ "template": "postgres", "name": "pg" })).unwrap();
-        assert!(ok.keep_data && !ok.expose && !ok.accept_licenses);
+        assert!(ok.keep_data && !ok.expose && !ok.accept_licenses && ok.tag.is_none());
+        let newer: Request = serde_json::from_value(serde_json::json!({ "template": "postgres", "name": "pg", "tag": "19.0-alpine" })).unwrap();
+        assert_eq!(newer.tag.as_deref(), Some("19.0-alpine"));
         assert!(serde_json::from_value::<Request>(serde_json::json!({ "template": "postgres", "name": "pg", "image": "evil" })).is_err());
     }
 

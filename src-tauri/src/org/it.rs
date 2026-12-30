@@ -75,6 +75,9 @@ fn setting_field(name: &str) -> Option<&'static Field> {
     const MODE: Field = Field::Choice(&["auto", "notify", "manual"]);
     const CHANNEL: Field = Field::Choice(&["stable", "preview"]);
     const CHECKS: Field = Field::Choice(&["off", "daily", "weekly"]);
+    const FLIGHT_MB: Field = Field::Number { min: 1, max: 1_024, default: 4 };
+    const FLIGHT_EVENTS: Field = Field::Number { min: 500, max: 50_000, default: 2_000 };
+    const FLIGHT_STEP: Field = Field::Number { min: 1, max: 3_600, default: 30 };
     Some(match name {
         "language" => &LANGUAGE,
         "theme" => &THEME,
@@ -102,6 +105,9 @@ fn setting_field(name: &str) -> Option<&'static Field> {
         "updateMode" => &MODE,
         "updateChannel" => &CHANNEL,
         "imageUpdateChecks" => &CHECKS,
+        "flightRecordMb" => &FLIGHT_MB,
+        "flightEventsShown" => &FLIGHT_EVENTS,
+        "flightStepSeconds" => &FLIGHT_STEP,
         _ => return None,
     })
 }

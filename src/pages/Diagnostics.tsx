@@ -30,7 +30,7 @@ import { api } from "../lib/api";
 import { CALL_LOG_INTERVAL, formatDuration, LIVE_INTERVAL, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
 import { callFacts, callIssue, operationKey, operationStats, operationTrends, traceFamily, waterfall, type Trend } from "../lib/callLog";
 import { OtelSection } from "../components/OtelSection";
-import { useOtelStatus } from "../lib/otel";
+import { useCanOpenTrace, useOtelStatus } from "../lib/otel";
 import { useAssist } from "../components/ai/Assist";
 import { useAppVersion } from "../components/Splash";
 import { REPO_URL } from "../components/TitleBar";
@@ -109,6 +109,7 @@ export function DiagnosticsPage() {
   const [live, setLive] = useState(false);
   const { calls, clear } = useCalls(api.diagnosticsCalls, false, live && tab === "calls" ? LIVE_INTERVAL : CALL_LOG_INTERVAL);
   const otel = useOtelStatus();
+  const canOpenTrace = useCanOpenTrace(otel.data);
   const health = useQuery({
     queryKey: ["diagnostics", "health", activeInfo?.kind ?? null],
     queryFn: () => api.diagnosticsHealth(activeInfo?.kind ?? null),
@@ -224,7 +225,7 @@ export function DiagnosticsPage() {
           />
         </TabPanel>
         <TabPanel id="calls" className="tab-panel diag-panel">
-          <CallLog calls={calls} live={live} onLiveChange={setLive} initialKind={initialKind} focusCall={params.get("call")} canOpen={!!otel.data?.canOpen} />
+          <CallLog calls={calls} live={live} onLiveChange={setLive} initialKind={initialKind} focusCall={params.get("call")} canOpen={canOpenTrace} />
         </TabPanel>
         <TabPanel id="performance" className="tab-panel diag-panel">
           <Performance calls={calls} />

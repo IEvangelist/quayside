@@ -129,6 +129,18 @@
     "singleKeyShortcuts": {
       "value": false,
       "locked": false
+    },
+    "flightRecordMb": {
+      "value": 4,
+      "locked": false
+    },
+    "flightEventsShown": {
+      "value": 2000,
+      "locked": false
+    },
+    "flightStepSeconds": {
+      "value": 30,
+      "locked": false
     }
   },
   "updates": {

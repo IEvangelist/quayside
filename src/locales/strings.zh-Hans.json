@@ -15966,8 +15966,7 @@
 				"one": "{{count}} 个请求，{{refused}} 个被拒绝",
 				"other": "{{count}} 个请求，{{refused}} 个被拒绝"
 			}
-		},
-		"truncated": "此处仅显示最新的 {{limit}} 个事件。导出文件包含全部事件。"
+		}
 	},
 	"sandboxParts": {
 		"egress": {

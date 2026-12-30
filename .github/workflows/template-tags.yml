@@ -1,0 +1,73 @@
+name: Template tags
+
+# Moves each template's image to the newest tag of the same kind (18.7-alpine to 19.0-alpine, never
+# to 19.0 or a -bookworm tag), pins the digests and opens a pull request. A new major version is
+# called out in the pull request, since it can change the ports, values or volumes a template needs.
+# scripts/templates-refresh.mjs does the work; run it by hand with --outdated to see what it would move.
+on:
+  schedule:
+    - cron: "43 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: template-tags
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Bump template tags
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # push the pull request's branch
+      pull-requests: write # open or update the pull request
+      actions: write # run CI on that branch, which a pull request opened with GITHUB_TOKEN doesn't start
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # create-pull-request sets up its own credentials for the push.
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # The script needs nothing from node_modules: it reads registries with fetch.
+      - name: Move to newer tags and pin them
+        run: node scripts/templates-refresh.mjs --bump --summary "$RUNNER_TEMP/template-tags.md"
+
+      - name: Read the summary
+        id: summary
+        run: |
+          {
+            echo "body<<TEMPLATE_TAGS_EOF"
+            cat "$RUNNER_TEMP/template-tags.md"
+            echo "TEMPLATE_TAGS_EOF"
+          } >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/template-tags.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open the pull request
+        id: pr
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: template-tags
+          delete-branch: true
+          title: Move templates to their images' newest tags
+          commit-message: Move templates to their images' newest tags
+          labels: dependencies
+          add-paths: |
+            templates/catalog.json
+            templates/stacks/*.yaml
+          body: |
+            ${{ steps.summary.outputs.body }}
+
+            Before merging, update anything that names a version: the template's description in `templates/catalog.json`, the table in `website/content/docs/templates.md` and a line under `## [Unreleased]` in `CHANGELOG.md`.
+
+      - name: Run CI on the pull request's branch
+        if: steps.pr.outputs.pull-request-number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.pr.outputs.pull-request-branch }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

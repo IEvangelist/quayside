@@ -17,7 +17,7 @@ export const isolationKey = (engine: EngineKind) => [engine, "sandbox-isolation"
 export const PRESETS_KEY = ["sandbox-presets"];
 export const KEYS_KEY = ["sandbox-keys"];
 export const EGRESS_KEY = ["sandbox-egress"];
-export const flightKey = (id: string) => ["sandbox-flight", id];
+export const flightKey = (id: string, limit?: number) => (limit === undefined ? ["sandbox-flight", id] : ["sandbox-flight", id, limit]);
 
 /** Batches of new flight record events, and changes to the hosts sandboxes asked for. */
 export const FLIGHT_EVENT = "sandbox://flight";
@@ -180,7 +180,7 @@ export const sandboxApi = {
     return call<Sandbox>("sandbox_snapshot_restore", { engine, id, snapshot, jobId, onProgress: channel });
   },
   snapshotDelete: (engine: EngineKind, id: string, snapshot: string) => call<Sandbox>("sandbox_snapshot_delete", { engine, id, snapshot }),
-  flight: (id: string) => call<FlightRecord>("sandbox_flight", { id }),
+  flight: (id: string, limit: number) => call<FlightRecord>("sandbox_flight", { id, limit }),
   flightExport: (id: string, format: "json" | "markdown", destination: string) => call<void>("sandbox_flight_export", { id, format, destination }),
   egressRequests: () => call<EgressRequest[]>("sandbox_egress_requests"),
   egressAnswer: (engine: EngineKind, id: string, host: string, answer: EgressAnswer) => call<EgressRequest[]>("sandbox_egress_answer", { engine, id, host, answer }),
@@ -209,21 +209,21 @@ export function useEgressRequests() {
   return useQuery({ queryKey: EGRESS_KEY, queryFn: sandboxApi.egressRequests, staleTime: 30_000 });
 }
 
-/** A sandbox's flight record, with new events added as the recorder writes them. */
-export function useSandboxFlight(id: string) {
+/** A sandbox's flight record, its newest `limit` events, with new events added as the recorder writes them. */
+export function useSandboxFlight(id: string, limit: number) {
   const client = useQueryClient();
   useEffect(
     () =>
       bindListener(
         listen<{ sandbox: string; events: FlightEvent[] }>(FLIGHT_EVENT, ({ payload }) => {
           if (payload.sandbox !== id) return;
-          client.setQueryData<FlightRecord>(flightKey(id), (record) => (record ? applyBatch(record, payload.events) : record));
+          client.setQueryData<FlightRecord>(flightKey(id, limit), (record) => (record ? applyBatch(record, payload.events, limit) : record));
         }),
         FLIGHT_EVENT,
       ),
-    [client, id],
+    [client, id, limit],
   );
-  return useQuery({ queryKey: flightKey(id), queryFn: () => sandboxApi.flight(id), staleTime: 60_000 });
+  return useQuery({ queryKey: flightKey(id, limit), queryFn: () => sandboxApi.flight(id, limit), staleTime: 60_000 });
 }
 
 // ───────────── What the page works out ─────────────
@@ -463,8 +463,8 @@ export function laneMarks(events: FlightEvent[], from: number, to: number) {
   return events.map((e, i) => ({ i, lane: laneOf(e), at: Math.min(1, Math.max(0, (e.atMs - from) / span)), flag: (e.kind === "egress" && !e.allowed) || (e.kind === "command" && e.exitCode !== 0) }));
 }
 
-/** Adds a live batch to a record, as the backend's summary would count it. Only the newest 2,000 events stay on screen. */
-export function applyBatch(record: FlightRecord, batch: FlightEvent[]): FlightRecord {
+/** Adds a live batch to a record, as the backend's summary would count it. Only the newest `limit` events stay on screen. */
+export function applyBatch(record: FlightRecord, batch: FlightEvent[], limit = 2_000): FlightRecord {
   const s = { ...record.summary, hosts: record.summary.hosts.map((h) => ({ ...h })) };
   for (const e of batch) {
     s.firstMs = s.firstMs ?? e.atMs;
@@ -491,7 +491,55 @@ export function applyBatch(record: FlightRecord, batch: FlightEvent[]): FlightRe
   }
   s.hosts.sort((a, b) => b.requests - a.requests || a.host.localeCompare(b.host));
   const events = [...record.events, ...batch];
-  return { ...record, summary: { ...s, hosts: s.hosts.slice(0, 12) }, events: events.slice(-2000), truncated: record.truncated || events.length > 2000 };
+  return { ...record, summary: { ...s, hosts: s.hosts.slice(0, 12) }, events: events.slice(-limit), truncated: record.truncated || events.length > limit };
+}
+
+/** A moment picked on the flight recorder's lanes, or a stretch of time dragged across them. */
+export type FlightPick = { at: number } | { from: number; to: number };
+
+/** The event nearest a time, by index into `events` (oldest first), or -1 when there are none. */
+export function nearestEvent(events: FlightEvent[], at: number): number {
+  let lo = 0;
+  let hi = events.length - 1;
+  if (hi < 0) return -1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (events[mid].atMs < at) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 && at - events[lo - 1].atMs <= events[lo].atMs - at ? lo - 1 : lo;
+}
+
+/**
+ * Where a key moves the playhead from `at` across `events` (oldest first): Left and Right to the
+ * event before or after, Shift with them by `stepMs`, Home and End to the first and last event.
+ * Null for any other key.
+ */
+export function stepPlayhead(events: FlightEvent[], at: number, key: string, shift: boolean, stepMs: number): number | null {
+  if (!events.length) return null;
+  const first = events[0].atMs;
+  const last = events.at(-1)!.atMs;
+  const clamp = (ms: number) => Math.min(last, Math.max(first, ms));
+  if (key === "Home") return first;
+  if (key === "End") return last;
+  if (key !== "ArrowLeft" && key !== "ArrowRight") return null;
+  const forward = key === "ArrowRight";
+  if (shift) return clamp(at + (forward ? stepMs : -stepMs));
+  if (forward) return events.find((e) => e.atMs > at)?.atMs ?? last;
+  return events.findLast((e) => e.atMs < at)?.atMs ?? first;
+}
+
+/** The events within a picked stretch of time, ends included; all of them for a single moment. */
+export function withinPick(events: FlightEvent[], pick: FlightPick | null): FlightEvent[] {
+  if (!pick || !("from" in pick)) return events;
+  return events.filter((e) => e.atMs >= pick.from && e.atMs <= pick.to);
+}
+
+/** The CPU and memory sample nearest a time, for the reading under the pointer. */
+export function sampleAt(events: FlightEvent[], at: number): Extract<FlightEvent, { kind: "sample" }> | null {
+  const samples = events.filter((e): e is Extract<FlightEvent, { kind: "sample" }> => e.kind === "sample");
+  const i = nearestEvent(samples, at);
+  return i < 0 ? null : samples[i];
 }
 
 /** One stage of a start as the step timeline shows it. */
