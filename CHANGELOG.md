@@ -4,8 +4,9 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-### Other changes
+### Other fixes
 
+- The Aspire dashboard template now pulls `mcr.microsoft.com/aspire/dashboard:13.6.5` instead of the old `mcr.microsoft.com/dotnet/aspire-dashboard` repository. The digest is unchanged.
 - On Podman, Quayside's cluster in containers starts again after it's stopped. Podman gave each node a new address every time it started, and k3s stops as it starts when its node's address in the cluster isn't the container's, so Podman started it again on yet another address and it never stayed up. Each node now starts on the address it was made with, every time. A cluster that already failed to start this way may stop and start k3s a few more times before it settles.
 
 ## [0.12.1] - 2026-12-30
@@ -112,9 +113,6 @@ A fifth security review found these in what agents can run, Windows containers' 
 - The Templates page has filters beside its filter box: **All**, **Containers** or **Apps**, a category, and **Filters** for templates that run on this computer, have a web page, need no sign-in, have no license to accept or that you've launched, each saying how many templates it would show. **By Name** and **By Download Size** sort the catalog as one list. The filters that are on show as chips with **Clear Filters**, and **Back** keeps them. On a PC where some templates can't run, the page starts on those that can ([501b0a67](https://github.com/IEvangelist/quayside/commit/501b0a67)).
 - The Networks and Volumes lists say where each one came from: the Compose app that made it, with *Its app has no containers* once none of the app's containers is left; *Part of Quayside's Kubernetes cluster*; or *Anonymous*, with the container that made it. Each row's menu opens that app, the Kubernetes page or the container. **Remove Unused** lists what it takes before you confirm. For networks it keeps any network a stopped container is on, and for volumes it takes only anonymous volumes no container uses, on every engine. Both keep the parts of Quayside's Kubernetes cluster, even while it's stopped, and removing one of them by hand warns that the cluster can't start without it. Removing an app with its volumes now removes the anonymous volumes its containers made too, as `docker compose down -v` does ([418c722f](https://github.com/IEvangelist/quayside/commit/418c722f)).
 - The README and the website's front page show what 0.12.0 added: engines on other computers and the Engines page, sandboxes for coding agents, image updates, Kubernetes on every OS, Labs and managed settings. A docs page's links into Quayside now also open **Settings** > **WSL distros**, **Settings** > **Images** and **Diagnostics** > **Calls** ([a5ec7613](https://github.com/IEvangelist/quayside/commit/a5ec7613)).
-### Fixed
-
-- The Aspire dashboard template now pulls `mcr.microsoft.com/aspire/dashboard:13.6.5` instead of the old `mcr.microsoft.com/dotnet/aspire-dashboard` repository. The digest is unchanged.
 
 ## [0.12.0] - 2026-12-29
 
