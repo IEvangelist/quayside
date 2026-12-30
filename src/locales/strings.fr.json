@@ -127,7 +127,8 @@
 			"ready": "{{engine}} est prêt"
 		},
 		"pull": {
-			"done": "{{reference}} tirée"
+			"done": "{{reference}} tirée",
+			"run": "Exécuter…"
 		},
 		"push": {
 			"available": "Elle est maintenant disponible sur {{registry}}.",
@@ -1018,6 +1019,9 @@
 		},
 		"devContainer": "conteneur de développement",
 		"dropOpenApp": "Déposer pour ouvrir l'application",
+		"filter": {
+			"placeholder": "Filtrer par application, dossier ou service…"
+		},
 		"filterApps": "Filtrer les applications",
 		"kubeListActions": {
 			"deleteApp": "Supprimer l'application",
@@ -2379,6 +2383,10 @@
 		}
 	},
 	"calls": {
+		"background": {
+			"hint": "Quayside a effectué cet appel de lui-même, par exemple une lecture pour l'export des métriques. Les appels de ce type restent dans ce journal et ne sont pas envoyés à OpenTelemetry.",
+			"label": "Arrière-plan"
+		},
 		"kind": {
 			"command": "Moteur",
 			"dockerApi": "Client Docker",
@@ -2395,6 +2403,170 @@
 			"ok": "OK",
 			"rejected": "Rejeté",
 			"timedOut": "Délai dépassé"
+		}
+	},
+	"cleanup": {
+		"buildCache": {
+			"body": "Les étapes de build en cache sont supprimées, donc vos prochains builds réexécutent chaque étape.",
+			"confirm": "Vider le cache",
+			"done": "Cache de build vidé",
+			"freed": "Cache de build vidé, {{size}} libérés",
+			"title": "Vider le cache de build ?"
+		},
+		"containers": {
+			"body": {
+				"one": "Le conteneur est supprimé avec les fichiers qu'il a écrits. Son image et ses volumes sont conservés.",
+				"other": "Ces conteneurs sont supprimés avec les fichiers qu'ils ont écrits. Leurs images et leurs volumes sont conservés."
+			},
+			"confirm": {
+				"one": "Supprimer {{count}} conteneur",
+				"other": "Supprimer {{count}} conteneurs"
+			},
+			"items": "Conteneurs arrêtés",
+			"title": {
+				"one": "Supprimer {{count}} conteneur arrêté ?",
+				"other": "Supprimer {{count}} conteneurs arrêtés ?"
+			}
+		},
+		"done": {
+			"containers": {
+				"one": "{{count}} conteneur arrêté supprimé",
+				"other": "{{count}} conteneurs arrêtés supprimés"
+			},
+			"images": {
+				"one": "{{count}} image supprimée",
+				"other": "{{count}} images supprimées"
+			},
+			"networks": {
+				"one": "{{count}} réseau supprimé",
+				"other": "{{count}} réseaux supprimés"
+			},
+			"volumes": {
+				"one": "{{count}} volume supprimé",
+				"other": "{{count}} volumes supprimés"
+			}
+		},
+		"failed": {
+			"containers": "Impossible de supprimer les conteneurs arrêtés",
+			"danglingImages": "Impossible de supprimer les images sans étiquette",
+			"networks": "Impossible de supprimer les réseaux inutilisés",
+			"other": "Impossible de vider le cache de build",
+			"unusedImages": "Impossible de supprimer les images inutilisées",
+			"volumes": "Impossible de supprimer les volumes inutilisés"
+		},
+		"freed": {
+			"containers": {
+				"one": "{{count}} conteneur arrêté supprimé, {{size}} libérés",
+				"other": "{{count}} conteneurs arrêtés supprimés, {{size}} libérés"
+			},
+			"images": {
+				"one": "{{count}} image supprimée, {{size}} libérés",
+				"other": "{{count}} images supprimées, {{size}} libérés"
+			},
+			"volumes": {
+				"one": "{{count}} volume supprimé, {{size}} libérés",
+				"other": "{{count}} volumes supprimés, {{size}} libérés"
+			}
+		},
+		"freedLine": "{{size}} libérés.",
+		"images": {
+			"confirm": {
+				"one": "Supprimer {{count}} image",
+				"other": "Supprimer {{count}} images"
+			},
+			"items": "Images"
+		},
+		"keep": {
+			"cluster": "Fait partie du cluster Kubernetes de Quayside, donc conservé",
+			"named": "Nommé, donc conservé",
+			"pod": "Fait partie du pod {{pod}}, donc conservé",
+			"rollBack": "Conservée pour pouvoir annuler la mise à jour de {{reference}}"
+		},
+		"networks": {
+			"body": {
+				"one": "Aucun conteneur, en cours d'exécution ou arrêté, n'est connecté au réseau.",
+				"other": "Aucun conteneur, en cours d'exécution ou arrêté, n'est connecté à ces réseaux."
+			},
+			"confirm": {
+				"one": "Supprimer {{count}} réseau",
+				"other": "Supprimer {{count}} réseaux"
+			},
+			"items": "Réseaux",
+			"title": {
+				"one": "Supprimer {{count}} réseau inutilisé ?",
+				"other": "Supprimer {{count}} réseaux inutilisés ?"
+			}
+		},
+		"none": {
+			"containers": "Aucun conteneur arrêté à supprimer",
+			"danglingImages": "Aucune image sans étiquette à supprimer",
+			"other": "Aucun réseau inutilisé à supprimer",
+			"unusedImages": "Aucune image inutilisée à supprimer",
+			"volumes": "Aucun volume inutilisé à supprimer"
+		},
+		"noneWhy": {
+			"containers": "Les conteneurs arrêtés qui font partie du cluster Kubernetes de Quayside ou d'un pod sont conservés.",
+			"danglingImages": "Les images sans étiquette qu'utilise un conteneur, et les versions gardées pour Restaurer, sont conservées.",
+			"other": "Les réseaux auxquels un conteneur est connecté, et le réseau du cluster, sont conservés.",
+			"unusedImages": "Les images épinglées, celles qu'utilise un conteneur et les versions gardées pour Restaurer sont conservées.",
+			"volumes": "Les volumes nommés, ceux qu'utilise un conteneur et les volumes du cluster sont conservés."
+		},
+		"nothingRemoved": "Rien n'a été supprimé",
+		"partial": {
+			"containers": {
+				"one": "{{removed}} sur {{count}} conteneur arrêté supprimé",
+				"other": "{{removed}} sur {{count}} conteneurs arrêtés supprimés"
+			},
+			"images": {
+				"one": "{{removed}} sur {{count}} image supprimée",
+				"other": "{{removed}} sur {{count}} images supprimées"
+			},
+			"networks": {
+				"one": "{{removed}} sur {{count}} réseau supprimé",
+				"other": "{{removed}} sur {{count}} réseaux supprimés"
+			},
+			"volumes": {
+				"one": "{{removed}} sur {{count}} volume supprimé",
+				"other": "{{removed}} sur {{count}} volumes supprimés"
+			}
+		},
+		"readFailed": "Impossible de vérifier ce qu'il faut supprimer",
+		"total": "Total",
+		"untagged": {
+			"body": {
+				"one": "L'image n'a pas d'étiquette, et aucun conteneur ne l'utilise. Un nouveau tirage ou un nouveau build la récupère si vous en avez besoin.",
+				"other": "Ces images n'ont pas d'étiquette, et aucun conteneur ne les utilise. Un nouveau tirage ou un nouveau build récupère celles dont vous avez besoin."
+			},
+			"title": {
+				"one": "Supprimer {{count}} image sans étiquette ?",
+				"other": "Supprimer {{count}} images sans étiquette ?"
+			}
+		},
+		"untaggedRepository": "{{repository}} (sans étiquette {{id}})",
+		"unused": {
+			"body": {
+				"one": "Aucun conteneur, en cours d'exécution ou arrêté, n'utilise l'image. Vous devrez la tirer ou la construire à nouveau pour l'utiliser.",
+				"other": "Aucun conteneur, en cours d'exécution ou arrêté, n'utilise ces images. Vous devrez les tirer ou les construire à nouveau pour les utiliser."
+			},
+			"title": {
+				"one": "Supprimer {{count}} image inutilisée ?",
+				"other": "Supprimer {{count}} images inutilisées ?"
+			}
+		},
+		"volumes": {
+			"body": {
+				"one": "Aucun conteneur n'utilise le volume anonyme. Il est supprimé avec ses données, ce qui est irréversible.",
+				"other": "Aucun conteneur n'utilise ces volumes anonymes. Ils sont supprimés avec leurs données, ce qui est irréversible."
+			},
+			"confirm": {
+				"one": "Supprimer {{count}} volume",
+				"other": "Supprimer {{count}} volumes"
+			},
+			"items": "Volumes",
+			"title": {
+				"one": "Supprimer {{count}} volume inutilisé ?",
+				"other": "Supprimer {{count}} volumes inutilisés ?"
+			}
 		}
 	},
 	"cli": {
@@ -3823,6 +3995,10 @@
 			"updateAvailable": "{{image}}, mise à jour disponible",
 			"updateAvailableReview": "Mise à jour disponible pour {{reference}}, examinez-la"
 		},
+		"empty": {
+			"run": "Exécutez-en un à partir d'une image présente ici ou dans un registre, ou démarrez une application depuis Modèles. Les conteneurs que vous exécutez avec {{command}} ou Compose apparaissent aussi ici.",
+			"templates": "Modèles"
+		},
 		"filter": {
 			"all": "Tous",
 			"running": "En cours d'exécution",
@@ -3853,6 +4029,7 @@
 			"filters": "Aucun conteneur ne correspond à ces filtres.",
 			"query": "Aucun conteneur ne correspond à « {{query}} »."
 		},
+		"noneStopped": "Aucun conteneur arrêté",
 		"pending": {
 			"kill": "Arrêt forcé…",
 			"pause": "Suspension…",
@@ -3863,6 +4040,7 @@
 		},
 		"projectTable": "Conteneurs de {{project}}",
 		"removeStopped": "Supprimer les arrêtés",
+		"run": "Exécuter…",
 		"selection": {
 			"remove": "Supprimer…",
 			"restart": "Redémarrer",
@@ -4192,6 +4370,12 @@
 			"remoteLoopback": "Publié sur l'interface de bouclage de l'hôte distant, donc seul cet ordinateur peut l'atteindre",
 			"stopped": "Démarrez le conteneur pour ouvrir ce port",
 			"toPort": "vers le port du conteneur"
+		},
+		"facts": {
+			"hide": "Masquer les détails",
+			"hideTooltip": "Masquer les détails",
+			"show": "Afficher les détails",
+			"showTooltip": "Afficher les détails"
 		}
 	},
 	"devContainer": {
@@ -4569,6 +4753,8 @@
 			"noUsbDevicesPlugged": "Aucun périphérique USB n'est branché",
 			"nothingChanged": "Rien n'a changé",
 			"plugOneShowsHere": "Branchez-en un et il apparaîtra ici en quelques secondes.",
+			"readsSysOnChange": "Quayside lit /sys dès qu'un périphérique est branché ou débranché, et toutes les {{seconds}} secondes tant que cette page est affichée. Sinon, rien ne le lit. La dernière lecture a pris {{ms}} ms.",
+			"readsUsbipdOnChange": "Quayside lit usbipd-win dès qu'un périphérique est branché ou débranché, et toutes les {{seconds}} secondes tant que cette page est affichée. Sinon, rien ne le lit. La dernière lecture a pris {{ms}} ms.",
 			"shared": "{{name}} partagé",
 			"sharedDevicesArentPlugged": "Périphériques partagés non branchés",
 			"sharedNotPlugged": "Partagé, non branché",
@@ -5881,6 +6067,7 @@
 		"list": {
 			"checkFailed": "Impossible de vérifier les moteurs",
 			"foot": "Chaque moteur conserve ses propres conteneurs et images.",
+			"looking": "Recherche d'autres moteurs…",
 			"title": "Moteurs de conteneurs"
 		},
 		"plate": {
@@ -5911,6 +6098,7 @@
 			"updateTo": "Mettre à jour {{engine}} vers {{version}}"
 		},
 		"notice": {
+			"open": "Ouvrir les paramètres",
 			"title": "{{engine}} {{version}} est disponible"
 		},
 		"releaseNotes": "Notes de publication",
@@ -6744,6 +6932,52 @@
 			"open": "Ouvrir",
 			"remove": "Supprimer",
 			"restart": "Redémarrer"
+		},
+		"listing": {
+			"about": "À propos",
+			"categories": "Catégories",
+			"changes": "Nouveautés",
+			"changesIn": "Modifications dans {{tag}}",
+			"copyImage": "Copier le nom de l'image",
+			"couldntLoadVersions": "Impossible de charger les versions",
+			"couldntRead": "Impossible de lire les détails de cette extension",
+			"facts": "À propos de cette extension",
+			"image": "Image",
+			"links": "Liens",
+			"loading": "Lecture des détails de l'extension",
+			"loadingVersions": "Chargement des versions",
+			"marketplace": "Marketplace",
+			"noChanges": "Aucun journal des modifications",
+			"noChangesBody": "Son éditeur n'en a pas ajouté à l'image.",
+			"noDetails": "Aucun autre détail",
+			"noDetailsBody": "Son éditeur n'a pas ajouté de description détaillée, de captures d'écran ni de liens à l'image.",
+			"noVersions": "Aucune version à afficher",
+			"noVersionsBody": "Docker Hub n'a répertorié aucune étiquette pour cette extension.",
+			"overview": "Vue d'ensemble",
+			"publisher": "Éditeur",
+			"pulls": {
+				"=1": "{{pulls}} tirage",
+				"one": "{{pulls}} tirage",
+				"other": "{{pulls}} tirages"
+			},
+			"pullsExact": {
+				"=1": "{{pulls}} tirage",
+				"one": "{{pulls}} tirage",
+				"other": "{{pulls}} tirages"
+			},
+			"pullsRounded": {
+				"=1": "{{pulls}} tirage",
+				"one": "{{pulls}} tirage",
+				"other": "{{pulls}} tirages"
+			},
+			"screenshots": "Captures d'écran",
+			"sdk": "SDK d'extensions",
+			"source": "Source",
+			"updated": "Mise à jour le {{date}}",
+			"version": "Version {{version}}",
+			"versions": "Versions",
+			"viewOnHub": "Afficher sur Docker Hub",
+			"views": "Vues de l'extension"
 		},
 		"marketplace": {
 			"couldntLoadMarketplace": "Impossible de charger la Marketplace",
@@ -8308,6 +8542,23 @@
 			"rollBack": "Restaurer {{reference}}",
 			"update": "Mettre à jour {{reference}}"
 		},
+		"leftOut": {
+			"address": "l'adresse fixe {{address}} sur {{network}}",
+			"groups": "les groupes supplémentaires {{groups}}",
+			"links": "les liens vers {{containers}}",
+			"mount": "le montage {{kind}} sur {{target}}",
+			"pidHost": "les processus de l'hôte",
+			"publishAll": "chaque port exposé par l'image, sur un port aléatoire de l'hôte",
+			"restartLimit": {
+				"one": "la limite de {{count}} redémarrage",
+				"other": "la limite de {{count}} redémarrages"
+			},
+			"sentence": "Omet {{settings}}",
+			"tuning": "les paramètres de ressources",
+			"userns": "le mode d'espace de noms utilisateur {{mode}}",
+			"vmFolders": "les dossiers de la VM de WSL Containers",
+			"withFlag": "{{setting}} ({{flag}})"
+		},
 		"outcomeToast": {
 			"kept": "L'image précédente est conservée jusqu'au {{date}} en cas de restauration.",
 			"recreated": "Recréation terminée : {{names}}.",
@@ -8373,6 +8624,17 @@
 		},
 		"updateConfirm": {
 			"action": "Mettre à jour et recréer",
+			"app": "Via Appliquer les modifications de {{app}}",
+			"items": "Conteneurs à recréer",
+			"keeps": {
+				"named": "Chacun conserve les paramètres, réseaux et volumes avec lesquels il a été créé, volumes anonymes compris, sauf ce qui est indiqué ci-dessous.",
+				"other": "Chacun conserve les paramètres, réseaux et volumes avec lesquels il a été créé, volumes anonymes compris."
+			},
+			"keptImage": "L'image précédente est conservée 7 jours pour que vous puissiez revenir en arrière.",
+			"lost": "Tout ce qu'ils ont écrit hors d'un volume est perdu.",
+			"refused": "Reste sur l'image actuelle : {{reason}}",
+			"replaces": "Quayside tire la nouvelle image, puis remplace {{names}} par de nouveaux conteneurs basés sur celle-ci.",
+			"savePoints": "Avant de remplacer chaque conteneur, Quayside prend un point de sauvegarde des volumes nommés qu'il monte, pour qu'une restauration puisse aussi rétablir les données.",
 			"title": {
 				"one": "Mettre à jour {{reference}} et recréer {{count}} conteneur ?",
 				"other": "Mettre à jour {{reference}} et recréer {{count}} conteneurs ?"
@@ -8447,6 +8709,21 @@
 		"preview": {
 			"failed": "Impossible de lire la mise à jour",
 			"retry": "Réessayer"
+		},
+		"recreate": {
+			"all": "Il conserve tous les paramètres, réseaux, alias et volumes avec lesquels il a été créé, volumes anonymes compris.",
+			"app": "Appliquer les modifications de {{app}} le recrée à partir du fichier Compose, et il conserve ses volumes anonymes.",
+			"lampAll": "Conserve tout",
+			"lampApp": "Via son application",
+			"lampRefused": "Non recréé",
+			"lampSome": {
+				"one": "{{count}} paramètre omis",
+				"other": "{{count}} paramètres omis"
+			},
+			"leftOut": "Omis dans {{name}}",
+			"refused": "Il reste sur l'image actuelle : {{reason}}",
+			"some": "Il conserve ses paramètres, réseaux, alias et volumes, volumes anonymes compris, sauf :",
+			"title": "Conteneurs à recréer"
 		},
 		"rollBack": {
 			"action": "Restaurer",
@@ -8624,15 +8901,18 @@
 		},
 		"check": {
 			"label": "Rechercher des mises à jour",
+			"noneTagged": "Aucune image étiquetée à vérifier",
 			"progress": "Vérification de {{done}} sur {{total}}…",
 			"started": "Vérification…"
 		},
 		"cleanUp": {
 			"button": "Nettoyer",
 			"dangling": {
-				"menu": "Supprimer les images sans étiquette…"
+				"menu": "Supprimer les images sans étiquette…",
+				"none": "Aucune sans étiquette"
 			},
 			"label": "Nettoyer les images",
+			"none": "Aucune image à nettoyer",
 			"unused": {
 				"menu": "Supprimer les images inutilisées…"
 			}
@@ -10339,6 +10619,10 @@
 				"one": "{{count}} ligne sur {{total}}",
 				"other": "{{count}} lignes sur {{total}}"
 			},
+			"skipped": {
+				"one": "{{count}} ignorée pour suivre le rythme",
+				"other": "{{count}} ignorées pour suivre le rythme"
+			},
 			"took": "requête exécutée en {{time}}",
 			"tookTitle": "Durée de la requête sur les lignes conservées au moment de son exécution",
 			"trimmed": {
@@ -10385,7 +10669,11 @@
 				"one": "+{{count}} ligne",
 				"other": "+{{count}} lignes"
 			},
-			"showDetails": "Afficher les détails"
+			"showDetails": "Afficher les détails",
+			"skipped": {
+				"one": "{{count}} ligne ignorée pour suivre le rythme",
+				"other": "{{count}} lignes ignorées pour suivre le rythme"
+			}
 		},
 		"rules": {
 			"count": {
@@ -13368,6 +13656,7 @@
 			"playKube": "Lancer un YAML Kubernetes…",
 			"pull": "Tirer une image…",
 			"pullModel": "Tirer un modèle…",
+			"run": "Exécuter un conteneur…",
 			"signIn": "Se connecter à un registre…",
 			"switchFailed": "Impossible de basculer vers {{engine}}",
 			"switchTo": "Basculer vers {{engine}}",
@@ -13379,12 +13668,25 @@
 		"ai": {
 			"label": "{{assist}} : {{subject}}"
 		},
+		"apps": {
+			"open": "Ouvrir {{app}}"
+		},
 		"ask": {
 			"label": "Demander à Quayside : {{question}}"
 		},
+		"cleanup": {
+			"buildCache": "Vider le cache de build…",
+			"containers": "Supprimer les conteneurs arrêtés…",
+			"images": "Supprimer les images inutilisées…",
+			"networks": "Supprimer les réseaux inutilisés…",
+			"volumes": "Supprimer les volumes inutilisés…"
+		},
 		"containers": {
 			"debug": "Ouvrir un shell de débogage dans {{name}}",
+			"logs": "Afficher les journaux de {{name}}",
 			"open": "Ouvrir {{name}}",
+			"remove": "Supprimer {{name}}…",
+			"restart": "Redémarrer {{name}}",
 			"start": "Démarrer {{name}}",
 			"startFailed": "Impossible de démarrer {{name}}",
 			"stop": "Arrêter {{name}}",
@@ -13413,6 +13715,7 @@
 			"extensions": "Aller aux extensions",
 			"images": "Aller aux images",
 			"kubernetes": "Parcourir Kubernetes",
+			"labs": "Ouvrir Labs",
 			"machines": "Aller aux machines",
 			"models": "Aller aux modèles d'IA",
 			"move": "Déplacer vers un autre moteur…",
@@ -13429,6 +13732,17 @@
 			"units": "Aller aux unités systemd",
 			"volumes": "Aller aux volumes",
 			"windowsContainers": "Aller aux conteneurs Windows"
+		},
+		"images": {
+			"run": "Exécuter {{image}}…"
+		},
+		"keywords": {
+			"cleanup": "nettoyer, nettoyage, supprimer, libérer de l'espace, disque",
+			"labs": "expérimental, préversion, fonctionnalités, indicateurs",
+			"pull": "télécharger, récupérer, obtenir",
+			"run": "démarrer, nouveau, lancer, créer",
+			"settings": "préférences, options",
+			"storage": "disque, espace, libérer de l'espace, nettoyer"
 		},
 		"kubeCluster": {
 			"start": "Démarrer le cluster de Quayside"
@@ -13458,9 +13772,12 @@
 		"sections": {
 			"actions": "Actions",
 			"ai": "IA",
+			"apps": "Applications",
 			"containers": "Conteneurs",
 			"go": "Aller à",
+			"images": "Images",
 			"labs": "Labs",
+			"recent": "Récents",
 			"templates": "Modèles"
 		},
 		"templates": {
@@ -14452,7 +14769,7 @@
 		},
 		"filter": {
 			"label": "Filtrer les ports",
-			"placeholder": "Filtrer par port, adresse ou conteneur…"
+			"placeholder": "Filtrer par port ou conteneur…"
 		},
 		"forward": {
 			"error": "Impossible d'arrêter le transfert de port",
@@ -14689,6 +15006,10 @@
 			"label": "Image",
 			"placeholder": "Recherchez, ou tapez un nom complet comme ghcr.io/org/app:1.2"
 		},
+		"local": {
+			"none": "Aucune image ici pour l'instant. Recherchez-en une à tirer et à exécuter.",
+			"title": "Sur {{engine}}"
+		},
 		"noResults": {
 			"imagesFilters": "Aucune image ne correspond à ces filtres.",
 			"imagesQuery": "Aucune image ne correspond à « {{query}} ».",
@@ -14698,6 +15019,8 @@
 			"tagsQuery": "Aucune étiquette ne correspond à « {{query}} »."
 		},
 		"pull": "Tirer",
+		"pullAndRun": "Tirer et exécuter",
+		"pullAndRunTarget": "Tirer et exécuter {{target}}",
 		"pullTarget": "Tirer {{target}}",
 		"result": {
 			"official": "Officielle",
@@ -14707,6 +15030,8 @@
 			"one": "{{count}} résultat pour {{term}}",
 			"other": "{{count}} résultats pour {{term}}"
 		},
+		"runTarget": "Exécuter {{target}}…",
+		"runTitle": "Exécuter un conteneur",
 		"showAll": "Afficher les {{count}}",
 		"sources": {
 			"all": "Tous",
@@ -15093,6 +15418,7 @@
 	},
 	"remoteEngineParts": {
 		"add": "Ajouter un moteur distant…",
+		"checking": "Vérification",
 		"inUse": "Utilisé",
 		"notChecked": "Non vérifié",
 		"switchFailed": "Impossible de basculer vers {{name}}",
@@ -15413,8 +15739,11 @@
 				"filters": "Aucun réseau ne correspond à ces filtres.",
 				"query": "Aucun réseau ne correspond à « {{query}} »."
 			},
+			"noneRunning": "Aucun conteneur en cours d'exécution depuis lequel tracer",
 			"prune": {
-				"label": "Supprimer les inutilisés"
+				"label": "Supprimer les inutilisés",
+				"none": "Aucun réseau inutilisé",
+				"nothing": "Aucun réseau inutilisé à supprimer"
 			},
 			"remove": {
 				"body": "Les conteneurs qui y sont connectés doivent d'abord être déconnectés ou supprimés.",
@@ -15519,7 +15848,9 @@
 				"query": "Aucun volume ne correspond à « {{query}} »."
 			},
 			"prune": {
-				"label": "Supprimer les inutilisés"
+				"checking": "Vérification des volumes utilisés…",
+				"label": "Supprimer les inutilisés",
+				"none": "Aucun volume anonyme n'est inutilisé. Les volumes nommés sont conservés jusqu'à ce que vous les supprimiez."
 			},
 			"row": {
 				"actions": "Actions pour {{name}}",
@@ -15635,6 +15966,9 @@
 			"memoryInvalid": "Entrez la mémoire en mégaoctets entiers, au moins 6, ou laissez vide pour ne pas limiter.",
 			"none": "Aucune limite…"
 		},
+		"more": {
+			"toggle": "Plus d'options"
+		},
 		"name": {
 			"label": "Nom",
 			"placeholder": "Laissez vide pour un nom généré…"
@@ -15665,6 +15999,12 @@
 			"reserved": "Windows a réservé les ports {{range}} ; aucun programme ne peut donc utiliser {{port}}. Choisissez un port hors de cette plage.",
 			"taken": "Le port {{port}} est déjà publié par {{owner}}.",
 			"twice": "Le port {{port}} est utilisé deux fois."
+		},
+		"pull": {
+			"failed": "Le tirage n'a pas abouti, donc Exécuter le conteneur tire à nouveau l'image. Activité indique pourquoi il s'est arrêté.",
+			"pulled": "Image tirée.",
+			"pulling": "Tirage de l'image en cours. Exécuter le conteneur attend qu'il se termine.",
+			"waiting": "En attente de la fin du tirage…"
 		},
 		"refused": "L'image n'est pas sur ce moteur, et Quayside ne la tirera pas de là.",
 		"restart": {
@@ -15909,7 +16249,8 @@
 		},
 		"events": {
 			"label": "Ce qui s'est passé dans {{name}}, du plus récent au plus ancien",
-			"none": "Aucun événement ne correspond."
+			"none": "Aucun événement ne correspond.",
+			"noneInRange": "Aucun événement ne correspond à la période choisie."
 		},
 		"export": {
 			"failed": "L'enregistrement de vol n'a pas été sauvegardé",
@@ -15940,10 +16281,33 @@
 			"label": "De {{from}} à {{to}} : {{summary}}."
 		},
 		"loading": "Lecture de l'enregistrement de vol",
+		"pick": {
+			"at": "À {{time}}",
+			"clear": "Effacer le moment choisi",
+			"live": "Passer au direct",
+			"liveNew": {
+				"one": "Passer au direct ({{count}} nouvel événement)",
+				"other": "Passer au direct ({{count}} nouveaux événements)"
+			},
+			"range": "De {{from}} à {{to}}"
+		},
 		"recording": {
 			"off": "Pas d'enregistrement : il n'est pas en cours d'exécution",
 			"on": "Enregistrement",
 			"starting": "Démarrage de l'enregistrement"
+		},
+		"scrub": {
+			"at": "{{time}}, {{who}} : {{what}}",
+			"hint": "Left et Right passent à l'événement précédent ou suivant, ou se déplacent de {{seconds}} secondes avec Shift, et Home et End vont au premier et au dernier événement. Enter commence une plage de temps ; déplacez-vous, puis appuyez de nouveau sur Enter pour la terminer. Escape reprend le suivi de l'enregistreur.",
+			"label": "Moment de l'enregistrement",
+			"live": "Suivi de l'enregistreur, dernier événement à {{time}}",
+			"range": {
+				"one": "De {{from}} à {{to}}, {{count}} événement",
+				"other": "De {{from}} à {{to}}, {{count}} événements"
+			},
+			"readout": "{{time}} · {{use}}",
+			"saidLive": "Suivi de l'enregistreur repris.",
+			"saidStart": "Une plage commence à {{time}}. Déplacez-vous, puis appuyez sur Enter pour la terminer."
 		},
 		"search": {
 			"label": "Filtrer les événements",
@@ -15971,7 +16335,8 @@
 				"one": "{{count}} requête, {{refused}} refus",
 				"other": "{{count}} requêtes, {{refused}} refus"
 			}
-		}
+		},
+		"truncatedSettings": "Seuls les {{limit}} événements les plus récents s'affichent ici. Affichez-en davantage dans Paramètres > Outils de développement > Bacs à sable, ou exportez l'enregistrement pour les avoir tous."
 	},
 	"sandboxParts": {
 		"egress": {
@@ -17643,6 +18008,43 @@
 			},
 			"title": "Ressources du moteur"
 		},
+		"sandboxes": {
+			"eventsShown": {
+				"hint": "Nombre des événements les plus récents d'un enregistrement que l'onglet charge et que ses pistes affichent. Les exports contiennent toujours tous les événements.",
+				"kept": "Les plus récents",
+				"keywords": "bac à sable enregistreur de vol événements affichés liste pistes chronologie parcourir",
+				"label": "Événements dans l'onglet Enregistreur de vol",
+				"preset": {
+					"one": "{{count}} événement",
+					"other": "{{count}} événements"
+				},
+				"unit": "événements"
+			},
+			"recordSize": {
+				"hint": "Taille que peut atteindre l'enregistrement de vol de chaque bac à sable. Quand il est plein, ses événements les plus anciens sont supprimés jusqu'à ce qu'il n'en reste que la moitié : un enregistrement plus grand remonte donc plus loin. Une taille plus petite réduit les enregistrements qui la dépassent déjà.",
+				"kept": "Jusqu'à",
+				"keywords": "bac à sable enregistreur de vol enregistrement taille disque historique rétention mb",
+				"label": "Taille de l'enregistrement de vol",
+				"preset": "{{count}} MB",
+				"unit": "MB"
+			},
+			"step": {
+				"by": "Se déplace de",
+				"hint": "Distance dont Shift+Left et Shift+Right déplacent la tête de lecture sur les pistes d'un enregistreur de vol. Left et Right seuls la déplacent d'un événement.",
+				"keywords": "bac à sable enregistreur de vol tête de lecture parcourir clavier pas secondes shift flèche",
+				"label": "Pas de la tête de lecture",
+				"minutes": {
+					"one": "{{count}} minute",
+					"other": "{{count}} minutes"
+				},
+				"seconds": {
+					"one": "{{count}} seconde",
+					"other": "{{count}} secondes"
+				},
+				"unit": "secondes"
+			},
+			"title": "Bacs à sable"
+		},
 		"savePoints": {
 			"automatic": {
 				"hint": "Quand Appliquer les modifications, une mise à jour d'image ou un agent s'apprête à recréer un conteneur qui utilise un volume, Quayside copie d'abord le volume. Une notification l'indique, avec Restaurer.",
@@ -18143,6 +18545,7 @@
 				"other": "{{count}} entrées de cache"
 			},
 			"label": "Cache de build",
+			"nothing": "Le cache de build est déjà vide",
 			"prune": "Vider le cache"
 		},
 		"containers": {
@@ -18152,6 +18555,7 @@
 				"other": "{{count}} conteneurs"
 			},
 			"label": "Conteneurs",
+			"nothing": "Aucun conteneur arrêté à supprimer",
 			"prune": "Supprimer les arrêtés"
 		},
 		"diskFile": {
@@ -18171,6 +18575,7 @@
 				"other": "{{count}} images"
 			},
 			"label": "Images",
+			"nothing": "Aucune image inutilisée à supprimer",
 			"prune": "Supprimer les inutilisées"
 		},
 		"loading": "Mesure de l'utilisation du disque",
@@ -18195,6 +18600,7 @@
 				"other": "{{count}} volumes"
 			},
 			"label": "Volumes",
+			"nothing": "Aucun volume anonyme inutilisé à supprimer",
 			"prune": "Supprimer les inutilisés"
 		},
 		"wsl": {
@@ -18223,6 +18629,7 @@
 		},
 		"facts": {
 			"download": "Télécharge ses images",
+			"downloadNewer": "La télécharge sauf si {{engine}} l'a déjà",
 			"downloadSize": "Télécharge environ {{size}}",
 			"downloaded": "Ses images sont déjà présentes",
 			"engine": "Sur {{engine}}"
@@ -18290,7 +18697,14 @@
 			"slowStart": "Certaines images mettent plus longtemps à démarrer la première fois. Ses journaux indiquent où il en est.",
 			"where": "{{template}} sur {{engine}}"
 		},
-		"tryAgain": "Réessayer"
+		"tryAgain": "Réessayer",
+		"version": {
+			"label": "Version",
+			"majorWarning": "Une nouvelle version majeure peut modifier les ports, les paramètres ou les données qu'attend {{name}}. Quayside a testé {{tested}}.",
+			"newer": "Une version plus récente, que Quayside n'a pas testée avec ce modèle.",
+			"newerMajor": "Une version majeure plus récente, que Quayside n'a pas testée avec ce modèle.",
+			"tested": "La version que Quayside a testée avec ce modèle."
+		}
 	},
 	"templateParts": {
 		"connection": {
@@ -18441,6 +18855,18 @@
 					"other": "{{label}}, {{count}} modèles"
 				}
 			},
+			"newer": {
+				"check": "Rechercher des versions plus récentes",
+				"checking": "Vérification…",
+				"error": "Quayside n'a pas pu rechercher de versions plus récentes : {{message}}",
+				"failed": "Quayside n'a pas pu joindre le registre de {{templates}}.",
+				"found": {
+					"one": "{{count}} modèle a une version plus récente.",
+					"other": "{{count}} modèles ont une version plus récente."
+				},
+				"none": "Tous les modèles utilisent leur version la plus récente.",
+				"offline": "Quayside n'a pas pu joindre les registres. Vérifiez la connexion de cet ordinateur, puis réessayez."
+			},
 			"noResults": {
 				"filters": "Aucun modèle ne correspond à ces filtres : {{filters}}.",
 				"query": "Aucun modèle ne correspond à « {{query}} ».",
@@ -18466,6 +18892,8 @@
 				"launch": "Lancer…",
 				"launchLabel": "Lancer {{name}}…",
 				"launched": "Lancés : {{count}}",
+				"newer": "{{tag}} disponible",
+				"newerHint": "Quayside a testé {{current}}. Choisissez {{newer}} au lancement.",
 				"sizeHint": "Ce qu'il télécharge sur cet ordinateur, avant déduction de ce qui s'y trouve déjà"
 			},
 			"sort": {

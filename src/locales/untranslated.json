@@ -410,6 +410,7 @@
   "src/settings/sections/remote-engines.tsx": 0,
   "src/settings/sections/resource-saver.tsx": 0,
   "src/settings/sections/resources.tsx": 0,
+  "src/settings/sections/sandboxes.tsx": 0,
   "src/settings/sections/save-points.tsx": 0,
   "src/settings/sections/startup.tsx": 0,
   "src/settings/sections/tests.tsx": 0,

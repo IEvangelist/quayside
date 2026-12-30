@@ -127,7 +127,8 @@
 			"ready": "{{engine}} の準備ができました"
 		},
 		"pull": {
-			"done": "{{reference}} をプルしました"
+			"done": "{{reference}} をプルしました",
+			"run": "実行…"
 		},
 		"push": {
 			"available": "{{registry}} から利用できるようになりました。",
@@ -1018,6 +1019,9 @@
 		},
 		"devContainer": "開発コンテナー",
 		"dropOpenApp": "ドロップしてアプリを開く",
+		"filter": {
+			"placeholder": "アプリ、フォルダー、サービスでフィルター…"
+		},
 		"filterApps": "アプリをフィルター",
 		"kubeListActions": {
 			"deleteApp": "アプリを削除",
@@ -2379,6 +2383,10 @@
 		}
 	},
 	"calls": {
+		"background": {
+			"hint": "メトリックのエクスポート用の読み取りなど、Quayside が独自に行った呼び出しです。このような呼び出しはこのログにのみ記録され、OpenTelemetry には送信されません。",
+			"label": "バックグラウンド"
+		},
 		"kind": {
 			"command": "エンジン",
 			"dockerApi": "Docker クライアント",
@@ -2395,6 +2403,170 @@
 			"ok": "OK",
 			"rejected": "拒否",
 			"timedOut": "タイムアウト"
+		}
+	},
+	"cleanup": {
+		"buildCache": {
+			"body": "キャッシュされたビルド ステップが削除されるため、次回のビルドではすべてのステップが再実行されます。",
+			"confirm": "キャッシュをクリア",
+			"done": "ビルド キャッシュをクリアしました",
+			"freed": "ビルド キャッシュをクリアし、{{size}} を解放しました",
+			"title": "ビルド キャッシュをクリアしますか?"
+		},
+		"containers": {
+			"body": {
+				"one": "このコンテナーは、書き込んだファイルとともに削除されます。イメージとボリュームは残ります。",
+				"other": "これらのコンテナーは、書き込んだファイルとともに削除されます。イメージとボリュームは残ります。"
+			},
+			"confirm": {
+				"one": "{{count}} 個のコンテナーを削除",
+				"other": "{{count}} 個のコンテナーを削除"
+			},
+			"items": "停止中のコンテナー",
+			"title": {
+				"one": "{{count}} 個の停止中のコンテナーを削除しますか?",
+				"other": "{{count}} 個の停止中のコンテナーを削除しますか?"
+			}
+		},
+		"done": {
+			"containers": {
+				"one": "{{count}} 個の停止中のコンテナーを削除しました",
+				"other": "{{count}} 個の停止中のコンテナーを削除しました"
+			},
+			"images": {
+				"one": "{{count}} 個のイメージを削除しました",
+				"other": "{{count}} 個のイメージを削除しました"
+			},
+			"networks": {
+				"one": "{{count}} 個のネットワークを削除しました",
+				"other": "{{count}} 個のネットワークを削除しました"
+			},
+			"volumes": {
+				"one": "{{count}} 個のボリュームを削除しました",
+				"other": "{{count}} 個のボリュームを削除しました"
+			}
+		},
+		"failed": {
+			"containers": "停止中のコンテナーを削除できませんでした",
+			"danglingImages": "タグなしのイメージを削除できませんでした",
+			"networks": "未使用のネットワークを削除できませんでした",
+			"other": "ビルド キャッシュをクリアできませんでした",
+			"unusedImages": "未使用のイメージを削除できませんでした",
+			"volumes": "未使用のボリュームを削除できませんでした"
+		},
+		"freed": {
+			"containers": {
+				"one": "{{count}} 個の停止中のコンテナーを削除し、{{size}} を解放しました",
+				"other": "{{count}} 個の停止中のコンテナーを削除し、{{size}} を解放しました"
+			},
+			"images": {
+				"one": "{{count}} 個のイメージを削除し、{{size}} を解放しました",
+				"other": "{{count}} 個のイメージを削除し、{{size}} を解放しました"
+			},
+			"volumes": {
+				"one": "{{count}} 個のボリュームを削除し、{{size}} を解放しました",
+				"other": "{{count}} 個のボリュームを削除し、{{size}} を解放しました"
+			}
+		},
+		"freedLine": "{{size}} を解放しました。",
+		"images": {
+			"confirm": {
+				"one": "{{count}} 個のイメージを削除",
+				"other": "{{count}} 個のイメージを削除"
+			},
+			"items": "イメージ"
+		},
+		"keep": {
+			"cluster": "Quayside の Kubernetes クラスターの一部のため残ります",
+			"named": "名前付きのため残ります",
+			"pod": "ポッド {{pod}} の一部のため残ります",
+			"rollBack": "{{reference}} への更新をロールバックできるように保持されます"
+		},
+		"networks": {
+			"body": {
+				"one": "実行中か停止中かを問わず、このネットワークに接続されているコンテナーはありません。",
+				"other": "実行中か停止中かを問わず、これらのネットワークに接続されているコンテナーはありません。"
+			},
+			"confirm": {
+				"one": "{{count}} 個のネットワークを削除",
+				"other": "{{count}} 個のネットワークを削除"
+			},
+			"items": "ネットワーク",
+			"title": {
+				"one": "{{count}} 個の未使用のネットワークを削除しますか?",
+				"other": "{{count}} 個の未使用のネットワークを削除しますか?"
+			}
+		},
+		"none": {
+			"containers": "削除する停止中のコンテナーはありません",
+			"danglingImages": "削除するタグなしのイメージはありません",
+			"other": "削除する未使用のネットワークはありません",
+			"unusedImages": "削除する未使用のイメージはありません",
+			"volumes": "削除する未使用のボリュームはありません"
+		},
+		"noneWhy": {
+			"containers": "Quayside の Kubernetes クラスターまたはポッドの一部である停止中のコンテナーは残ります。",
+			"danglingImages": "コンテナーが使用しているタグなしのイメージと、ロールバック用に保持されているバージョンは残ります。",
+			"other": "コンテナーが接続されているネットワークと、クラスターのネットワークは残ります。",
+			"unusedImages": "ピン留めされたイメージ、コンテナーが使用しているイメージ、ロールバック用に保持されているバージョンは残ります。",
+			"volumes": "名前付きボリューム、コンテナーが使用しているボリューム、クラスターのボリュームは残ります。"
+		},
+		"nothingRemoved": "何も削除されませんでした",
+		"partial": {
+			"containers": {
+				"one": "{{count}} 個中 {{removed}} 個の停止中のコンテナーを削除しました",
+				"other": "{{count}} 個中 {{removed}} 個の停止中のコンテナーを削除しました"
+			},
+			"images": {
+				"one": "{{count}} 個中 {{removed}} 個のイメージを削除しました",
+				"other": "{{count}} 個中 {{removed}} 個のイメージを削除しました"
+			},
+			"networks": {
+				"one": "{{count}} 個中 {{removed}} 個のネットワークを削除しました",
+				"other": "{{count}} 個中 {{removed}} 個のネットワークを削除しました"
+			},
+			"volumes": {
+				"one": "{{count}} 個中 {{removed}} 個のボリュームを削除しました",
+				"other": "{{count}} 個中 {{removed}} 個のボリュームを削除しました"
+			}
+		},
+		"readFailed": "削除するものを確認できませんでした",
+		"total": "合計",
+		"untagged": {
+			"body": {
+				"one": "このイメージにはタグがなく、どのコンテナーも使用していません。必要な場合は、もう一度プルまたはビルドすれば元に戻ります。",
+				"other": "これらのイメージにはタグがなく、どのコンテナーも使用していません。必要なものは、もう一度プルまたはビルドすれば元に戻ります。"
+			},
+			"title": {
+				"one": "{{count}} 個のタグなしイメージを削除しますか?",
+				"other": "{{count}} 個のタグなしイメージを削除しますか?"
+			}
+		},
+		"untaggedRepository": "{{repository}} (タグなし {{id}})",
+		"unused": {
+			"body": {
+				"one": "実行中か停止中かを問わず、このイメージを使用しているコンテナーはありません。使用するには、もう一度プルまたはビルドする必要があります。",
+				"other": "実行中か停止中かを問わず、これらのイメージを使用しているコンテナーはありません。使用するには、もう一度プルまたはビルドする必要があります。"
+			},
+			"title": {
+				"one": "{{count}} 個の未使用のイメージを削除しますか?",
+				"other": "{{count}} 個の未使用のイメージを削除しますか?"
+			}
+		},
+		"volumes": {
+			"body": {
+				"one": "この匿名ボリュームを使用しているコンテナーはありません。データとともに削除されます。この操作は元に戻せません。",
+				"other": "これらの匿名ボリュームを使用しているコンテナーはありません。データとともに削除されます。この操作は元に戻せません。"
+			},
+			"confirm": {
+				"one": "{{count}} 個のボリュームを削除",
+				"other": "{{count}} 個のボリュームを削除"
+			},
+			"items": "ボリューム",
+			"title": {
+				"one": "{{count}} 個の未使用のボリュームを削除しますか?",
+				"other": "{{count}} 個の未使用のボリュームを削除しますか?"
+			}
 		}
 	},
 	"cli": {
@@ -3823,6 +3995,10 @@
 			"updateAvailable": "{{image}}、更新あり",
 			"updateAvailableReview": "{{reference}} の更新があります。確認してください"
 		},
+		"empty": {
+			"run": "ここにあるイメージかレジストリ上のイメージからコンテナーを実行するか、テンプレートからアプリを開始してください。{{command}} または Compose で実行したコンテナーもここに表示されます。",
+			"templates": "テンプレート"
+		},
 		"filter": {
 			"all": "すべて",
 			"running": "実行中",
@@ -3853,6 +4029,7 @@
 			"filters": "これらのフィルターに一致するコンテナーはありません。",
 			"query": "「{{query}}」に一致するコンテナーはありません。"
 		},
+		"noneStopped": "停止中のコンテナーはありません",
 		"pending": {
 			"kill": "強制終了しています…",
 			"pause": "一時停止しています…",
@@ -3863,6 +4040,7 @@
 		},
 		"projectTable": "{{project}} のコンテナー",
 		"removeStopped": "停止済みを削除",
+		"run": "実行…",
 		"selection": {
 			"remove": "削除…",
 			"restart": "再起動",
@@ -4192,6 +4370,12 @@
 			"remoteLoopback": "リモート ホストのループバックで公開されているため、そのコンピューターからのみアクセスできます",
 			"stopped": "このポートを開くには、コンテナーを開始してください",
 			"toPort": "コンテナー ポートへ"
+		},
+		"facts": {
+			"hide": "詳細を非表示",
+			"hideTooltip": "詳細を非表示",
+			"show": "詳細を表示",
+			"showTooltip": "詳細を表示"
 		}
 	},
 	"devContainer": {
@@ -4569,6 +4753,8 @@
 			"noUsbDevicesPlugged": "USB デバイスが接続されていません",
 			"nothingChanged": "変更はありません",
 			"plugOneShowsHere": "デバイスを接続すると、数秒以内にここに表示されます。",
+			"readsSysOnChange": "Quayside は、デバイスが接続または取り外されたときにすぐ、またこのページの表示中は {{seconds}} 秒ごとに /sys を読み取ります。それ以外のときに /sys が読み取られることはありません。前回の読み取りには {{ms}} ms かかりました。",
+			"readsUsbipdOnChange": "Quayside は、デバイスが接続または取り外されたときにすぐ、またこのページの表示中は {{seconds}} 秒ごとに usbipd-win を読み取ります。それ以外のときに usbipd-win が読み取られることはありません。前回の読み取りには {{ms}} ms かかりました。",
 			"shared": "{{name}} を共有しました",
 			"sharedDevicesArentPlugged": "接続されていない共有デバイス",
 			"sharedNotPlugged": "共有済み、未接続",
@@ -5881,6 +6067,7 @@
 		"list": {
 			"checkFailed": "エンジンを確認できませんでした",
 			"foot": "エンジンごとに、独自のコンテナーとイメージが保持されます。",
+			"looking": "ほかのエンジンを探しています…",
 			"title": "コンテナー エンジン"
 		},
 		"plate": {
@@ -5911,6 +6098,7 @@
 			"updateTo": "{{engine}} を {{version}} に更新"
 		},
 		"notice": {
+			"open": "設定を開く",
 			"title": "{{engine}} {{version}} が利用可能です"
 		},
 		"releaseNotes": "リリース ノート",
@@ -6743,6 +6931,49 @@
 			"open": "開く",
 			"remove": "削除",
 			"restart": "再起動"
+		},
+		"listing": {
+			"about": "説明",
+			"categories": "カテゴリ",
+			"changes": "新機能",
+			"changesIn": "{{tag}} の変更点",
+			"copyImage": "イメージ名をコピー",
+			"couldntLoadVersions": "バージョンを読み込めませんでした",
+			"couldntRead": "この拡張機能の詳細を読み取れませんでした",
+			"facts": "この拡張機能について",
+			"image": "イメージ",
+			"links": "リンク",
+			"loading": "拡張機能の詳細を読み取り中",
+			"loadingVersions": "バージョンを読み込み中",
+			"marketplace": "マーケットプレース",
+			"noChanges": "変更履歴なし",
+			"noChangesBody": "発行元がイメージに変更履歴を追加していません。",
+			"noDetails": "これ以上の詳細はありません",
+			"noDetailsBody": "発行元がイメージに詳しい説明、スクリーンショット、リンクを追加していません。",
+			"noVersions": "表示するバージョンはありません",
+			"noVersionsBody": "Docker Hub に、この拡張機能のタグは 1 つもありませんでした。",
+			"overview": "概要",
+			"publisher": "発行元",
+			"pulls": {
+				"=1": "{{pulls}} 回のプル",
+				"other": "{{pulls}} 回のプル"
+			},
+			"pullsExact": {
+				"=1": "{{pulls}} 回のプル",
+				"other": "{{pulls}} 回のプル"
+			},
+			"pullsRounded": {
+				"=1": "{{pulls}} 回のプル",
+				"other": "{{pulls}} 回のプル"
+			},
+			"screenshots": "スクリーンショット",
+			"sdk": "拡張機能 SDK",
+			"source": "ソース",
+			"updated": "{{date}} に更新",
+			"version": "バージョン {{version}}",
+			"versions": "バージョン",
+			"viewOnHub": "Docker Hub で表示",
+			"views": "拡張機能のビュー"
 		},
 		"marketplace": {
 			"couldntLoadMarketplace": "マーケットプレースを読み込めませんでした",
@@ -8304,6 +8535,23 @@
 			"rollBack": "{{reference}} をロールバック",
 			"update": "{{reference}} を更新"
 		},
+		"leftOut": {
+			"address": "{{network}} 上の固定アドレス {{address}}",
+			"groups": "追加グループ {{groups}}",
+			"links": "{{containers}} へのリンク",
+			"mount": "{{target}} の {{kind}} マウント",
+			"pidHost": "ホストのプロセス",
+			"publishAll": "イメージが宣言するすべてのポート (ランダムなホスト ポートで公開)",
+			"restartLimit": {
+				"one": "再起動の上限 ({{count}} 回)",
+				"other": "再起動の上限 ({{count}} 回)"
+			},
+			"sentence": "{{settings}} は除外されます",
+			"tuning": "リソース設定",
+			"userns": "ユーザー名前空間モード {{mode}}",
+			"vmFolders": "WSL Containers の VM からのフォルダー",
+			"withFlag": "{{setting}} ({{flag}})"
+		},
 		"outcomeToast": {
 			"kept": "ロールバックに備えて、以前のイメージは {{date}} まで保持されます。",
 			"recreated": "{{names}} を再作成しました。",
@@ -8369,6 +8617,17 @@
 		},
 		"updateConfirm": {
 			"action": "更新して再作成",
+			"app": "{{app}} の変更の適用経由",
+			"items": "再作成されるコンテナー",
+			"keeps": {
+				"named": "各コンテナーは、以下に示すものを除き、作成時の設定、ネットワーク、ボリューム (匿名ボリュームを含む) を維持します。",
+				"other": "各コンテナーは、作成時の設定、ネットワーク、ボリューム (匿名ボリュームを含む) を維持します。"
+			},
+			"keptImage": "ロールバックできるように、以前のイメージは 7 日間保持されます。",
+			"lost": "ボリューム外に書き込まれた内容は失われます。",
+			"refused": "現在のイメージのまま: {{reason}}",
+			"replaces": "Quayside は新しいイメージをプルしてから、{{names}} をそのイメージの新しいコンテナーに置き換えます。",
+			"savePoints": "各コンテナーを置き換える前に、Quayside はマウントされている名前付きボリュームの保存ポイントを作成するため、ロールバック時にデータも元に戻せます。",
 			"title": {
 				"one": "{{reference}} を更新して {{count}} 個のコンテナーを再作成しますか?",
 				"other": "{{reference}} を更新して {{count}} 個のコンテナーを再作成しますか?"
@@ -8443,6 +8702,21 @@
 		"preview": {
 			"failed": "更新を読み取れませんでした",
 			"retry": "再試行"
+		},
+		"recreate": {
+			"all": "作成時のすべての設定、ネットワーク、エイリアス、ボリューム (匿名ボリュームを含む) を維持します。",
+			"app": "{{app}} の変更の適用によって Compose ファイルから再作成され、匿名ボリュームは維持されます。",
+			"lampAll": "すべて維持",
+			"lampApp": "アプリ経由",
+			"lampRefused": "再作成なし",
+			"lampSome": {
+				"one": "{{count}} 個の設定を除外",
+				"other": "{{count}} 個の設定を除外"
+			},
+			"leftOut": "{{name}} で除外される設定",
+			"refused": "現在のイメージのままになります: {{reason}}",
+			"some": "設定、ネットワーク、エイリアス、ボリューム (匿名ボリュームを含む) を維持しますが、次のものは除外されます:",
+			"title": "再作成されるコンテナー"
 		},
 		"rollBack": {
 			"action": "ロールバック",
@@ -8620,15 +8894,18 @@
 		},
 		"check": {
 			"label": "更新を確認",
+			"noneTagged": "確認するタグ付きのイメージはありません",
 			"progress": "確認しています ({{done}} / {{total}})…",
 			"started": "確認しています…"
 		},
 		"cleanUp": {
 			"button": "クリーンアップ",
 			"dangling": {
-				"menu": "タグなしのイメージを削除…"
+				"menu": "タグなしのイメージを削除…",
+				"none": "タグなしのイメージはありません"
 			},
 			"label": "イメージのクリーンアップ",
+			"none": "クリーンアップするイメージはありません",
 			"unused": {
 				"menu": "未使用のイメージを削除…"
 			}
@@ -10335,6 +10612,10 @@
 				"one": "{{total}} 行中 {{count}} 行",
 				"other": "{{total}} 行中 {{count}} 行"
 			},
+			"skipped": {
+				"one": "追いつくために {{count}} 行をスキップ",
+				"other": "追いつくために {{count}} 行をスキップ"
+			},
 			"took": "クエリ時間: {{time}}",
 			"tookTitle": "実行時に保持されていた行に対するクエリの所要時間",
 			"trimmed": {
@@ -10381,7 +10662,11 @@
 				"one": "+{{count}} 行",
 				"other": "+{{count}} 行"
 			},
-			"showDetails": "詳細を表示"
+			"showDetails": "詳細を表示",
+			"skipped": {
+				"one": "追いつくために {{count}} 行をスキップしました",
+				"other": "追いつくために {{count}} 行をスキップしました"
+			}
 		},
 		"rules": {
 			"count": {
@@ -13364,6 +13649,7 @@
 			"playKube": "Kubernetes YAML を実行…",
 			"pull": "イメージをプル…",
 			"pullModel": "モデルをプル…",
+			"run": "コンテナーを実行…",
 			"signIn": "レジストリにサインイン…",
 			"switchFailed": "{{engine}} に切り替えられませんでした",
 			"switchTo": "{{engine}} に切り替え",
@@ -13375,12 +13661,25 @@
 		"ai": {
 			"label": "{{assist}}: {{subject}}"
 		},
+		"apps": {
+			"open": "{{app}} を開く"
+		},
 		"ask": {
 			"label": "Quayside に質問: {{question}}"
 		},
+		"cleanup": {
+			"buildCache": "ビルド キャッシュをクリア…",
+			"containers": "停止中のコンテナーを削除…",
+			"images": "未使用のイメージを削除…",
+			"networks": "未使用のネットワークを削除…",
+			"volumes": "未使用のボリュームを削除…"
+		},
 		"containers": {
 			"debug": "{{name}} でデバッグ シェルを開く",
+			"logs": "{{name}} のログを表示",
 			"open": "{{name}} を開く",
+			"remove": "{{name}} を削除…",
+			"restart": "{{name}} を再起動",
 			"start": "{{name}} を開始",
 			"startFailed": "{{name}} を開始できませんでした",
 			"stop": "{{name}} を停止",
@@ -13409,6 +13708,7 @@
 			"extensions": "拡張機能に移動",
 			"images": "イメージに移動",
 			"kubernetes": "Kubernetes を参照",
+			"labs": "Labs を開く",
 			"machines": "マシンに移動",
 			"models": "モデルに移動",
 			"move": "別のエンジンに移動…",
@@ -13425,6 +13725,17 @@
 			"units": "systemd ユニットに移動",
 			"volumes": "ボリュームに移動",
 			"windowsContainers": "Windows コンテナーに移動"
+		},
+		"images": {
+			"run": "{{image}} を実行…"
+		},
+		"keywords": {
+			"cleanup": "整理、クリーンアップ、削除、空き領域を増やす、ディスク",
+			"labs": "試験的、プレビュー、機能、フラグ",
+			"pull": "ダウンロード、フェッチ、取得",
+			"run": "開始、新規、起動、作成",
+			"settings": "環境設定、オプション",
+			"storage": "ディスク、容量、空き領域を増やす、クリーンアップ"
 		},
 		"kubeCluster": {
 			"start": "Quayside のクラスターを開始"
@@ -13454,9 +13765,12 @@
 		"sections": {
 			"actions": "操作",
 			"ai": "AI",
+			"apps": "アプリ",
 			"containers": "コンテナー",
 			"go": "移動",
+			"images": "イメージ",
 			"labs": "Labs",
+			"recent": "最近使用した項目",
 			"templates": "テンプレート"
 		},
 		"templates": {
@@ -14448,7 +14762,7 @@
 		},
 		"filter": {
 			"label": "ポートをフィルター",
-			"placeholder": "ポート、アドレス、コンテナーでフィルター…"
+			"placeholder": "ポートまたはコンテナーでフィルター…"
 		},
 		"forward": {
 			"error": "ポート フォワードを停止できませんでした",
@@ -14685,6 +14999,10 @@
 			"label": "イメージ",
 			"placeholder": "検索するか、ghcr.io/org/app:1.2 のような完全な名前を入力"
 		},
+		"local": {
+			"none": "ここにはまだイメージがありません。イメージを検索してプルし、実行してください。",
+			"title": "{{engine}} 上"
+		},
 		"noResults": {
 			"imagesFilters": "これらのフィルターに一致するイメージはありません。",
 			"imagesQuery": "「{{query}}」に一致するイメージはありません。",
@@ -14694,6 +15012,8 @@
 			"tagsQuery": "「{{query}}」に一致するタグはありません。"
 		},
 		"pull": "プル",
+		"pullAndRun": "プルして実行",
+		"pullAndRunTarget": "{{target}} をプルして実行",
 		"pullTarget": "{{target}} をプル",
 		"result": {
 			"official": "公式",
@@ -14703,6 +15023,8 @@
 			"one": "{{term}} の検索結果: {{count}} 件",
 			"other": "{{term}} の検索結果: {{count}} 件"
 		},
+		"runTarget": "{{target}} を実行…",
+		"runTitle": "コンテナーの実行",
 		"showAll": "{{count}} 件をすべて表示",
 		"sources": {
 			"all": "すべて",
@@ -15089,6 +15411,7 @@
 	},
 	"remoteEngineParts": {
 		"add": "リモート エンジンを追加…",
+		"checking": "確認中",
 		"inUse": "使用中",
 		"notChecked": "未確認",
 		"switchFailed": "{{name}} に切り替えられませんでした",
@@ -15408,8 +15731,11 @@
 				"filters": "これらのフィルターに一致するネットワークはありません。",
 				"query": "「{{query}}」に一致するネットワークはありません。"
 			},
+			"noneRunning": "トレース元にできる実行中のコンテナーがありません",
 			"prune": {
-				"label": "未使用を削除"
+				"label": "未使用を削除",
+				"none": "未使用のネットワークはありません",
+				"nothing": "削除する未使用のネットワークはありません"
 			},
 			"remove": {
 				"body": "接続されているコンテナーを先に切断または削除する必要があります。",
@@ -15514,7 +15840,9 @@
 				"query": "「{{query}}」に一致するボリュームはありません。"
 			},
 			"prune": {
-				"label": "未使用を削除"
+				"checking": "使用中のボリュームを確認しています…",
+				"label": "未使用を削除",
+				"none": "未使用の匿名ボリュームはありません。名前付きボリュームは、削除するまで残ります。"
 			},
 			"row": {
 				"actions": "{{name}} の操作",
@@ -15630,6 +15958,9 @@
 			"memoryInvalid": "メモリは 6 以上の整数 (MB 単位) で入力するか、制限しない場合は空のままにしてください。",
 			"none": "制限なし…"
 		},
+		"more": {
+			"toggle": "その他のオプション"
+		},
 		"name": {
 			"label": "名前",
 			"placeholder": "空のままにすると名前が自動生成されます…"
@@ -15660,6 +15991,12 @@
 			"reserved": "Windows がポート {{range}} を予約しているため、どのプログラムも {{port}} を使用できません。この範囲外のポートを選択してください。",
 			"taken": "ポート {{port}} は既に {{owner}} によって公開されています。",
 			"twice": "ポート {{port}} が重複して使用されています。"
+		},
+		"pull": {
+			"failed": "プルが完了しなかったため、コンテナーを実行するとイメージがもう一度プルされます。停止した理由はアクティビティに表示されます。",
+			"pulled": "イメージをプルしました。",
+			"pulling": "イメージをプルしています。コンテナーの実行は、プルが完了するまで待機します。",
+			"waiting": "プルの完了を待っています…"
 		},
 		"refused": "このイメージはこのエンジン上になく、Quayside はその場所からはプルしません。",
 		"restart": {
@@ -15904,7 +16241,8 @@
 		},
 		"events": {
 			"label": "{{name}} で起きたこと (新しい順)",
-			"none": "一致するイベントはありません。"
+			"none": "一致するイベントはありません。",
+			"noneInRange": "選択した時間内で一致するイベントはありません。"
 		},
 		"export": {
 			"failed": "フライト記録を保存できませんでした",
@@ -15935,10 +16273,33 @@
 			"label": "{{from}} から {{to}} まで: {{summary}}。"
 		},
 		"loading": "フライト記録を読み取り中",
+		"pick": {
+			"at": "{{time}} 時点",
+			"clear": "選択した時間をクリア",
+			"live": "ライブに移動",
+			"liveNew": {
+				"one": "ライブに移動 (新しいイベント {{count}} 件)",
+				"other": "ライブに移動 (新しいイベント {{count}} 件)"
+			},
+			"range": "{{from}} ～ {{to}}"
+		},
 		"recording": {
 			"off": "記録していません: 実行されていません",
 			"on": "記録中",
 			"starting": "記録を開始中"
+		},
+		"scrub": {
+			"at": "{{time}}、{{who}}: {{what}}",
+			"hint": "Left キーと Right キーで前後のイベントに移動します。Shift キーと一緒に押すと {{seconds}} 秒ずつ移動し、Home キーと End キーで最初と最新のイベントに移動します。Enter キーで時間範囲の指定を開始し、移動してからもう一度 Enter キーを押すと終了します。Escape キーで再びレコーダーを追跡します。",
+			"label": "記録内の時点",
+			"live": "レコーダーを追跡中、最新は {{time}}",
+			"range": {
+				"one": "{{from}} ～ {{to}}、{{count}} 件のイベント",
+				"other": "{{from}} ～ {{to}}、{{count}} 件のイベント"
+			},
+			"readout": "{{time}} · {{use}}",
+			"saidLive": "再びレコーダーを追跡しています。",
+			"saidStart": "{{time}} から範囲の指定を開始しました。移動してから Enter キーを押すと終了します。"
 		},
 		"search": {
 			"label": "イベントをフィルター",
@@ -15966,7 +16327,8 @@
 				"one": "{{count}} 件のリクエスト、{{refused}} 件を拒否",
 				"other": "{{count}} 件のリクエスト、{{refused}} 件を拒否"
 			}
-		}
+		},
+		"truncatedSettings": "ここには最新の {{limit}} 件のイベントのみが表示されます。設定 > 開発者ツール > サンドボックスで表示数を増やすか、記録をエクスポートしてすべてのイベントを確認してください。"
 	},
 	"sandboxParts": {
 		"egress": {
@@ -17638,6 +18000,43 @@
 			},
 			"title": "エンジンのリソース"
 		},
+		"sandboxes": {
+			"eventsShown": {
+				"hint": "タブに読み込んでレーンに表示する、記録の最新イベントの件数です。エクスポートには常にすべてのイベントが含まれます。",
+				"kept": "最新",
+				"keywords": "サンドボックス フライト レコーダー イベント 表示 一覧 レーン タイムライン スクラブ",
+				"label": "フライト レコーダー タブのイベント",
+				"preset": {
+					"one": "{{count}} 件のイベント",
+					"other": "{{count}} 件のイベント"
+				},
+				"unit": "件"
+			},
+			"recordSize": {
+				"hint": "各サンドボックスのフライト記録の最大サイズです。いっぱいになると、半分になるまで古いイベントから削除されるため、サイズが大きいほど過去にさかのぼれます。サイズを小さくすると、既にそれより大きい記録は切り詰められます。",
+				"kept": "上限",
+				"keywords": "サンドボックス フライト レコーダー 記録 サイズ ディスク 履歴 保持期間 mb",
+				"label": "フライト記録のサイズ",
+				"preset": "{{count}} MB",
+				"unit": "MB"
+			},
+			"step": {
+				"by": "移動幅",
+				"hint": "Shift+Left キーと Shift+Right キーで、フライト レコーダーのレーン上の再生ヘッドを移動する幅です。Left キーまたは Right キーだけを押すと、1 イベントずつ移動します。",
+				"keywords": "サンドボックス フライト レコーダー 再生ヘッド スクラブ キーボード ステップ 秒 shift 矢印",
+				"label": "再生ヘッドの移動幅",
+				"minutes": {
+					"one": "{{count}} 分",
+					"other": "{{count}} 分"
+				},
+				"seconds": {
+					"one": "{{count}} 秒",
+					"other": "{{count}} 秒"
+				},
+				"unit": "秒"
+			},
+			"title": "サンドボックス"
+		},
 		"savePoints": {
 			"automatic": {
 				"hint": "変更の適用、イメージの更新、またはエージェントによって、ボリュームを使用するコンテナーが再作成される前に、Quayside はまずボリュームをコピーします。その際は通知が表示され、復元を選ぶこともできます。",
@@ -18138,6 +18537,7 @@
 				"other": "{{count}} 個のキャッシュ エントリ"
 			},
 			"label": "ビルド キャッシュ",
+			"nothing": "ビルド キャッシュは既に空です",
 			"prune": "キャッシュをクリア"
 		},
 		"containers": {
@@ -18147,6 +18547,7 @@
 				"other": "{{count}} 個のコンテナー"
 			},
 			"label": "コンテナー",
+			"nothing": "削除する停止中のコンテナーはありません",
 			"prune": "停止済みを削除"
 		},
 		"diskFile": {
@@ -18166,6 +18567,7 @@
 				"other": "{{count}} 個のイメージ"
 			},
 			"label": "イメージ",
+			"nothing": "削除する未使用のイメージはありません",
 			"prune": "未使用を削除"
 		},
 		"loading": "ディスク使用量を測定しています",
@@ -18190,6 +18592,7 @@
 				"other": "{{count}} 個のボリューム"
 			},
 			"label": "ボリューム",
+			"nothing": "削除する未使用の匿名ボリュームはありません",
 			"prune": "未使用を削除"
 		},
 		"wsl": {
@@ -18218,6 +18621,7 @@
 		},
 		"facts": {
 			"download": "イメージをダウンロードします",
+			"downloadNewer": "{{engine}} にない場合はダウンロードします",
 			"downloadSize": "約 {{size}} をダウンロードします",
 			"downloaded": "イメージはダウンロード済みです",
 			"engine": "{{engine}} 上"
@@ -18285,7 +18689,14 @@
 			"slowStart": "初回の開始に時間がかかるイメージもあります。進行状況はログで確認できます。",
 			"where": "{{engine}} 上の {{template}}"
 		},
-		"tryAgain": "再試行"
+		"tryAgain": "再試行",
+		"version": {
+			"label": "バージョン",
+			"majorWarning": "新しいメジャー バージョンでは、{{name}} が想定するポート、設定、データが変わる可能性があります。Quayside がテストしたのは {{tested}} です。",
+			"newer": "新しいバージョンです。Quayside はこのテンプレートでテストしていません。",
+			"newerMajor": "新しいメジャー バージョンです。Quayside はこのテンプレートでテストしていません。",
+			"tested": "Quayside がこのテンプレートでテストしたバージョンです。"
+		}
 	},
 	"templateParts": {
 		"connection": {
@@ -18435,6 +18846,18 @@
 					"other": "{{label}}、{{count}} 個のテンプレート"
 				}
 			},
+			"newer": {
+				"check": "新しいバージョンを確認",
+				"checking": "確認しています…",
+				"error": "Quayside は新しいバージョンを確認できませんでした: {{message}}",
+				"failed": "Quayside は {{templates}} のレジストリに接続できませんでした。",
+				"found": {
+					"one": "{{count}} 個のテンプレートに新しいバージョンがあります。",
+					"other": "{{count}} 個のテンプレートに新しいバージョンがあります。"
+				},
+				"none": "すべてのテンプレートが最新バージョンを使用しています。",
+				"offline": "Quayside はレジストリに接続できませんでした。このコンピューターの接続を確認してから、もう一度お試しください。"
+			},
 			"noResults": {
 				"filters": "次のフィルターに一致するテンプレートはありません: {{filters}}。",
 				"query": "「{{query}}」に一致するテンプレートはありません。",
@@ -18460,6 +18883,8 @@
 				"launch": "起動…",
 				"launchLabel": "{{name}} を起動…",
 				"launched": "{{count}} 個を起動済み",
+				"newer": "{{tag}} が利用可能",
+				"newerHint": "Quayside がテストしたのは {{current}} です。起動時に {{newer}} を選択してください。",
 				"sizeHint": "このコンピューターでダウンロードされるサイズ (すでにあるものを差し引く前)"
 			},
 			"sort": {

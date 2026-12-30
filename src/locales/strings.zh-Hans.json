@@ -127,7 +127,8 @@
 			"ready": "{{engine}} 已就绪"
 		},
 		"pull": {
-			"done": "已拉取 {{reference}}"
+			"done": "已拉取 {{reference}}",
+			"run": "运行…"
 		},
 		"push": {
 			"available": "现在可从 {{registry}} 获取它。",
@@ -1018,6 +1019,9 @@
 		},
 		"devContainer": "开发容器",
 		"dropOpenApp": "放到此处以打开应用",
+		"filter": {
+			"placeholder": "按应用、文件夹或服务筛选…"
+		},
 		"filterApps": "筛选应用",
 		"kubeListActions": {
 			"deleteApp": "删除应用",
@@ -2379,6 +2383,10 @@
 		}
 	},
 	"calls": {
+		"background": {
+			"hint": "这是 Quayside 自行发起的调用，例如为导出指标而进行的读取。此类调用只保留在此日志中，不会发送到 OpenTelemetry。",
+			"label": "后台"
+		},
 		"kind": {
 			"command": "引擎",
 			"dockerApi": "Docker 客户端",
@@ -2395,6 +2403,170 @@
 			"ok": "成功",
 			"rejected": "已拒绝",
 			"timedOut": "已超时"
+		}
+	},
+	"cleanup": {
+		"buildCache": {
+			"body": "缓存的构建步骤将被删除，因此下次构建会重新运行每个步骤。",
+			"confirm": "清除缓存",
+			"done": "已清除构建缓存",
+			"freed": "已清除构建缓存，释放了 {{size}}",
+			"title": "清除构建缓存？"
+		},
+		"containers": {
+			"body": {
+				"one": "该容器及其写入的文件将被删除。其镜像和卷会保留。",
+				"other": "这些容器及其写入的文件将被删除。其镜像和卷会保留。"
+			},
+			"confirm": {
+				"one": "删除 {{count}} 个容器",
+				"other": "删除 {{count}} 个容器"
+			},
+			"items": "已停止的容器",
+			"title": {
+				"one": "删除 {{count}} 个已停止的容器？",
+				"other": "删除 {{count}} 个已停止的容器？"
+			}
+		},
+		"done": {
+			"containers": {
+				"one": "已删除 {{count}} 个已停止的容器",
+				"other": "已删除 {{count}} 个已停止的容器"
+			},
+			"images": {
+				"one": "已删除 {{count}} 个镜像",
+				"other": "已删除 {{count}} 个镜像"
+			},
+			"networks": {
+				"one": "已删除 {{count}} 个网络",
+				"other": "已删除 {{count}} 个网络"
+			},
+			"volumes": {
+				"one": "已删除 {{count}} 个卷",
+				"other": "已删除 {{count}} 个卷"
+			}
+		},
+		"failed": {
+			"containers": "无法删除已停止的容器",
+			"danglingImages": "无法删除未标记的镜像",
+			"networks": "无法删除未使用的网络",
+			"other": "无法清除构建缓存",
+			"unusedImages": "无法删除未使用的镜像",
+			"volumes": "无法删除未使用的卷"
+		},
+		"freed": {
+			"containers": {
+				"one": "已删除 {{count}} 个已停止的容器，释放了 {{size}}",
+				"other": "已删除 {{count}} 个已停止的容器，释放了 {{size}}"
+			},
+			"images": {
+				"one": "已删除 {{count}} 个镜像，释放了 {{size}}",
+				"other": "已删除 {{count}} 个镜像，释放了 {{size}}"
+			},
+			"volumes": {
+				"one": "已删除 {{count}} 个卷，释放了 {{size}}",
+				"other": "已删除 {{count}} 个卷，释放了 {{size}}"
+			}
+		},
+		"freedLine": "已释放 {{size}}。",
+		"images": {
+			"confirm": {
+				"one": "删除 {{count}} 个镜像",
+				"other": "删除 {{count}} 个镜像"
+			},
+			"items": "镜像"
+		},
+		"keep": {
+			"cluster": "属于 Quayside 的 Kubernetes 集群，因此会保留",
+			"named": "已命名，因此会保留",
+			"pod": "属于 Pod {{pod}}，因此会保留",
+			"rollBack": "为回滚 {{reference}} 的更新而保留"
+		},
+		"networks": {
+			"body": {
+				"one": "没有任何正在运行或已停止的容器连接到该网络。",
+				"other": "没有任何正在运行或已停止的容器连接到这些网络。"
+			},
+			"confirm": {
+				"one": "删除 {{count}} 个网络",
+				"other": "删除 {{count}} 个网络"
+			},
+			"items": "网络",
+			"title": {
+				"one": "删除 {{count}} 个未使用的网络？",
+				"other": "删除 {{count}} 个未使用的网络？"
+			}
+		},
+		"none": {
+			"containers": "没有可删除的已停止容器",
+			"danglingImages": "没有可删除的未标记镜像",
+			"other": "没有可删除的未使用网络",
+			"unusedImages": "没有可删除的未使用镜像",
+			"volumes": "没有可删除的未使用卷"
+		},
+		"noneWhy": {
+			"containers": "属于 Quayside 的 Kubernetes 集群或某个 Pod 的已停止容器都会保留。",
+			"danglingImages": "容器使用的未标记镜像，以及留作回滚的版本，都会保留。",
+			"other": "有容器连接的网络以及集群的网络都会保留。",
+			"unusedImages": "已固定的镜像、容器使用的镜像以及留作回滚的版本都会保留。",
+			"volumes": "命名卷、容器使用的卷以及集群的卷都会保留。"
+		},
+		"nothingRemoved": "未删除任何内容",
+		"partial": {
+			"containers": {
+				"one": "已删除 {{removed}}/{{count}} 个已停止的容器",
+				"other": "已删除 {{removed}}/{{count}} 个已停止的容器"
+			},
+			"images": {
+				"one": "已删除 {{removed}}/{{count}} 个镜像",
+				"other": "已删除 {{removed}}/{{count}} 个镜像"
+			},
+			"networks": {
+				"one": "已删除 {{removed}}/{{count}} 个网络",
+				"other": "已删除 {{removed}}/{{count}} 个网络"
+			},
+			"volumes": {
+				"one": "已删除 {{removed}}/{{count}} 个卷",
+				"other": "已删除 {{removed}}/{{count}} 个卷"
+			}
+		},
+		"readFailed": "无法检查要删除的内容",
+		"total": "总计",
+		"untagged": {
+			"body": {
+				"one": "该镜像没有标记，也没有容器使用它。如果你需要，重新拉取或构建即可恢复它。",
+				"other": "这些镜像没有标记，也没有容器使用它们。重新拉取或构建即可恢复你需要的任何镜像。"
+			},
+			"title": {
+				"one": "删除 {{count}} 个未标记的镜像？",
+				"other": "删除 {{count}} 个未标记的镜像？"
+			}
+		},
+		"untaggedRepository": "{{repository}}（未标记 {{id}}）",
+		"unused": {
+			"body": {
+				"one": "没有任何正在运行或已停止的容器使用该镜像。你需要重新拉取或构建才能使用它。",
+				"other": "没有任何正在运行或已停止的容器使用这些镜像。你需要重新拉取或构建才能使用它们。"
+			},
+			"title": {
+				"one": "删除 {{count}} 个未使用的镜像？",
+				"other": "删除 {{count}} 个未使用的镜像？"
+			}
+		},
+		"volumes": {
+			"body": {
+				"one": "没有容器使用该匿名卷。它将连同其数据一起被删除，此操作无法撤消。",
+				"other": "没有容器使用这些匿名卷。它们将连同其数据一起被删除，此操作无法撤消。"
+			},
+			"confirm": {
+				"one": "删除 {{count}} 个卷",
+				"other": "删除 {{count}} 个卷"
+			},
+			"items": "卷",
+			"title": {
+				"one": "删除 {{count}} 个未使用的卷？",
+				"other": "删除 {{count}} 个未使用的卷？"
+			}
 		}
 	},
 	"cli": {
@@ -3823,6 +3995,10 @@
 			"updateAvailable": "{{image}}，有可用更新",
 			"updateAvailableReview": "{{reference}} 有可用更新，请查看"
 		},
+		"empty": {
+			"run": "使用此处或注册表上的镜像运行容器，或从模板启动应用。你使用 {{command}} 或 Compose 运行的容器也会显示在这里。",
+			"templates": "模板"
+		},
 		"filter": {
 			"all": "全部",
 			"running": "正在运行",
@@ -3853,6 +4029,7 @@
 			"filters": "没有与这些筛选器匹配的容器。",
 			"query": "没有与“{{query}}”匹配的容器。"
 		},
+		"noneStopped": "没有已停止的容器",
 		"pending": {
 			"kill": "正在终止…",
 			"pause": "正在暂停…",
@@ -3863,6 +4040,7 @@
 		},
 		"projectTable": "{{project}} 的容器",
 		"removeStopped": "删除已停止容器",
+		"run": "运行…",
 		"selection": {
 			"remove": "删除…",
 			"restart": "重启",
@@ -4192,6 +4370,12 @@
 			"remoteLoopback": "发布在远程主机的环回地址上，因此只有那台电脑能访问",
 			"stopped": "启动容器以打开此端口",
 			"toPort": "到容器端口"
+		},
+		"facts": {
+			"hide": "隐藏详细信息",
+			"hideTooltip": "隐藏详细信息",
+			"show": "显示详细信息",
+			"showTooltip": "显示详细信息"
 		}
 	},
 	"devContainer": {
@@ -4569,6 +4753,8 @@
 			"noUsbDevicesPlugged": "未插入任何 USB 设备",
 			"nothingChanged": "未进行任何更改",
 			"plugOneShowsHere": "插入设备后，它会在几秒钟内显示在这里。",
+			"readsSysOnChange": "插入或拔出设备时，Quayside 会立即读取 /sys；此页面显示时，还会每 {{seconds}} 秒读取一次。其他时候不会读取。上次读取用时 {{ms}} ms。",
+			"readsUsbipdOnChange": "插入或拔出设备时，Quayside 会立即读取 usbipd-win；此页面显示时，还会每 {{seconds}} 秒读取一次。其他时候不会读取。上次读取用时 {{ms}} ms。",
 			"shared": "已共享 {{name}}",
 			"sharedDevicesArentPlugged": "未插入的已共享设备",
 			"sharedNotPlugged": "已共享，未插入",
@@ -5881,6 +6067,7 @@
 		"list": {
 			"checkFailed": "无法检查引擎",
 			"foot": "每个引擎都保留自己的容器和镜像。",
+			"looking": "正在查找其他引擎…",
 			"title": "容器引擎"
 		},
 		"plate": {
@@ -5911,6 +6098,7 @@
 			"updateTo": "将 {{engine}} 更新到 {{version}}"
 		},
 		"notice": {
+			"open": "打开设置",
 			"title": "{{engine}} {{version}} 现已可用"
 		},
 		"releaseNotes": "发行说明",
@@ -6743,6 +6931,49 @@
 			"open": "打开",
 			"remove": "删除",
 			"restart": "重启"
+		},
+		"listing": {
+			"about": "关于",
+			"categories": "类别",
+			"changes": "新增功能",
+			"changesIn": "{{tag}} 中的更改",
+			"copyImage": "复制镜像名称",
+			"couldntLoadVersions": "无法加载版本",
+			"couldntRead": "无法读取此扩展的详细信息",
+			"facts": "关于此扩展",
+			"image": "镜像",
+			"links": "链接",
+			"loading": "正在读取扩展的详细信息",
+			"loadingVersions": "正在加载版本",
+			"marketplace": "市场",
+			"noChanges": "没有更改日志",
+			"noChangesBody": "其发布者未在镜像中添加更改日志。",
+			"noDetails": "没有更多详细信息",
+			"noDetailsBody": "其发布者未在镜像中添加详细描述、屏幕截图或链接。",
+			"noVersions": "没有可显示的版本",
+			"noVersionsBody": "Docker Hub 未列出此扩展的任何标记。",
+			"overview": "概述",
+			"publisher": "发布者",
+			"pulls": {
+				"=1": "{{pulls}} 次拉取",
+				"other": "{{pulls}} 次拉取"
+			},
+			"pullsExact": {
+				"=1": "{{pulls}} 次拉取",
+				"other": "{{pulls}} 次拉取"
+			},
+			"pullsRounded": {
+				"=1": "{{pulls}} 次拉取",
+				"other": "{{pulls}} 次拉取"
+			},
+			"screenshots": "屏幕截图",
+			"sdk": "扩展 SDK",
+			"source": "源代码",
+			"updated": "更新于 {{date}}",
+			"version": "版本 {{version}}",
+			"versions": "版本",
+			"viewOnHub": "在 Docker Hub 上查看",
+			"views": "扩展视图"
 		},
 		"marketplace": {
 			"couldntLoadMarketplace": "无法加载市场",
@@ -8304,6 +8535,23 @@
 			"rollBack": "回滚 {{reference}}",
 			"update": "更新 {{reference}}"
 		},
+		"leftOut": {
+			"address": "{{network}} 上的固定地址 {{address}}",
+			"groups": "附加组 {{groups}}",
+			"links": "指向 {{containers}} 的链接",
+			"mount": "{{target}} 处的 {{kind}} 挂载",
+			"pidHost": "主机的进程",
+			"publishAll": "将镜像公开的每个端口发布到随机主机端口",
+			"restartLimit": {
+				"one": "最多重启 {{count}} 次的限制",
+				"other": "最多重启 {{count}} 次的限制"
+			},
+			"sentence": "会省略：{{settings}}",
+			"tuning": "资源设置",
+			"userns": "用户命名空间模式 {{mode}}",
+			"vmFolders": "来自 WSL Containers 虚拟机的文件夹",
+			"withFlag": "{{setting}}（{{flag}}）"
+		},
 		"outcomeToast": {
 			"kept": "之前的镜像会保留到 {{date}}，以便你回滚。",
 			"recreated": "已重新创建 {{names}}。",
@@ -8369,6 +8617,17 @@
 		},
 		"updateConfirm": {
 			"action": "更新并重新创建",
+			"app": "通过 {{app}} 的应用更改",
+			"items": "将重新创建的容器",
+			"keeps": {
+				"named": "每个容器都会保留创建时的设置、网络和卷（包括匿名卷），但下方列出的内容除外。",
+				"other": "每个容器都会保留创建时的设置、网络和卷（包括匿名卷）。"
+			},
+			"keptImage": "之前的镜像会保留 7 天，以便你回滚。",
+			"lost": "它们写入卷以外的任何内容都会丢失。",
+			"refused": "继续使用当前镜像：{{reason}}",
+			"replaces": "Quayside 会拉取新镜像，然后用基于新镜像的新容器替换 {{names}}。",
+			"savePoints": "在替换每个容器之前，Quayside 会为其挂载的命名卷创建保存点，因此回滚时也能恢复数据。",
 			"title": {
 				"one": "更新 {{reference}} 并重新创建 {{count}} 个容器？",
 				"other": "更新 {{reference}} 并重新创建 {{count}} 个容器？"
@@ -8443,6 +8702,21 @@
 		"preview": {
 			"failed": "无法读取更新",
 			"retry": "重试"
+		},
+		"recreate": {
+			"all": "它会保留创建时的所有设置、网络、别名和卷（包括匿名卷）。",
+			"app": "{{app}} 的应用更改会根据 Compose 文件重新创建它，并保留其匿名卷。",
+			"lampAll": "全部保留",
+			"lampApp": "通过其应用",
+			"lampRefused": "不会重新创建",
+			"lampSome": {
+				"one": "省略 {{count}} 项设置",
+				"other": "省略 {{count}} 项设置"
+			},
+			"leftOut": "{{name}} 省略的设置",
+			"refused": "它会继续使用当前镜像：{{reason}}",
+			"some": "它会保留其设置、网络、别名和卷（包括匿名卷），但以下各项除外：",
+			"title": "将重新创建的容器"
 		},
 		"rollBack": {
 			"action": "回滚",
@@ -8620,15 +8894,18 @@
 		},
 		"check": {
 			"label": "检查更新",
+			"noneTagged": "没有可检查的已标记镜像",
 			"progress": "正在检查 {{done}}/{{total}}…",
 			"started": "正在检查…"
 		},
 		"cleanUp": {
 			"button": "清理",
 			"dangling": {
-				"menu": "删除未标记的镜像…"
+				"menu": "删除未标记的镜像…",
+				"none": "没有未标记的镜像"
 			},
 			"label": "清理镜像",
+			"none": "没有可清理的镜像",
 			"unused": {
 				"menu": "删除未使用的镜像…"
 			}
@@ -10335,6 +10612,10 @@
 				"one": "{{count}}/{{total}} 行",
 				"other": "{{count}}/{{total}} 行"
 			},
+			"skipped": {
+				"one": "已跳过 {{count}} 行以跟上进度",
+				"other": "已跳过 {{count}} 行以跟上进度"
+			},
 			"took": "查询用时 {{time}}",
 			"tookTitle": "查询运行时针对当时保留的行所用的时间",
 			"trimmed": {
@@ -10381,7 +10662,11 @@
 				"one": "+{{count}} 行",
 				"other": "+{{count}} 行"
 			},
-			"showDetails": "显示详细信息"
+			"showDetails": "显示详细信息",
+			"skipped": {
+				"one": "已跳过 {{count}} 行以跟上进度",
+				"other": "已跳过 {{count}} 行以跟上进度"
+			}
 		},
 		"rules": {
 			"count": {
@@ -13364,6 +13649,7 @@
 			"playKube": "运行 Kubernetes YAML…",
 			"pull": "拉取镜像…",
 			"pullModel": "拉取模型…",
+			"run": "运行容器…",
 			"signIn": "登录到注册表…",
 			"switchFailed": "无法切换到 {{engine}}",
 			"switchTo": "切换到 {{engine}}",
@@ -13375,12 +13661,25 @@
 		"ai": {
 			"label": "{{assist}}：{{subject}}"
 		},
+		"apps": {
+			"open": "打开 {{app}}"
+		},
 		"ask": {
 			"label": "询问 Quayside：{{question}}"
 		},
+		"cleanup": {
+			"buildCache": "清除构建缓存…",
+			"containers": "删除已停止的容器…",
+			"images": "删除未使用的镜像…",
+			"networks": "删除未使用的网络…",
+			"volumes": "删除未使用的卷…"
+		},
 		"containers": {
 			"debug": "在 {{name}} 中打开调试 Shell",
+			"logs": "查看 {{name}} 的日志",
 			"open": "打开 {{name}}",
+			"remove": "删除 {{name}}…",
+			"restart": "重启 {{name}}",
 			"start": "启动 {{name}}",
 			"startFailed": "无法启动 {{name}}",
 			"stop": "停止 {{name}}",
@@ -13409,6 +13708,7 @@
 			"extensions": "转到扩展",
 			"images": "转到镜像",
 			"kubernetes": "浏览 Kubernetes",
+			"labs": "打开 Labs",
 			"machines": "转到机器",
 			"models": "转到模型",
 			"move": "移到另一个引擎…",
@@ -13425,6 +13725,17 @@
 			"units": "转到 systemd 单元",
 			"volumes": "转到卷",
 			"windowsContainers": "转到 Windows 容器"
+		},
+		"images": {
+			"run": "运行 {{image}}…"
+		},
+		"keywords": {
+			"cleanup": "清除、清理、删除、释放空间、磁盘",
+			"labs": "实验性、预览、功能、标志",
+			"pull": "下载、提取、获取",
+			"run": "启动、新建、开始、创建",
+			"settings": "首选项、选项",
+			"storage": "磁盘、空间、释放空间、清理"
 		},
 		"kubeCluster": {
 			"start": "启动 Quayside 的集群"
@@ -13454,9 +13765,12 @@
 		"sections": {
 			"actions": "操作",
 			"ai": "AI",
+			"apps": "应用",
 			"containers": "容器",
 			"go": "转到",
+			"images": "镜像",
 			"labs": "Labs",
+			"recent": "最近使用",
 			"templates": "模板"
 		},
 		"templates": {
@@ -14448,7 +14762,7 @@
 		},
 		"filter": {
 			"label": "筛选端口",
-			"placeholder": "按端口、地址或容器筛选…"
+			"placeholder": "按端口或容器筛选…"
 		},
 		"forward": {
 			"error": "无法停止端口转发",
@@ -14685,6 +14999,10 @@
 			"label": "镜像",
 			"placeholder": "搜索，或键入完整名称，例如 ghcr.io/org/app:1.2"
 		},
+		"local": {
+			"none": "此处还没有镜像。搜索一个镜像即可拉取并运行。",
+			"title": "在 {{engine}} 上"
+		},
 		"noResults": {
 			"imagesFilters": "没有与这些筛选器匹配的镜像。",
 			"imagesQuery": "没有与“{{query}}”匹配的镜像。",
@@ -14694,6 +15012,8 @@
 			"tagsQuery": "没有与“{{query}}”匹配的标记。"
 		},
 		"pull": "拉取",
+		"pullAndRun": "拉取并运行",
+		"pullAndRunTarget": "拉取并运行 {{target}}",
 		"pullTarget": "拉取 {{target}}",
 		"result": {
 			"official": "官方",
@@ -14703,6 +15023,8 @@
 			"one": "{{term}} 的 {{count}} 个结果",
 			"other": "{{term}} 的 {{count}} 个结果"
 		},
+		"runTarget": "运行 {{target}}…",
+		"runTitle": "运行容器",
 		"showAll": "显示全部 {{count}} 个",
 		"sources": {
 			"all": "全部",
@@ -15089,6 +15411,7 @@
 	},
 	"remoteEngineParts": {
 		"add": "添加远程引擎…",
+		"checking": "正在检查",
 		"inUse": "使用中",
 		"notChecked": "未检查",
 		"switchFailed": "无法切换到 {{name}}",
@@ -15408,8 +15731,11 @@
 				"filters": "没有与这些筛选器匹配的网络。",
 				"query": "没有与“{{query}}”匹配的网络。"
 			},
+			"noneRunning": "没有正在运行的容器可作为跟踪起点",
 			"prune": {
-				"label": "删除未使用项"
+				"label": "删除未使用项",
+				"none": "没有未使用的网络",
+				"nothing": "没有可删除的未使用网络"
 			},
 			"remove": {
 				"body": "必须先断开或删除连接到它的容器。",
@@ -15514,7 +15840,9 @@
 				"query": "没有与“{{query}}”匹配的卷。"
 			},
 			"prune": {
-				"label": "删除未使用项"
+				"checking": "正在检查哪些卷在使用中…",
+				"label": "删除未使用项",
+				"none": "没有未使用的匿名卷。命名卷会保留，直到你将其删除。"
 			},
 			"row": {
 				"actions": "{{name}} 的操作",
@@ -15630,6 +15958,9 @@
 			"memoryInvalid": "请以整数 MB 为单位输入内存，至少为 6，或留空表示不限制。",
 			"none": "无限制…"
 		},
+		"more": {
+			"toggle": "更多选项"
+		},
 		"name": {
 			"label": "名称",
 			"placeholder": "留空则自动生成名称…"
@@ -15660,6 +15991,12 @@
 			"reserved": "Windows 保留了端口 {{range}}，因此任何程序都无法使用 {{port}}。请选择该范围以外的端口。",
 			"taken": "端口 {{port}} 已由 {{owner}} 发布。",
 			"twice": "端口 {{port}} 被使用了两次。"
+		},
+		"pull": {
+			"failed": "拉取未完成，因此运行容器会重新拉取镜像。活动中说明了停止的原因。",
+			"pulled": "已拉取镜像。",
+			"pulling": "正在拉取镜像。运行容器会等待拉取完成。",
+			"waiting": "正在等待拉取完成…"
 		},
 		"refused": "此引擎上没有该镜像，且 Quayside 不会从该来源拉取它。",
 		"restart": {
@@ -15904,7 +16241,8 @@
 		},
 		"events": {
 			"label": "{{name}} 中发生的事件，最新的在前",
-			"none": "没有匹配的事件。"
+			"none": "没有匹配的事件。",
+			"noneInRange": "所选时间内没有匹配的事件。"
 		},
 		"export": {
 			"failed": "未保存飞行记录",
@@ -15935,10 +16273,33 @@
 			"label": "从 {{from}} 到 {{to}}：{{summary}}。"
 		},
 		"loading": "正在读取飞行记录",
+		"pick": {
+			"at": "于 {{time}}",
+			"clear": "清除所选时间",
+			"live": "跳转到实时",
+			"liveNew": {
+				"one": "跳转到实时（{{count}} 个新事件）",
+				"other": "跳转到实时（{{count}} 个新事件）"
+			},
+			"range": "{{from}} 到 {{to}}"
+		},
 		"recording": {
 			"off": "未在记录：它未运行",
 			"on": "正在记录",
 			"starting": "正在开始记录"
+		},
+		"scrub": {
+			"at": "{{time}}，{{who}}：{{what}}",
+			"hint": "按向左键或向右键可移到前一个或后一个事件，同时按住 Shift 则移动 {{seconds}} 秒；按 Home 或 End 可转到第一个或最新的事件。按 Enter 开始选取一段时间，移动后再次按 Enter 即可结束。按 Escape 可重新跟踪记录器。",
+			"label": "记录中的时刻",
+			"live": "正在跟踪记录器，最新时间为 {{time}}",
+			"range": {
+				"one": "{{from}} 到 {{to}}，{{count}} 个事件",
+				"other": "{{from}} 到 {{to}}，{{count}} 个事件"
+			},
+			"readout": "{{time}} · {{use}}",
+			"saidLive": "正在重新跟踪记录器。",
+			"saidStart": "时间段从 {{time}} 开始。移动后按 Enter 结束。"
 		},
 		"search": {
 			"label": "筛选事件",
@@ -15966,7 +16327,8 @@
 				"one": "{{count}} 个请求，{{refused}} 个被拒绝",
 				"other": "{{count}} 个请求，{{refused}} 个被拒绝"
 			}
-		}
+		},
+		"truncatedSettings": "此处仅显示最新的 {{limit}} 个事件。可在设置 > 开发者工具 > 沙盒中显示更多事件，或导出记录以获取全部事件。"
 	},
 	"sandboxParts": {
 		"egress": {
@@ -17638,6 +18000,43 @@
 			},
 			"title": "引擎资源"
 		},
+		"sandboxes": {
+			"eventsShown": {
+				"hint": "该选项卡加载并在其泳道中显示的记录最新事件数量。导出文件始终包含所有事件。",
+				"kept": "最新",
+				"keywords": "沙盒 飞行记录器 事件 显示 列表 泳道 时间线 拖动",
+				"label": "飞行记录器选项卡上的事件",
+				"preset": {
+					"one": "{{count}} 个事件",
+					"other": "{{count}} 个事件"
+				},
+				"unit": "个事件"
+			},
+			"recordSize": {
+				"hint": "每个沙盒的飞行记录最多可增长到的大小。记录写满后，最旧的事件会被删除，直到只剩一半，因此记录越大，可追溯的时间越早。调小此大小会裁剪已超过该大小的记录。",
+				"kept": "最多",
+				"keywords": "沙盒 飞行记录器 记录 大小 磁盘 历史记录 保留期 mb",
+				"label": "飞行记录大小",
+				"preset": "{{count}} MB",
+				"unit": "MB"
+			},
+			"step": {
+				"by": "每次移动",
+				"hint": "在飞行记录器的泳道上按 Shift+向左键和 Shift+向右键时播放头移动的距离。单独按向左键或向右键则移动一个事件。",
+				"keywords": "沙盒 飞行记录器 播放头 拖动 键盘 步长 秒 shift 方向键",
+				"label": "播放头步长",
+				"minutes": {
+					"one": "{{count}} 分钟",
+					"other": "{{count}} 分钟"
+				},
+				"seconds": {
+					"one": "{{count}} 秒",
+					"other": "{{count}} 秒"
+				},
+				"unit": "秒"
+			},
+			"title": "沙盒"
+		},
 		"savePoints": {
 			"automatic": {
 				"hint": "在应用更改、镜像更新或代理重新创建使用卷的容器之前，Quayside 会先复制该卷。届时会显示通知，并提供还原操作。",
@@ -18138,6 +18537,7 @@
 				"other": "{{count}} 个缓存条目"
 			},
 			"label": "构建缓存",
+			"nothing": "构建缓存已为空",
 			"prune": "清除缓存"
 		},
 		"containers": {
@@ -18147,6 +18547,7 @@
 				"other": "{{count}} 个容器"
 			},
 			"label": "容器",
+			"nothing": "没有可删除的已停止容器",
 			"prune": "删除已停止项"
 		},
 		"diskFile": {
@@ -18166,6 +18567,7 @@
 				"other": "{{count}} 个镜像"
 			},
 			"label": "镜像",
+			"nothing": "没有可删除的未使用镜像",
 			"prune": "删除未使用项"
 		},
 		"loading": "正在计算磁盘使用量",
@@ -18190,6 +18592,7 @@
 				"other": "{{count}} 个卷"
 			},
 			"label": "卷",
+			"nothing": "没有可删除的未使用匿名卷",
 			"prune": "删除未使用项"
 		},
 		"wsl": {
@@ -18218,6 +18621,7 @@
 		},
 		"facts": {
 			"download": "下载其镜像",
+			"downloadNewer": "如果 {{engine}} 上没有，则会下载它",
 			"downloadSize": "下载约 {{size}}",
 			"downloaded": "其镜像已存在",
 			"engine": "在 {{engine}} 上"
@@ -18285,7 +18689,14 @@
 			"slowStart": "某些镜像首次启动需要更长时间。其日志会显示进展。",
 			"where": "{{engine}} 上的 {{template}}"
 		},
-		"tryAgain": "重试"
+		"tryAgain": "重试",
+		"version": {
+			"label": "版本",
+			"majorWarning": "新的主版本可能会更改 {{name}} 预期的端口、设置或数据。Quayside 测试过的是 {{tested}}。",
+			"newer": "较新的版本，Quayside 尚未针对此模板测试过。",
+			"newerMajor": "较新的主版本，Quayside 尚未针对此模板测试过。",
+			"tested": "Quayside 针对此模板测试过的版本。"
+		}
 	},
 	"templateParts": {
 		"connection": {
@@ -18435,6 +18846,18 @@
 					"other": "{{label}}，{{count}} 个模板"
 				}
 			},
+			"newer": {
+				"check": "检查较新版本",
+				"checking": "正在检查…",
+				"error": "Quayside 无法检查较新版本：{{message}}",
+				"failed": "Quayside 无法访问 {{templates}} 的注册表。",
+				"found": {
+					"one": "{{count}} 个模板有较新版本。",
+					"other": "{{count}} 个模板有较新版本。"
+				},
+				"none": "所有模板都在使用其最新版本。",
+				"offline": "Quayside 无法访问注册表。请检查此电脑的网络连接，然后重试。"
+			},
 			"noResults": {
 				"filters": "没有与这些筛选器匹配的模板：{{filters}}。",
 				"query": "没有与“{{query}}”匹配的模板。",
@@ -18460,6 +18883,8 @@
 				"launch": "启动…",
 				"launchLabel": "启动 {{name}}…",
 				"launched": "已启动 {{count}} 个",
+				"newer": "{{tag}} 可用",
+				"newerHint": "Quayside 测试过的是 {{current}}。启动时可选择 {{newer}}。",
 				"sizeHint": "将下载到此电脑的大小，未扣除已有的内容"
 			},
 			"sort": {
