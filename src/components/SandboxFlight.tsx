@@ -5,15 +5,20 @@ import { useMemo, useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import type { Sandbox } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { formatBytes, pluralize } from "../lib/format";
+import { formatBytes } from "../lib/format";
+import { t, useT } from "../lib/i18n";
+import { formatLocale } from "../lib/locale";
 import { eventText, laneMarks, LANES, laneOf, sandboxApi, useSandboxFlight, type FlightEvent, type FlightSummary, type Lane } from "../lib/sandboxes";
 import { Lamp, type LampSpec } from "./status";
 import { Banner, Button, EmptyState, SearchFilter, Segmented, SkeletonRows } from "./ui";
 
 const VIRTUAL_PAST = 200;
+/** The most events the backend sends (FLIGHT_PAGE in src-tauri/src/sandbox/mod.rs); the exports have every one. */
+const SHOWN_EVENTS = 2000;
 
-const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
-const shortTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const time = (ms: number) => new Date(ms).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit", second: "2-digit" });
+const shortTime = (ms: number) => new Date(ms).toLocaleTimeString(formatLocale(), { hour: "numeric", minute: "2-digit" });
+const tenths = (n: number) => new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n);
 
 function kindIcon(e: FlightEvent) {
   switch (e.kind) {
@@ -34,24 +39,33 @@ function kindIcon(e: FlightEvent) {
 
 /** A lamp for the rows that went wrong; the rest need none. */
 function eventLamp(e: FlightEvent): LampSpec | null {
-  if (e.kind === "command") return e.exitCode === 0 ? { tone: "ok", label: "Exit 0", icon: CircleCheck } : { tone: "danger", label: e.exitCode === null ? "Didn't finish" : `Exit ${e.exitCode}`, icon: CircleX };
-  if (e.kind === "egress" && !e.allowed) return { tone: "warn", label: "Refused", icon: TriangleExclamationPoint };
-  if (e.kind === "tool" && !e.ok) return { tone: "danger", label: "Failed", icon: CircleX };
+  if (e.kind === "command") {
+    if (e.exitCode === 0) return { tone: "ok", label: t("sandboxFlight.lamp.exit", "Exit {{code}}", { code: "0" }), icon: CircleCheck };
+    return { tone: "danger", label: e.exitCode === null ? t("sandboxFlight.lamp.unfinished", "Didn't finish") : t("sandboxFlight.lamp.exit", "Exit {{code}}", { code: String(e.exitCode) }), icon: CircleX };
+  }
+  if (e.kind === "egress" && !e.allowed) return { tone: "warn", label: t("sandboxFlight.lamp.refused", "Refused"), icon: TriangleExclamationPoint };
+  if (e.kind === "tool" && !e.ok) return { tone: "danger", label: t("sandboxFlight.lamp.failed", "Failed"), icon: CircleX };
   return null;
 }
 
+/** "12 commands (1 failed) · 40 requests, 2 refused · 3 file changes · peak CPU 38%", each part a message of its own. */
 function summaryLine(s: FlightSummary): string {
   const parts = [
-    `${pluralize(s.commands, "command")}${s.failedCommands ? ` (${s.failedCommands} failed)` : ""}`,
-    `${pluralize(s.requests, "request")}${s.denied ? `, ${s.denied} refused` : ""}`,
-    `${pluralize(s.filesChanged, "file change")}`,
+    s.failedCommands
+      ? t("sandboxFlight.summary.commandsFailed", { one: "{{count}} command ({{failed}} failed)", other: "{{count}} commands ({{failed}} failed)" }, { count: s.commands, failed: s.failedCommands })
+      : t("sandboxFlight.summary.commands", { one: "{{count}} command", other: "{{count}} commands" }, { count: s.commands }),
+    s.denied
+      ? t("sandboxFlight.summary.requestsRefused", { one: "{{count}} request, {{refused}} refused", other: "{{count}} requests, {{refused}} refused" }, { count: s.requests, refused: s.denied })
+      : t("sandboxFlight.summary.requests", { one: "{{count}} request", other: "{{count}} requests" }, { count: s.requests }),
+    t("sandboxFlight.summary.fileChanges", { one: "{{count}} file change", other: "{{count}} file changes" }, { count: s.filesChanged }),
   ];
-  if (s.peakCpuPct != null) parts.push(`peak CPU ${Math.round(s.peakCpuPct)}%`);
+  if (s.peakCpuPct != null) parts.push(t("sandboxFlight.summary.peakCpu", "peak CPU {{percent}}%", { percent: Math.round(s.peakCpuPct) }));
   return parts.join(" · ");
 }
 
 /** The record on four lanes, one mark per event across its time; refused requests and failed commands stand as bars. */
 function Swimlanes({ events, summary }: { events: FlightEvent[]; summary: FlightSummary }) {
+  const t = useT();
   const from = events[0]?.atMs ?? 0;
   const to = events.at(-1)?.atMs ?? from;
   const marks = useMemo(() => laneMarks(events, from, to), [events, from, to]);
@@ -59,7 +73,7 @@ function Swimlanes({ events, summary }: { events: FlightEvent[]; summary: Flight
   const peak = Math.max(100, ...samples.map((s) => s.cpuPct));
   const span = Math.max(1, to - from);
   const cpu = samples.map((s) => `${(((s.atMs - from) / span) * 1000).toFixed(1)},${(30 - (s.cpuPct / peak) * 28).toFixed(1)}`).join(" ");
-  const label = `From ${shortTime(from)} to ${shortTime(to)}: ${summaryLine(summary)}.`;
+  const label = t("sandboxFlight.lanes.label", "From {{from}} to {{to}}: {{summary}}.", { from: shortTime(from), to: shortTime(to), summary: summaryLine(summary) });
   return (
     <figure className="flight-lanes" aria-label={label}>
       {LANES.map((lane) => (
@@ -89,21 +103,22 @@ function Swimlanes({ events, summary }: { events: FlightEvent[]; summary: Flight
 }
 
 function Hosts({ summary }: { summary: FlightSummary }) {
+  const t = useT();
   if (!summary.hosts.length) return null;
   return (
     <div className="flight-hosts">
-      <table className="kv flight-hosts-table" aria-label="Hosts it reached through its gateway">
+      <table className="kv flight-hosts-table" aria-label={t("sandboxFlight.hosts.label", "Hosts it reached through its gateway")}>
         <thead>
           <tr>
-            <th scope="col">Host</th>
+            <th scope="col">{t("sandboxFlight.hosts.host", "Host")}</th>
             <th scope="col" className="num">
-              Requests
+              {t("sandboxFlight.hosts.requests", "Requests")}
             </th>
             <th scope="col" className="num">
-              Refused
+              {t("sandboxFlight.hosts.refused", "Refused")}
             </th>
             <th scope="col" className="num">
-              Data
+              {t("sandboxFlight.hosts.data", "Data")}
             </th>
           </tr>
         </thead>
@@ -125,6 +140,7 @@ function Hosts({ summary }: { summary: FlightSummary }) {
 }
 
 function EventRow({ e, open, onToggle }: { e: FlightEvent; open: boolean; onToggle: () => void }) {
+  useT();
   const Icon = kindIcon(e);
   const { who, what } = eventText(e);
   const lamp = eventLamp(e);
@@ -138,7 +154,7 @@ function EventRow({ e, open, onToggle }: { e: FlightEvent; open: boolean; onTogg
         {what}
       </span>
       {lamp && <Lamp spec={lamp} />}
-      {e.kind === "command" && <span className="subtle num">{e.durationMs < 1000 ? `${e.durationMs} ms` : `${(e.durationMs / 1000).toFixed(1)} s`}</span>}
+      {e.kind === "command" && <span className="subtle num">{e.durationMs < 1000 ? `${e.durationMs} ms` : `${tenths(e.durationMs / 1000)} s`}</span>}
       {detail && <ChevronRight size={14} className="step-chevron" aria-hidden="true" />}
     </>
   );
@@ -160,8 +176,23 @@ function EventRow({ e, open, onToggle }: { e: FlightEvent; open: boolean; onTogg
   );
 }
 
-/** A row's identity that survives new events arriving above it. */
-const keyOf = (e: FlightEvent) => `${e.atMs}|${e.kind}|${eventText(e).what}`;
+/** A row's identity that survives new events arriving above it, and a change of language. */
+function keyOf(e: FlightEvent): string {
+  switch (e.kind) {
+    case "command":
+      return `${e.atMs}|command|${e.command}`;
+    case "tool":
+      return `${e.atMs}|tool|${e.by}|${e.tool}`;
+    case "egress":
+      return `${e.atMs}|egress|${e.host}:${e.port ?? ""}|${e.allowed}|${e.bytes}`;
+    case "files":
+      return `${e.atMs}|files|${e.folder}|${e.created}|${e.changed}|${e.removed}`;
+    case "sample":
+      return `${e.atMs}|sample`;
+    case "note":
+      return `${e.atMs}|note|${e.text}`;
+  }
+}
 
 function Events({ events, label }: { events: FlightEvent[]; label: string }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -200,16 +231,16 @@ function Events({ events, label }: { events: FlightEvent[]; label: string }) {
   );
 }
 
-const FILTERS: { id: "all" | Lane; label: string }[] = [{ id: "all", label: "All" }, ...LANES.map((l) => ({ id: l.id, label: l.id === "use" ? "Use" : l.label }))];
-
 /** A sandbox's flight record: what ran, what it reached, what changed and what it used, live while it runs. */
 export function FlightRecorder({ sandbox }: { sandbox: Pick<Sandbox, "id" | "name" | "status"> }) {
+  const t = useT();
   const flight = useSandboxFlight(sandbox.id);
   const { notify } = useActivity();
   const [filter, setFilter] = useState<"all" | Lane>("all");
   const [query, setQuery] = useState("");
   const record = flight.data;
   const events = record?.events ?? [];
+  // The search reads each row as it shows, so it follows a change of language.
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return events
@@ -220,30 +251,39 @@ export function FlightRecorder({ sandbox }: { sandbox: Pick<Sandbox, "id" | "nam
         return `${who} ${what}`.toLowerCase().includes(q);
       })
       .reverse();
-  }, [events, filter, query]);
+  }, [events, filter, query, t]);
+  const filters: { id: "all" | Lane; label: string }[] = [
+    { id: "all", label: t("sandboxFlight.filter.all", "All") },
+    ...LANES.map((l) => ({ id: l.id, label: l.id === "use" ? t("sandboxFlight.filter.use", "Use") : l.label })),
+  ];
 
   const exportAs = async (format: "json" | "markdown") => {
     const ext = format === "json" ? "json" : "md";
-    const path = await save({ title: `Export ${sandbox.name}'s flight record`, defaultPath: `${sandbox.name}-flight-record.${ext}`, filters: [{ name: format === "json" ? "JSON" : "Markdown", extensions: [ext] }] });
+    const path = await save({
+      title: t("sandboxFlight.export.title", "Export {{name}}'s flight record", { name: sandbox.name }),
+      defaultPath: `${sandbox.name}-flight-record.${ext}`,
+      // i18n-ignore: the formats' names
+      filters: [{ name: format === "json" ? "JSON" : "Markdown", extensions: [ext] }],
+    });
     if (!path) return;
     try {
       await sandboxApi.flightExport(sandbox.id, format, path);
-      notify({ tone: "ok", title: `Saved ${sandbox.name}'s flight record`, description: path }, "success");
+      notify({ tone: "ok", title: t("sandboxFlight.export.saved", "Saved {{name}}'s flight record", { name: sandbox.name }), description: path }, "success");
     } catch (e) {
-      notify({ tone: "danger", title: "The flight record wasn't saved", description: (e as { message: string }).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxFlight.export.failed", "The flight record wasn't saved"), description: (e as { message: string }).message }, "failure");
     }
   };
 
-  if (flight.isPending) return <SkeletonRows rows={4} label="Reading the flight record" />;
+  if (flight.isPending) return <SkeletonRows rows={4} label={t("sandboxFlight.loading", "Reading the flight record")} />;
   if (flight.error) {
     return (
       <Banner
         tone="danger"
         icon={TriangleExclamationPoint}
-        title="Couldn't read the flight record"
+        title={t("sandboxFlight.error.title", "Couldn't read the flight record")}
         actions={
           <Button size="sm" isPending={flight.isRefetching} onPress={() => void flight.refetch()}>
-            Try Again
+            {t("sandboxFlight.error.retry", "Try Again")}
           </Button>
         }
       >
@@ -252,8 +292,12 @@ export function FlightRecorder({ sandbox }: { sandbox: Pick<Sandbox, "id" | "nam
     );
   }
   const recording: LampSpec = record?.recording
-    ? { tone: "ok", label: "Recording", icon: CircleDot }
-    : { tone: "idle", label: sandbox.status === "running" ? "Starting to record" : "Not recording: it isn't running", icon: CircleDashed };
+    ? { tone: "ok", label: t("sandboxFlight.recording.on", "Recording"), icon: CircleDot }
+    : {
+        tone: "idle",
+        label: sandbox.status === "running" ? t("sandboxFlight.recording.starting", "Starting to record") : t("sandboxFlight.recording.off", "Not recording: it isn't running"),
+        icon: CircleDashed,
+      };
   const summary = record!.summary;
   return (
     <div className="flight">
@@ -268,29 +312,33 @@ export function FlightRecorder({ sandbox }: { sandbox: Pick<Sandbox, "id" | "nam
         <span className="flight-summary">{summaryLine(summary)}</span>
         <span className="toolbar-spacer" />
         <Button size="sm" icon={FileDown} isDisabled={!events.length} onPress={() => void exportAs("markdown")}>
-          Export Markdown…
+          {t("sandboxFlight.export.markdown", "Export Markdown…")}
         </Button>
         <Button size="sm" icon={Braces} isDisabled={!events.length} onPress={() => void exportAs("json")}>
-          Export JSON…
+          {t("sandboxFlight.export.json", "Export JSON…")}
         </Button>
       </div>
       {!events.length ? (
-        <EmptyState title="Nothing recorded yet">
-          While {sandbox.name} runs, its flight recorder keeps the commands run in it, every request through its egress gateway, files changed in its writable folders, and its CPU and memory.
+        <EmptyState title={t("sandboxFlight.empty.title", "Nothing recorded yet")}>
+          {t(
+            "sandboxFlight.empty.body",
+            "While {{name}} runs, its flight recorder keeps the commands run in it, every request through its egress gateway, files changed in its writable folders, and its CPU and memory.",
+            { name: sandbox.name },
+          )}
         </EmptyState>
       ) : (
         <>
           <Swimlanes events={events} summary={summary} />
           <Hosts summary={summary} />
-          {record!.truncated && <p className="setting-hint">Only the newest 2,000 events show here. The exports have them all.</p>}
+          {record!.truncated && <p className="setting-hint">{t("sandboxFlight.truncated", "Only the newest {{limit}} events show here. The exports have them all.", { limit: SHOWN_EVENTS })}</p>}
           <div className="flight-list-bar">
-            <Segmented<"all" | Lane> label="Show" value={filter} onChange={setFilter} options={FILTERS} />
-            <SearchFilter value={query} onChange={setQuery} label="Filter events" placeholder="Filter events…" />
+            <Segmented<"all" | Lane> label={t("sandboxFlight.filter.label", "Show")} value={filter} onChange={setFilter} options={filters} />
+            <SearchFilter value={query} onChange={setQuery} label={t("sandboxFlight.search.label", "Filter events")} placeholder={t("sandboxFlight.search.placeholder", "Filter events…")} />
           </div>
           {shown.length ? (
-            <Events events={shown} label={`What happened in ${sandbox.name}, newest first`} />
+            <Events events={shown} label={t("sandboxFlight.events.label", "What happened in {{name}}, newest first", { name: sandbox.name })} />
           ) : (
-            <p className="summary-empty">No events match.</p>
+            <p className="summary-empty">{t("sandboxFlight.events.none", "No events match.")}</p>
           )}
         </>
       )}
