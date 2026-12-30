@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { t as translate, useT, type Translate } from "../lib/i18n";
 import { useAskBeforeSwitch } from "../lib/portability";
 import {
   closeAddRemote,
@@ -25,11 +26,13 @@ const AddRemoteEngineDialog = lazy(() => import("./AddRemoteEngine"));
 
 /** The REMOTE stencil chip, painted on whatever stands for an engine on another computer. */
 export function RemoteChip() {
-  return <span className="labs-chip stencil remote-chip">Remote</span>;
+  const t = useT();
+  return <span className="labs-chip stencil remote-chip">{t("engines.plate.remote", "Remote")}</span>;
 }
 
 /** The round trip to a remote engine's host as a lamp, with the full sentence on hover. */
 export function LatencyLamp({ name, latency, size = 10 }: { name: string; latency: Latency | null | undefined; size?: number }) {
+  useT();
   return (
     <span className="remote-latency" title={latencySentence(name, latency)}>
       <Lamp spec={latencyLamp(latency)} size={size} />
@@ -39,6 +42,7 @@ export function LatencyLamp({ name, latency, size = 10 }: { name: string; latenc
 
 /** The status bar's REMOTE chip: where the engine in use is, and how far away. */
 export function RemoteStatus() {
+  useT();
   const { remote, remotes } = useEngine();
   if (!remote) return null;
   const view = remotes.find((r) => r.id === remote.id);
@@ -52,8 +56,8 @@ export function RemoteStatus() {
 }
 
 /** A remote engine's lamp: its state once read, or "Not checked" before then. */
-export function remoteStateLamp(view: RemoteView, isCurrent: boolean, connected: boolean): LampSpec {
-  if (view.checkedMs == null && !isCurrent && view.info.state.kind !== "ready") return { tone: "idle", label: "Not checked", icon: CircleDashed };
+export function remoteStateLamp(view: RemoteView, isCurrent: boolean, connected: boolean, t: Translate = translate): LampSpec {
+  if (view.checkedMs == null && !isCurrent && view.info.state.kind !== "ready") return { tone: "idle", label: t("remoteEngineParts.notChecked", "Not checked"), icon: CircleDashed };
   return engineLamp(view.info.state, isCurrent ? connected : true);
 }
 
@@ -89,6 +93,7 @@ export function useRemoteCheck(enabled: boolean) {
 
 /** Switches to a remote engine, saying why when it doesn't answer. An app with something the engine refuses gets a say first. */
 export function useUseRemote(onDone?: () => void) {
+  const t = useT();
   const { selectRemote } = useEngine();
   const { notify } = useActivity();
   const askBeforeSwitch = useAskBeforeSwitch();
@@ -102,7 +107,7 @@ export function useUseRemote(onDone?: () => void) {
       onDone?.();
     } catch (e) {
       const error = e as { message: string; detail?: string | null };
-      notify({ tone: "danger", title: `Couldn't switch to ${view.name}`, description: error.detail ?? error.message }, "failure");
+      notify({ tone: "danger", title: t("remoteEngineParts.switchFailed", "Couldn't switch to {{name}}", { name: view.name }), description: error.detail ?? error.message }, "failure");
     } finally {
       setPending(null);
     }
@@ -112,7 +117,8 @@ export function useUseRemote(onDone?: () => void) {
 
 /** One remote engine in the switcher: the whole card is its next step, like a local engine's. */
 function RemoteCard({ view, isCurrent, connected, pending, onUse }: { view: RemoteView; isCurrent: boolean; connected: boolean; pending: boolean; onUse: () => void }) {
-  const lamp = remoteStateLamp(view, isCurrent, connected);
+  const t = useT();
+  const lamp = remoteStateLamp(view, isCurrent, connected, t);
   const ready = view.info.state.kind === "ready";
   const sentence = remoteSentence(view);
   const body = (
@@ -137,7 +143,7 @@ function RemoteCard({ view, isCurrent, connected, pending, onUse }: { view: Remo
       <li className="engine-card2" data-current="" data-ready="" data-remote={view.id}>
         {body}
         <span className="engine-card2-action engine-card2-inuse">
-          <Check size={14} aria-hidden="true" /> In use
+          <Check size={14} aria-hidden="true" /> {t("remoteEngineParts.inUse", "In use")}
         </span>
       </li>
     );
@@ -148,7 +154,7 @@ function RemoteCard({ view, isCurrent, connected, pending, onUse }: { view: Remo
         {body}
         <span className="engine-card2-action btn btn-sm" data-primary={ready || undefined}>
           {pending ? <LoaderCircle size={14} className="pull-spinner" aria-hidden="true" /> : null}
-          Use
+          {t("remoteEngineParts.use", "Use")}
         </span>
       </AriaButton>
     </li>
@@ -157,6 +163,7 @@ function RemoteCard({ view, isCurrent, connected, pending, onUse }: { view: Remo
 
 /** The switcher's remote engines, under the local ones, read when the list opens. */
 export function RemoteEngineCards({ onDone }: { onDone: () => void }) {
+  const t = useT();
   const { remotes, remote, connected } = useEngine();
   const { pending, use } = useUseRemote(onDone);
   useRemoteCheck(remotes.length > 0);
@@ -164,7 +171,7 @@ export function RemoteEngineCards({ onDone }: { onDone: () => void }) {
   return (
     <>
       <h3 className="engine-list-title remote-list-title" id="remote-engines-title">
-        Remote engines
+        {t("remoteEngineParts.title", "Remote engines")}
       </h3>
       <ul className="engine-cards-list" aria-labelledby="remote-engines-title">
         {remotes.map((view) => (
@@ -177,6 +184,7 @@ export function RemoteEngineCards({ onDone }: { onDone: () => void }) {
 
 /** The Add Remote Engine button, for the switcher's foot, Settings and the Welcome page. */
 export function AddRemoteButton({ onPress, variant = "quiet", size = "sm" }: { onPress?: () => void; variant?: "quiet" | "default"; size?: "sm" | "md" }) {
+  const t = useT();
   return (
     <Button
       size={size}
@@ -187,13 +195,14 @@ export function AddRemoteButton({ onPress, variant = "quiet", size = "sm" }: { o
         openAddRemote();
       }}
     >
-      Add Remote Engine…
+      {t("remoteEngineParts.add", "Add Remote Engine…")}
     </Button>
   );
 }
 
 /** The Welcome page's remote engines: with no engine here, one on another computer still works. */
 export function WelcomeRemotes() {
+  const t = useT();
   const { remotes } = useEngine();
   const { pending, use } = useUseRemote();
   const checking = useRemoteCheck(remotes.length > 0);
@@ -201,7 +210,7 @@ export function WelcomeRemotes() {
   return (
     <section className="welcome-remotes" aria-labelledby="welcome-remotes-title">
       <h2 id="welcome-remotes-title" className="welcome-remotes-title">
-        Remote engines
+        {t("remoteEngineParts.title", "Remote engines")}
       </h2>
       <ul className="engine-cards-list" aria-busy={checking || undefined}>
         {remotes.map((view) => (

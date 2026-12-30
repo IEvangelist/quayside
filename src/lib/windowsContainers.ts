@@ -9,6 +9,7 @@ import { Ban, Circle, CircleCheck, CircleDashed, CircleX, Layers, RotateCw, Tria
 import type { LampSpec } from "../components/status";
 import { call, type EngineKind } from "./api";
 import { isOn, useFeatures } from "./features";
+import { t } from "./i18n";
 import { platform } from "./platform";
 import type { Fit } from "./windowsFit";
 
@@ -167,9 +168,9 @@ export { buildFromTag, buildOf, fit, releaseName, tagFit, type Fit } from "./win
 
 /** A fit's chip, in a word or two, as the Lamp Rule wants: what it means, not only a color. */
 export function fitWord(f: Fit, hypervOn: boolean): string {
-  if (f === "process") return "Runs here";
-  if (f === "hyperv") return hypervOn ? "Hyper-V only" : "Needs Hyper-V";
-  return "Won't run here";
+  if (f === "process") return t("windowsContainers.fitWord.runsHere", "Runs here");
+  if (f === "hyperv") return hypervOn ? t("windowsContainers.fitWord.hypervOnly", "Hyper-V only") : t("windowsContainers.fitWord.needsHyperv", "Needs Hyper-V");
+  return t("windowsContainers.fitWord.wontRun", "Won't run here");
 }
 
 export function fitLamp(f: Fit, hypervOn: boolean): LampSpec {
@@ -183,18 +184,18 @@ export function fitLamp(f: Fit, hypervOn: boolean): LampSpec {
 export function verdictLamp(v: SetupVerdict): LampSpec {
   switch (v.kind) {
     case "ready":
-      return { tone: "ok", label: "Running", icon: Circle, filled: true };
+      return { tone: "ok", label: t("windowsContainers.verdictLamp.running", "Running"), icon: Circle, filled: true };
     case "stopped":
-      return { tone: "idle", label: "Stopped", icon: Circle };
+      return { tone: "idle", label: t("windowsContainers.verdictLamp.stopped", "Stopped"), icon: Circle };
     case "setup":
-      return { tone: "warn", label: "Not set up", icon: CircleDashed };
+      return { tone: "warn", label: t("windowsContainers.verdictLamp.notSetUp", "Not set up"), icon: CircleDashed };
     case "restart":
-      return { tone: "warn", label: "Restart needed", icon: RotateCw };
+      return { tone: "warn", label: t("windowsContainers.verdictLamp.restartNeeded", "Restart needed"), icon: RotateCw };
     case "broken":
     case "held":
-      return { tone: "danger", label: "Can't be used", icon: CircleX };
+      return { tone: "danger", label: t("windowsContainers.verdictLamp.broken", "Can't be used"), icon: CircleX };
     case "blocked":
-      return { tone: "idle", label: "Not available", icon: Ban };
+      return { tone: "idle", label: t("windowsContainers.verdictLamp.notAvailable", "Not available"), icon: Ban };
   }
 }
 
@@ -202,13 +203,13 @@ export function verdictLamp(v: SetupVerdict): LampSpec {
 export function verdictSentence(v: SetupVerdict): string {
   switch (v.kind) {
     case "ready":
-      return `Docker's Windows engine ${v.version} is running. Windows containers run beside your Linux engine.`;
+      return t("windowsContainers.verdictSentence.ready", "Docker's Windows engine {{version}} is running. Windows containers run beside your Linux engine.", { version: v.version });
     case "stopped":
-      return "Set up. Its service is stopped, and Quayside starts it when you use Windows containers.";
+      return t("windowsContainers.verdictSentence.stopped", "Set up. Its service is stopped, and Quayside starts it when you use Windows containers.");
     case "setup":
-      return "Set Up makes the changes below, behind one administrator prompt from Windows.";
+      return t("windowsContainers.verdictSentence.setup", "Set Up makes the changes below, behind one administrator prompt from Windows.");
     case "restart":
-      return "Restart Windows to finish turning on its Containers feature. After that, using Windows containers starts the engine.";
+      return t("windowsContainers.verdictSentence.restart", "Restart Windows to finish turning on its Containers feature. After that, using Windows containers starts the engine.");
     case "broken":
     case "held":
     case "blocked":

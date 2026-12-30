@@ -26,6 +26,7 @@ import {
 import { useActivity } from "../lib/activity";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useEngine } from "../lib/engine";
+import { useT, type Translate } from "../lib/i18n";
 import { platform } from "../lib/platform";
 import { REMOTE_KEY, remoteApi, useRemoteOverview, type KeyFile, type RemoteKind, type RemoteOverview, type RemoteReport, type RemoteView } from "../lib/remoteEngines";
 import {
@@ -47,32 +48,35 @@ import { StepRow } from "./NetDiag";
 import { Snippet } from "./Snippet";
 import { Banner, Button } from "./ui";
 
+// i18n-ignore-start: product names, the same in every language.
 const KINDS: { id: RemoteKind; label: string }[] = [
   { id: "docker", label: "Docker Engine" },
   { id: "podman", label: "Podman" },
 ];
+// i18n-ignore-end
 
-const ABOUT: Record<RemoteKind, string> = {
-  docker: "Quayside drives it with this computer's docker CLI over SSH, and makes a Docker context so your terminal can use it too.",
-  podman: "Quayside runs Podman's commands on the host over SSH, and adds a Podman connection for your terminal when this computer has Podman.",
-};
+const kindAbout = (t: Translate): Record<RemoteKind, string> => ({
+  docker: t("addRemoteEngine.kind.dockerAbout", "Quayside drives it with this computer's docker CLI over SSH, and makes a Docker context so your terminal can use it too."),
+  podman: t("addRemoteEngine.kind.podmanAbout", "Quayside runs Podman's commands on the host over SSH, and adds a Podman connection for your terminal when this computer has Podman."),
+});
 
-const AUTH: { id: RemoteForm["auth"]; label: string }[] = [
-  { id: "agent", label: "SSH agent" },
-  { id: "key", label: "Key file" },
+const authOptions = (t: Translate): { id: RemoteForm["auth"]; label: string }[] => [
+  { id: "agent", label: t("addRemoteEngine.auth.agent", "SSH agent") },
+  { id: "key", label: t("addRemoteEngine.auth.key", "Key file") },
 ];
 
-const verdictLook = {
-  pass: { tone: "ok", icon: CircleCheck, word: "Ready" },
-  warn: { tone: "warn", icon: TriangleExclamationPoint, word: "Works, with a warning" },
-  fail: { tone: "danger", icon: CircleX, word: "Can't connect" },
-  skipped: { tone: "info", icon: Square, word: "Stopped" },
-} as const;
+const verdictLook = (t: Translate) =>
+  ({
+    pass: { tone: "ok", icon: CircleCheck, word: t("addRemoteEngine.verdict.pass", "Ready") },
+    warn: { tone: "warn", icon: TriangleExclamationPoint, word: t("addRemoteEngine.verdict.warn", "Works, with a warning") },
+    fail: { tone: "danger", icon: CircleX, word: t("addRemoteEngine.verdict.fail", "Can't connect") },
+    skipped: { tone: "info", icon: Square, word: t("addRemoteEngine.verdict.skipped", "Stopped") },
+  }) as const;
 
-const NO_CLIENT =
+const noClientHelp = (t: Translate) =>
   platform === "windows"
-    ? "Turn on OpenSSH Client in Settings > System > Optional features, then open this dialog again."
-    : "Install the OpenSSH client with your package manager, then open this dialog again.";
+    ? t("addRemoteEngine.noClient.windows", "Turn on OpenSSH Client in Settings > System > Optional features, then open this dialog again.")
+    : t("addRemoteEngine.noClient.install", "Install the OpenSSH client with your package manager, then open this dialog again.");
 
 function Field({
   label,
@@ -139,14 +143,15 @@ function Choice<T extends string>({ label, value, options, onChange, isDisabled,
 }
 
 /** A key in the picker: its file, then its type and fingerprint, or why it won't sign in. */
-function keyHint(key: KeyFile): string {
+function keyHint(t: Translate, key: KeyFile): string {
   if (key.problem) return key.problem;
-  const parts = [key.key ? `${key.key.keyType} ${key.key.fingerprint}` : null, key.encrypted ? "has a passphrase" : null, key.comment].filter(Boolean);
+  const parts = [key.key ? `${key.key.keyType} ${key.key.fingerprint}` : null, key.encrypted ? t("addRemoteEngine.key.passphrase", "has a passphrase") : null, key.comment].filter(Boolean);
   return parts.join(" · ");
 }
 
 /** The host key someone compares before Quayside trusts it, grouped so it reads in blocks. */
 function HostKeyCheck({ report, onTrust, trusting, error }: { report: RemoteReport; onTrust: () => void; trusting: boolean; error: string | null }) {
+  const t = useT();
   const offered = report.hostKey!;
   const titleId = useId();
   const groups = fingerprintGroups(offered.fingerprint);
@@ -154,7 +159,7 @@ function HostKeyCheck({ report, onTrust, trusting, error }: { report: RemoteRepo
     <div className="remote-hostkey" role="group" aria-labelledby={titleId}>
       <p id={titleId} className="remote-hostkey-title">
         <Fingerprint size={16} aria-hidden="true" />
-        {offered.host} offered a host key nothing on this computer trusts yet
+        {t("addRemoteEngine.hostKey.title", "{{host}} offered a host key nothing on this computer trusts yet", { host: offered.host })}
       </p>
       <p className="remote-fingerprint" translate="no">
         <span className="remote-fingerprint-type">{offered.keyType}</span>
@@ -167,13 +172,14 @@ function HostKeyCheck({ report, onTrust, trusting, error }: { report: RemoteRepo
           ))}
         </span>
       </p>
-      <p className="remote-hostkey-text">Compare it with the fingerprint the host itself shows. On {offered.host}, run:</p>
-      <Snippet text={`ssh-keygen -lf ${hostKeyFile(offered.keyType)}`} label="Copy command" lang="shellscript" />
-      <p className="remote-hostkey-text">Trust it only if they match. Quayside records it in its own known_hosts file; your ~/.ssh stays as it is.</p>
+      <p className="remote-hostkey-text">{t("addRemoteEngine.hostKey.compare", "Compare it with the fingerprint the host itself shows. On {{host}}, run:", { host: offered.host })}</p>
+      {/* i18n-ignore: a command, typed as it is. */}
+      <Snippet text={`ssh-keygen -lf ${hostKeyFile(offered.keyType)}`} label={t("addRemoteEngine.copyCommand", "Copy command")} lang="shellscript" />
+      <p className="remote-hostkey-text">{t("addRemoteEngine.hostKey.trustHint", "Trust it only if they match. Quayside records it in its own known_hosts file; your ~/.ssh stays as it is.")}</p>
       {error && <p className="field-error">{error}</p>}
       <div className="remote-hostkey-actions">
         <Button variant="primary" icon={ShieldCheck} isPending={trusting} onPress={onTrust}>
-          Trust and Test Again
+          {t("addRemoteEngine.hostKey.trust", "Trust and Test Again")}
         </Button>
       </div>
     </div>
@@ -182,6 +188,7 @@ function HostKeyCheck({ report, onTrust, trusting, error }: { report: RemoteRepo
 
 /** The streamed test: the verdict on top once there is one, then every step. */
 function TestResult({ report, running, trust }: { report: RemoteReport; running: boolean; trust: ReactNode }) {
+  const t = useT();
   const { notify } = useActivity();
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   useEffect(() => setToggled({}), [report.startedMs]);
@@ -192,13 +199,18 @@ function TestResult({ report, running, trust }: { report: RemoteReport; running:
   useEffect(() => {
     if (concluded) verdictRef.current?.scrollIntoView({ block: "start" });
   }, [concluded, report.startedMs]);
-  const look = verdict && verdict.status in verdictLook ? verdictLook[verdict.status as keyof typeof verdictLook] : null;
+  const looks = verdictLook(t);
+  const look = verdict && verdict.status in looks ? looks[verdict.status as keyof typeof looks] : null;
   const latest = [...report.steps].reverse().find((s) => s.status !== "pending" && s.status !== "running");
-  const copy = () => void navigator.clipboard.writeText(reportMarkdown(report)).then(() => notify({ tone: "ok", title: "Copied the test report" }, "info"));
+  const copy = () => void navigator.clipboard.writeText(reportMarkdown(report)).then(() => notify({ tone: "ok", title: t("addRemoteEngine.test.copied", "Copied the test report") }, "info"));
   return (
     <div className="trace-result">
       <p className="visually-hidden" role="status">
-        {verdict ? `${look?.word ?? ""}. ${verdict.summary}` : latest ? `${latest.title}: ${latest.summary}` : "Testing the connection"}
+        {verdict
+          ? t("addRemoteEngine.test.status.verdict", "{{verdict}}. {{summary}}", { verdict: look?.word ?? "", summary: verdict.summary })
+          : latest
+            ? t("addRemoteEngine.test.status.step", "{{step}}: {{summary}}", { step: latest.title, summary: latest.summary })
+            : t("addRemoteEngine.test.running", "Testing the connection")}
       </p>
       <div ref={verdictRef} className="remote-verdict" hidden={!verdict}>
         {verdict?.next === "trust" && report.hostKey
@@ -213,21 +225,21 @@ function TestResult({ report, running, trust }: { report: RemoteReport; running:
                 actions={
                   verdict.status !== "pass" && (
                     <Button size="sm" icon={Copy} onPress={copy}>
-                      Copy Report
+                      {t("addRemoteEngine.test.copyReport", "Copy Report")}
                     </Button>
                   )
                 }
               >
                 {verdict.fix && <p className="trace-fix">{verdict.fix}</p>}
-                {verdict.snippet && <Snippet text={verdict.snippet} label="Copy command" />}
+                {verdict.snippet && <Snippet text={verdict.snippet} label={t("addRemoteEngine.copyCommand", "Copy command")} />}
               </Banner>
             )}
       </div>
-      <ol className="steps trace-steps" aria-label={`Testing ${report.target}`} aria-busy={running || undefined}>
+      <ol className="steps trace-steps" aria-label={t("addRemoteEngine.test.steps", "Testing {{target}}", { target: report.target })} aria-busy={running || undefined}>
         {report.steps.map((step, i) => {
           // A host key to check has its own panel above, so its step stays folded.
           const open = toggled[step.id] ?? ((step.status === "fail" || step.status === "warn") && verdict?.next !== "trust");
-          return <StepRow key={step.id} step={step} index={i + 1} open={open} onToggle={() => setToggled((t) => ({ ...t, [step.id]: !open }))} />;
+          return <StepRow key={step.id} step={step} index={i + 1} open={open} onToggle={() => setToggled((was) => ({ ...was, [step.id]: !open }))} />;
         })}
       </ol>
     </div>
@@ -236,6 +248,7 @@ function TestResult({ report, running, trust }: { report: RemoteReport; running:
 
 /** Add Remote Engine, and Edit for one already added: who to sign in as, then a test before it's saved. `autoTest` tests the engine being changed as the dialog opens, as Test Connection on a Portability tab asks. */
 export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose }: { edit: RemoteView | null; autoTest?: boolean; onClose: () => void }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const { selectRemote } = useEngine();
@@ -327,7 +340,7 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
       if (jobRef.current !== id) return;
       const failure = e as EngineErrorPayload;
       if (failure.code === "cancelled") {
-        setReport((r) => r && { ...r, steps: r.steps.map((s) => (s.status === "pending" || s.status === "running" ? { ...s, status: "skipped" } : s)), verdict: { status: "skipped", summary: "The test was stopped.", fix: null, snippet: null, next: null } });
+        setReport((r) => r && { ...r, steps: r.steps.map((s) => (s.status === "pending" || s.status === "running" ? { ...s, status: "skipped" } : s)), verdict: { status: "skipped", summary: t("addRemoteEngine.test.stopped", "The test was stopped."), fix: null, snippet: null, next: null } });
       } else {
         setError(failure);
       }
@@ -388,16 +401,26 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
       } catch (e) {
         const failure = e as EngineErrorPayload;
         onClose();
-        notify({ tone: "danger", title: `Added ${engine.name}, but couldn't switch to it`, description: failure.detail ?? failure.message }, "failure");
+        notify({ tone: "danger", title: t("addRemoteEngine.done.switchFailed", "Added {{name}}, but couldn't switch to it", { name: engine.name }), description: failure.detail ?? failure.message }, "failure");
         return;
       }
     }
     onClose();
-    notify({ tone: "ok", title: edit ? `Saved ${draft.name}` : useNow ? `Using ${draft.name}` : `Added ${draft.name}` }, "success");
+    notify(
+      {
+        tone: "ok",
+        title: edit
+          ? t("addRemoteEngine.done.saved", "Saved {{name}}", { name: draft.name })
+          : useNow
+            ? t("addRemoteEngine.done.using", "Using {{name}}", { name: draft.name })
+            : t("addRemoteEngine.done.added", "Added {{name}}", { name: draft.name }),
+      },
+      "success",
+    );
   };
 
   const chooseKey = async () => {
-    const picked = await openFile({ title: "Choose your private key", multiple: false, directory: false });
+    const picked = await openFile({ title: t("addRemoteEngine.key.pickerTitle", "Choose your private key"), multiple: false, directory: false });
     if (typeof picked !== "string") return;
     try {
       const [key] = await remoteApi.keys(picked);
@@ -411,7 +434,7 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
   };
 
   const busy = saving !== null;
-  const title = edit ? `Edit ${edit.name}` : "Add a Remote Engine";
+  const title = edit ? t("addRemoteEngine.title.edit", "Edit {{name}}", { name: edit.name }) : t("addRemoteEngine.title.add", "Add a Remote Engine");
   const primaryIsTest = !canSave || (!!edit && !unchanged && !passed);
   const nameValue = form.named ? form.name : form.host.trim() ? defaultName(form.host) : "";
 
@@ -432,31 +455,31 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
               <Heading slot="title" className="dialog-title">
                 {title}
               </Heading>
-              <p id={ids.about} className="muted">Docker Engine or Podman on another computer, reached over SSH. Quayside signs in with your SSH agent or a key file, and never asks for a password.</p>
+              <p id={ids.about} className="muted">{t("addRemoteEngine.about", "Docker Engine or Podman on another computer, reached over SSH. Quayside signs in with your SSH agent or a key file, and never asks for a password.")}</p>
             </div>
 
             <div className="remote-body">
               {noClient && (
-                <Banner tone="danger" icon={Plug} title="This computer has no SSH client">
-                  {NO_CLIENT}
+                <Banner tone="danger" icon={Plug} title={t("addRemoteEngine.noClient.title", "This computer has no SSH client")}>
+                  {noClientHelp(t)}
                 </Banner>
               )}
               {error && (
-                <Banner tone="danger" icon={TriangleExclamationPoint} title={edit ? "The changes weren't saved" : "The engine wasn't added"}>
+                <Banner tone="danger" icon={TriangleExclamationPoint} title={edit ? t("addRemoteEngine.error.notSaved", "The changes weren't saved") : t("addRemoteEngine.error.notAdded", "The engine wasn't added")}>
                   {error.detail ? `${error.message} ${error.detail}` : error.message}
                 </Banner>
               )}
 
               <fieldset className="run-section">
-                <legend className="field-label">Engine</legend>
-                <Choice label="Engine" value={form.kind} options={KINDS} onChange={(kind) => update({ kind })} isDisabled={!!job} describedBy={ids.kind} />
+                <legend className="field-label">{t("addRemoteEngine.kind.label", "Engine")}</legend>
+                <Choice label={t("addRemoteEngine.kind.label", "Engine")} value={form.kind} options={KINDS} onChange={(kind) => update({ kind })} isDisabled={!!job} describedBy={ids.kind} />
                 <p id={ids.kind} className="field-description">
-                  {ABOUT[form.kind]}
+                  {kindAbout(t)[form.kind]}
                 </p>
                 {noDocker && (
                   <p className="netc-issue" data-tone="warning">
                     <TriangleExclamationPoint size={14} aria-hidden="true" />
-                    <span>This computer has no docker CLI, and Quayside needs one for a Docker engine elsewhere. Download it in Settings &gt; Docker API, or choose Podman.</span>
+                    <span>{t("addRemoteEngine.kind.noDockerCli", "This computer has no docker CLI, and Quayside needs one for a Docker engine elsewhere. Download it in Settings > Docker API, or choose Podman.")}</span>
                   </p>
                 )}
               </fieldset>
@@ -480,12 +503,12 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
                 aria-describedby={ids.host}
                 name="remote-host"
               >
-                <Label className="field-label">Host</Label>
+                <Label className="field-label">{t("addRemoteEngine.host.label", "Host")}</Label>
                 <div className="combo">
                   <Input
                     ref={refs.host}
                     className="input mono"
-                    placeholder="build-box or 10.0.0.12…"
+                    placeholder={t("addRemoteEngine.host.placeholder", "build-box or 10.0.0.12…")}
                     spellCheck={false}
                     autoComplete="off"
                     autoFocus={!edit}
@@ -501,13 +524,15 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
                     }}
                   />
                   {!!hosts.data?.length && (
-                    <AriaButton className="btn btn-icon btn-quiet btn-sm combo-toggle" aria-label="Show hosts from your SSH config">
+                    <AriaButton className="btn btn-icon btn-quiet btn-sm combo-toggle" aria-label={t("addRemoteEngine.host.showAll", "Show hosts from your SSH config")}>
                       <ChevronDown size={14} aria-hidden="true" />
                     </AriaButton>
                   )}
                 </div>
                 <p id={ids.host} className={shown.host ? "field-error" : "field-description"}>
-                  {shown.host ?? (alias ? aliasSentence(alias) : null) ?? "A host from your SSH config, a host name or an address. Pasting ssh://user@host:port fills in the user and port as well."}
+                  {shown.host ??
+                    (alias ? aliasSentence(alias) : null) ??
+                    t("addRemoteEngine.host.hint", "A host from your SSH config, a host name or an address. Pasting ssh://user@host:port fills in the user and port as well.")}
                 </p>
                 <Popover className="popover combo-popover" placement="bottom start">
                   <ListBox className="menu">
@@ -524,25 +549,25 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
               <div className="run-section remote-pair-wrap">
                 <div className="run-row remote-pair">
                   <Field
-                    label="User"
+                    label={t("addRemoteEngine.user.label", "User")}
                     name="remote-user"
                     value={form.user}
                     onChange={(user) => update({ user })}
                     problem={shown.user}
-                    placeholder={alias?.user ?? "Optional"}
+                    placeholder={alias?.user ?? t("addRemoteEngine.user.placeholder", "Optional")}
                     inputRef={refs.user}
                   />
-                  <Field label="Port" name="remote-port" value={form.port} onChange={(port) => update({ port })} problem={shown.port} placeholder={alias?.port ? String(alias.port) : "22"} inputRef={refs.port} />
+                  <Field label={t("addRemoteEngine.port.label", "Port")} name="remote-port" value={form.port} onChange={(port) => update({ port })} problem={shown.port} placeholder={alias?.port ? String(alias.port) : "22"} inputRef={refs.port} />
                 </div>
-                {!shown.user && !shown.port && <p className="field-description">Leave them empty for what ssh would use: your SSH config's, else your user name here and port 22.</p>}
+                {!shown.user && !shown.port && <p className="field-description">{t("addRemoteEngine.userPort.hint", "Leave them empty for what ssh would use: your SSH config's, else your user name here and port 22.")}</p>}
               </div>
 
               <fieldset className="run-section">
-                <legend className="field-label">Sign in with</legend>
-                <Choice label="Sign in with" value={form.auth} options={AUTH} onChange={(auth) => update({ auth })} isDisabled={!!job} describedBy={ids.auth} />
+                <legend className="field-label">{t("addRemoteEngine.auth.label", "Sign in with")}</legend>
+                <Choice label={t("addRemoteEngine.auth.label", "Sign in with")} value={form.auth} options={authOptions(t)} onChange={(auth) => update({ auth })} isDisabled={!!job} describedBy={ids.auth} />
                 {form.auth === "agent" ? (
                   <p id={ids.auth} className="field-description">
-                    The keys your SSH agent holds, and the IdentityFile your SSH config names for this host, the way ssh signs in from a terminal.
+                    {t("addRemoteEngine.auth.agentHint", "The keys your SSH agent holds, and the IdentityFile your SSH config names for this host, the way ssh signs in from a terminal.")}
                   </p>
                 ) : (
                   <div className="remote-key">
@@ -552,64 +577,69 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
                       onSelectionChange={(k: Key | null) => update({ key: k == null ? "" : String(k) })}
                       isInvalid={!!shown.key}
                       isDisabled={!!job}
-                      placeholder="Choose a key…"
+                      placeholder={t("addRemoteEngine.key.choose", "Choose a key…")}
                       aria-describedby={ids.auth}
                     >
-                      <Label className="visually-hidden">Key file</Label>
+                      <Label className="visually-hidden">{t("addRemoteEngine.key.label", "Key file")}</Label>
                       <AriaButton ref={refs.key} className="input select-trigger">
-                        <SelectValue>{({ selectedText, isPlaceholder }) => <span className={isPlaceholder ? "subtle" : "truncate mono"}>{isPlaceholder ? (keys.isPending ? "Reading ~/.ssh…" : "Choose a key…") : selectedText}</span>}</SelectValue>
+                        <SelectValue>
+                          {({ selectedText, isPlaceholder }) => (
+                            <span className={isPlaceholder ? "subtle" : "truncate mono"}>{isPlaceholder ? (keys.isPending ? t("addRemoteEngine.key.reading", "Reading ~/.ssh…") : t("addRemoteEngine.key.choose", "Choose a key…")) : selectedText}</span>
+                          )}
+                        </SelectValue>
                         <ChevronDown size={14} aria-hidden="true" className="subtle" />
                       </AriaButton>
                       <Popover className="popover combo-popover" placement="bottom start">
-                        <ListBox className="menu" items={keyChoices} renderEmptyState={() => <p className="menu-empty">No private keys in ~/.ssh. Choose a key file.</p>}>
+                        <ListBox className="menu" items={keyChoices} renderEmptyState={() => <p className="menu-empty">{t("addRemoteEngine.key.none", "No private keys in ~/.ssh. Choose a key file.")}</p>}>
                           {(k) => (
                             <ListBoxItem id={k.path} className="menu-item" textValue={k.path} isDisabled={!!k.problem && !k.key}>
                               <span className="menu-item-label mono">{k.path}</span>
-                              <span className="menu-item-hint">{keyHint(k)}</span>
+                              <span className="menu-item-hint">{keyHint(t, k)}</span>
                             </ListBoxItem>
                           )}
                         </ListBox>
                       </Popover>
                     </Select>
                     <Button icon={FolderOpen} onPress={() => void chooseKey()} isDisabled={!!job}>
-                      Choose File…
+                      {t("addRemoteEngine.key.browse", "Choose File…")}
                     </Button>
                     <p id={ids.auth} className={shown.key ? "field-error" : "field-description"}>
                       {shown.key ??
                         (chosenKey
                           ? chosenKey.encrypted
-                            ? "This key has a passphrase, which Quayside never asks for. Add it to your SSH agent with ssh-add, and Quayside signs in through the agent."
-                            : keyHint(chosenKey) || "Quayside passes this key to ssh, and only this one."
-                          : "Quayside passes this key to ssh, and only this one.")}
+                            ? t("addRemoteEngine.key.encrypted", "This key has a passphrase, which Quayside never asks for. Add it to your SSH agent with ssh-add, and Quayside signs in through the agent.")
+                            : keyHint(t, chosenKey) || t("addRemoteEngine.key.only", "Quayside passes this key to ssh, and only this one.")
+                          : t("addRemoteEngine.key.only", "Quayside passes this key to ssh, and only this one."))}
                     </p>
                   </div>
                 )}
               </fieldset>
 
               <Field
-                label="Name"
+                label={t("addRemoteEngine.name.label", "Name")}
                 name="remote-name"
                 value={nameValue}
                 onChange={(name) => update({ name, named: true })}
                 problem={shown.name}
+                // i18n-ignore: an example engine name, typed as it is.
                 placeholder="build-box…"
                 mono={false}
                 inputRef={refs.name}
-                description="The switcher and the status bar show the engine by this name."
+                description={t("addRemoteEngine.name.hint", "The switcher and the status bar show the engine by this name.")}
               />
 
               <section className="remote-test" aria-labelledby={ids.test}>
                 <div className="remote-test-head">
                   <h3 id={ids.test} className="remote-test-title">
-                    Connection test
+                    {t("addRemoteEngine.test.title", "Connection test")}
                   </h3>
-                  {stale && <span className="subtle remote-test-stale">You changed the connection since this test. Test it again.</span>}
+                  {stale && <span className="subtle remote-test-stale">{t("addRemoteEngine.test.stale", "You changed the connection since this test. Test it again.")}</span>}
                 </div>
                 {report ? (
                   <TestResult report={report} running={!!job} trust={<HostKeyCheck report={report} onTrust={() => void trust()} trusting={trusting} error={trustError} />} />
                 ) : (
                   <p className="field-description">
-                    Quayside signs in, finds the engine and its version, reaches its API and times a round trip, then shows each step. Nothing is saved until you add the engine.
+                    {t("addRemoteEngine.test.hint", "Quayside signs in, finds the engine and its version, reaches its API and times a round trip, then shows each step. Nothing is saved until you add the engine.")}
                   </p>
                 )}
               </section>
@@ -617,11 +647,11 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
 
             <div className="dialog-actions">
               <Button onPress={onClose} isDisabled={busy}>
-                Cancel
+                {t("addRemoteEngine.actions.cancel", "Cancel")}
               </Button>
               {job ? (
                 <Button key="stop" icon={Square} onPress={stop}>
-                  Stop Test
+                  {t("addRemoteEngine.test.stop", "Stop Test")}
                 </Button>
               ) : (
                 <Button
@@ -631,20 +661,20 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
                   isDisabled={busy || noClient}
                   onPress={primaryIsTest ? undefined : () => void test()}
                 >
-                  {report ? "Test Again" : "Test Connection"}
+                  {report ? t("addRemoteEngine.test.again", "Test Again") : t("addRemoteEngine.test.start", "Test Connection")}
                 </Button>
               )}
               {edit ? (
                 <Button type={primaryIsTest ? "button" : "submit"} variant={primaryIsTest ? "default" : "primary"} isDisabled={!canSave || busy} isPending={saving === "save"} onPress={primaryIsTest ? () => void save(false) : undefined}>
-                  Save
+                  {t("addRemoteEngine.actions.save", "Save")}
                 </Button>
               ) : (
                 <>
                   <Button isDisabled={!canSave || busy} isPending={saving === "save"} onPress={() => void save(false)}>
-                    Add
+                    {t("addRemoteEngine.actions.add", "Add")}
                   </Button>
                   <Button type={primaryIsTest ? "button" : "submit"} variant={primaryIsTest ? "default" : "primary"} isDisabled={!canSave || busy} isPending={saving === "use"} onPress={primaryIsTest ? () => void save(true) : undefined}>
-                    Add and Use
+                    {t("addRemoteEngine.actions.addAndUse", "Add and Use")}
                   </Button>
                 </>
               )}

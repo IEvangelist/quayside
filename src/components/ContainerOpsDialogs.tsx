@@ -54,7 +54,7 @@ import {
   type DuplicateDraft,
 } from "../lib/containerOpsForm";
 import { useEngine } from "../lib/engine";
-import { useT } from "../lib/i18n";
+import { useT, type Translate } from "../lib/i18n";
 import { restartPolicyLabel } from "../lib/inspect";
 import { useContainers, useImages, useVolumes } from "../lib/queries";
 import { validateNewReference } from "./ImageActions";
@@ -99,6 +99,7 @@ function CheckRow({ label, hint, isSelected, onChange }: { label: string; hint?:
 }
 
 function RenameDialog({ container, onClose }: DialogProps) {
+  const t = useT();
   const engine = useEngine().active?.kind;
   const names = (useContainers().data ?? []).map((c) => c.name);
   const queryClient = useQueryClient();
@@ -114,8 +115,8 @@ function RenameDialog({ container, onClose }: DialogProps) {
     <FormDialog
       isOpen
       onOpenChange={(open) => !open && !pending && onClose()}
-      title={`Rename ${container.name}`}
-      submitLabel="Rename"
+      title={t("containerOpsDialogs.rename.title", "Rename {{name}}", { name: container.name })}
+      submitLabel={t("containerOpsDialogs.rename.submit", "Rename")}
       isPending={pending}
       onSubmit={async () => {
         const problem = containerNameProblem(name, names, container.name);
@@ -129,7 +130,7 @@ function RenameDialog({ container, onClose }: DialogProps) {
           await queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
           // A page opened by the old name follows the container to its ID, which doesn't change.
           if (pathname === `/containers/${encodeURIComponent(container.name)}`) navigate(`/containers/${encodeURIComponent(container.id)}`, { replace: true });
-          notify({ tone: "ok", title: `Renamed ${container.name} to ${next}` }, "success");
+          notify({ tone: "ok", title: t("containerOpsDialogs.rename.done", "Renamed {{name}} to {{next}}", { name: container.name, next }) }, "success");
           onClose();
           return true;
         } catch (e) {
@@ -141,21 +142,21 @@ function RenameDialog({ container, onClose }: DialogProps) {
       }}
     >
       {failure && (
-        <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't rename ${container.name}`}>
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={t("containerOpsDialogs.rename.failed", "Couldn't rename {{name}}", { name: container.name })}>
           {failure.message}
         </Banner>
       )}
       <p className="muted" style={{ margin: 0 }}>
-        {container.state === "running" ? "It keeps running, with the same ID, settings and files." : "It keeps its ID, settings and files."}
+        {container.state === "running" ? t("containerOpsDialogs.rename.keepsRunning", "It keeps running, with the same ID, settings and files.") : t("containerOpsDialogs.rename.keeps", "It keeps its ID, settings and files.")}
       </p>
       <TextField className="field" value={name} onChange={(v) => (setName(v), setError(null))} isInvalid={!!error} autoFocus name="container-name">
-        <Label className="field-label">New name</Label>
+        <Label className="field-label">{t("containerOpsDialogs.rename.name", "New name")}</Label>
         <Input className="input mono" spellCheck={false} autoComplete="off" onFocus={selectAll} />
         <FieldError className="field-error">{error}</FieldError>
       </TextField>
       {app && (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title={`Part of ${app}`} quiet>
-          {app} finds it by name, so starting {app} again makes another {container.name}.
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={t("containerOpsDialogs.rename.app.title", "Part of {{app}}", { app })} quiet>
+          {t("containerOpsDialogs.rename.app.body", "{{app}} finds it by name, so starting {{app}} again makes another {{name}}.", { app, name: container.name })}
         </Banner>
       )}
     </FormDialog>
@@ -163,6 +164,7 @@ function RenameDialog({ container, onClose }: DialogProps) {
 }
 
 function CommitDialog({ container, onClose }: DialogProps) {
+  const t = useT();
   const { active, activeInfo } = useEngine();
   const engine = active?.kind;
   const images = useImages().data ?? [];
@@ -180,8 +182,8 @@ function CommitDialog({ container, onClose }: DialogProps) {
     <FormDialog
       isOpen
       onOpenChange={(open) => !open && onClose()}
-      title={`Commit ${container.name} to an Image`}
-      submitLabel="Commit"
+      title={t("containerOpsDialogs.commit.title", "Commit {{name}} to an Image", { name: container.name })}
+      submitLabel={t("containerOpsDialogs.commit.submit", "Commit")}
       onSubmit={() => {
         const problem = validateNewReference(reference);
         setError(problem);
@@ -193,9 +195,9 @@ function CommitDialog({ container, onClose }: DialogProps) {
           author: noDetails ? null : author.trim() || null,
           pause: !noDetails && running && pause,
         };
-        runTask(engine, `Commit ${container.name} to ${ref}`, (jobId, onOutput) => opsApi.commit(engine, container.id, spec, jobId, onOutput), {
-          title: `Committed ${container.name} to ${ref}`,
-          action: { label: "View Image", href: `/images/${encodeURIComponent(ref)}` },
+        runTask(engine, t("containerOpsDialogs.commit.job", "Commit {{name}} to {{reference}}", { name: container.name, reference: ref }), (jobId, onOutput) => opsApi.commit(engine, container.id, spec, jobId, onOutput), {
+          title: t("containerOpsDialogs.commit.done", "Committed {{name}} to {{reference}}", { name: container.name, reference: ref }),
+          action: { label: t("containerOpsDialogs.commit.view", "View Image"), href: `/images/${encodeURIComponent(ref)}` },
           invalidate: ["images"],
         });
         onClose();
@@ -203,28 +205,35 @@ function CommitDialog({ container, onClose }: DialogProps) {
       }}
     >
       <p className="muted" style={{ margin: 0 }}>
-        Saves the files in {container.name} as a new image you can run, tag or push. Volumes and mounted folders stay out of it.
+        {t("containerOpsDialogs.commit.lede", "Saves the files in {{name}} as a new image you can run, tag or push. Volumes and mounted folders stay out of it.", { name: container.name })}
       </p>
       <TextField className="field" value={reference} onChange={(v) => (setReference(v), setError(null))} isInvalid={!!error} autoFocus name="image-name">
-        <Label className="field-label">Image name</Label>
+        <Label className="field-label">{t("containerOpsDialogs.commit.reference", "Image name")}</Label>
         <Input className="input mono" spellCheck={false} autoComplete="off" onFocus={selectAll} />
         {taken && (
           <Text slot="description" className="field-description">
-            An image already has this name. The name moves to the new image, and the old one stays under its ID.
+            {t("containerOpsDialogs.commit.taken", "An image already has this name. The name moves to the new image, and the old one stays under its ID.")}
           </Text>
         )}
         <FieldError className="field-error">{error}</FieldError>
       </TextField>
       <TextField className="field" value={message} onChange={setMessage} isDisabled={!!noDetails} name="commit-message">
-        <Label className="field-label">Message</Label>
-        <Input className="input" placeholder="What changed…" autoComplete="off" />
+        <Label className="field-label">{t("containerOpsDialogs.commit.message.label", "Message")}</Label>
+        <Input className="input" placeholder={t("containerOpsDialogs.commit.message.placeholder", "What changed…")} autoComplete="off" />
       </TextField>
       <TextField className="field" value={author} onChange={setAuthor} isDisabled={!!noDetails} name="commit-author">
-        <Label className="field-label">Author</Label>
-        <Input className="input" placeholder="Name <you@example.com>…" autoComplete="off" />
+        <Label className="field-label">{t("containerOpsDialogs.commit.author.label", "Author")}</Label>
+        <Input className="input" placeholder={t("containerOpsDialogs.commit.author.placeholder", "Name <you@example.com>…")} autoComplete="off" />
       </TextField>
       {noDetails && <p className="field-description">{noDetails}</p>}
-      {running && !noDetails && <CheckRow label={`Pause ${container.name} while saving`} hint="its files can't change halfway" isSelected={pause} onChange={setPause} />}
+      {running && !noDetails && (
+        <CheckRow
+          label={t("containerOpsDialogs.commit.pause.label", "Pause {{name}} while saving", { name: container.name })}
+          hint={t("containerOpsDialogs.commit.pause.hint", "its files can't change halfway")}
+          isSelected={pause}
+          onChange={setPause}
+        />
+      )}
     </FormDialog>
   );
 }
@@ -252,13 +261,14 @@ const KEPT_ICONS: Record<string, LucideIcon> = {
   readOnly: Lock,
 };
 
-const MODES: { id: MountMode; label: string }[] = [
-  { id: "share", label: "Share" },
-  { id: "copy", label: "Copy" },
-  { id: "empty", label: "Empty" },
+const modes = (t: Translate): { id: MountMode; label: string }[] => [
+  { id: "share", label: t("containerOpsDialogs.mount.mode.share", "Share") },
+  { id: "copy", label: t("containerOpsDialogs.mount.mode.copy", "Copy") },
+  { id: "empty", label: t("containerOpsDialogs.mount.mode.empty", "Empty") },
 ];
 
 function DuplicateDialog({ container, changes, onClose }: DialogProps & { changes?: OfferedChanges }) {
+  const t = useT();
   const engine = useEngine().active?.kind;
   const { runTask } = useActivity();
   const containers = useContainers().data ?? [];
@@ -289,9 +299,9 @@ function DuplicateDialog({ container, changes, onClose }: DialogProps & { change
     event.preventDefault();
     if (!ready || !engine || Object.keys(problems).length) return;
     const request = duplicateRequest(ready.plan, ready.draft);
-    runTask(engine, `Duplicate ${ready.plan.source}`, (jobId, onOutput) => opsApi.duplicate(engine, container.id, request, jobId, onOutput), {
-      title: `Duplicated ${ready.plan.source} as ${request.name}`,
-      action: { label: "View Container", href: `/containers/${encodeURIComponent(request.name)}` },
+    runTask(engine, t("containerOpsDialogs.duplicate.job", "Duplicate {{name}}", { name: ready.plan.source }), (jobId, onOutput) => opsApi.duplicate(engine, container.id, request, jobId, onOutput), {
+      title: t("containerOpsDialogs.duplicate.done", "Duplicated {{name}} as {{copy}}", { name: ready.plan.source, copy: request.name }),
+      action: { label: t("containerOpsDialogs.duplicate.view", "View Container"), href: `/containers/${encodeURIComponent(request.name)}` },
       invalidate: ["containers", "volumes"],
     });
     onClose();
@@ -304,18 +314,18 @@ function DuplicateDialog({ container, changes, onClose }: DialogProps & { change
           <form className="run-form ops-duplicate" onSubmit={submit} noValidate>
             <div>
               <Heading slot="title" className="dialog-title">
-                Duplicate {container.name}
+                {t("containerOpsDialogs.duplicate.title", "Duplicate {{name}}", { name: container.name })}
               </Heading>
               <p className="muted mono" translate="no">
                 {plan.data?.image ?? container.image}
               </p>
             </div>
             {plan.isError && (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't read ${container.name}'s settings`}>
+              <Banner tone="danger" icon={TriangleExclamationPoint} title={t("containerOpsDialogs.duplicate.readFailed", "Couldn't read {{name}}'s settings", { name: container.name })}>
                 {(plan.error as unknown as EngineErrorPayload).message}
               </Banner>
             )}
-            {plan.isPending && <SkeletonRows rows={3} label={`Reading ${container.name}'s settings`} />}
+            {plan.isPending && <SkeletonRows rows={3} label={t("containerOpsDialogs.duplicate.reading", "Reading {{name}}'s settings", { name: container.name })} />}
             {ready && (
               <DuplicateForm
                 plan={ready.plan}
@@ -326,9 +336,9 @@ function DuplicateDialog({ container, changes, onClose }: DialogProps & { change
               />
             )}
             <div className="dialog-actions">
-              <Button onPress={onClose}>Cancel</Button>
+              <Button onPress={onClose}>{t("containerOpsDialogs.duplicate.cancel", "Cancel")}</Button>
               <Button type="submit" variant="primary" icon={CopyPlus} isDisabled={!ready}>
-                Duplicate
+                {t("containerOpsDialogs.duplicate.submit", "Duplicate")}
               </Button>
             </div>
           </form>
@@ -352,14 +362,15 @@ function DuplicateForm({
   problems: Record<string, string>;
   onChange: (patch: Partial<DuplicateDraft>) => void;
 }) {
+  const t = useT();
   const changes = duplicateChanges(draft.changes);
   // The image is under the title already, and what the copy leaves out or changes is under Changed.
   const facts = keptFacts(plan).filter((f) => f.key !== "image" && !changes.drop.includes(f.key) && !(changes.restart && f.key === "restart"));
-  const copy = draft.name.trim() || "The copy";
+  const copy = draft.name.trim() || t("containerOpsDialogs.duplicate.theCopy", "The copy");
   return (
     <>
       <TextField className="field" value={draft.name} onChange={(name) => onChange({ name })} isInvalid={!!problems.name} autoFocus name="copy-name">
-        <Label className="field-label">Name</Label>
+        <Label className="field-label">{t("containerOpsDialogs.duplicate.name", "Name")}</Label>
         <Input className="input mono" spellCheck={false} autoComplete="off" onFocus={selectAll} />
         <FieldError className="field-error">{problems.name}</FieldError>
       </TextField>
@@ -368,8 +379,8 @@ function DuplicateForm({
 
       {plan.ports.length > 0 && (
         <fieldset className="run-section">
-          <legend className="field-label">Ports</legend>
-          <Text className="field-description">Each keeps its address and moves to a free host port. Leave one empty for any free port.</Text>
+          <legend className="field-label">{t("containerOpsDialogs.ports.legend", "Ports")}</legend>
+          <Text className="field-description">{t("containerOpsDialogs.ports.hint", "Each keeps its address and moves to a free host port. Leave one empty for any free port.")}</Text>
           <ul className="ops-ports">
             {plan.ports.map((p) => {
               const key = portKey(p);
@@ -385,9 +396,9 @@ function DuplicateForm({
                     )}
                     <Input
                       className="input mono"
-                      aria-label={`Host port for ${key}`}
+                      aria-label={t("containerOpsDialogs.ports.host", "Host port for {{port}}", { port: key })}
                       inputMode="numeric"
-                      placeholder="Any…"
+                      placeholder={t("containerOpsDialogs.ports.any", "Any…")}
                       value={draft.ports[key] ?? ""}
                       onChange={(e) => onChange({ ports: { ...draft.ports, [key]: e.target.value } })}
                       aria-invalid={!!problem || undefined}
@@ -400,7 +411,9 @@ function DuplicateForm({
                   <span className="mono" translate="no">
                     {key}
                   </span>
-                  <span className="subtle ops-port-was">{p.hostPort ? `${plan.source} has ${p.hostPort}` : "Picked by the engine"}</span>
+                  <span className="subtle ops-port-was">
+                    {p.hostPort ? t("containerOpsDialogs.ports.was", "{{name}} has {{port}}", { name: plan.source, port: String(p.hostPort) }) : t("containerOpsDialogs.ports.picked", "Picked by the engine")}
+                  </span>
                   {problem && (
                     <p className="field-error ops-port-problem" id={`ops-port-${key}`} role="alert">
                       {problem}
@@ -415,7 +428,7 @@ function DuplicateForm({
 
       {plan.mounts.length > 0 && (
         <fieldset className="run-section">
-          <legend className="field-label">Volumes and folders</legend>
+          <legend className="field-label">{t("containerOpsDialogs.mounts.legend", "Volumes and folders")}</legend>
           <ul className="ops-mounts">
             {plan.mounts.map((m) => (
               <MountRow
@@ -435,7 +448,7 @@ function DuplicateForm({
       {facts.length > 0 && (
         <section className="ops-kept" aria-labelledby="ops-kept-title">
           <h3 id="ops-kept-title" className="field-label">
-            Comes along
+            {t("containerOpsDialogs.kept.title", "Comes along")}
           </h3>
           <dl className="ops-kept-list">
             {facts.map((f) => {
@@ -459,7 +472,7 @@ function DuplicateForm({
       {plan.leftOut.length > 0 && (
         <section className="ops-left-out" aria-labelledby="ops-left-out-title">
           <h3 id="ops-left-out-title" className="field-label">
-            Left out
+            {t("containerOpsDialogs.leftOut.title", "Left out")}
           </h3>
           <ul>
             {plan.leftOut.map((line) => (
@@ -472,7 +485,12 @@ function DuplicateForm({
         </section>
       )}
 
-      <CheckRow label="Start it after creating it" hint={plan.running ? `${plan.source} is running` : `${plan.source} is stopped`} isSelected={draft.start} onChange={(start) => onChange({ start })} />
+      <CheckRow
+        label={t("containerOpsDialogs.duplicate.start.label", "Start it after creating it")}
+        hint={plan.running ? t("containerOpsDialogs.duplicate.start.running", "{{name}} is running", { name: plan.source }) : t("containerOpsDialogs.duplicate.start.stopped", "{{name}} is stopped", { name: plan.source })}
+        isSelected={draft.start}
+        onChange={(start) => onChange({ start })}
+      />
     </>
   );
 }
@@ -532,6 +550,7 @@ function MountRow({
   problem: string | undefined;
   onChoose: (choice: { mode: MountMode; name: string }) => void;
 }) {
+  const t = useT();
   const Icon = mount.kind === "bind" ? Folder : mount.kind === "tmpfs" ? MemoryStick : HardDrive;
   const source =
     mount.kind === "volume" || mount.kind === "bind" ? (
@@ -539,7 +558,7 @@ function MountRow({
         {mount.source}
       </span>
     ) : (
-      <span className="subtle ops-mount-source">{mount.kind === "tmpfs" ? "Memory, starts empty" : "A new volume of its own, empty"}</span>
+      <span className="subtle ops-mount-source">{mount.kind === "tmpfs" ? t("containerOpsDialogs.mount.tmpfs", "Memory, starts empty") : t("containerOpsDialogs.mount.anonymous", "A new volume of its own, empty")}</span>
     );
   return (
     <li className="ops-mount">
@@ -551,19 +570,23 @@ function MountRow({
         {source}
       </span>
       {mount.kind === "volume" && choice ? (
-        <Segmented<MountMode> label={`How ${copy} gets ${mount.source}`} value={choice.mode} options={MODES} onChange={(mode) => onChoose({ ...choice, mode })} />
+        <Segmented<MountMode> label={t("containerOpsDialogs.mount.how", "How {{copy}} gets {{source}}", { copy, source: mount.source })} value={choice.mode} options={modes(t)} onChange={(mode) => onChoose({ ...choice, mode })} />
       ) : (
-        <span className="subtle ops-mount-mode">{mount.kind === "bind" ? (mount.readOnly ? "Shared, read-only" : "Shared") : "New"}</span>
+        <span className="subtle ops-mount-mode">
+          {mount.kind === "bind" ? (mount.readOnly ? t("containerOpsDialogs.mount.sharedReadOnly", "Shared, read-only") : t("containerOpsDialogs.mount.shared", "Shared")) : t("containerOpsDialogs.mount.new", "New")}
+        </span>
       )}
       {mount.kind === "volume" && choice?.mode === "share" && !mount.readOnly && plan.running && (
         <p className="ops-note" data-tone="warn">
           <TriangleExclamationPoint size={14} aria-hidden="true" />
-          <span>Both containers write to it. For a database, choose Copy or Empty.</span>
+          <span>{t("containerOpsDialogs.mount.shareWarning", "Both containers write to it. For a database, choose Copy or Empty.")}</span>
         </p>
       )}
       {mount.kind === "volume" && choice && choice.mode !== "share" && (
         <TextField className="field ops-mount-name" value={choice.name} onChange={(name) => onChoose({ ...choice, name })} isInvalid={!!problem} name={`volume-${mount.target}`}>
-          <Label className="field-label-sm">{choice.mode === "copy" ? `New volume, a copy of ${mount.source}` : "New empty volume"}</Label>
+          <Label className="field-label-sm">
+            {choice.mode === "copy" ? t("containerOpsDialogs.mount.copyName", "New volume, a copy of {{source}}", { source: mount.source }) : t("containerOpsDialogs.mount.emptyName", "New empty volume")}
+          </Label>
           <Input className="input mono" spellCheck={false} autoComplete="off" />
           <FieldError className="field-error">{problem}</FieldError>
         </TextField>
