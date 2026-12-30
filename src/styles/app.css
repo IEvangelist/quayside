@@ -14426,8 +14426,9 @@ a.graph-node[data-hovered] {
 }
 .app-name-line {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s1) var(--s2);
   min-width: 0;
 }
 
@@ -20650,6 +20651,13 @@ tr[data-expanded] .compat-chevron {
   align-items: center;
   gap: var(--s1) var(--s2);
   min-width: 0;
+}
+
+/* A tag longer than the row, as a translation's can be, wraps inside the row. */
+.sandbox-tags > .tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .sandbox-reach {
