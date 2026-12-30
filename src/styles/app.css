@@ -2365,6 +2365,19 @@ a.port:hover {
   align-self: center;
 }
 
+/* A cleanup's total, under its list and lined up with the rows' details. */
+.confirm-total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+  margin: 0;
+  padding: 0 var(--s3);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
 .run-form {
   display: grid;
   gap: var(--s5);

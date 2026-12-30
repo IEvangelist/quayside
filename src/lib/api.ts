@@ -226,6 +226,45 @@ export interface RunSpec {
 export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks" | "buildCache";
 
+/** Why a cleanup leaves something alone (src-tauri/src/engine/cleanup.rs). */
+export type CleanupKeep =
+  | { reason: "pinned" }
+  /** The version an update replaced, kept so the update to `reference` can be rolled back. */
+  | { reason: "rollBack"; reference: string }
+  /** `by` names the containers; `count` says how many when the engine counted more than it named. */
+  | { reason: "inUse"; by: string[]; count: number }
+  | { reason: "cluster" }
+  | { reason: "named" }
+  /** A Podman pod's infra container, which goes with its pod. */
+  | { reason: "pod"; pod: string };
+
+/** One thing a cleanup takes, or leaves with `keep`. */
+export interface CleanupItem {
+  /** What `prune` takes back: a container's or an image's ID, a volume's or a network's name. */
+  id: string;
+  /** A container's name, an image's tags, the ID of an untagged image, a volume's or a network's name. */
+  name: string;
+  /** An untagged image's repository, when it has one. */
+  repository?: string;
+  sizeBytes?: number;
+  keep?: CleanupKeep;
+}
+
+/** What a cleanup takes, largest first, then what it leaves. */
+export interface CleanupPlan {
+  items: CleanupItem[];
+}
+
+export interface CleanupResult {
+  /** What went, by name. */
+  removed: string[];
+  failed: { name: string; message: string }[];
+  /** Listed to go, but a fresh look keeps them: pinned or put to use since. */
+  kept: CleanupItem[];
+  /** What the removed items' sizes add up to when every one was measured, or the build cache's own report. */
+  freedBytes?: number;
+}
+
 export interface EngineErrorPayload {
   /** `blocked`: an organization's policy refuses it (a registry it leaves out, or a signature it can't verify). `unreachable`: kubectl couldn't reach a cluster, and `reach` says why. */
   code: "noEngine" | "notReady" | "engineChanged" | "unsupported" | "command" | "timeout" | "cancelled" | "invalidInput" | "io" | "blocked" | "unreachable";
@@ -341,7 +380,6 @@ export const api = {
   },
   remove: (engine: EngineKind, object: ObjectType, id: string, force = false) => call<void>("object_remove", { engine, object, id, force }),
   createVolume: (engine: EngineKind, name: string) => call<string>("volume_create", { engine, name }),
-  prune: (engine: EngineKind, target: PruneTarget) => call<string>("prune", { engine, target }),
   /** Pins or unpins the repository `reference` names, on every engine. */
   pinImage: (reference: string, pinned: boolean) => call<void>(pinned ? "image_pin" : "image_unpin", { reference }),
   pull: (engine: EngineKind, reference: string, jobId: string, onProgress: (p: PullProgress) => void) => {

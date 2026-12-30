@@ -18,6 +18,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - A Kubernetes app's page and the Apps page follow the namespace's pods with one `kubectl get pods --watch`, and read the app again when a pod changes. An app's page left open starts 2 kubectl processes a minute instead of 24, and Apps 2 instead of 12.
 - A stopped cluster in containers no longer holds one of Quayside's workers while its status checks the API server, and its status reads the engine's volumes and networks at most once a minute.
 
+### Other changes
+
+- Cleanups say what they remove before they do it, and what they freed after. Remove Unused and Remove Untagged on Images, Remove Stopped on Containers, and Remove Unused on Volumes and Networks, from their own pages and from Storage, list each item with its size and a total, then what stays and why: pinned, in use, part of Quayside's Kubernetes cluster, or kept so an update can be rolled back. Only the listed items go, and the notification gives the count and the space freed, such as *Removed 3 images, freed 387 MB*. Clear Cache says what it freed too. Remove Stopped now keeps the containers of Quayside's Kubernetes cluster, which it used to delete with the rest.
+
 ## [0.13.0] - 2026-12-30
 
 Quayside 0.13.0 sorts Settings into groups you can move between, so you no longer scroll one page of 30 sections to find a switch. The six machine-translated languages leave Labs and are always in the language picker. Choices in Settings sit on one row again, the Aspire dashboard template pulls from its current repository, and Quayside's cluster on Podman starts again after it's stopped.

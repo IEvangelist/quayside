@@ -1896,8 +1896,6 @@
 		},
 		"cache": {
 			"clear": "Cache leeren",
-			"clearBody": "Zwischengespeicherte Build-Schritte werden gelöscht, daher führen Ihre nächsten Builds jeden Schritt erneut aus.",
-			"clearTitle": "Build-Cache leeren?",
 			"entries": {
 				"one": "{{count}} Cache-Eintrag",
 				"other": "{{count}} Cache-Einträge"
@@ -3780,14 +3778,6 @@
 			"stoppedSome": {
 				"one": "{{done}} von {{count}} Container beendet",
 				"other": "{{done}} von {{count}} Containern beendet"
-			}
-		},
-		"cleanUp": {
-			"body": "Jeder Container, der nicht läuft, wird samt seinem beschreibbaren Layer gelöscht. Benannte Volumes und Images bleiben erhalten.",
-			"confirm": "Beendete Container entfernen",
-			"title": {
-				"one": "{{count}} beendeten Container entfernen?",
-				"other": "{{count}} beendete Container entfernen?"
 			}
 		},
 		"clearFilters": "Filter zurücksetzen",
@@ -8650,19 +8640,10 @@
 		"cleanUp": {
 			"button": "Bereinigen",
 			"dangling": {
-				"confirmBody": "Images ohne Namen oder Tag werden gelöscht. Images mit Tag und alles, was ein Container verwendet, bleiben erhalten.",
-				"confirmLabel": "Images ohne Tag entfernen",
-				"confirmTitle": {
-					"one": "{{count}} Image ohne Tag entfernen?",
-					"other": "{{count}} Images ohne Tag entfernen?"
-				},
 				"menu": "Images ohne Tag entfernen…"
 			},
 			"label": "Images bereinigen",
 			"unused": {
-				"confirmBody": "Jedes Image, das kein Container verwendet, wird gelöscht, auch solche mit Tag. Angeheftete Images bleiben. Die anderen müssen Sie erneut pullen, um sie zu verwenden.",
-				"confirmLabel": "Nicht verwendete Images entfernen",
-				"confirmTitle": "Alle nicht verwendeten Images entfernen?",
 				"menu": "Nicht verwendete Images entfernen…"
 			}
 		},
@@ -8855,19 +8836,13 @@
 		"loading": "Suche nach Mustern",
 		"prune": {
 			"buildCache": {
-				"body": "Zwischengespeicherte Build-Schritte werden gelöscht, daher führen Ihre nächsten Builds jeden Schritt erneut aus.",
-				"confirm": "Cache leeren",
-				"title": "Build-Cache leeren?"
+				"confirm": "Cache leeren"
 			},
 			"containers": {
-				"body": "Jeder beendete Container und seine beschreibbare Schicht werden gelöscht, auch die Container beendeter Apps. Benannte Volumes und Images bleiben erhalten.",
-				"confirm": "Beendete entfernen",
-				"title": "Alle beendeten Container entfernen?"
+				"confirm": "Beendete entfernen"
 			},
 			"images": {
-				"body": "Images ohne Namen oder Tag, die kein Container verwendet, werden gelöscht. Durch erneutes Pullen oder Erstellen erhalten Sie alles zurück, was Sie brauchen.",
-				"confirm": "Images entfernen",
-				"title": "Unbenannte Images entfernen?"
+				"confirm": "Images entfernen"
 			}
 		},
 		"readAnswer": {
@@ -9961,18 +9936,6 @@
 		}
 	},
 	"leftovers": {
-		"networks": {
-			"prune": {
-				"body": {
-					"one": "Entfernt {{names}}: Kein laufender oder beendeter Container ist damit verbunden. Integrierte Netzwerke und die Teile des Kubernetes-Clusters von Quayside bleiben erhalten.",
-					"other": "Entfernt {{names}}: Kein laufender oder beendeter Container ist mit ihnen verbunden. Integrierte Netzwerke und die Teile des Kubernetes-Clusters von Quayside bleiben erhalten."
-				},
-				"confirm": {
-					"one": "{{count}} Netzwerk entfernen",
-					"other": "{{count}} Netzwerke entfernen"
-				}
-			}
-		},
 		"open": {
 			"app": "App öffnen",
 			"cluster": "Kubernetes öffnen",
@@ -9989,18 +9952,6 @@
 		"remove": {
 			"clusterNetwork": "Der Kubernetes-Cluster von Quayside verwendet dieses Netzwerk. Ohne das Netzwerk kann der Cluster nicht starten.",
 			"clusterVolume": "Der Kubernetes-Cluster von Quayside verwendet dieses Volume. Ohne das Volume kann der Cluster nicht starten."
-		},
-		"volumes": {
-			"prune": {
-				"body": {
-					"one": "Löscht {{names}}, ein anonymes Volume, das kein Container verwendet, samt seinen Daten. Benannte Volumes bleiben erhalten, bis Sie sie löschen. Dies kann nicht rückgängig gemacht werden.",
-					"other": "Löscht {{names}}: anonyme Volumes, die kein Container verwendet, samt ihren Daten. Benannte Volumes bleiben erhalten, bis Sie sie löschen. Dies kann nicht rückgängig gemacht werden."
-				},
-				"confirm": {
-					"one": "{{count}} Volume löschen",
-					"other": "{{count}} Volumes löschen"
-				}
-			}
 		}
 	},
 	"list": {
@@ -14894,24 +14845,6 @@
 			},
 			"stoppedKeeping": "Nicht mehr aufbewahrt: {{name}}"
 		},
-		"prune": {
-			"done": {
-				"containers": "Beendete Container entfernt",
-				"danglingImages": "Unbenannte Images entfernt",
-				"networks": "Nicht verwendete Netzwerke entfernt",
-				"other": "Build-Cache geleert",
-				"unusedImages": "Nicht verwendete Images entfernt",
-				"volumes": "Nicht verwendete Volumes entfernt"
-			},
-			"failed": {
-				"containers": "Beendete Container konnten nicht entfernt werden",
-				"danglingImages": "Unbenannte Images konnten nicht entfernt werden",
-				"networks": "Nicht verwendete Netzwerke konnten nicht entfernt werden",
-				"other": "Der Build-Cache konnte nicht geleert werden",
-				"unusedImages": "Nicht verwendete Images konnten nicht entfernt werden",
-				"volumes": "Nicht verwendete Volumes konnten nicht entfernt werden"
-			}
-		},
 		"remove": {
 			"done": "{{name}} entfernt",
 			"failed": "{{name}} konnte nicht entfernt werden"
@@ -15487,8 +15420,7 @@
 				"query": "Keine Netzwerke entsprechen „{{query}}“."
 			},
 			"prune": {
-				"label": "Nicht verwendete entfernen",
-				"title": "Nicht verwendete Netzwerke entfernen?"
+				"label": "Nicht verwendete entfernen"
 			},
 			"remove": {
 				"body": "Damit verbundene Container müssen zuerst getrennt oder entfernt werden.",
@@ -15593,8 +15525,7 @@
 				"query": "Keine Volumes entsprechen „{{query}}“."
 			},
 			"prune": {
-				"label": "Nicht verwendete entfernen",
-				"title": "Nicht verwendete Volumes entfernen?"
+				"label": "Nicht verwendete entfernen"
 			},
 			"row": {
 				"actions": "Aktionen für {{name}}",
@@ -18243,8 +18174,6 @@
 			"subject": "diese Engine"
 		},
 		"buildCache": {
-			"confirmBody": "Zwischengespeicherte Buildschritte werden gelöscht, daher führen Ihre nächsten Builds alle Schritte erneut aus.",
-			"confirmTitle": "Buildcache leeren?",
 			"count": {
 				"one": "{{count}} Cacheeintrag",
 				"other": "{{count}} Cacheeinträge"
@@ -18254,8 +18183,6 @@
 		},
 		"containers": {
 			"active": "{{count}} aktiv",
-			"confirmBody": "Jeder beendete Container und seine beschreibbare Schicht werden gelöscht. Benannte Volumes und Images bleiben erhalten.",
-			"confirmTitle": "Alle beendeten Container entfernen?",
 			"count": {
 				"one": "{{count}} Container",
 				"other": "{{count}} Container"
@@ -18275,8 +18202,6 @@
 		},
 		"images": {
 			"active": "{{count}} in Verwendung",
-			"confirmBody": "Images, die kein Container verwendet, werden gelöscht, auch solche mit Tags. Angeheftete Images bleiben erhalten. Die anderen müssen Sie erneut pullen oder erstellen.",
-			"confirmTitle": "Alle nicht verwendeten Images entfernen?",
 			"count": {
 				"one": "{{count}} Image",
 				"other": "{{count}} Images"
@@ -18302,8 +18227,6 @@
 		"used": "{{size}} belegt",
 		"volumes": {
 			"active": "{{count}} in Verwendung",
-			"confirmBody": "Anonyme Volumes, die kein Container verwendet, werden mit ihren Daten gelöscht. Benannte Volumes bleiben erhalten, bis Sie sie löschen. Dies kann nicht rückgängig gemacht werden.",
-			"confirmTitle": "Alle nicht verwendeten anonymen Volumes entfernen?",
 			"count": {
 				"one": "{{count}} Volume",
 				"other": "{{count}} Volumes"

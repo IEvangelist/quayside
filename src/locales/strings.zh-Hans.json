@@ -1896,8 +1896,6 @@
 		},
 		"cache": {
 			"clear": "清除缓存",
-			"clearBody": "缓存的构建步骤会被删除，因此接下来的构建会重新运行每个步骤。",
-			"clearTitle": "清除构建缓存？",
 			"entries": {
 				"one": "{{count}} 个缓存条目",
 				"other": "{{count}} 个缓存条目"
@@ -3780,14 +3778,6 @@
 			"stoppedSome": {
 				"one": "已停止 {{count}} 个容器中的 {{done}} 个",
 				"other": "已停止 {{count}} 个容器中的 {{done}} 个"
-			}
-		},
-		"cleanUp": {
-			"body": "所有未运行的容器及其可写层都会被删除。命名卷和镜像会保留。",
-			"confirm": "删除已停止的容器",
-			"title": {
-				"one": "删除 {{count}} 个已停止的容器？",
-				"other": "删除 {{count}} 个已停止的容器？"
 			}
 		},
 		"clearFilters": "清除筛选器",
@@ -8650,19 +8640,10 @@
 		"cleanUp": {
 			"button": "清理",
 			"dangling": {
-				"confirmBody": "没有名称或标记的镜像会被删除。有标记的镜像以及容器使用的任何镜像都会保留。",
-				"confirmLabel": "删除未标记的镜像",
-				"confirmTitle": {
-					"one": "删除 {{count}} 个未标记的镜像？",
-					"other": "删除 {{count}} 个未标记的镜像？"
-				},
 				"menu": "删除未标记的镜像…"
 			},
 			"label": "清理镜像",
 			"unused": {
-				"confirmBody": "所有未被任何容器使用的镜像都会被删除，包括有标记的镜像。已固定的镜像会保留。其他镜像需要重新拉取才能使用。",
-				"confirmLabel": "删除未使用的镜像",
-				"confirmTitle": "删除所有未使用的镜像？",
 				"menu": "删除未使用的镜像…"
 			}
 		},
@@ -8855,19 +8836,13 @@
 		"loading": "正在查找模式",
 		"prune": {
 			"buildCache": {
-				"body": "缓存的构建步骤会被删除，因此接下来的构建会重新运行每个步骤。",
-				"confirm": "清除缓存",
-				"title": "清除构建缓存？"
+				"confirm": "清除缓存"
 			},
 			"containers": {
-				"body": "每个已停止的容器及其可写层都会被删除，包括已停止应用的容器。命名卷和镜像会保留。",
-				"confirm": "删除已停止容器",
-				"title": "删除所有已停止的容器？"
+				"confirm": "删除已停止容器"
 			},
 			"images": {
-				"body": "没有名称或标记且未被任何容器使用的镜像会被删除。重新拉取或构建即可恢复你需要的任何镜像。",
-				"confirm": "删除镜像",
-				"title": "删除未命名的镜像？"
+				"confirm": "删除镜像"
 			}
 		},
 		"readAnswer": {
@@ -9961,18 +9936,6 @@
 		}
 	},
 	"leftovers": {
-		"networks": {
-			"prune": {
-				"body": {
-					"one": "将删除 {{names}}：没有任何正在运行或已停止的容器连接到它。内置网络以及 Quayside 的 Kubernetes 集群的组成部分会保留。",
-					"other": "将删除 {{names}}：没有任何正在运行或已停止的容器连接到它们。内置网络以及 Quayside 的 Kubernetes 集群的组成部分会保留。"
-				},
-				"confirm": {
-					"one": "删除 {{count}} 个网络",
-					"other": "删除 {{count}} 个网络"
-				}
-			}
-		},
 		"open": {
 			"app": "打开应用",
 			"cluster": "打开 Kubernetes",
@@ -9989,18 +9952,6 @@
 		"remove": {
 			"clusterNetwork": "Quayside 的 Kubernetes 集群使用此网络。没有它，集群将无法启动。",
 			"clusterVolume": "Quayside 的 Kubernetes 集群使用此卷。没有它，集群将无法启动。"
-		},
-		"volumes": {
-			"prune": {
-				"body": {
-					"one": "将删除未被任何容器使用的匿名卷 {{names}} 及其数据。命名卷会保留，直到你将其删除。此操作无法撤消。",
-					"other": "将删除未被任何容器使用的匿名卷 {{names}} 及其数据。命名卷会保留，直到你将其删除。此操作无法撤消。"
-				},
-				"confirm": {
-					"one": "删除 {{count}} 个卷",
-					"other": "删除 {{count}} 个卷"
-				}
-			}
 		}
 	},
 	"list": {
@@ -14894,24 +14845,6 @@
 			},
 			"stoppedKeeping": "已停止保留 {{name}}"
 		},
-		"prune": {
-			"done": {
-				"containers": "已删除已停止的容器",
-				"danglingImages": "已删除悬空镜像",
-				"networks": "已删除未使用的网络",
-				"other": "已清除构建缓存",
-				"unusedImages": "已删除未使用的镜像",
-				"volumes": "已删除未使用的卷"
-			},
-			"failed": {
-				"containers": "无法删除已停止的容器",
-				"danglingImages": "无法删除悬空镜像",
-				"networks": "无法删除未使用的网络",
-				"other": "无法清除构建缓存",
-				"unusedImages": "无法删除未使用的镜像",
-				"volumes": "无法删除未使用的卷"
-			}
-		},
 		"remove": {
 			"done": "已删除 {{name}}",
 			"failed": "无法删除 {{name}}"
@@ -15486,8 +15419,7 @@
 				"query": "没有与“{{query}}”匹配的网络。"
 			},
 			"prune": {
-				"label": "删除未使用项",
-				"title": "删除未使用的网络？"
+				"label": "删除未使用项"
 			},
 			"remove": {
 				"body": "必须先断开或删除连接到它的容器。",
@@ -15592,8 +15524,7 @@
 				"query": "没有与“{{query}}”匹配的卷。"
 			},
 			"prune": {
-				"label": "删除未使用项",
-				"title": "删除未使用的卷？"
+				"label": "删除未使用项"
 			},
 			"row": {
 				"actions": "{{name}} 的操作",
@@ -18242,8 +18173,6 @@
 			"subject": "此引擎"
 		},
 		"buildCache": {
-			"confirmBody": "缓存的构建步骤将被删除，因此下次构建会重新运行每个步骤。",
-			"confirmTitle": "清除构建缓存？",
 			"count": {
 				"one": "{{count}} 个缓存条目",
 				"other": "{{count}} 个缓存条目"
@@ -18253,8 +18182,6 @@
 		},
 		"containers": {
 			"active": "{{count}} 个正在运行",
-			"confirmBody": "每个已停止的容器及其可写层都将被删除。命名卷和镜像会保留。",
-			"confirmTitle": "删除所有已停止的容器？",
 			"count": {
 				"one": "{{count}} 个容器",
 				"other": "{{count}} 个容器"
@@ -18274,8 +18201,6 @@
 		},
 		"images": {
 			"active": "{{count}} 个使用中",
-			"confirmBody": "未被任何容器使用的镜像将被删除，包括已标记的镜像。已固定的镜像会保留。其他镜像需要重新拉取或构建。",
-			"confirmTitle": "删除所有未使用的镜像？",
 			"count": {
 				"one": "{{count}} 个镜像",
 				"other": "{{count}} 个镜像"
@@ -18301,8 +18226,6 @@
 		"used": "已用 {{size}}",
 		"volumes": {
 			"active": "{{count}} 个使用中",
-			"confirmBody": "未被任何容器使用的匿名卷及其数据都将被删除。命名卷会保留，直到你将其删除。此操作无法撤消。",
-			"confirmTitle": "删除所有未使用的匿名卷？",
 			"count": {
 				"one": "{{count}} 个卷",
 				"other": "{{count}} 个卷"

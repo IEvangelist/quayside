@@ -7,7 +7,7 @@
   },
   {
     "id": "leftovers-remove-unused",
-    "alt": "The Remove unused networks confirmation: it removes todo_default, which no container is on, running or stopped, while built-in networks and the parts of Quayside's Kubernetes cluster stay, with Remove 1 Network.",
+    "alt": "Remove 1 unused network? over the Networks list: no container is on it, running or stopped. todo_default is listed to go, then k3d-quayside with Part of Quayside's Kubernetes cluster, so it stays, and shop_backend and shop_frontend with the containers on them, so they stay, above Remove 1 Network.",
     "route": "?scenario=leftovers-left-behind&engine=docker#/networks?view=list",
     "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Remove Unused" } }, { "wait": 300 }]
   },

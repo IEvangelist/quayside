@@ -3,6 +3,7 @@ pub mod bake;
 pub mod build;
 pub mod builders;
 pub mod buildkit_history;
+pub mod cleanup;
 pub mod cli;
 pub mod compose;
 pub mod compose_merge;
@@ -547,56 +548,6 @@ fn windows_options(spec: &RunSpec) -> EngineResult<()> {
         return refuse("reach the GPU with Hyper-V isolation. Choose process isolation");
     }
     Ok(())
-}
-
-/// What removing every unused image may delete when some are pinned: the references (`repo:tag`)
-/// of each named image no container uses and no pin covers, and, for the message, the pinned
-/// references kept. Untagged images are left to `image prune`.
-fn unpinned_unused(images: &[Image], containers: &[Container]) -> (Vec<String>, Vec<String>) {
-    let named = |s: &Option<String>| s.clone().filter(|v| !v.is_empty() && v != "<none>");
-    let reference = |i: &Image| named(&i.repository).map(|r| named(&i.tag).map_or_else(|| r.clone(), |t| format!("{r}:{t}")));
-    let (mut removable, mut kept) = (Vec::new(), Vec::new());
-    let mut ids: Vec<&str> = images.iter().map(|i| i.id.as_str()).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    for id in ids {
-        let rows: Vec<&Image> = images.iter().filter(|i| i.id == id).collect();
-        let refs: Vec<String> = rows.iter().filter_map(|i| reference(i)).collect();
-        if refs.is_empty() {
-            continue;
-        }
-        let used = containers.iter().any(|c| refs.iter().any(|r| disk::uses_image(&c.image, Some(r), id)));
-        if used {
-            continue;
-        }
-        if rows.iter().any(|i| i.pin.is_some()) {
-            kept.extend(refs);
-        } else {
-            removable.extend(refs);
-        }
-    }
-    (removable, kept)
-}
-
-/// Images with no tag at all (every row of the ID untagged), split into the IDs a prune may remove
-/// and how many are held for roll back.
-fn untagged_unheld(images: &[Image]) -> (Vec<String>, usize) {
-    let mut ids: Vec<&str> = images.iter().map(|i| i.id.as_str()).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let (mut removable, mut kept) = (Vec::new(), 0);
-    for id in ids {
-        let rows: Vec<&Image> = images.iter().filter(|i| i.id == id).collect();
-        if rows.iter().any(|i| i.tag.is_some()) {
-            continue;
-        }
-        if rows.iter().any(|i| i.held.is_some()) {
-            kept += 1;
-        } else {
-            removable.push(id.to_string());
-        }
-    }
-    (removable, kept)
 }
 
 /// Whether an event changes what Quayside lists. Healthchecks alone emit three exec events per
@@ -1247,102 +1198,6 @@ impl Backend {
         self.create_network_with(&networks::NetworkSpec { name: name.into(), internal, ..Default::default() }).await
     }
 
-    pub async fn prune(&self, target: PruneTarget) -> EngineResult<String> {
-        if target == PruneTarget::UnusedImages {
-            let images = self.images().await?;
-            if images.iter().any(|i| i.pin.is_some()) {
-                return self.prune_unpinned_images(&images).await;
-            }
-        }
-        if target == PruneTarget::DanglingImages && !crate::pins::holds().is_empty() {
-            let images = self.images().await?;
-            if images.iter().any(|i| i.held.is_some()) {
-                let (removed, kept) = self.prune_untagged_keeping_held(&images).await;
-                return Ok(format!(
-                    "Removed {removed} untagged image{}. Kept {kept} that Quayside holds so an update can be rolled back.",
-                    if removed == 1 { "" } else { "s" }
-                ));
-            }
-        }
-        let args = match target {
-            PruneTarget::Containers => strings(&["container", "prune", "--force"]),
-            PruneTarget::DanglingImages => strings(&["image", "prune", "--force"]),
-            PruneTarget::UnusedImages => strings(&["image", "prune", "--all", "--force"]),
-            // Engines prune volumes and networks differently (Podman, and Docker Engine before
-            // 23.0, take named volumes; Docker takes a stopped container's network), so Quayside
-            // picks what goes the same way on each, keeping save points and its cluster's parts.
-            PruneTarget::Volumes => {
-                let (list, in_use) = tokio::try_join!(self.volumes(), self.volumes_in_use())?;
-                return self.remove_each(ObjectType::Volume, &volumes::unused(&list, &in_use), "volume").await;
-            }
-            PruneTarget::Networks => {
-                let (list, containers) = tokio::try_join!(self.networks(), self.containers())?;
-                return self.remove_each(ObjectType::Network, &networks::unused(&list, &containers), "network").await;
-            }
-            PruneTarget::BuildCache => self.args_prune_build_cache(false)?,
-        };
-        Ok(self.run(args, ACTION_TIMEOUT).await?.trim().to_string())
-    }
-
-    /// Removes each of `names`, going on past one the engine refuses, and says what it removed.
-    async fn remove_each(&self, object: ObjectType, names: &[&str], noun: &str) -> EngineResult<String> {
-        let mut failed = Vec::new();
-        for name in names {
-            if let Err(e) = self.remove(object, name, false).await {
-                failed.push(format!("{name}: {e}"));
-            }
-        }
-        let removed = names.len() - failed.len();
-        let summary = format!("Removed {removed} {noun}{}.", if removed == 1 { "" } else { "s" });
-        if failed.is_empty() {
-            Ok(summary)
-        } else {
-            Err(EngineError::Command { message: format!("{summary} Couldn't remove {}", failed.join("; ")), detail: None })
-        }
-    }
-
-    /// `image prune --all`, keeping pinned images: the engine can't be told to skip them, so this
-    /// removes untagged images, then each unused image no pin covers, one at a time.
-    async fn prune_unpinned_images(&self, images: &[Image]) -> EngineResult<String> {
-        if images.iter().any(|i| i.held.is_some()) {
-            self.prune_untagged_keeping_held(images).await;
-        } else {
-            self.run(strings(&["image", "prune", "--force"]), ACTION_TIMEOUT).await?;
-        }
-        let containers = self.containers().await?;
-        let (removable, kept) = unpinned_unused(images, &containers);
-        let mut removed = 0;
-        let mut failed = Vec::new();
-        for target in &removable {
-            match self.run(vec!["rmi".into(), target.clone()], ACTION_TIMEOUT).await {
-                Ok(_) => removed += 1,
-                Err(e) => failed.push(format!("{target}: {e}")),
-            }
-        }
-        let mut summary = format!("Removed {removed} unused image{}.", if removed == 1 { "" } else { "s" });
-        if !kept.is_empty() {
-            summary.push_str(&format!(" Kept {} pinned: {}.", kept.len(), kept.join(", ")));
-        }
-        if !failed.is_empty() {
-            summary.push_str(&format!(" Couldn't remove {}", failed.join("; ")));
-        }
-        Ok(summary)
-    }
-
-    /// `image prune` (untagged images) one image at a time, keeping those an update holds for roll
-    /// back, which the engine's own prune would delete. One a container uses is refused by the
-    /// engine and stays. Returns how many went and how many were kept.
-    async fn prune_untagged_keeping_held(&self, images: &[Image]) -> (usize, usize) {
-        let (removable, kept) = untagged_unheld(images);
-        let mut removed = 0;
-        for id in removable {
-            if self.run(vec!["rmi".into(), id], ACTION_TIMEOUT).await.is_ok() {
-                removed += 1;
-            }
-        }
-        (removed, kept)
-    }
-
     pub fn args_logs(&self, id: &str, tail: u32) -> EngineResult<Vec<String>> {
         let id = operand(id, "container")?;
         // WSL Containers refuses --tail 0; asking for what's written from this second on reads the same.
@@ -1502,73 +1357,6 @@ pub(crate) fn native(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn removing_unused_images_keeps_pinned_ones_and_anything_a_container_uses() {
-        use crate::pins::PinOwner;
-        let image = |id: &str, repo: &str, tag: &str, pin: Option<PinOwner>| Image {
-            id: id.into(),
-            repository: Some(repo.into()),
-            tag: Some(tag.into()),
-            size_bytes: None,
-            created_at: None,
-            containers: None,
-            pin,
-            held: None,
-        };
-        let images = [
-            image("sha256:aaaaaaaaaaaa", "mcr.microsoft.com/dotnet/aspire-dashboard", "9.5", Some(PinOwner::App)),
-            image("sha256:aaaaaaaaaaaa", "dashboard-copy", "1", None),
-            image("sha256:bbbbbbbbbbbb", "postgres", "17", Some(PinOwner::User)),
-            image("sha256:cccccccccccc", "nginx", "latest", None),
-            image("sha256:dddddddddddd", "shop-api", "1.2", None),
-            image("sha256:dddddddddddd", "shop-api", "dev", None),
-            image("sha256:eeeeeeeeeeee", "<none>", "<none>", None),
-        ];
-        let containers = [Container {
-            id: "web-id".into(),
-            name: "web".into(),
-            image: "nginx".into(),
-            command: None,
-            state: ContainerState::Exited,
-            health: None,
-            status: "Exited (0) 3 weeks ago".into(),
-            created_at: None,
-            ports: Vec::new(),
-            compose_project: None,
-            compose_service: None,
-            compose_dir: None,
-            compose_file: None,
-            networks: Vec::new(),
-            devcontainer: None,
-        }];
-        let (removable, kept) = unpinned_unused(&images, &containers);
-        assert_eq!(removable, ["shop-api:1.2", "shop-api:dev"]);
-        assert_eq!(kept, ["mcr.microsoft.com/dotnet/aspire-dashboard:9.5", "dashboard-copy:1", "postgres:17"]);
-    }
-
-    #[test]
-    fn cleaning_up_untagged_images_keeps_the_versions_held_for_roll_back() {
-        use crate::pins::{Hold, PinOwner};
-        let image = |id: &str, repo: Option<&str>, tag: Option<&str>, held: bool| Image {
-            id: id.into(),
-            repository: repo.map(Into::into),
-            tag: tag.map(Into::into),
-            size_bytes: None,
-            created_at: None,
-            containers: None,
-            pin: held.then_some(PinOwner::Rollback),
-            held: held.then(|| Hold { reference: "postgres:17".into(), until_ms: 1 }),
-        };
-        let images = [
-            image("sha256:aaaa", None, None, true),
-            image("sha256:bbbb", Some("postgres"), None, false),
-            image("sha256:cccc", Some("postgres"), Some("17"), false),
-            image("sha256:dddd", Some("nginx"), None, false),
-            image("sha256:dddd", Some("nginx"), Some("1.29"), false),
-        ];
-        assert_eq!(untagged_unheld(&images), (vec!["sha256:bbbb".to_string()], 1), "a tag on any row of an ID keeps it");
-    }
 
     #[tokio::test]
     async fn removing_a_pinned_image_is_refused_before_the_engine_is_asked() {

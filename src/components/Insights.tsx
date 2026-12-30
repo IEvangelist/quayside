@@ -21,8 +21,8 @@ import {
   type InsightAction,
   type InsightSeverity,
 } from "../lib/insights";
-import { useContainerAction, usePrune } from "../lib/queries";
-import { useUi } from "../lib/ui";
+import { useContainerAction } from "../lib/queries";
+import { useCleanup } from "../lib/cleanup";
 import { Section } from "./Section";
 import { Lamp, type LampSpec } from "./status";
 import { Button, IconButton, SkeletonRows } from "./ui";
@@ -59,32 +59,19 @@ export function fixWithAi(engine: EngineKind, insight: Insight) {
   openAssist(insightRequest(engine, insight));
 }
 
-const pruneConfirm = (t: Translate): Record<Extract<InsightAction, { kind: "prune" }>["target"], { title: string; body: string; label: string }> => ({
-  danglingImages: {
-    title: t("insightsPanel.prune.images.title", "Remove unnamed images?"),
-    body: t("insightsPanel.prune.images.body", "Images with no name or tag that no container uses are deleted. Pulling or building again brings back anything you need."),
-    label: t("insightsPanel.prune.images.confirm", "Remove Images"),
-  },
-  buildCache: {
-    title: t("insightsPanel.prune.buildCache.title", "Clear the build cache?"),
-    body: t("insightsPanel.prune.buildCache.body", "Cached build steps are deleted, so your next builds run every step again."),
-    label: t("insightsPanel.prune.buildCache.confirm", "Clear Cache"),
-  },
-  containers: {
-    title: t("insightsPanel.prune.containers.title", "Remove every stopped container?"),
-    body: t("insightsPanel.prune.containers.body", "Each stopped container and its writable layer are deleted, including stopped apps' containers. Named volumes and images are kept."),
-    label: t("insightsPanel.prune.containers.confirm", "Remove Stopped"),
-  },
+/** The button that runs an insight's cleanup, which then confirms with what goes and what stays. */
+const pruneLabel = (t: Translate): Record<Extract<InsightAction, { kind: "prune" }>["target"], string> => ({
+  danglingImages: t("insightsPanel.prune.images.confirm", "Remove Images"),
+  buildCache: t("insightsPanel.prune.buildCache.confirm", "Clear Cache"),
+  containers: t("insightsPanel.prune.containers.confirm", "Remove Stopped"),
 });
 
 function PruneAction({ target }: { target: Extract<InsightAction, { kind: "prune" }>["target"] }) {
   const t = useT();
-  const prune = usePrune(target);
-  const { confirm } = useUi();
-  const c = pruneConfirm(t)[target];
+  const cleanup = useCleanup(target);
   return (
-    <Button size="sm" icon={Eraser} isPending={prune.isPending} onPress={async () => (await confirm({ title: c.title, body: c.body, confirmLabel: c.label })) && prune.mutate()}>
-      {c.label}
+    <Button size="sm" icon={Eraser} isPending={cleanup.isPending} onPress={() => void cleanup.start()}>
+      {pruneLabel(t)[target]}
     </Button>
   );
 }

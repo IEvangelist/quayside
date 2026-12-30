@@ -364,14 +364,39 @@ pub async fn volume_create(state: State<'_, AppState>, engine: EngineKind, name:
     state.backend_for(engine)?.create_volume(&name).await
 }
 
+/// What a cleanup would take and what it would leave, each with its size where the engine measures
+/// it and the reason it stays (`engine::cleanup`). Nothing is removed.
 #[crate::telemetry::command]
-pub async fn prune(state: State<'_, AppState>, engine: EngineKind, target: PruneTarget) -> EngineResult<String> {
-    let result = state.backend_for(engine)?.prune(target).await;
+pub async fn prune_plan(state: State<'_, AppState>, engine: EngineKind, target: PruneTarget) -> EngineResult<crate::engine::cleanup::CleanupPlan> {
+    state.backend_for(engine)?.cleanup_plan(target).await
+}
+
+/// Removes exactly `ids`, the items `prune_plan` listed to go, or clears the build cache, which has
+/// no list.
+#[crate::telemetry::command]
+pub async fn prune(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    target: PruneTarget,
+    ids: Option<Vec<String>>,
+) -> EngineResult<crate::engine::cleanup::CleanupResult> {
+    let backend = state.backend_for(engine)?;
+    let result = match (target, ids) {
+        (PruneTarget::BuildCache, _) => backend.clear_build_cache().await,
+        (_, Some(ids)) => backend.cleanup(target, &ids).await,
+        (_, None) => Err(EngineError::InvalidInput("Quayside removes only what a cleanup listed. Read the list first.".into())),
+    };
     let target = format!("{target:?}");
+    let (removed, freed) = result.as_ref().map_or((0, None), |r| (r.removed.len(), r.freed_bytes));
     telemetry::outcome(
         "prune",
         format_args!("Prune {target}"),
-        &[("prune.target", target.clone()), ("quayside.engine", engine.display_name().into())],
+        &[
+            ("prune.target", target.clone()),
+            ("prune.removed", removed.to_string()),
+            ("prune.freed_bytes", freed.map(|b| b.to_string()).unwrap_or_default()),
+            ("quayside.engine", engine.display_name().into()),
+        ],
         &result,
     );
     result

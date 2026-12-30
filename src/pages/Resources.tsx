@@ -15,11 +15,11 @@ import { useActiveKind, useEngine } from "../lib/engine";
 import { formatDateTime, formatRelative } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, TableFrame } from "../lib/list";
-import { formatList } from "../lib/lists";
 import { SelectionBar } from "../components/SelectionBar";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { containersQuery, useContainers, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
+import { containersQuery, useContainers, useCreateVolume, useNetworks, useRemove, useVolumes } from "../lib/queries";
+import { useCleanup } from "../lib/cleanup";
 import { inShownOrder, networkItems, volumeItems } from "../lib/dialogs";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -53,8 +53,6 @@ function networkColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: st
 
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
-/** Up to four names, and how many more, for a confirmation's sentence. */
-const someNames = (names: string[]): string => formatList(names, "and", 4);
 
 function networkAccess(n: Network, t: Translate): string {
   if (n.driver === "null" || n.driver === "none" || n.name === "none") return t("resources.networks.access.none", "No network");
@@ -107,7 +105,7 @@ export function VolumesPage() {
   const { notify } = useActivity();
   const remove = useRemove("volume");
   const create = useCreateVolume();
-  const prune = usePrune("volumes");
+  const removeUnused = useCleanup("volumes");
   const list = useListState<"name" | "driver" | "mountpoint" | "created">({ sort: "name" });
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -217,22 +215,8 @@ export function VolumesPage() {
             variant="quiet"
             icon={Eraser}
             isDisabled={unused.length === 0}
-            isPending={prune.isPending}
-            onPress={async () => {
-              const ok = await confirm({
-                title: t("resources.volumes.prune.title", "Remove unused volumes?"),
-                body: t(
-                  "leftovers.volumes.prune.body",
-                  {
-                    one: "Deletes {{names}}, an anonymous volume no container uses, with its data. Named volumes stay until you delete them. This can't be undone.",
-                    other: "Deletes {{names}}: anonymous volumes no container uses, with their data. Named volumes stay until you delete them. This can't be undone.",
-                  },
-                  { names: someNames(unused.map(shortVolumeName)), count: unused.length },
-                ),
-                confirmLabel: t("leftovers.volumes.prune.confirm", { one: "Delete {{count}} Volume", other: "Delete {{count}} Volumes" }, { count: unused.length }),
-              });
-              if (ok) prune.mutate();
-            }}
+            isPending={removeUnused.isPending}
+            onPress={() => void removeUnused.start()}
           >
             {t("resources.volumes.prune.label", "Remove Unused")}
           </Button>
@@ -475,7 +459,7 @@ export function NetworksPage() {
   const { confirm } = useUi();
   const { notify } = useActivity();
   const remove = useRemove("network");
-  const prune = usePrune("networks");
+  const removeUnused = useCleanup("networks");
   const list = useListState<"name" | "driver" | "id" | "created">({ sort: "name" });
   const all = data ?? [];
   const custom = all.filter((n) => !n.builtin).length;
@@ -574,22 +558,8 @@ export function NetworksPage() {
             variant="quiet"
             icon={Eraser}
             isDisabled={unused.length === 0}
-            isPending={prune.isPending}
-            onPress={async () => {
-              const ok = await confirm({
-                title: t("resources.networks.prune.title", "Remove unused networks?"),
-                body: t(
-                  "leftovers.networks.prune.body",
-                  {
-                    one: "Removes {{names}}: no container is on it, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
-                    other: "Removes {{names}}: no container is on them, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
-                  },
-                  { names: someNames(unused), count: unused.length },
-                ),
-                confirmLabel: t("leftovers.networks.prune.confirm", { one: "Remove {{count}} Network", other: "Remove {{count}} Networks" }, { count: unused.length }),
-              });
-              if (ok) prune.mutate();
-            }}
+            isPending={removeUnused.isPending}
+            onPress={() => void removeUnused.start()}
           >
             {t("resources.networks.prune.label", "Remove Unused")}
           </Button>

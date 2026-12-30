@@ -26,9 +26,9 @@ Select **List** next to the filter box to see the networks as a table.
 | ID | The first 12 characters of the network ID |
 | Created | How long ago it was created |
 
-Each row's **More actions** menu has **Copy Name** and **Remove…**. The engine refuses to remove a network while containers are connected to it, and built-in networks can't be removed at all. **Remove Unused** lists the custom networks no container is on, running or stopped, and removes them once you confirm. It keeps the built-in networks, any network a stopped container is on (so that container can start again), and the parts of Quayside's Kubernetes cluster, even while the cluster is stopped.
+Each row's **More actions** menu has **Copy Name** and **Remove…**. The engine refuses to remove a network while containers are connected to it, and built-in networks can't be removed at all. **Remove Unused** lists the custom networks no container is on, running or stopped, and removes them once you confirm. It keeps any network a container is on, even a stopped one, so that container can start again. The parts of Quayside's Kubernetes cluster stay too, even while the cluster is stopped. The list shows each network that stays, with why.
 
-::shot leftovers-remove-unused | Remove Unused lists todo_default, and leaves the cluster's network and the shop app's
+::shot leftovers-remove-unused | Remove 1 unused network? lists todo_default to go, then k3d-quayside, part of Quayside's Kubernetes cluster, and the shop app's two networks with the containers on them
 
 ### The app each network came from
 

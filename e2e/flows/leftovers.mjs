@@ -8,8 +8,16 @@ const FAILS = "?scenario=leftovers-prune-fails&engine=docker";
 /** The scenario's anonymous volumes (demo/fixtures/features/leftovers.ts): one the registry made, two nothing uses. */
 const MADE = "7a3e9c41d2b05f86e1c4a7b39d2e8f60a5c1b7d94e3f2a8c6b0d1e5f7a9c3b2d";
 
-/** The open Remove Unused confirmation's text, for checking what it leaves out. A toast can be an alertdialog too. */
-const dialogText = ({ page }) => page.getByRole("alertdialog", { name: /^Remove unused/ }).innerText();
+/** The open cleanup confirmation's rows, each with its reason when it stays. A toast can be an alertdialog too. */
+const confirmRows = ({ page }) => page.getByRole("alertdialog", { name: / unused (networks?|volumes?)\?$/ }).getByRole("listitem").allInnerTexts();
+const STAYS = "so it stays";
+
+/** Fails unless every name in `going` has a row without a reason, and each of `staying` a row with `reason`. */
+async function listed(ctx, going, staying) {
+  const rows = await confirmRows(ctx);
+  for (const name of going) if (!rows.some((r) => r.includes(name) && !r.includes(STAYS))) throw new Error(`The cleanup doesn't list ${name} to go: ${rows.join(" | ")}`);
+  for (const [name, reason] of staying) if (!rows.some((r) => r.includes(name) && r.includes(reason))) throw new Error(`The cleanup doesn't say ${name} stays (${reason}): ${rows.join(" | ")}`);
+}
 
 export const a11y = [
   { id: "leftovers-networks", route: `${LEFT}#/networks?view=list` },
@@ -50,21 +58,28 @@ export const flows = [
   },
   {
     id: "leftovers-remove-unused-networks",
-    title: "Remove Unused lists the network whose app has no containers, leaves the cluster's, and takes it",
+    title: "Remove Unused lists the network whose app has no containers to go, says why the cluster's and the shop app's stay, and takes it",
     route: `${LEFT}#/networks?view=list`,
     steps: [
       { click: { role: "button", name: "Remove Unused" } },
-      { expect: { role: "alertdialog", name: "Remove unused networks?" }, text: "Removes todo_default: no container is on it, running or stopped." },
+      { expect: { role: "alertdialog", name: "Remove 1 unused network?" }, text: "No container is on the network, running or stopped." },
       {
-        title: "The confirmation leaves out the cluster's network and the shop app's",
-        run: async (ctx) => {
-          const text = await dialogText(ctx);
-          for (const kept of ["k3d-quayside", "shop_frontend", "shop_backend"]) if (text.includes(kept)) throw new Error(`Remove Unused lists ${kept}: ${text}`);
-        },
+        title: "The confirmation lists todo_default to go, and the cluster's network and the shop app's with why they stay",
+        run: (ctx) =>
+          listed(
+            ctx,
+            ["todo_default"],
+            [
+              ["k3d-quayside", "Part of Quayside's Kubernetes cluster, so it stays"],
+              ["shop_frontend", "In use by shop-web-1 and shop-api-1, so it stays"],
+              ["shop_backend", "In use by"],
+            ],
+          ),
       },
       { shot: "confirm" },
       { click: { role: "button", name: "Remove 1 Network" } },
-      { expectIpc: { cmd: "prune", args: { target: "networks" } } },
+      { expectIpc: { cmd: "prune", args: { target: "networks", ids: (ids) => JSON.stringify(ids) === '["todo_default"]' } } },
+      { expect: { role: "alertdialog", name: "Removed 1 network" }, timeout: 10_000 },
       { expect: { role: "row", name: /todo_default/ }, count: 0, timeout: 10_000 },
       { expect: { role: "row", name: /k3d-quayside/ } },
       { expect: { role: "button", name: "Remove Unused" }, state: "disabled" },
@@ -96,17 +111,25 @@ export const flows = [
       { expect: { css: `[title="${MADE}"]` } },
       { shot: "volumes" },
       { click: { role: "button", name: "Remove Unused" } },
-      { expect: { role: "alertdialog", name: "Remove unused volumes?" }, text: "anonymous volumes no container uses, with their data. Named volumes stay until you delete them." },
+      { expect: { role: "alertdialog", name: "Delete 3 unused volumes?" }, text: "No container uses these anonymous volumes. They're deleted with their data, which can't be undone." },
       {
-        title: "The confirmation lists the unused anonymous volumes and leaves out the registry's, the named ones and the cluster's",
-        run: async (ctx) => {
-          const text = await dialogText(ctx);
-          for (const listed of ["5e1d0c3b8a7f", "c07a58e2b94d", "9f3c1e2d7a5b"]) if (!text.includes(listed)) throw new Error(`Remove Unused doesn't list ${listed}: ${text}`);
-          for (const kept of ["7a3e9c41d2b0", "todo_db-data", "k3d-quayside", "shop_pgdata"]) if (text.includes(kept)) throw new Error(`Remove Unused lists ${kept}: ${text}`);
-        },
+        title: "The confirmation lists the unused anonymous volumes to go, and the registry's, the named ones and the cluster's with why they stay",
+        run: (ctx) =>
+          listed(
+            ctx,
+            ["5e1d0c3b8a7f", "c07a58e2b94d", "9f3c1e2d7a5b"],
+            [
+              ["7a3e9c41d2b0", "In use by registry, so it stays"],
+              ["todo_db-data", "Named, so it stays"],
+              ["k3d-quayside-server-0-data", "Part of Quayside's Kubernetes cluster, so it stays"],
+              ["shop_pgdata", "In use by shop-db-1, so it stays"],
+            ],
+          ),
       },
+      { expect: { css: ".confirm-total" }, text: "Total" },
       { click: { role: "button", name: "Delete 3 Volumes" } },
-      { expectIpc: { cmd: "prune", args: { target: "volumes" } } },
+      { expectIpc: { cmd: "prune", args: { target: "volumes", ids: (ids) => Array.isArray(ids) && ids.length === 3 } } },
+      { expect: { role: "alertdialog", name: /^Deleted 3 volumes, freed / }, timeout: 10_000 },
       { expect: { role: "row", name: /5e1d0c3b8a7f/ }, count: 0, timeout: 10_000 },
       { expect: { role: "row", name: /7a3e9c41d2b0/ } },
       { expect: { role: "row", name: /todo_db-data/ } },

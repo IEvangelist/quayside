@@ -193,6 +193,8 @@
   "src/lib/backgroundDiagnosis.ts": 0,
   "src/lib/buildkit.ts": 0,
   "src/lib/cidr.ts": 0,
+  "src/lib/cleanup.ts": 0,
+  "src/lib/cleanupPlan.ts": 0,
   "src/lib/cli.ts": 0,
   "src/lib/cloudnet.ts": 0,
   "src/lib/clusterSetup.ts": 0,

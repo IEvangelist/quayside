@@ -372,6 +372,7 @@ pub fn run() {
             commands::object_remove,
             commands::volume_create,
             subnets::network_create,
+            commands::prune_plan,
             commands::prune,
             commands::image_pull,
             commands::logs_follow,

@@ -6,8 +6,8 @@ import { supportOf, type PruneTarget, type UsageKind } from "../lib/api";
 import { useEngine } from "../lib/engine";
 import { T, useT, type Translate } from "../lib/i18n";
 import { formatBytes } from "../lib/format";
-import { useDiskUsage, usePrune } from "../lib/queries";
-import { useUi } from "../lib/ui";
+import { useDiskUsage } from "../lib/queries";
+import { useCleanup } from "../lib/cleanup";
 import { BREAKDOWN_KEY, onWindows } from "../lib/wsldoctor";
 import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/Assist";
@@ -25,7 +25,6 @@ interface UsageMeta {
   icon: LucideIcon;
   prune: PruneTarget;
   pruneLabel: string;
-  confirm: { title: string; body: string };
 }
 
 function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
@@ -37,10 +36,6 @@ function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
       icon: Layers,
       prune: "unusedImages",
       pruneLabel: t("storage.images.prune", "Remove Unused"),
-      confirm: {
-        title: t("storage.images.confirmTitle", "Remove every unused image?"),
-        body: t("storage.images.confirmBody", "Images no container uses are deleted, including tagged ones. Pinned images stay. You'll need to pull or build the others again."),
-      },
     },
     containers: {
       label: t("storage.containers.label", "Containers"),
@@ -49,10 +44,6 @@ function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
       icon: Boxes,
       prune: "containers",
       pruneLabel: t("storage.containers.prune", "Remove Stopped"),
-      confirm: {
-        title: t("storage.containers.confirmTitle", "Remove every stopped container?"),
-        body: t("storage.containers.confirmBody", "Each stopped container and its writable layer are deleted. Named volumes and images are kept."),
-      },
     },
     volumes: {
       label: t("storage.volumes.label", "Volumes"),
@@ -61,10 +52,6 @@ function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
       icon: HardDrive,
       prune: "volumes",
       pruneLabel: t("storage.volumes.prune", "Remove Unused"),
-      confirm: {
-        title: t("storage.volumes.confirmTitle", "Remove every unused anonymous volume?"),
-        body: t("storage.volumes.confirmBody", "Anonymous volumes no container uses are deleted with their data. Named volumes stay until you delete them. This can't be undone."),
-      },
     },
     buildCache: {
       label: t("storage.buildCache.label", "Build cache"),
@@ -72,28 +59,14 @@ function usageMeta(t: Translate): Record<UsageKind, UsageMeta> {
       icon: Hammer,
       prune: "buildCache",
       pruneLabel: t("storage.buildCache.prune", "Clear Cache"),
-      confirm: {
-        title: t("storage.buildCache.confirmTitle", "Clear the build cache?"),
-        body: t("storage.buildCache.confirmBody", "Cached build steps are deleted, so your next builds run every step again."),
-      },
     },
   };
 }
 
 function PruneButton({ meta, disabled }: { meta: UsageMeta; disabled: boolean }) {
-  const prune = usePrune(meta.prune);
-  const { confirm } = useUi();
+  const cleanup = useCleanup(meta.prune);
   return (
-    <Button
-      size="sm"
-      variant="quiet"
-      icon={Eraser}
-      isDisabled={disabled}
-      isPending={prune.isPending}
-      onPress={async () => {
-        if (await confirm({ ...meta.confirm, confirmLabel: meta.pruneLabel })) prune.mutate();
-      }}
-    >
+    <Button size="sm" variant="quiet" icon={Eraser} isDisabled={disabled} isPending={cleanup.isPending} onPress={() => void cleanup.start()}>
       {meta.pruneLabel}
     </Button>
   );

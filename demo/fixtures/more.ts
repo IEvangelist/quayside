@@ -23,7 +23,7 @@ import type {
 import type { Call, HealthCheck } from "../../src/lib/diagnostics";
 import type { NetEndpoint, NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
 import { findImage, images } from "./images";
-import { SHOP_DIR, SHOP_FILE, allDefs, containerId, defOf, engines, netDefs, onLinux, onMac, volumeSize, volumes } from "./world";
+import { SHOP_DIR, SHOP_FILE, allDefs, containerId, defOf, engines, netDefs, onLinux, onMac, volumeSize, volumeUsers, volumes, writableOf } from "./world";
 import { DAY, HOUR, MIN, NOW, hex, isoAgo, msAgo, rng } from "./util";
 import pkg from "../../package.json";
 
@@ -323,15 +323,38 @@ export function registryCatalog(server: string): string[] {
   throw { code: "invalidInput", message: `${server} wouldn't share its repositories without a sign-in. Sign in to it from Explore or Settings, or with \`docker login\`.`, detail: null };
 }
 
+/** The build cache's entries, until Clear Build Cache takes the ones no build is using. */
+let buildCache = { count: 63, sizeBytes: 1_284_000_000, reclaimableBytes: 1_131_000_000 };
+
+/** Clears the build cache, as `builder prune` does: what no build is using goes. Returns the bytes freed. */
+export function clearBuildCache(): number {
+  const freed = buildCache.reclaimableBytes;
+  buildCache = { count: 4, sizeBytes: buildCache.sizeBytes - freed, reclaimableBytes: 0 };
+  return freed;
+}
+
+/** Running containers' writable layers; a stopped one's is its own (`writableOf`), which Remove Stopped frees. */
+const RUNNING_WRITABLE = 3_371_000;
+const anonymous = (name: string) => /^[0-9a-f]{64}$/.test(name);
+
 export function diskUsage(): DiskUsage {
   const imageBytes = images.reduce((n, i) => n + i.size, 0);
   const shared = Math.round(imageBytes * 0.36);
+  const stopped = allDefs().filter((d) => d.state !== "running");
+  const stoppedBytes = stopped.reduce((n, d) => n + writableOf(d), 0);
+  const used = (name: string) => volumeUsers(name).length > 0;
   return {
     categories: [
       { kind: "images", count: images.length, active: 6, sizeBytes: imageBytes - shared, reclaimableBytes: Math.round((images.find((i) => !i.reference)?.size ?? 0) + (findImage("node:22-alpine")?.size ?? 0) * 0.2 + (findImage("python:3.12-slim")?.size ?? 0) * 0.3) },
-      { kind: "containers", count: allDefs().length, active: allDefs().filter((d) => d.state === "running").length, sizeBytes: 3_412_000, reclaimableBytes: 41_000 },
-      { kind: "volumes", count: volumes.length, active: 4, sizeBytes: volumes.reduce((n, v) => n + volumeSize(v.name), 0), reclaimableBytes: volumeSize(volumes[4].name) },
-      { kind: "buildCache", count: 63, active: 0, sizeBytes: 1_284_000_000, reclaimableBytes: 1_131_000_000 },
+      { kind: "containers", count: allDefs().length, active: allDefs().filter((d) => d.state === "running").length, sizeBytes: RUNNING_WRITABLE + stoppedBytes, reclaimableBytes: stoppedBytes },
+      {
+        kind: "volumes",
+        count: volumes.length,
+        active: volumes.filter((v) => used(v.name)).length,
+        sizeBytes: volumes.reduce((n, v) => n + volumeSize(v.name), 0),
+        reclaimableBytes: volumes.filter((v) => anonymous(v.name) && !used(v.name)).reduce((n, v) => n + volumeSize(v.name), 0),
+      },
+      { kind: "buildCache", count: buildCache.count, active: 0, sizeBytes: buildCache.sizeBytes, reclaimableBytes: buildCache.reclaimableBytes },
     ],
     // Only WSL Containers keeps everything in one virtual disk; the real app reports none for the others.
     diskFile: onMac || onLinux ? null : { path: "C:\\Users\\dev\\AppData\\Local\\wslc\\images\\ext4.vhdx", sizeBytes: 9_860_000_000 },
