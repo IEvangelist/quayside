@@ -26651,6 +26651,19 @@ button.flight-row-head[data-focus-visible] {
   white-space: nowrap;
 }
 
+/* A link truncates itself rather than its cell, so the cell doesn't cut off its focus ring. */
+.trust-grid .summary-field dd:has(> .link) {
+  overflow: visible;
+}
+
+.trust-grid .summary-field dd > .link {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
 .trust-attached {
   display: flex;
   flex-wrap: wrap;
