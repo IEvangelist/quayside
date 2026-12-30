@@ -2,7 +2,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Button } from "../../components/ui";
 import { formatRelative } from "../../lib/format";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { usePreferences } from "../../lib/preferences";
 import { managedUpdate, useUpdates } from "../../lib/updates";
 import { Choice } from "../controls";
@@ -14,6 +14,7 @@ const UpdateCommand = lazy(() => import("../../components/UpdateCommand"));
 export const id = "updates";
 export const order = 30;
 export const group: SettingsGroupId = "general";
+export const heading = (t: Translate) => t("settings.updates.title", "Updates");
 
 /** Check Now, or the next step when an update is already in hand. */
 function UpdateCheck() {
@@ -81,7 +82,7 @@ export function useSection(): SettingsSection {
   const channelKeywords = t("settings.updates.updateChannel.keywords", "channel preview beta stable insider prerelease");
   return {
     id,
-    title: t("settings.updates.title", "Updates"),
+    title: heading(t),
     resetKeys: ["updateMode", "updateChannel"],
     rows: [
       {

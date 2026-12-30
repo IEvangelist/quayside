@@ -1,11 +1,12 @@
 import { LabsEmpty, LabsFlag } from "../../components/Labs";
 import { hiddenCount, labsFeatures, useFeatures } from "../../lib/features";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "labs";
 export const order = 150;
 export const group: SettingsGroupId = "labs";
+export const heading = (t: Translate) => t("settings.labs.title", "Labs");
 
 /** Flags that change the system, need administrator rights, open a listener or run in the background, each off until turned on. */
 export function useSection(): SettingsSection {
@@ -15,7 +16,7 @@ export function useSection(): SettingsSection {
   const hidden = hiddenCount(data);
   const environment = data?.environment;
   const turnedOn = environment ? data.features.filter((f) => f.lock?.by === "environment").map((f) => f.title) : [];
-  const title = t("settings.labs.title", "Labs");
+  const title = heading(t);
   const keywords = t("settings.labs.keywords", "labs preview experimental feature flag opt in turn on beta early");
 
   const rows: SettingRow[] = [];

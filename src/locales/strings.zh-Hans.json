@@ -17310,14 +17310,6 @@
 				"keywords": "警报 通知 提醒 桌面 webhook 见解",
 				"label": "规则触发时"
 			},
-			"off": {
-				"hint": "规则会在容器或应用的日志中监视某个查询，并在匹配足够频繁或停止匹配时通知你。此功能位于 Labs 中。",
-				"hintLocked": "你的组织策略使警报规则保持关闭，因此无法在此打开。",
-				"keywords": "警报 规则 日志 查询 阈值 webhook 提醒 通知 labs",
-				"label": "日志警报规则",
-				"tag": "关闭",
-				"turnOn": "在 Labs 中打开"
-			},
 			"rule": {
 				"lastFired": "上次触发于 {{when}}",
 				"openLogs": "打开日志",
@@ -17394,11 +17386,6 @@
 				"label": "要保留的快照数"
 			},
 			"keywords": "linux 机器 wsl 发行版 lima apple container podman 快照 还原 保留 保留期 备份",
-			"off": {
-				"hint": "打开后，Quayside 会列出你的 WSL 发行版、Podman 机器、Lima 实例和 Apple container 机器，创建新的机器并保留它们的快照。此功能位于 Labs 中。",
-				"label": "Linux 机器已关闭",
-				"turnOn": "在 Labs 中打开"
-			},
 			"page": {
 				"hint": "在机器页面上启动、停止、复制和删除机器，以及创建和还原快照。",
 				"label": "机器",
@@ -17470,7 +17457,6 @@
 		},
 		"noResults": {
 			"clear": "清除搜索",
-			"filters": "没有与这些筛选器匹配的设置。",
 			"hint": "请尝试其他词，例如“主题”、“字体”或“通知”。",
 			"query": "没有与“{{query}}”匹配的设置。"
 		},
@@ -17634,11 +17620,6 @@
 				"wakeFailed": "{{engine}} 未能唤醒",
 				"waking": "{{engine}} 正在唤醒。",
 				"wakingFor": "{{engine}} 正在唤醒，以响应 {{waker}}。"
-			},
-			"saverOff": {
-				"hint": "打开后，它会在当前使用的引擎空闲一段时间后将其停止，并在 Quayside、Docker 客户端或代理需要时重新启动它。此功能位于 Labs 中。",
-				"label": "资源节省模式已关闭",
-				"turnOn": "在 Labs 中打开"
 			},
 			"saverWakes": {
 				"hint": "引擎唤醒期间，Docker 客户端最多等待 30 秒，而在 Quayside 中执行操作时会先唤醒引擎。WSL 发行版应在 5 s 内唤醒，Podman 机器应在 15 s 内唤醒。",
@@ -17859,15 +17840,6 @@
 		"windowsContainers": {
 			"keywords": "windows 容器 windows server nanoserver servercore iis hyper-v 隔离 进程 dockerd 服务 引擎 labs",
 			"title": "Windows 容器",
-			"windowsElsewhere": {
-				"hint": "Quayside 使用 Docker 的 Windows 引擎运行它们，这需要 Windows 10 或 11 专业版、企业版或教育版，或者 Windows Server。",
-				"label": "Windows 容器在 Windows 上运行"
-			},
-			"windowsOff": {
-				"hint": "打开后，Quayside 会将 Docker 的 Windows 引擎设置为独立的服务，让 Windows 容器与你的 Linux 引擎并行运行。此功能位于 Labs 中。",
-				"label": "Windows 容器已关闭",
-				"turnOn": "在 Labs 中打开"
-			},
 			"windowsState": {
 				"checking": "正在检查此电脑…",
 				"error": "Quayside 无法检查此电脑。请打开设置页面重试。",

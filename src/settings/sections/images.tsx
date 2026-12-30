@@ -1,7 +1,7 @@
 import { CircleArrowUp, CloudDownload, Trash } from "lucide-react";
 import { Button } from "../../components/ui";
 import { formatRelative } from "../../lib/format";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { useCosign, useImageUpdates, useUpdateCheck } from "../../lib/imageUpdates";
 import { usePreferences } from "../../lib/preferences";
 import { Choice } from "../controls";
@@ -10,6 +10,7 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "images";
 export const order = 25;
 export const group: SettingsGroupId = "images";
+export const heading = (t: Translate) => t("settings.images.title", "Images");
 
 /** Check Images, with where the last check left things under the label. */
 function CheckNow() {
@@ -94,7 +95,7 @@ export function useSection(): SettingsSection {
   const updateChecks = t("settings.images.updateChecks.label", "Check for image updates");
   return {
     id,
-    title: t("settings.images.title", "Images"),
+    title: heading(t),
     resetKeys: ["imageUpdateChecks"],
     rows: [
       {

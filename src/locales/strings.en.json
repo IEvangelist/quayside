@@ -17497,14 +17497,6 @@
 				"keywords": "alert notification notify desktop webhook insight",
 				"label": "When a rule fires"
 			},
-			"off": {
-				"hint": "A rule watches a container's or an app's logs for a query and notifies you when it matches often enough, or stops matching. It's in Labs.",
-				"hintLocked": "Your organization's policy keeps alert rules off, so they can't be turned on here.",
-				"keywords": "alert alerts rule rules log logs query threshold webhook notify notification labs",
-				"label": "Log alert rules",
-				"tag": "Off",
-				"turnOn": "Turn On in Labs"
-			},
 			"rule": {
 				"lastFired": "last fired {{when}}",
 				"openLogs": "Open Logs",
@@ -17581,11 +17573,6 @@
 				"label": "Snapshots to keep"
 			},
 			"keywords": "linux machines machine wsl distro lima apple container machine podman snapshot snapshots restore keep retention backup",
-			"off": {
-				"hint": "Turned on, Quayside lists your WSL distros, Podman machines, Lima instances and Apple container machines, makes new ones and keeps snapshots of them. It's in Labs.",
-				"label": "Linux machines is off",
-				"turnOn": "Turn On in Labs"
-			},
 			"page": {
 				"hint": "Start, stop, copy and delete machines, and take and restore snapshots, on the Machines page.",
 				"label": "Machines",
@@ -17657,7 +17644,6 @@
 		},
 		"noResults": {
 			"clear": "Clear Search",
-			"filters": "No settings match these filters.",
 			"hint": "Try a different word, like “theme”, “font” or “notifications”.",
 			"query": "No settings match “{{query}}”."
 		},
@@ -17821,11 +17807,6 @@
 				"wakeFailed": "{{engine}} didn't wake",
 				"waking": "{{engine}} is waking.",
 				"wakingFor": "{{engine}} is waking for {{waker}}."
-			},
-			"saverOff": {
-				"hint": "Turned on, it stops the engine in use after it sits idle and starts it again when Quayside, a Docker client or an agent needs it. It's in Labs.",
-				"label": "Resource saver is off",
-				"turnOn": "Turn On in Labs"
 			},
 			"saverWakes": {
 				"hint": "A Docker client waits up to 30 seconds while the engine wakes, and an action in Quayside wakes it first. A WSL distro should wake in under 5 s and a Podman machine in under 15 s.",
@@ -18046,15 +18027,6 @@
 		"windowsContainers": {
 			"keywords": "windows containers windows server nanoserver servercore iis hyper-v isolation process dockerd service engine labs",
 			"title": "Windows containers",
-			"windowsElsewhere": {
-				"hint": "Quayside runs them with Docker's Windows engine, which needs Windows 10 or 11 Pro, Enterprise or Education, or Windows Server.",
-				"label": "Windows containers run on Windows"
-			},
-			"windowsOff": {
-				"hint": "Turned on, Quayside sets up Docker's Windows engine as a service of its own, so Windows containers run beside your Linux engine. It's in Labs.",
-				"label": "Windows containers are off",
-				"turnOn": "Turn On in Labs"
-			},
 			"windowsState": {
 				"checking": "Checking this PC…",
 				"error": "Quayside couldn't check this PC. Open the setup page to try again.",

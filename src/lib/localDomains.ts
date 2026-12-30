@@ -166,12 +166,16 @@ export function useDomains(options?: { whenOff?: boolean }) {
       DOMAINS_EVENT,
     );
   }, [client, enabled]);
-  // Turning the flag on or off starts or stops the listeners: read where they stand again.
+  // Turning the flag on or off starts or stops the listeners: read where they stand again. That
+  // includes a turn made while nothing here was mounted (Settings builds only the open group's
+  // sections), which left the status read before it.
   const was = useRef(on);
   useEffect(() => {
-    if (was.current === on) return;
+    const read = client.getQueryData<DomainsStatus>(DOMAINS_KEY);
+    const turned = was.current !== on;
     was.current = on;
-    void client.invalidateQueries({ queryKey: DOMAINS_KEY });
+    const behind = read !== undefined && read.on !== on && !read.starting && client.isFetching({ queryKey: DOMAINS_KEY }) === 0;
+    if (turned || behind) void client.invalidateQueries({ queryKey: DOMAINS_KEY });
   }, [client, on]);
   return useQuery({ queryKey: DOMAINS_KEY, queryFn: () => domainsApi.status(false), enabled, staleTime: Infinity, refetchOnWindowFocus: false });
 }

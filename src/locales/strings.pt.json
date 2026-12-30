@@ -17311,14 +17311,6 @@
 				"keywords": "alerta notificação notificar área de trabalho webhook insight",
 				"label": "Quando uma regra dispara"
 			},
-			"off": {
-				"hint": "Uma regra observa os logs de um contêiner ou aplicativo em busca de uma consulta e notifica você quando ela corresponde com frequência suficiente ou deixa de corresponder. Está em Labs.",
-				"hintLocked": "A política da sua organização mantém as regras de alerta desativadas, então elas não podem ser ativadas aqui.",
-				"keywords": "alerta alertas regra regras log logs consulta limite webhook notificar notificação labs",
-				"label": "Regras de alerta de logs",
-				"tag": "Desativado",
-				"turnOn": "Ativar em Labs"
-			},
 			"rule": {
 				"lastFired": "último disparo {{when}}",
 				"openLogs": "Abrir logs",
@@ -17395,11 +17387,6 @@
 				"label": "Instantâneos a manter"
 			},
 			"keywords": "linux máquinas máquina wsl distribuição lima apple container máquina podman instantâneo instantâneos restaurar manter retenção backup",
-			"off": {
-				"hint": "Quando ativado, o Quayside lista suas distribuições WSL, máquinas do Podman, instâncias do Lima e máquinas do Apple container, cria novas e mantém instantâneos delas. Está em Labs.",
-				"label": "Máquinas Linux está desativado",
-				"turnOn": "Ativar em Labs"
-			},
 			"page": {
 				"hint": "Inicie, pare, copie e exclua máquinas, e crie e restaure instantâneos, na página Máquinas.",
 				"label": "Máquinas",
@@ -17471,7 +17458,6 @@
 		},
 		"noResults": {
 			"clear": "Limpar pesquisa",
-			"filters": "Nenhuma configuração corresponde a estes filtros.",
 			"hint": "Tente outra palavra, como “tema”, “fonte” ou “notificações”.",
 			"query": "Nenhuma configuração corresponde a “{{query}}”."
 		},
@@ -17635,11 +17621,6 @@
 				"wakeFailed": "{{engine}} não acordou",
 				"waking": "{{engine}} está acordando.",
 				"wakingFor": "{{engine}} está acordando para {{waker}}."
-			},
-			"saverOff": {
-				"hint": "Quando ativada, ela para o mecanismo em uso depois que ele fica ocioso e o inicia novamente quando o Quayside, um cliente do Docker ou um agente precisa dele. Está em Labs.",
-				"label": "A Economia de recursos está desativada",
-				"turnOn": "Ativar em Labs"
 			},
 			"saverWakes": {
 				"hint": "Um cliente do Docker espera até 30 segundos enquanto o mecanismo acorda, e uma ação no Quayside o acorda primeiro. Uma distribuição WSL deve acordar em menos de 5 s, e uma máquina do Podman, em menos de 15 s.",
@@ -17860,15 +17841,6 @@
 		"windowsContainers": {
 			"keywords": "contêineres windows windows server nanoserver servercore iis hyper-v isolamento processo dockerd serviço mecanismo labs",
 			"title": "Contêineres do Windows",
-			"windowsElsewhere": {
-				"hint": "O Quayside os executa com o mecanismo Windows do Docker, que exige Windows 10 ou 11 Pro, Enterprise ou Education, ou Windows Server.",
-				"label": "Contêineres do Windows são executados no Windows"
-			},
-			"windowsOff": {
-				"hint": "Quando ativado, o Quayside configura o mecanismo Windows do Docker como um serviço próprio, para que contêineres do Windows sejam executados ao lado do seu mecanismo Linux. Está em Labs.",
-				"label": "Os contêineres do Windows estão desativados",
-				"turnOn": "Ativar em Labs"
-			},
 			"windowsState": {
 				"checking": "Verificando este PC…",
 				"error": "O Quayside não conseguiu verificar este PC. Abra a página de configuração para tentar novamente.",

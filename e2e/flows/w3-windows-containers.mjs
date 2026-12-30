@@ -49,7 +49,10 @@ export const flows = [
       { expect: { role: "listitem", hasText: "Windows Containers" }, count: 0 },
       { press: "Escape" },
       { go: "#/settings?section=windows-containers" },
-      { expect: { role: "link", name: "Turn On in Labs", within: "#settings-windows-containers" } },
+      // Settings has no Windows containers section while they're off: the link opens Labs at the flag.
+      { expectUrl: "#/settings?section=labs&flag=windows-containers" },
+      { expect: { css: "#settings-windows-containers" }, count: 0 },
+      { expect: { role: "switch", name: "Windows containers" }, state: "unchecked" },
     ],
   },
   {

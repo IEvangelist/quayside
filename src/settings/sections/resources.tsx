@@ -1,11 +1,12 @@
 import { EngineResourcesPanel } from "../../components/EngineResources";
 import { useEngine } from "../../lib/engine";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "resources";
 export const order = 60;
 export const group: SettingsGroupId = "engines";
+export const heading = (t: Translate) => t("settings.resources.title", "Engine resources");
 
 export function useSection(): SettingsSection | null {
   const t = useT();
@@ -14,7 +15,7 @@ export function useSection(): SettingsSection | null {
   const engineName = engines.find((e) => e.kind === active.kind)?.displayName ?? t("settings.resources.engineResources.unnamed", "The engine");
   return {
     id,
-    title: t("settings.resources.title", "Engine resources"),
+    title: heading(t),
     rows: [
       {
         id: "engine-resources",

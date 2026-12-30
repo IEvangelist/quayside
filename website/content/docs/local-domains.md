@@ -10,7 +10,7 @@ With local domains on, every running container that publishes a web port opens a
 
 ## Turn on local domains
 
-Local domains are in [Labs](/docs/labs), off until you turn them on. Select **Turn On Local Domains…** in **Settings** > **Local domains**, or turn on **Local domains and HTTPS** in **Settings** > **Labs**. Labs lists what changes first:
+Local domains are in [Labs](/docs/labs), off until you turn on **Local domains and HTTPS** in **Settings** > **Labs**, and **Settings** > **Local domains** shows once they're on. Labs lists what changes first:
 
 | Change | Details |
 |---|---|
@@ -18,7 +18,7 @@ Local domains are in [Labs](/docs/labs), off until you turn them on. Select **Tu
 | Keeps a certificate authority's key in the credential store | Windows Credential Manager, your Keychain on macOS, or the Secret Service on Linux, such as GNOME Keyring or KWallet. The key is never written to a file |
 | Adds it to your trusted roots once you choose Trust | Nothing is trusted until you select **Trust…** and agree, as [Trust the certificate authority](#trust-the-certificate-authority) describes |
 
-Turning local domains off closes both ports at once. The certificate authority stays, trusted or not, so names work again with no new prompt when you turn them back on. **Remove…** under **Certificate authority** takes it away for good.
+Turning local domains off closes both ports at once. The certificate authority stays, trusted or not, so names work again with no new prompt when you turn them back on. While they're off, **Settings** > **Local domains** shows only that certificate authority, and **Remove…** under **Certificate authority** takes it away for good.
 
 ## Setup
 

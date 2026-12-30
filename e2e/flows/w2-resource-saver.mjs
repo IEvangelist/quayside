@@ -28,11 +28,13 @@ const before = (first, then) => ({
 export const flows = [
   {
     id: "saver-off",
-    title: "With the flag off nothing rests, and Settings offers to turn it on in Labs",
+    title: "With the flag off nothing rests, and a link to its settings opens Labs at its flag to turn it on",
     route: SAVER,
     scenario: "w2-resource-saver-awake",
     steps: [
-      { expect: { text: "Resource saver is off" } },
+      // Settings has no Resource saver section until the flag is on.
+      { expectUrl: "#/settings?section=labs&flag=resource-saver" },
+      { expect: { css: "#settings-resource-saver" }, count: 0 },
       { expect: bar, count: 0 },
       // While it's off, an action goes straight to the engine and nothing counts it as use.
       { go: "#/containers" },
@@ -41,8 +43,8 @@ export const flows = [
       { expectIpc: { command: "resource_saver_touch", count: 0 } },
       { expectIpc: { command: "engine_wake", count: 0 } },
       { go: SAVER },
-      { click: { role: "link", name: "Turn On in Labs", within: "#settings-resource-saver" } },
-      { expectUrl: "#/settings?section=labs" },
+      { expectUrl: "#/settings?section=labs&flag=resource-saver" },
+      { click: { css: "#labs-flag-resource-saver .labs-switch" } },
       { expect: { role: "group", name: "Turn on Resource saver?" } },
       { expect: { text: "Stops idle engines and starts them on demand" } },
       { shot: "confirm" },
@@ -233,5 +235,6 @@ export const a11y = [
   { id: "saver-resting", route: "?flags=resource-saver&scenario=w2-resource-saver-resting#/containers" },
   { id: "saver-wake-failed", route: "?flags=resource-saver&scenario=w2-resource-saver-wake-fails#/containers", steps: [{ wait: 800 }, { click: { role: "button", name: "Wake Now" } }, { wait: 2_000 }] },
   { id: "saver-settings", route: `?flags=resource-saver&scenario=w2-resource-saver-awake${SAVER}`, probe: ".saver-engines" },
-  { id: "saver-settings-off", route: SAVER },
+  // Off, a link to its section opens Labs at the flag.
+  { id: "saver-settings-off", route: "#/settings?section=labs&flag=resource-saver", steps: [{ wait: 900 }] },
 ];

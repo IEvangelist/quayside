@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { Lamp } from "../../components/status";
 import { Button } from "../../components/ui";
 import { useWslConfigRows } from "../../components/WslConfig";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { onWindows } from "../../lib/wsldoctor";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
@@ -11,13 +11,14 @@ export const id = "wsl-memory";
 // After WSL distros: what WSL's VM may take of this PC's memory.
 export const order = 58;
 export const group: SettingsGroupId = "engines";
+export const heading = (t: Translate) => t("settings.wslMemory.title", "WSL memory");
 
 /** `.wslconfig`'s memory settings (docs/specs/w2-wsl-doctor.md). What WSL holds now is on Storage. */
 export function useSection(): SettingsSection {
   const t = useT();
   const { rows, message, pending } = useWslConfigRows();
   const navigate = useNavigate();
-  const title = t("settings.wslMemory.title", "WSL memory");
+  const title = heading(t);
   const memoryLabel = t("settings.wslMemory.memory.label", "Memory for WSL");
   const keywords = t("settings.wslMemory.keywords", "wsl memory wslconfig .wslconfig vmmem vmmemwsl ram limit reclaim cache automemoryreclaim");
   if (!onWindows) {

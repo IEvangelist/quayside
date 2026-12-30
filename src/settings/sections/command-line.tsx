@@ -6,7 +6,7 @@ import { Lamp } from "../../components/status";
 import { Button } from "../../components/ui";
 import { useActivity } from "../../lib/activity";
 import { CLI_PATH_KEY, cliPathHint, cliPathLamp, cliPathSet, completionLine, useCliPath } from "../../lib/cli";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import { useUi } from "../../lib/ui";
 import type { SettingsSection, SettingsGroupId } from "../types";
@@ -14,6 +14,7 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "command-line";
 export const order = 72;
 export const group: SettingsGroupId = "developer";
+export const heading = (t: Translate) => t("settings.commandLine.title", "Command line");
 
 /** Where `quayside` stands: a lamp, and what a new terminal runs. */
 function CliPathState() {
@@ -105,7 +106,7 @@ export function useSection(): SettingsSection {
   const completion = completionLine(platform);
   return {
     id,
-    title: t("settings.commandLine.title", "Command line"),
+    title: heading(t),
     rows: [
       {
         id: "cli-path",

@@ -6,12 +6,13 @@ import { GpuSettings } from "../../components/GpuSettings";
 import { elsewhereLamp, engineLamp, Lamp } from "../../components/status";
 import { Button } from "../../components/ui";
 import { enginesElsewhere, useEngine } from "../../lib/engine";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "engines";
 export const order = 50;
 export const group: SettingsGroupId = "engines";
+export const heading = (t: Translate) => t("settings.engines.title", "Engines");
 
 export function useSection(): SettingsSection {
   const t = useT();
@@ -20,7 +21,7 @@ export function useSection(): SettingsSection {
   const navigate = useNavigate();
   return {
     id,
-    title: t("settings.engines.title", "Engines"),
+    title: heading(t),
     rows: [
       ...engines.map<SettingRow>((info) => ({
         id: `engine-${info.kind}`,

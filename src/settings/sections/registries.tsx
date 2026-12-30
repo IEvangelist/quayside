@@ -5,7 +5,7 @@ import { signInExpires, signInHint, SignInAgainButton, SignOutButton, useRegistr
 import { RegistryMirrors } from "../../components/RegistryMirrors";
 import { Button } from "../../components/ui";
 import { useEngine } from "../../lib/engine";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { mirrorsTopic } from "../../lib/mirrors";
 import { exploreHref } from "../../lib/registry";
 import { useUi } from "../../lib/ui";
@@ -14,6 +14,7 @@ import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 export const id = "registries";
 export const order = 20;
 export const group: SettingsGroupId = "images";
+export const heading = (t: Translate) => t("settings.registries.title", "Registries");
 
 export function useSection(): SettingsSection {
   const t = useT();
@@ -27,7 +28,7 @@ export function useSection(): SettingsSection {
   );
   return {
     id,
-    title: t("settings.registries.title", "Registries"),
+    title: heading(t),
     rows: [
       ...(registries.data ?? []).map<SettingRow>((r) => {
         const expires = signInExpires(r);

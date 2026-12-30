@@ -5,7 +5,7 @@ import { SwitchControl } from "../../components/ui";
 import { useActivity } from "../../lib/activity";
 import { toEngineError } from "../../lib/api";
 import { FLATPAK_STARTUP_KEY, flatpakStartupApi, useFlatpakStartup, type FlatpakStartup } from "../../lib/flatpakStartup";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import { useUpdates } from "../../lib/updates";
 import { switchRow } from "../controls";
@@ -14,6 +14,7 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "startup";
 export const order = 90;
 export const group: SettingsGroupId = "general";
+export const heading = (t: Translate) => t("settings.startup.title", "Startup");
 
 /** Reflects and changes whether the OS starts Quayside at sign-in; the OS owns this setting. */
 function StartAtLogin() {
@@ -106,7 +107,7 @@ export function useSection(): SettingsSection {
         : t("settings.startup.startAtLogin.portal", "Quayside opens in the system tray, so your engine and containers are ready without a window in the way. Your desktop may ask you first.");
   return {
     id,
-    title: t("settings.startup.title", "Startup"),
+    title: heading(t),
     resetKeys: ["closeToTray"],
     rows: [
       {

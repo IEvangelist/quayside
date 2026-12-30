@@ -1,9 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { FlaskConical } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Lamp } from "../../components/status";
 import { Button, SwitchControl } from "../../components/ui";
-import { useFeatures } from "../../lib/features";
+import { isOn, useFeatures, type FeatureId } from "../../lib/features";
 import { formatRelative } from "../../lib/format";
 import { T, useT, type Translate } from "../../lib/i18n";
 import { ALERTS_KEY, alertsApi, kubeApp, logsHref, ruleLamp, ruleState, useAlerts, whenWords } from "../../lib/logalerts";
@@ -14,6 +13,8 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "log-alerts";
 export const order = 114;
 export const group: SettingsGroupId = "developer";
+export const heading = (t: Translate) => t("settings.logAlerts.title", "Alert rules");
+export const flag: FeatureId = "log-alerts";
 
 /** What a rule watches, its kind in words: "Kubernetes app payments", "Pod ledger". */
 function watched(scope: QueryScope, t: Translate): string {
@@ -80,41 +81,12 @@ function RuleList() {
   );
 }
 
-/** Settings > Alert rules: every rule in one place while `log-alerts` is on, and how to turn it on while it's off. */
+/** Settings > Alert rules: every rule in one place while `log-alerts` is on. Off, Labs lists it instead. */
 export function useSection(): SettingsSection | null {
   const { data } = useFeatures();
-  const navigate = useNavigate();
   const t = useT();
-  const feature = data?.features.find((f) => f.id === "log-alerts");
-  if (feature?.hidden) return null;
-  const title = t("settings.logAlerts.title", "Alert rules");
-  if (!feature?.active) {
-    const locked = feature?.lock?.by === "policy" && feature.lock.rule !== "on";
-    return {
-      id,
-      title,
-      rows: [
-        {
-          id: "log-alerts-off",
-          label: t("settings.logAlerts.off.label", "Log alert rules"),
-          tag: t("settings.logAlerts.off.tag", "Off"),
-          hint: locked
-            ? t("settings.logAlerts.off.hintLocked", "Your organization's policy keeps alert rules off, so they can't be turned on here.")
-            : t(
-                "settings.logAlerts.off.hint",
-                "A rule watches a container's or an app's logs for a query and notifies you when it matches often enough, or stops matching. It's in Labs.",
-              ),
-          keywords: t("settings.logAlerts.off.keywords", "alert alerts rule rules log logs query threshold webhook notify notification labs"),
-          render: () =>
-            locked ? null : (
-              <Button size="sm" icon={FlaskConical} onPress={() => navigate("/settings?section=labs&confirm=log-alerts")}>
-                {t("settings.logAlerts.off.turnOn", "Turn On in Labs")}
-              </Button>
-            ),
-        },
-      ],
-    };
-  }
+  if (!isOn(data, flag)) return null;
+  const title = heading(t);
   return {
     id,
     title,

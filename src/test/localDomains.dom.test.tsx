@@ -96,14 +96,18 @@ function Section() {
 }
 
 describe("Settings > Local domains", () => {
-  it("offers Labs while off, then trusts the certificate authority only after What will change, and keeps it once off again", async () => {
+  it("shows nothing while off with nothing made, then trusts the certificate authority only after What will change, and stays to remove it once off again", async () => {
+    const flags = answer("features_list", original.features_list);
+    const status = answer("local_domains_status", original.local_domains_status);
     render(
       <Providers route="/settings">
         <Section />
       </Providers>,
     );
-    const off = await screen.findByRole("group", { name: "Local domains" });
-    expect(within(off).getByRole("button", { name: "Turn On Local Domains…" })).toBeTruthy();
+    // Off, with no certificate authority made, Labs lists the flag and the section has nothing to show.
+    await waitFor(() => expect([flags.mock.calls.length > 0, status.mock.calls.length > 0]).toEqual([true, true]));
+    await act(async () => {});
+    expect(screen.queryByRole("region", { name: "Local domains" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Certificate authority" })).toBeNull();
 
     await turn(true);

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Ban, FlaskConical } from "lucide-react";
+import { Ban } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-aria-components";
 import { Lamp } from "../../components/status";
@@ -7,7 +7,7 @@ import { Button, SwitchControl } from "../../components/ui";
 import { useActivity } from "../../lib/activity";
 import { engineNames, type EngineErrorPayload, type EngineKind } from "../../lib/api";
 import { useEngine } from "../../lib/engine";
-import { useFeature } from "../../lib/features";
+import { useFeature, type FeatureId } from "../../lib/features";
 import { t, T, useT, type Translate } from "../../lib/i18n";
 import {
   MINUTE_CHOICES,
@@ -30,6 +30,8 @@ import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 export const id = "resource-saver";
 export const order = 62;
 export const group: SettingsGroupId = "engines";
+export const heading = (t: Translate) => t("settings.resourceSaver.title", "Resource saver");
+export const flag: FeatureId = "resource-saver";
 
 /** One sentence on where the engine in use is. */
 export function nowText(active: SaverActive, engine: SaverEngine | undefined, view: SaverView): string {
@@ -146,40 +148,18 @@ function IdleTimes({ view, onChange }: { view: SaverView; onChange: (engine: Eng
   );
 }
 
+/** How Resource saver rests each engine, while it's on. Off, Labs lists it instead. */
 export function useSection(): SettingsSection | null {
   const t = useT();
-  const on = useFeature("resource-saver");
+  const on = useFeature(flag);
   const saver = useResourceSaver();
   const { active } = useEngine();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   const view = saver.data;
-  if (on && !view) return null;
-  const title = t("settings.resourceSaver.title", "Resource saver");
+  if (!on || !view?.on) return null;
+  const title = heading(t);
   const keywords = t("settings.resourceSaver.keywords", "resource saver rest resting sleep idle wake memory ram stop engine distro machine battery");
-  if (!on || !view?.on) {
-    return {
-      id,
-      title,
-      rows: [
-        {
-          id: "saver-off",
-          label: t("settings.resourceSaver.saverOff.label", "Resource saver is off"),
-          hint: t(
-            "settings.resourceSaver.saverOff.hint",
-            "Turned on, it stops the engine in use after it sits idle and starts it again when Quayside, a Docker client or an agent needs it. It's in Labs.",
-          ),
-          keywords,
-          render: () => (
-            <Link className="btn btn-sm" href="/settings?section=labs&confirm=resource-saver">
-              <FlaskConical size={14} aria-hidden="true" />
-              <span className="btn-label">{t("settings.resourceSaver.saverOff.turnOn", "Turn On in Labs")}</span>
-            </Link>
-          ),
-        },
-      ],
-    };
-  }
 
   const save = async (next: SaverSettings) => {
     queryClient.setQueryData(SAVER_KEY, { ...view, settings: next });

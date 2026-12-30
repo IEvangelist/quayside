@@ -1,8 +1,8 @@
-import { FlaskConical, Wrench } from "lucide-react";
+import { Wrench } from "lucide-react";
 import { Link } from "react-aria-components";
 import { Lamp } from "../../components/status";
-import { useFeature } from "../../lib/features";
-import { useT } from "../../lib/i18n";
+import { useFeature, type FeatureId } from "../../lib/features";
+import { useT, type Translate } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import { useWindowsStatus, verdictLamp, verdictSentence, WINDOWS_ROUTE } from "../../lib/windowsContainers";
 import type { SettingsSection, SettingsGroupId } from "../types";
@@ -10,53 +10,17 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "windows-containers";
 export const order = 52;
 export const group: SettingsGroupId = "engines";
+export const heading = (t: Translate) => t("settings.windowsContainers.title", "Windows containers");
+export const flag: FeatureId = "windows-containers";
 
-/** Windows containers' state and their page, or the way to turn them on. On macOS and Linux, a note that they run on Windows. */
+/** Windows containers' state and their page, while the flag is on. Off, which it always is on macOS and Linux, Labs lists it instead. */
 export function useSection(): SettingsSection | null {
   const t = useT();
-  const on = useFeature("windows-containers");
+  const on = useFeature(flag);
   const status = useWindowsStatus(platform === "windows" && on);
-  const title = t("settings.windowsContainers.title", "Windows containers");
+  if (!on) return null;
+  const title = heading(t);
   const keywords = t("settings.windowsContainers.keywords", "windows containers windows server nanoserver servercore iis hyper-v isolation process dockerd service engine labs");
-  if (platform !== "windows") {
-    return {
-      id,
-      title,
-      rows: [
-        {
-          id: "windows-elsewhere",
-          label: t("settings.windowsContainers.windowsElsewhere.label", "Windows containers run on Windows"),
-          hint: t("settings.windowsContainers.windowsElsewhere.hint", "Quayside runs them with Docker's Windows engine, which needs Windows 10 or 11 Pro, Enterprise or Education, or Windows Server."),
-          keywords,
-          note: true,
-          render: () => null,
-        },
-      ],
-    };
-  }
-  if (!on) {
-    return {
-      id,
-      title,
-      rows: [
-        {
-          id: "windows-off",
-          label: t("settings.windowsContainers.windowsOff.label", "Windows containers are off"),
-          hint: t(
-            "settings.windowsContainers.windowsOff.hint",
-            "Turned on, Quayside sets up Docker's Windows engine as a service of its own, so Windows containers run beside your Linux engine. It's in Labs.",
-          ),
-          keywords,
-          render: () => (
-            <Link className="btn btn-sm" href="/settings?section=labs&confirm=windows-containers">
-              <FlaskConical size={14} aria-hidden="true" />
-              <span className="btn-label">{t("settings.windowsContainers.windowsOff.turnOn", "Turn On in Labs")}</span>
-            </Link>
-          ),
-        },
-      ],
-    };
-  }
   const verdict = status.data?.verdict;
   return {
     id,
