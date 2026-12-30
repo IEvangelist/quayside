@@ -476,7 +476,7 @@ export function SandboxDetailPage() {
   const client = useQueryClient();
   const sandboxes = useSandboxes();
   const egress = useEgressRequests();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("flight");
   const { notify } = useActivity();
   const { confirm } = useUi();
   const start = useStartSandbox();

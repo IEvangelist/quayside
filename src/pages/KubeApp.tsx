@@ -514,7 +514,7 @@ function KubeApp() {
   const name = decodeURIComponent(raw);
   const navigate = useNavigate();
   const engine = useActiveKind();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("graph");
   const [params, setParams] = useSearchParams();
   const { confirm } = useUi();
   const status = useKubeStatus();
@@ -732,7 +732,7 @@ function KubeApp() {
           }
         />
         {diagnose.panel}
-        <Facts label={t("kubeApp.facts.label", "About {{name}}", { name })}>
+        <Facts fold label={t("kubeApp.facts.label", "About {{name}}", { name })}>
           <Fact icon={ShipWheel} label={t("kubeApp.facts.context", "Context")}>
             <span className="mono truncate fact-line" title={kube.context} translate="no">
               {kube.context}

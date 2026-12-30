@@ -884,7 +884,7 @@ function BuildDetail({ id }: { id: string }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const actions = useBuildActions();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("steps");
   // A build you just started may not be on disk for a moment; keep looking while it runs.
   const starting = useJobs((jobs) => jobs.some((j) => j.id === id && j.status === "running"));
   const record = useQuery({
@@ -1003,7 +1003,17 @@ function BuildDetail({ id }: { id: string }) {
           }
         />
         {optimize.panel}
-        <Facts label={t("builds.buildDetail.aboutBuild", "About this build of {{name}}", { name })}>
+        <Facts
+          fold
+          label={t("builds.buildDetail.aboutBuild", "About this build of {{name}}", { name })}
+          after={
+            r.status === "succeeded" ? (
+              <Suspense fallback={null}>
+                <BuildEfficiencyCard record={r} />
+              </Suspense>
+            ) : null
+          }
+        >
           <Fact icon={FolderOpen} label={t("builds.buildDetail.folder", "Folder")} wide action={<CopyButton value={r.spec.context} label={t("builds.buildDetail.copyFolderPath", "Copy folder path")} />}>
             <span className="mono truncate fact-line" title={r.spec.context} translate="no">
               {r.spec.context}
@@ -1094,11 +1104,6 @@ function BuildDetail({ id }: { id: string }) {
         <Banner tone="warn" icon={TriangleExclamationPoint} title={t("builds.buildDetail.buildWasCutShort", "This build was cut short")}>
           {t("builds.buildDetail.quaysideClosedWhileWas", "Quayside closed while it was running, so it never finished. Build it again to get the image.")}
         </Banner>
-      )}
-      {r.status === "succeeded" && (
-        <Suspense fallback={null}>
-          <BuildEfficiencyCard record={r} />
-        </Suspense>
       )}
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>

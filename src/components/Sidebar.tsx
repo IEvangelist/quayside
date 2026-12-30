@@ -43,6 +43,7 @@ import { useMenuResolver, type MenuSpec } from "../lib/contextMenu";
 import { ariaShortcut, shortcutText } from "../lib/platform";
 import { useContainers, useImages, useNetworks, useVolumes } from "../lib/queries";
 import { useSidebarLayout } from "../lib/sidebarLayout";
+import { overflowPages, type FitGroup, type FitSizes } from "../lib/sidebarFit";
 import { pagesOf, useQuaysideExtensions } from "../lib/quaysideExtensions";
 import { useUi, useUiFlags } from "../lib/ui";
 
@@ -303,33 +304,45 @@ function MoreMenu({ overflow, hidden, active, onShowAll }: { overflow: Item[]; h
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** A rendered element's height, or 0 when there's none. */
+const tall = (el: Element | null | undefined) => (el instanceof HTMLElement ? el.offsetHeight : 0);
+
 /**
- * Finds the pages at the end of the list that don't fit the window's height. They stay laid out but
- * invisible and inert, so measuring never moves the ones above, and More lists them instead.
+ * Finds the pages that don't fit the window's height, keeping each group's heading and first pages
+ * in view (`overflowPages`). They leave the layout and More lists them instead. Sizes come from the
+ * sidebar as drawn, so text size, density and short windows (app.css) all count.
  */
-function useOverflow(region: RefObject<HTMLDivElement | null>, more: RefObject<HTMLUListElement | null>, hiddenCount: number) {
+function useOverflow(region: RefObject<HTMLDivElement | null>, more: RefObject<HTMLUListElement | null>, groups: FitGroup[], hiddenCount: number) {
   const [overflow, setOverflow] = useState<string[]>([]);
-  const latest = useRef({ hiddenCount, overflow });
-  latest.current = { hiddenCount, overflow };
+  const latest = useRef({ hiddenCount, groups, overflow });
+  latest.current = { hiddenCount, groups, overflow };
+  // More's height while it isn't drawn: what it was last time, or a page row and its rule.
+  const moreHeight = useRef<number | null>(null);
   useLayoutEffect(() => {
     const el = region.current;
     if (!el) return;
     const measure = () => {
-      const { hiddenCount, overflow } = latest.current;
-      const moreShown = hiddenCount > 0 || overflow.length > 0;
+      const { hiddenCount, groups, overflow } = latest.current;
       const sidebar = el.parentElement!;
-      const gap = parseFloat(getComputedStyle(sidebar).rowGap) || 0;
-      const sample = el.querySelector<HTMLElement>("[data-nav-item]");
-      const moreSpace = (more.current?.offsetHeight ?? sample?.offsetHeight ?? 0) + gap;
-      // While More shows only because of overflow, its room would come back if everything fit.
-      const room = el.clientHeight + (moreShown && hiddenCount === 0 ? moreSpace : 0);
-      if (el.scrollHeight <= room + 1) {
-        if (overflow.length) setOverflow([]);
-        return;
-      }
-      const limit = moreShown ? el.clientHeight : el.clientHeight - moreSpace;
-      const top = el.getBoundingClientRect().top;
-      const next = [...el.querySelectorAll<HTMLElement>("[data-nav-item]:not([data-folded])")].filter((li) => li.getBoundingClientRect().bottom - top > limit + 1).map((li) => li.dataset.navItem!);
+      const style = getComputedStyle(sidebar);
+      const gap = parseFloat(style.rowGap) || 0;
+      const moreList = more.current;
+      // Everything but the groups, the spacer and More keeps its height: the engine plate and the tools.
+      const fixed = [...sidebar.children].filter((c) => c !== el && c !== moreList && !c.classList.contains("nav-spacer") && c.getClientRects().length > 0);
+      const inner = sidebar.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+      const free = inner - fixed.reduce((sum, c) => sum + tall(c), 0) - gap * (fixed.length + 1);
+      const sizes: FitSizes = {
+        heading: Math.max(0, ...[...el.querySelectorAll(".nav-heading")].map(tall)),
+        headingGap: parseFloat(getComputedStyle(el.querySelector(".nav-group") ?? el).rowGap) || 0,
+        page: Math.max(0, ...[...el.querySelectorAll(".nav-fold-inner")].map(tall)),
+        groupGap: parseFloat(getComputedStyle(el).rowGap) || 0,
+      };
+      if (!sizes.page) return;
+      if (moreList) moreHeight.current = moreList.offsetHeight;
+      const withMore = free - (moreHeight.current ?? sizes.page + 9) - gap;
+      // More shows for hidden pages anyway; otherwise it only takes room once something overflows.
+      const fitsWithout = hiddenCount === 0 && overflowPages(groups, sizes, free).length === 0;
+      const next = fitsWithout ? [] : overflowPages(groups, sizes, withMore);
       if (!same(next, overflow)) setOverflow(next);
     };
     measure();
@@ -370,7 +383,13 @@ export function Sidebar() {
 
   const all = groups.flatMap((g) => g.items);
   const hiddenItems = all.filter((i) => layout.hidden.includes(i.to));
-  const overflowIds = useOverflow(region, more, hiddenItems.length);
+  // The pages laid out under each heading that's drawn: a folded group keeps only the current page.
+  const laidOut: FitGroup[] = groups.flatMap((group) => {
+    const visible = group.items.filter((i) => !layout.hidden.includes(i.to));
+    const collapsed = !sidebarRail && layout.collapsed.includes(group.id);
+    return visible.length ? [{ pages: visible.filter((i) => !collapsed || isActive(i.to)).map((i) => i.to) }] : [];
+  });
+  const overflowIds = useOverflow(region, more, laidOut, hiddenItems.length);
   const overflowItems = all.filter((i) => overflowIds.includes(i.to));
   const moreActive = [...hiddenItems, ...overflowItems].some((i) => isActive(i.to));
 

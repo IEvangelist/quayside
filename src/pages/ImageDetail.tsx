@@ -110,7 +110,7 @@ export function ImageDetailPage() {
   const { confirm } = useUi();
   const remove = useRemove("image");
   const togglePin = usePinAction();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("readiness");
   const imageActions = useImageActions();
   const [running, setRunning] = useState<string | null>(null);
   const [comparing, setComparing] = useState(false);
@@ -281,7 +281,7 @@ export function ImageDetailPage() {
         {optimize.panel}
         {summary?.description && <p className="image-description">{summary.description}</p>}
 
-        <Facts label={tagged ? t("imageDetail.facts.label", "About {{name}}", { name: tagged }) : t("imageDetail.facts.labelThis", "About this image")}>
+        <Facts fold label={tagged ? t("imageDetail.facts.label", "About {{name}}", { name: tagged }) : t("imageDetail.facts.labelThis", "About this image")}>
           <Fact icon={SquareTerminal} label={t("imageDetail.facts.runs", "Runs")} wide={((summary?.entrypoint ?? "") + (summary?.command ?? "")).length > 28}>
             {summary ? (
               summary.entrypoint || summary.command ? (

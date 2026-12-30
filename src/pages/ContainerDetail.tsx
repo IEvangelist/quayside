@@ -177,7 +177,7 @@ export function ContainerDetailPage() {
   const { confirm } = useUi();
   const container = data?.find((c) => c.id === id || c.id.startsWith(id) || c.name === id);
   const tab = params.get("tab") ?? "logs";
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("logs");
   const inspect = useInspect("container", container?.id);
   const summary = useMemo(() => (inspect.data ? summarizeContainer(inspect.data) : null), [inspect.data]);
   const imageInspect = useInspect("image", container?.image);
@@ -356,7 +356,7 @@ export function ContainerDetailPage() {
       />
       {explain.panel}
 
-      <Facts label={t("containerDetail.about", "About {{name}}", { name: container.name })}>
+      <Facts fold label={t("containerDetail.about", "About {{name}}", { name: container.name })}>
         <Fact icon={Layers} label={t("containerDetail.image", "Image")}>
           <span className="image-cell">
             <Link className="link mono truncate" href={`/images/${encodeURIComponent(container.image)}`}>

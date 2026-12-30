@@ -100,7 +100,7 @@ export function VolumeDetailPage() {
   const remove = useRemove("volume");
   const { runTask } = useActivity();
   const { confirm, setActivityOpen } = useUi();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("files");
   const [cloning, setCloning] = useState<string | null>(null);
   const [taking, setTaking] = useState(false);
   const users = useQuery({ queryKey: [engine, "volumes", "users", name], queryFn: () => api.volumeUsers(engine, name), staleTime: 5_000 });
@@ -270,7 +270,7 @@ export function VolumeDetailPage() {
             </>
           }
         />
-        <Facts label={t("volumeDetail.facts.label", "About {{name}}", { name: shown })}>
+        <Facts fold label={t("volumeDetail.facts.label", "About {{name}}", { name: shown })}>
           <Fact icon={HardDrive} label={t("volumeDetail.facts.driver", "Driver")}>
             {volume.driver}
           </Fact>

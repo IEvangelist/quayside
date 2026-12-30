@@ -4362,6 +4362,12 @@
 			"remoteLoopback": "Published on the remote host's loopback, so only that computer reaches it",
 			"stopped": "Start the container to open this port",
 			"toPort": "to container port"
+		},
+		"facts": {
+			"hide": "Hide Details",
+			"hideTooltip": "Hide details",
+			"show": "Show Details",
+			"showTooltip": "Show every detail"
 		}
 	},
 	"devContainer": {

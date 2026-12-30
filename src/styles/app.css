@@ -450,7 +450,7 @@ textarea {
   flex: 1;
 }
 
-/* The page groups take the room the window has; pages past its end move into More rather than scroll. */
+/* The page groups take the room the window has; pages past it move into More rather than scroll. */
 .nav-groups {
   display: flex;
   flex: 0 1 auto;
@@ -460,8 +460,9 @@ textarea {
   overflow: visible clip;
 }
 
+/* A page in More leaves the layout, so the groups after it keep their headings in view (useOverflow). */
 .nav-groups [data-overflow] {
-  visibility: hidden;
+  display: none;
 }
 
 /* Folding a group slides its pages shut rather than dropping them; the gap lives inside each page so it folds too. */
@@ -5589,9 +5590,11 @@ button.files-crumb[data-focus-visible] {
   }
 }
 
-/* Grid rows animate between the content's height and zero without measuring it. */
+/* Grid rows animate between the content's height and zero without measuring it. The column never
+   grows past the box, so a line that doesn't wrap (the folded facts) can't widen what's beside it. */
 .collapsible {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
@@ -5615,7 +5618,7 @@ button.files-crumb[data-focus-visible] {
 
 /* The page's flex gap would leave an empty band where the folded content was. */
 .page-detail[data-focus] > .collapsible {
-  margin-bottom: calc(-1 * var(--s4));
+  margin-bottom: calc(-1 * var(--stack-gap));
 }
 
 .page-detail > .collapsible > .collapsible-inner {
@@ -6029,6 +6032,88 @@ button.files-crumb[data-focus-visible] {
    label or link never runs into the other. */
 .fact[data-action]:has(.fact-action > .link) {
   padding-right: var(--s3);
+}
+
+/* A detail page's tiles as one line of labels and values (FactsFold), shown only in a short window
+   (see "Short windows" below). The whole line opens the tiles; its chevron is the control. */
+.facts-line {
+  display: none;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control);
+  padding-inline: var(--s3) var(--s1);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.facts-line:hover {
+  border-color: var(--line-strong);
+}
+
+.facts-line-items {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facts-line-item,
+.facts-line-item :is(dt, dd) {
+  display: inline;
+}
+
+.facts-line-item + .facts-line-item {
+  margin-inline-start: var(--s4);
+}
+
+.facts-line-item dt {
+  margin-inline-end: var(--s2);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.facts-line-item dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.facts-line > .btn-icon {
+  color: var(--ink-2);
+}
+
+.facts-line:hover > .btn-icon {
+  color: var(--ink);
+}
+
+/* As a folded section's does, the chevron points right while the tiles are folded. */
+.facts-line > .btn-icon svg {
+  transform: rotate(-90deg);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.facts-fold[data-open] > .facts-line > .btn-icon svg {
+  transform: none;
+}
+
+/* More about the object that folds with its tiles: an app's Runs on row, a build's efficiency. */
+.facts-fold {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.facts-more:empty {
+  display: none;
 }
 
 .fact-action:has(> .link) {
@@ -14758,6 +14843,76 @@ a.graph-node[data-hovered] {
 :root[data-density="compact"] .palette-card {
   gap: var(--s1);
   padding: var(--s1);
+}
+
+/* ───────────── Short windows: under 760px tall ───────────── */
+
+/* The window can be 640px tall. Below 760 the room goes to what's in use: the sidebar keeps more
+   pages and every group's heading in view, and a detail page's tabs start high enough to read. These
+   come after compact density, which they tighten further. */
+@media (max-height: 759.98px) {
+  /* 28px rows, closer headings and a slimmer engine plate; More takes what still doesn't fit. */
+  :root .sidebar {
+    gap: var(--s2);
+    padding-block: var(--s2);
+  }
+
+  :root .sidebar .nav-link {
+    min-height: 1.75rem;
+  }
+
+  :root .nav-fold-inner {
+    padding-bottom: 0;
+  }
+
+  :root .nav-groups {
+    gap: var(--s2);
+  }
+
+  :root .nav-group {
+    gap: var(--s0);
+  }
+
+  :root .nav-heading.nav-heading-toggle {
+    min-height: 1.25rem;
+  }
+
+  :root .engine-plate {
+    padding-block: var(--s1);
+  }
+
+  :root .nav-more-list {
+    padding-top: var(--s1);
+  }
+
+  /* A detail page fits the window, so its tabs fill what's left rather than the page scrolling, and
+     the fact tiles fold into one line that opens them (FactsFold). Focus mode shows 15 lines of a
+     log at 960 by 640. */
+  :root .page.page-detail {
+    --stack-gap: var(--s3);
+    min-height: 0;
+    padding-block: var(--s3);
+  }
+
+  :root .page-detail > .collapsible > .collapsible-inner {
+    gap: var(--s3);
+  }
+
+  :root .page-detail .tab-panel {
+    padding-top: var(--s2);
+  }
+
+  :root .page-detail .tabs-bar .tab {
+    padding-block: var(--s1);
+  }
+
+  .facts-fold > .facts-line {
+    display: flex;
+  }
+
+  .facts-fold:not([data-open]) > :is(.facts, .facts-more) {
+    display: none;
+  }
 }
 /* Pink Ink's swatch carries both of its colors. */
 .accent-swatch[data-swatch="pinkink"] .accent-dot {

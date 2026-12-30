@@ -542,7 +542,7 @@ export function PodDetailPage() {
   const action = usePodAction();
   const removePod = useRemovePod();
   const removeKept = useRemoveKept();
-  const focus = useDetailFocus();
+  const focus = useDetailFocus("containers");
   const tab = params.get("tab") ?? "containers";
   const detail = pod.data;
   const sources = useMemo(
@@ -684,7 +684,7 @@ export function PodDetailPage() {
             )}
           </Banner>
         )}
-        <Facts label={t("pods.page.detail.facts.label", "About {{name}}", { name: detail.name })}>
+        <Facts fold label={t("pods.page.detail.facts.label", "About {{name}}", { name: detail.name })}>
           <Fact icon={Plug} label={t("pods.page.detail.facts.endpoints", "Endpoints")} wide>
             <Endpoints ports={detail.ports} running={detail.status === "running" || detail.status === "degraded"} />
           </Fact>

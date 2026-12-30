@@ -1,6 +1,7 @@
 import { Maximize2, Minimize2 } from "lucide-react";
-import { useCallback, useEffect, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation, useSearchParams } from "react-router";
+import { pageKind, rememberDetailFocus, savedDetailFocus } from "../lib/detailFocus";
 import { useT } from "../lib/i18n";
 import { shortcutText } from "../lib/platform";
 import { useShortcuts } from "../lib/shortcuts";
@@ -8,23 +9,31 @@ import { IconButton } from "./ui";
 
 /**
  * Focus mode for detail pages: the header and data plate fold away so the active tab gets the
- * whole content area below the breadcrumb. Kept in the URL so it survives tab switches.
+ * whole content area below the breadcrumb. Each tab remembers whether it was left in focus mode,
+ * for every page of its kind, so a container's Logs can open focused while its Inspect doesn't.
+ * `?expand=1` opens the tab it arrives on focused without changing what's remembered.
  */
-export function useDetailFocus() {
+export function useDetailFocus(defaultTab = "", param = "tab") {
   const [params, setParams] = useSearchParams();
-  const expanded = params.get("expand") === "1";
-  const toggle = useCallback(
-    () =>
-      setParams(
-        (p) => {
-          if (p.get("expand") === "1") p.delete("expand");
-          else p.set("expand", "1");
-          return p;
-        },
-        { replace: true },
-      ),
-    [setParams],
-  );
+  const { pathname } = useLocation();
+  const tab = params.get(param) ?? defaultTab;
+  const key = `${pageKind(pathname)}:${tab}`;
+  const [remembered, setRemembered] = useState(savedDetailFocus);
+  const linked = params.get("expand") === "1";
+  const expanded = linked || remembered.includes(key);
+
+  // A link's focus mode belongs to the tab it opened; another tab opens as it was last left.
+  const shownTab = useRef(tab);
+  useEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    if (linked) setParams((p) => (p.delete("expand"), p), { replace: true });
+  }, [tab, linked, setParams]);
+
+  const toggle = useCallback(() => {
+    setRemembered(rememberDetailFocus(key, !expanded));
+    if (linked) setParams((p) => (p.delete("expand"), p), { replace: true });
+  }, [key, expanded, linked, setParams]);
   useShortcuts({ expand: toggle });
 
   // Escape leaves focus mode, unless something that owns Escape (a field, the terminal) has focus.

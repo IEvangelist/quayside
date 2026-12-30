@@ -1,5 +1,5 @@
-import { Check, Copy, ExternalLink, Globe, type LucideIcon } from "lucide-react";
-import { Children, isValidElement, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Check, ChevronDown, Copy, ExternalLink, Globe, type LucideIcon } from "lucide-react";
+import { Children, isValidElement, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { registerMenu, useMenuScope } from "../lib/contextMenu";
 import { Button as AriaButton } from "react-aria-components";
 import type { PortBinding } from "../lib/api";
@@ -46,8 +46,14 @@ export function balancedSlots(slots: number, fit: number) {
   return Math.max(1, Math.ceil(slots / rows));
 }
 
-export function Facts({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * `fold`: a detail page's facts, which fold into one line in a window under 760px tall (see
+ * FactsFold), with `before` and `after`, more about the object that folds and opens with them.
+ * Facts elsewhere, such as inside a tab, always show as tiles.
+ */
+export function Facts({ label, children, fold = false, before, after }: { label: string; children: ReactNode; fold?: boolean; before?: ReactNode; after?: ReactNode }) {
   const ref = useRef<HTMLDListElement>(null);
+  const id = useId();
   const [fit, setFit] = useState(0);
   const slots = Children.toArray(children)
     .filter(isValidElement)
@@ -68,10 +74,119 @@ export function Facts({ label, children }: { label: string; children: ReactNode 
   }, []);
 
   const perRow = balancedSlots(slots, fit || slots);
-  return (
-    <dl ref={ref} className="facts" aria-label={label} style={{ "--fact-cols": perRow } as CSSProperties}>
+  const tiles = (
+    <dl ref={ref} id={fold ? id : undefined} className="facts" aria-label={label} style={{ "--fact-cols": perRow } as CSSProperties}>
       {children}
     </dl>
+  );
+  return fold ? (
+    <FactsFold label={label} tiles={ref} tilesId={id} before={before} after={after}>
+      {tiles}
+    </FactsFold>
+  ) : (
+    <>
+      {before}
+      {tiles}
+      {after}
+    </>
+  );
+}
+
+export interface FactText {
+  label: string;
+  value: string;
+  /** The value is an identifier, reference or command, shown in the code face. */
+  code: boolean;
+}
+
+/** What the tile's own buttons, words for screen readers only and loading placeholders add: nothing. */
+const UNDRAWN = ".fact-action, .visually-hidden, .skeleton, svg, script, style";
+
+/** An element's text as it reads on screen: elements side by side get a space, list items a comma. */
+function drawnText(root: Element) {
+  let text = "";
+  const walk = (el: Element) => {
+    let afterElement = false;
+    for (const node of el.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        text += node.textContent ?? "";
+        afterElement = false;
+      } else if (node instanceof Element && !node.matches(UNDRAWN)) {
+        if (afterElement) text += node.matches("li") ? ", " : " ";
+        walk(node);
+        afterElement = true;
+      }
+    }
+  };
+  walk(root);
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** Each tile's label and value as text, in order, skipping tiles still loading. */
+export function readFacts(tiles: Element): FactText[] {
+  const facts: FactText[] = [];
+  for (const tile of tiles.children) {
+    if (!tile.classList.contains("fact")) continue;
+    const label = tile.querySelector(":scope > dt")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    const value = tile.querySelector(":scope > dd");
+    const text = value ? drawnText(value) : "";
+    if (label && text) facts.push({ label, value: text, code: !!value?.querySelector("code, .mono") });
+  }
+  return facts;
+}
+
+const sameFacts = (a: FactText[], b: FactText[]) => a.length === b.length && a.every((f, i) => f.label === b[i].label && f.value === b[i].value && f.code === b[i].code);
+
+/**
+ * The tiles folded into one line of labels and values, which opens them on demand. CSS shows the
+ * line only below 760px of window height (`.facts-fold` in app.css); taller, the tiles show as
+ * always. The line reads the tiles, so it says what they say without each page writing it twice.
+ */
+function FactsFold({ label, tiles, tilesId, before, after, children }: { label: string; tiles: RefObject<HTMLDListElement | null>; tilesId: string; before?: ReactNode; after?: ReactNode; children: ReactNode }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [facts, setFacts] = useState<FactText[]>([]);
+
+  useLayoutEffect(() => {
+    const el = tiles.current;
+    if (!el) return;
+    const read = () => setFacts((was) => {
+      const now = readFacts(el);
+      return sameFacts(was, now) ? was : now;
+    });
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(el, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
+  }, [tiles]);
+
+  const toggle = () => setOpen((was) => !was);
+  return (
+    <div className="facts-fold" data-open={open || undefined}>
+      {/* The chevron is the control; the rest of the line is a larger mouse target for it. */}
+      <div className="facts-line" onClick={(e) => !(e.target as Element).closest("button") && toggle()}>
+        <dl className="facts-line-items" aria-label={label} aria-hidden={open || undefined}>
+          {facts.map((fact, i) => (
+            <div key={`${i}-${fact.label}`} className="facts-line-item">
+              <dt>{fact.label}</dt>
+              <dd className={fact.code ? "mono" : undefined}>{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <IconButton
+          size="sm"
+          icon={ChevronDown}
+          label={open ? t("detailLayout.facts.hide", "Hide Details") : t("detailLayout.facts.show", "Show Details")}
+          tooltip={open ? t("detailLayout.facts.hideTooltip", "Hide details") : t("detailLayout.facts.showTooltip", "Show every detail")}
+          aria-expanded={open}
+          aria-controls={tilesId}
+          onPress={toggle}
+        />
+      </div>
+      {before != null && <div className="facts-more">{before}</div>}
+      {children}
+      {after != null && <div className="facts-more">{after}</div>}
+    </div>
   );
 }
 
