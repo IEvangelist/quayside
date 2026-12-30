@@ -794,6 +794,15 @@ const pins = new Map<string, PinOwner>(APP_PINS.map((r) => [r, "app"]));
 /** Images a feature adds while the demo runs, such as the version an update replaced and keeps. */
 export const extraImages: Image[] = [];
 
+/** Takes an image out of the world, as `rmi` does with its last tag. */
+export function removeImage(id: string): boolean {
+  const at = built.findIndex((i) => i.id === id);
+  if (at >= 0) built.splice(at, 1);
+  const extra = extraImages.findIndex((i) => i.id === id);
+  if (extra >= 0) extraImages.splice(extra, 1);
+  return at >= 0 || extra >= 0;
+}
+
 export function setPin(reference: string, pinned: boolean) {
   // Unpinning a held image by its ID ends the hold, as pins.rs does.
   const held = extraImages.find((i) => i.id === reference && i.held);

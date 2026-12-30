@@ -18,7 +18,8 @@ import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { containersQuery, useImages, usePrune, useRemove } from "../lib/queries";
+import { containersQuery, useImages, useRemove } from "../lib/queries";
+import { useCleanup } from "../lib/cleanup";
 import { imageReference } from "../lib/compare";
 import { PinMark, pinMenuItem, usePinAction } from "../components/Pins";
 import { useNavigate } from "react-router";
@@ -181,8 +182,9 @@ export function ImagesPage() {
       { title: t("images.bulk.save.done", { one: "Saved {{count}} image", other: "Saved {{count}} images" }, { count: refs.length }), action: { label: t("images.bulk.save.reveal", "Show in Folder"), run: () => void revealItemInDir(path) } },
     );
     setActivityOpen(true);
-  };  const pruneDangling = usePrune("danglingImages");
-  const pruneUnused = usePrune("unusedImages");
+  };
+  const removeUntagged = useCleanup("danglingImages");
+  const removeUnused = useCleanup("unusedImages");
   const list = useListState<ColumnId>({ sort: "name" });
   const [now] = useState(() => Date.now());
   const [runImage, setRunImage] = useState<string | null>(null);
@@ -264,23 +266,6 @@ export function ImagesPage() {
     }
   };
 
-  const cleanUp = async (kind: "dangling" | "unused") => {
-    const ok = await confirm(
-      kind === "dangling"
-        ? {
-            title: t("images.cleanUp.dangling.confirmTitle", { one: "Remove {{count}} untagged image?", other: "Remove {{count}} untagged images?" }, { count: dangling }),
-            body: t("images.cleanUp.dangling.confirmBody", "Images with no name or tag are deleted. Tagged images and anything a container uses are kept."),
-            confirmLabel: t("images.cleanUp.dangling.confirmLabel", "Remove Untagged Images"),
-          }
-        : {
-            title: t("images.cleanUp.unused.confirmTitle", "Remove every unused image?"),
-            body: t("images.cleanUp.unused.confirmBody", "Every image that no container uses is deleted, including tagged ones. Pinned images stay. You'll need to pull the others again to use them."),
-            confirmLabel: t("images.cleanUp.unused.confirmLabel", "Remove Unused Images"),
-          },
-    );
-    if (ok) (kind === "dangling" ? pruneDangling : pruneUnused).mutate();
-  };
-
   const baseColumns = useMemo(() => imageColumns(t), [t]);
   const updateColumns = useMemo(() => withUpdates(baseColumns, t("images.columns.updates", "Updates")), [baseColumns, t]);
   const layout = useColumnLayout(
@@ -314,9 +299,9 @@ export function ImagesPage() {
               { id: "dangling", label: t("images.cleanUp.dangling.menu", "Remove Untagged Images…"), disabled: dangling === 0 },
               { id: "unused", label: t("images.cleanUp.unused.menu", "Remove Unused Images…"), danger: true },
             ]}
-            onAction={(id) => void cleanUp(id as "dangling" | "unused")}
+            onAction={(id) => void (id === "dangling" ? removeUntagged : removeUnused).start()}
             trigger={
-              <AriaButton className="btn btn-quiet" isDisabled={all.length === 0}>
+              <AriaButton className="btn btn-quiet" isDisabled={all.length === 0 || removeUntagged.isPending || removeUnused.isPending}>
                 <Eraser size={16} aria-hidden="true" />
                 <span className="btn-label">{t("images.cleanUp.button", "Clean Up")}</span>
               </AriaButton>

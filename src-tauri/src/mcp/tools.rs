@@ -4621,10 +4621,9 @@ async fn prune_build_cache(ctx: &Ctx, spec: &Spec, consent: &mut Option<Consent>
     ask(ctx, spec, engine, "Clear the build cache?".into(), detail, consent).await?;
     let backend = still_active(ctx, engine)?;
     let job = Job::start(ctx, engine, "task", "Clear the build cache".into(), "Cleared the build cache".into())?;
-    let result = backend.prune(crate::engine::PruneTarget::BuildCache).await;
+    let result = backend.clear_build_cache().await;
     job.finish(&result);
-    let out = result?;
-    let freed = out.lines().rev().find(|l| l.to_lowercase().contains("reclaimed")).map(|l| format!(" {}", l.trim())).unwrap_or_default();
+    let freed = result?.freed_bytes.map(|b| format!(" It freed {}.", crate::ai::context::bytes(b))).unwrap_or_default();
     Ok(format!("Cleared the build cache on {on}.{freed}"))
 }
 

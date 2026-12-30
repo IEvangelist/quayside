@@ -180,7 +180,7 @@ Before anything changes, **What will change** lists each command Quayside will r
 
 Over SSH, Quayside checks the connection first with `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes`, so a key or an agent has to answer and the host has to be in `known_hosts` already. Nothing asks for a password or a host key. TLS files are for TCP only.
 
-The last row of **Builders** is the build cache, with how many entries it holds, its size and how much of it no image uses now. **Clear Cache** deletes the unused part after you confirm, so the next builds that relied on it run those steps again.
+The last row of **Builders** is the build cache, with how many entries it holds, its size and how much of it no image uses now. **Clear Cache** deletes the unused part after you confirm, so the next builds that relied on it run those steps again, and the notification says how much the engine freed.
 
 Docker Engine and WSL Containers build with BuildKit, so both show builders and the build cache. For WSL Containers, Quayside runs the `docker` CLI inside its session, which runs Docker Engine. WSL Containers builds with its own builder, so it lists builders without making or choosing them. Podman builds with Buildah, which keeps cached steps as images; **Remove Unused** on the [Storage](/docs/storage) page clears them.
 

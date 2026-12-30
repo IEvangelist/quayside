@@ -174,6 +174,8 @@ interface ContainerDef {
   gpus?: { driver: "nvidia" | "cdi" | "directx" | "dri" | null; ids?: string[] };
   /** Devices it was given, as `--device` takes them (w3-usb-devices' scenarios): `/dev/ttyUSB0` or `/dev/ttyUSB0:/dev/ttyACM0`. */
   devices?: string[];
+  /** What a stopped container wrote, as `ps --size` reports it: what Remove Stopped frees. */
+  writable?: number;
 }
 
 export type { ContainerDef };
@@ -342,6 +344,7 @@ const DEFS: ContainerDef[] = [
     mem: 0,
     limit: 0,
     pids: 0,
+    writable: 41_000,
   },
 ];
 
@@ -473,6 +476,20 @@ export function addContainer(def: ContainerDef) {
   const image = findImage(def.image);
   if (image) imageUse.set(image.id, (imageUse.get(image.id) ?? 0) + 1);
 }
+
+/** Takes a container out of the world, as `rm` does: lists and its image's count of users forget it. */
+export function removeContainer(id: string): boolean {
+  const def = DEFS.find((c) => containerId(c.name) === id);
+  if (!def) return false;
+  DEFS.splice(DEFS.indexOf(def), 1);
+  live.delete(def.name);
+  const image = findImage(def.image);
+  if (image) imageUse.set(image.id, Math.max(0, (imageUse.get(image.id) ?? 1) - 1));
+  return true;
+}
+
+/** What a stopped container wrote, for Remove Stopped and Storage. */
+export const writableOf = (def: ContainerDef) => def.writable ?? 0;
 
 /** How inspect shows a container's GPUs: device requests for NVIDIA's toolkit, devices otherwise, nothing on WSL Containers. */
 function gpuConfig(def: ContainerDef) {
@@ -650,6 +667,19 @@ export const volumes: Volume[] = VOLS.map((v) => ({
 }));
 
 export const volumeSize = (name: string) => VOLS.find((v) => v.name === name)?.size ?? 0;
+
+/** Takes a volume or a network out of the world, as `volume rm` and `network rm` do. */
+export function removeVolume(name: string): boolean {
+  const at = volumes.findIndex((v) => v.name === name);
+  if (at >= 0) volumes.splice(at, 1);
+  return at >= 0;
+}
+
+export function removeNetwork(name: string): boolean {
+  const at = networks.findIndex((n) => n.name === name && !n.builtin);
+  if (at >= 0) networks.splice(at, 1);
+  return at >= 0;
+}
 
 export function volumeInspect(name: string) {
   const v = VOLS.find((x) => x.name === name);

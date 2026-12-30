@@ -22,7 +22,13 @@ export function nameList(names: string[], t: Translate): string {
   return t("dialogs.confirm.names.more", "{{names}}, and {{count}} more", { names: names.slice(0, 3).join(", "), count: names.length - 3 });
 }
 
-const inUse = (names: string[], t: Translate) => t("dialogs.confirm.inUse", "In use by {{containers}}, so it stays", { containers: nameList(names, t) });
+/** "In use by shop-api-1, so it stays"; how many, when the engine counted the containers without naming them. */
+export const inUse = (names: string[], t: Translate, count = names.length) =>
+  names.length
+    ? t("dialogs.confirm.inUse", "In use by {{containers}}, so it stays", { containers: nameList(names, t) })
+    : t("dialogs.confirm.inUseCount", { one: "In use by {{count}} container, so it stays", other: "In use by {{count}} containers, so it stays" }, { count });
+
+export const pinned = (t: Translate) => t("dialogs.confirm.pinned", "Pinned, so it stays");
 
 /** A part of Quayside's own cluster goes if asked, but its row says what that costs. */
 const clusterPart = (part: { cluster?: boolean }, t: Translate) => (part.cluster ? t("dialogs.confirm.cluster", "Quayside's Kubernetes cluster can't start without it") : undefined);
@@ -65,13 +71,7 @@ export function imageItems(images: { image: Image; name: string }[], containers:
     images.map(({ image, name }) => {
       const users = containers.filter((c) => runs(c, image, name)).map((c) => c.name);
       const count = image.containers ?? 0;
-      const skip = image.pin
-        ? t("dialogs.confirm.pinned", "Pinned, so it stays")
-        : users.length
-          ? inUse(users, t)
-          : count > 0
-            ? t("dialogs.confirm.inUseCount", { one: "In use by {{count}} container, so it stays", other: "In use by {{count}} containers, so it stays" }, { count })
-            : undefined;
+      const skip = image.pin ? pinned(t) : users.length || count > 0 ? inUse(users, t, count) : undefined;
       return { name, short: shortName(name), detail: image.sizeBytes != null ? formatBytes(image.sizeBytes) : undefined, skip };
     }),
   );

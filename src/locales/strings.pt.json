@@ -1899,8 +1899,6 @@
 		},
 		"cache": {
 			"clear": "Limpar cache",
-			"clearBody": "As etapas de build em cache são excluídas, então seus próximos builds executam todas as etapas de novo.",
-			"clearTitle": "Limpar o cache de build?",
 			"entries": {
 				"one": "{{count}} entrada de cache",
 				"other": "{{count}} entradas de cache"
@@ -3787,14 +3785,6 @@
 			"stoppedSome": {
 				"one": "{{done}} de {{count}} contêiner parado",
 				"other": "{{done}} de {{count}} contêineres parados"
-			}
-		},
-		"cleanUp": {
-			"body": "Todo contêiner que não está em execução é excluído, junto com a camada gravável dele. Volumes nomeados e imagens são mantidos.",
-			"confirm": "Remover contêineres parados",
-			"title": {
-				"one": "Remover {{count}} contêiner parado?",
-				"other": "Remover {{count}} contêineres parados?"
 			}
 		},
 		"clearFilters": "Limpar filtros",
@@ -8680,19 +8670,10 @@
 		"cleanUp": {
 			"button": "Limpar",
 			"dangling": {
-				"confirmBody": "Imagens sem nome ou marca são excluídas. Imagens com marca e tudo o que um contêiner usa são mantidos.",
-				"confirmLabel": "Remover imagens sem marca",
-				"confirmTitle": {
-					"one": "Remover {{count}} imagem sem marca?",
-					"other": "Remover {{count}} imagens sem marca?"
-				},
 				"menu": "Remover imagens sem marca…"
 			},
 			"label": "Limpar imagens",
 			"unused": {
-				"confirmBody": "Todas as imagens que nenhum contêiner usa são excluídas, inclusive as que têm marca. As imagens fixadas permanecem. Você precisará efetuar pull das outras de novo para usá-las.",
-				"confirmLabel": "Remover imagens sem uso",
-				"confirmTitle": "Remover todas as imagens sem uso?",
 				"menu": "Remover imagens sem uso…"
 			}
 		},
@@ -8885,19 +8866,13 @@
 		"loading": "Procurando padrões",
 		"prune": {
 			"buildCache": {
-				"body": "As etapas de build em cache são excluídas, então seus próximos builds executam todas as etapas de novo.",
-				"confirm": "Limpar cache",
-				"title": "Limpar o cache de build?"
+				"confirm": "Limpar cache"
 			},
 			"containers": {
-				"body": "Cada contêiner parado e sua camada gravável são excluídos, inclusive os contêineres de aplicativos parados. Volumes nomeados e imagens são mantidos.",
-				"confirm": "Remover parados",
-				"title": "Remover todos os contêineres parados?"
+				"confirm": "Remover parados"
 			},
 			"images": {
-				"body": "Imagens sem nome ou marca que nenhum contêiner usa são excluídas. Efetuar pull ou compilar de novo traz de volta o que você precisar.",
-				"confirm": "Remover imagens",
-				"title": "Remover imagens sem nome?"
+				"confirm": "Remover imagens"
 			}
 		},
 		"readAnswer": {
@@ -9992,18 +9967,6 @@
 		}
 	},
 	"leftovers": {
-		"networks": {
-			"prune": {
-				"body": {
-					"one": "Remove {{names}}: nenhum contêiner, em execução ou parado, está conectado a ela. As redes integradas e as partes do cluster Kubernetes do Quayside permanecem.",
-					"other": "Remove {{names}}: nenhum contêiner, em execução ou parado, está conectado a elas. As redes integradas e as partes do cluster Kubernetes do Quayside permanecem."
-				},
-				"confirm": {
-					"one": "Remover {{count}} rede",
-					"other": "Remover {{count}} redes"
-				}
-			}
-		},
 		"open": {
 			"app": "Abrir aplicativo",
 			"cluster": "Abrir Kubernetes",
@@ -10020,18 +9983,6 @@
 		"remove": {
 			"clusterNetwork": "O cluster Kubernetes do Quayside usa esta rede. Sem ela, o cluster não pode iniciar.",
 			"clusterVolume": "O cluster Kubernetes do Quayside usa este volume. Sem ele, o cluster não pode iniciar."
-		},
-		"volumes": {
-			"prune": {
-				"body": {
-					"one": "Exclui {{names}}, um volume anônimo que nenhum contêiner usa, com seus dados. Os volumes nomeados permanecem até você excluí-los. Isso não pode ser desfeito.",
-					"other": "Exclui {{names}}: volumes anônimos que nenhum contêiner usa, com seus dados. Os volumes nomeados permanecem até você excluí-los. Isso não pode ser desfeito."
-				},
-				"confirm": {
-					"one": "Excluir {{count}} volume",
-					"other": "Excluir {{count}} volumes"
-				}
-			}
 		}
 	},
 	"list": {
@@ -14941,24 +14892,6 @@
 			},
 			"stoppedKeeping": "Deixou de manter {{name}}"
 		},
-		"prune": {
-			"done": {
-				"containers": "Contêineres parados removidos",
-				"danglingImages": "Imagens sem nome removidas",
-				"networks": "Redes não usadas removidas",
-				"other": "Cache de build limpo",
-				"unusedImages": "Imagens não usadas removidas",
-				"volumes": "Volumes não usados removidos"
-			},
-			"failed": {
-				"containers": "Não foi possível remover os contêineres parados",
-				"danglingImages": "Não foi possível remover as imagens sem nome",
-				"networks": "Não foi possível remover as redes não usadas",
-				"other": "Não foi possível limpar o cache de build",
-				"unusedImages": "Não foi possível remover as imagens não usadas",
-				"volumes": "Não foi possível remover os volumes não usados"
-			}
-		},
 		"remove": {
 			"done": "{{name}} removido",
 			"failed": "Não foi possível remover {{name}}"
@@ -15534,8 +15467,7 @@
 				"query": "Nenhuma rede corresponde a “{{query}}”."
 			},
 			"prune": {
-				"label": "Remover não usadas",
-				"title": "Remover redes não usadas?"
+				"label": "Remover não usadas"
 			},
 			"remove": {
 				"body": "Os contêineres conectados a ela precisam ser desconectados ou removidos antes.",
@@ -15579,7 +15511,6 @@
 					"one": "Todos os dados deste volume serão excluídos. Isso não pode ser desfeito.",
 					"other": "Todos os dados destes volumes serão excluídos. Isso não pode ser desfeito."
 				},
-				"more": "{{names}} e mais {{count}}",
 				"partial": {
 					"one": "{{deleted}} de {{count}} volume excluído",
 					"other": "{{deleted}} de {{count}} volumes excluídos"
@@ -15641,8 +15572,7 @@
 				"query": "Nenhum volume corresponde a “{{query}}”."
 			},
 			"prune": {
-				"label": "Remover não usados",
-				"title": "Remover volumes não usados?"
+				"label": "Remover não usados"
 			},
 			"row": {
 				"actions": "Ações de {{name}}",
@@ -18284,8 +18214,6 @@
 			"subject": "este mecanismo"
 		},
 		"buildCache": {
-			"confirmBody": "As etapas de build em cache serão excluídas, então seus próximos builds executarão todas as etapas novamente.",
-			"confirmTitle": "Limpar o cache de build?",
 			"count": {
 				"one": "{{count}} entrada de cache",
 				"other": "{{count}} entradas de cache"
@@ -18295,8 +18223,6 @@
 		},
 		"containers": {
 			"active": "Em execução: {{count}}",
-			"confirmBody": "Cada contêiner parado e sua camada gravável serão excluídos. Volumes nomeados e imagens serão mantidos.",
-			"confirmTitle": "Remover todos os contêineres parados?",
 			"count": {
 				"one": "{{count}} contêiner",
 				"other": "{{count}} contêineres"
@@ -18316,8 +18242,6 @@
 		},
 		"images": {
 			"active": "Em uso: {{count}}",
-			"confirmBody": "As imagens que nenhum contêiner usa serão excluídas, inclusive as que têm marca. As imagens fixadas permanecem. Você precisará efetuar pull ou fazer o build das outras novamente.",
-			"confirmTitle": "Remover todas as imagens não usadas?",
 			"count": {
 				"one": "{{count}} imagem",
 				"other": "{{count}} imagens"
@@ -18343,8 +18267,6 @@
 		"used": "{{size}} usados",
 		"volumes": {
 			"active": "Em uso: {{count}}",
-			"confirmBody": "Os volumes anônimos que nenhum contêiner usa serão excluídos com seus dados. Os volumes nomeados permanecem até você excluí-los. Isso não pode ser desfeito.",
-			"confirmTitle": "Remover todos os volumes anônimos não usados?",
 			"count": {
 				"one": "{{count}} volume",
 				"other": "{{count}} volumes"

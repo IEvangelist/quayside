@@ -27,16 +27,22 @@ The build cache row appears when the engine reports one. When an engine doesn't 
 
 ## Clean up
 
-Each row has its own cleanup button, and its confirmation says what goes:
+Each row has its own cleanup button. Quayside reads what the cleanup would take before anything goes, and the confirmation lists it: each image, container or volume with its size, largest first, and a total. What the cleanup leaves comes after, each with the reason, such as *Pinned, so it stays* or *In use by shop-db-1, so it stays*. Confirming removes exactly what the list shows. Anything that was pinned or put to use in the meantime stays, and the notification names it.
+
+::shot cleanup-stopped | Remove 3 stopped containers? lists node-test-run at 186 MB, db-migrate at 2.4 MB and scratchpad at 41 kB, then k3d-quayside-server-0 with Part of Quayside's Kubernetes cluster, so it stays, and a total of 189 MB
 
 | Button | Removes | Keeps |
 |---|---|---|
-| Images: **Remove Unused** | Every image no container uses, tagged ones included. You pull or build them again to use them | Images containers use, and [pinned images](/docs/images#pin-an-image) |
-| Containers: **Remove Stopped** | Every stopped container and its writable layer | Named volumes and images |
+| Images: **Remove Unused** | Every image no container uses, tagged ones included. You pull or build them again to use them | Images containers use, [pinned images](/docs/images#pin-an-image), and the version an update replaced while Quayside keeps it for [Roll Back](/docs/image-details#roll-back) |
+| Containers: **Remove Stopped** | Every stopped container and the files it wrote | Their images and volumes, the containers of Quayside's Kubernetes cluster so it can start again, and a Podman pod's infra container, which goes with its pod |
 | Volumes: **Remove Unused** | Every anonymous volume no container uses, with its data | Volumes containers use, named volumes, and the parts of Quayside's Kubernetes cluster |
 | Build cache: **Clear Cache** | Cached build steps, so your next builds run every step again | Images you built |
 
-A button is disabled when there's nothing for it to remove. **Clear Cache** works on Docker Engine and WSL Containers, the engines that build with BuildKit. Podman builds with Buildah, which keeps cached steps as images, so **Remove Unused** on the Images row clears them.
+When a cleanup is done, a notification gives the count and the space freed, such as *Removed 3 images, freed 387 MB*. **Clear Cache** says what the engine reports it freed. A button is disabled when there's nothing for it to remove, and when everything left stays, a notification says why instead of asking.
+
+The sizes are the engine's own. Podman and WSL Containers don't measure volumes, and Apple's containers don't measure what a container wrote, so those rows have no size and the confirmation has no total. An image's size counts every layer in it, so images that share layers free less than their sizes add up to.
+
+**Clear Cache** works on Docker Engine and WSL Containers, the engines that build with BuildKit. Podman builds with Buildah, which keeps cached steps as images, so **Remove Unused** on the Images row clears them.
 
 > [!WARNING]
 > Removing unused volumes deletes their data and can't be undone.

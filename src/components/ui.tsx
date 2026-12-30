@@ -297,6 +297,8 @@ export interface ConfirmOptions {
   items?: ConfirmItem[];
   /** The list's name for screen readers; the title when not given. */
   itemsLabel?: string;
+  /** A last row adding the items up, such as the space a cleanup frees. */
+  total?: { label: string; value: string };
   /** Compact unless the body needs the room, as findings with snippets do. */
   size?: DialogSize;
 }
@@ -330,7 +332,7 @@ export function ConfirmDialog({
                 </Heading>
                 <DialogBody>
                   {options.body}
-                  {options.items && Items && <Items items={options.items} label={options.itemsLabel ?? options.title} />}
+                  {options.items && Items && <Items items={options.items} label={options.itemsLabel ?? options.title} total={options.total} />}
                 </DialogBody>
                 <div className="dialog-actions">
                   <Button autoFocus onPress={close}>

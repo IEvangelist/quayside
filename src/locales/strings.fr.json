@@ -1899,8 +1899,6 @@
 		},
 		"cache": {
 			"clear": "Vider le cache",
-			"clearBody": "Les étapes de build en cache sont supprimées, vos prochains builds réexécuteront donc chaque étape.",
-			"clearTitle": "Vider le cache de build ?",
 			"entries": {
 				"one": "{{count}} entrée de cache",
 				"other": "{{count}} entrées de cache"
@@ -3787,14 +3785,6 @@
 			"stoppedSome": {
 				"one": "{{done}} sur {{count}} conteneur arrêté",
 				"other": "{{done}} sur {{count}} conteneurs arrêtés"
-			}
-		},
-		"cleanUp": {
-			"body": "Chaque conteneur qui n'est pas en cours d'exécution est supprimé, avec sa couche accessible en écriture. Les volumes nommés et les images sont conservés.",
-			"confirm": "Supprimer les conteneurs arrêtés",
-			"title": {
-				"one": "Supprimer {{count}} conteneur arrêté ?",
-				"other": "Supprimer {{count}} conteneurs arrêtés ?"
 			}
 		},
 		"clearFilters": "Effacer les filtres",
@@ -8684,19 +8674,10 @@
 		"cleanUp": {
 			"button": "Nettoyer",
 			"dangling": {
-				"confirmBody": "Les images sans nom ni étiquette sont supprimées. Les images étiquetées et tout ce qu'utilise un conteneur sont conservés.",
-				"confirmLabel": "Supprimer les images sans étiquette",
-				"confirmTitle": {
-					"one": "Supprimer {{count}} image sans étiquette ?",
-					"other": "Supprimer {{count}} images sans étiquette ?"
-				},
 				"menu": "Supprimer les images sans étiquette…"
 			},
 			"label": "Nettoyer les images",
 			"unused": {
-				"confirmBody": "Toute image qu'aucun conteneur n'utilise est supprimée, y compris les images étiquetées. Les images épinglées sont conservées. Vous devrez tirer à nouveau les autres pour les utiliser.",
-				"confirmLabel": "Supprimer les images inutilisées",
-				"confirmTitle": "Supprimer toutes les images inutilisées ?",
 				"menu": "Supprimer les images inutilisées…"
 			}
 		},
@@ -8889,19 +8870,13 @@
 		"loading": "Recherche de schémas",
 		"prune": {
 			"buildCache": {
-				"body": "Les étapes de build en cache sont supprimées, donc vos prochains builds réexécutent chaque étape.",
-				"confirm": "Vider le cache",
-				"title": "Vider le cache de build ?"
+				"confirm": "Vider le cache"
 			},
 			"containers": {
-				"body": "Chaque conteneur arrêté et sa couche accessible en écriture sont supprimés, y compris les conteneurs des applications arrêtées. Les volumes nommés et les images sont conservés.",
-				"confirm": "Supprimer les conteneurs arrêtés",
-				"title": "Supprimer tous les conteneurs arrêtés ?"
+				"confirm": "Supprimer les conteneurs arrêtés"
 			},
 			"images": {
-				"body": "Les images sans nom ni étiquette qu'aucun conteneur n'utilise sont supprimées. Un nouveau tirage ou un nouveau build récupère tout ce dont vous avez besoin.",
-				"confirm": "Supprimer les images",
-				"title": "Supprimer les images sans nom ?"
+				"confirm": "Supprimer les images"
 			}
 		},
 		"readAnswer": {
@@ -9996,18 +9971,6 @@
 		}
 	},
 	"leftovers": {
-		"networks": {
-			"prune": {
-				"body": {
-					"one": "Supprime {{names}} : aucun conteneur, en cours d'exécution ou arrêté, n'y est connecté. Les réseaux intégrés et les éléments du cluster Kubernetes de Quayside sont conservés.",
-					"other": "Supprime {{names}} : aucun conteneur, en cours d'exécution ou arrêté, n'y est connecté. Les réseaux intégrés et les éléments du cluster Kubernetes de Quayside sont conservés."
-				},
-				"confirm": {
-					"one": "Supprimer {{count}} réseau",
-					"other": "Supprimer {{count}} réseaux"
-				}
-			}
-		},
 		"open": {
 			"app": "Ouvrir l'application",
 			"cluster": "Ouvrir Kubernetes",
@@ -10024,18 +9987,6 @@
 		"remove": {
 			"clusterNetwork": "Le cluster Kubernetes de Quayside utilise ce réseau. Sans lui, le cluster ne peut pas démarrer.",
 			"clusterVolume": "Le cluster Kubernetes de Quayside utilise ce volume. Sans lui, le cluster ne peut pas démarrer."
-		},
-		"volumes": {
-			"prune": {
-				"body": {
-					"one": "Supprime {{names}}, un volume anonyme qu'aucun conteneur n'utilise, avec ses données. Les volumes nommés sont conservés jusqu'à ce que vous les supprimiez. Cette action est irréversible.",
-					"other": "Supprime {{names}} : des volumes anonymes qu'aucun conteneur n'utilise, avec leurs données. Les volumes nommés sont conservés jusqu'à ce que vous les supprimiez. Cette action est irréversible."
-				},
-				"confirm": {
-					"one": "Supprimer {{count}} volume",
-					"other": "Supprimer {{count}} volumes"
-				}
-			}
 		}
 	},
 	"list": {
@@ -14945,24 +14896,6 @@
 			},
 			"stoppedKeeping": "Conservation arrêtée : {{name}}"
 		},
-		"prune": {
-			"done": {
-				"containers": "Conteneurs arrêtés supprimés",
-				"danglingImages": "Images sans étiquette supprimées",
-				"networks": "Réseaux inutilisés supprimés",
-				"other": "Cache de build vidé",
-				"unusedImages": "Images inutilisées supprimées",
-				"volumes": "Volumes inutilisés supprimés"
-			},
-			"failed": {
-				"containers": "Impossible de supprimer les conteneurs arrêtés",
-				"danglingImages": "Impossible de supprimer les images sans étiquette",
-				"networks": "Impossible de supprimer les réseaux inutilisés",
-				"other": "Impossible de vider le cache de build",
-				"unusedImages": "Impossible de supprimer les images inutilisées",
-				"volumes": "Impossible de supprimer les volumes inutilisés"
-			}
-		},
 		"remove": {
 			"done": "{{name}} supprimé",
 			"failed": "Impossible de supprimer {{name}}"
@@ -15538,8 +15471,7 @@
 				"query": "Aucun réseau ne correspond à « {{query}} »."
 			},
 			"prune": {
-				"label": "Supprimer les inutilisés",
-				"title": "Supprimer les réseaux inutilisés ?"
+				"label": "Supprimer les inutilisés"
 			},
 			"remove": {
 				"body": "Les conteneurs qui y sont connectés doivent d'abord être déconnectés ou supprimés.",
@@ -15583,7 +15515,6 @@
 					"one": "Toutes les données de ce volume sont supprimées. Cette action est irréversible.",
 					"other": "Toutes les données de ces volumes sont supprimées. Cette action est irréversible."
 				},
-				"more": "{{names}} et {{count}} de plus",
 				"partial": {
 					"one": "Volume supprimé : {{deleted}} sur {{count}}",
 					"other": "Volumes supprimés : {{deleted}} sur {{count}}"
@@ -15645,8 +15576,7 @@
 				"query": "Aucun volume ne correspond à « {{query}} »."
 			},
 			"prune": {
-				"label": "Supprimer les inutilisés",
-				"title": "Supprimer les volumes inutilisés ?"
+				"label": "Supprimer les inutilisés"
 			},
 			"row": {
 				"actions": "Actions pour {{name}}",
@@ -18288,8 +18218,6 @@
 			"subject": "ce moteur"
 		},
 		"buildCache": {
-			"confirmBody": "Les étapes de build en cache sont supprimées ; vos prochains builds réexécuteront donc chaque étape.",
-			"confirmTitle": "Vider le cache de build ?",
 			"count": {
 				"one": "{{count}} entrée de cache",
 				"other": "{{count}} entrées de cache"
@@ -18299,8 +18227,6 @@
 		},
 		"containers": {
 			"active": "{{count}} en cours d'exécution",
-			"confirmBody": "Chaque conteneur arrêté et sa couche accessible en écriture sont supprimés. Les volumes nommés et les images sont conservés.",
-			"confirmTitle": "Supprimer tous les conteneurs arrêtés ?",
 			"count": {
 				"one": "{{count}} conteneur",
 				"other": "{{count}} conteneurs"
@@ -18320,8 +18246,6 @@
 		},
 		"images": {
 			"active": "{{count}} en cours d'utilisation",
-			"confirmBody": "Les images qu'aucun conteneur n'utilise sont supprimées, y compris celles qui ont une étiquette. Les images épinglées restent. Vous devrez tirer ou construire à nouveau les autres.",
-			"confirmTitle": "Supprimer toutes les images inutilisées ?",
 			"count": {
 				"one": "{{count}} image",
 				"other": "{{count}} images"
@@ -18347,8 +18271,6 @@
 		"used": "Utilisé : {{size}}",
 		"volumes": {
 			"active": "{{count}} en cours d'utilisation",
-			"confirmBody": "Les volumes anonymes qu'aucun conteneur n'utilise sont supprimés avec leurs données. Les volumes nommés sont conservés jusqu'à ce que vous les supprimiez. Cette action est irréversible.",
-			"confirmTitle": "Supprimer tous les volumes anonymes inutilisés ?",
 			"count": {
 				"one": "{{count}} volume",
 				"other": "{{count}} volumes"

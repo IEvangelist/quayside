@@ -1899,8 +1899,6 @@
 		},
 		"cache": {
 			"clear": "Clear Cache",
-			"clearBody": "Cached build steps are deleted, so your next builds run every step again.",
-			"clearTitle": "Clear the build cache?",
 			"entries": {
 				"one": "{{count}} cache entry",
 				"other": "{{count}} cache entries"
@@ -2402,6 +2400,170 @@
 			"ok": "OK",
 			"rejected": "Rejected",
 			"timedOut": "Timed out"
+		}
+	},
+	"cleanup": {
+		"buildCache": {
+			"body": "Cached build steps are deleted, so your next builds run every step again.",
+			"confirm": "Clear Cache",
+			"done": "Cleared the build cache",
+			"freed": "Cleared the build cache, freed {{size}}",
+			"title": "Clear the build cache?"
+		},
+		"containers": {
+			"body": {
+				"one": "The container is deleted with the files it wrote. Its image and volumes stay.",
+				"other": "These containers are deleted with the files they wrote. Their images and volumes stay."
+			},
+			"confirm": {
+				"one": "Remove {{count}} Container",
+				"other": "Remove {{count}} Containers"
+			},
+			"items": "Stopped containers",
+			"title": {
+				"one": "Remove {{count}} stopped container?",
+				"other": "Remove {{count}} stopped containers?"
+			}
+		},
+		"done": {
+			"containers": {
+				"one": "Removed {{count}} stopped container",
+				"other": "Removed {{count}} stopped containers"
+			},
+			"images": {
+				"one": "Removed {{count}} image",
+				"other": "Removed {{count}} images"
+			},
+			"networks": {
+				"one": "Removed {{count}} network",
+				"other": "Removed {{count}} networks"
+			},
+			"volumes": {
+				"one": "Deleted {{count}} volume",
+				"other": "Deleted {{count}} volumes"
+			}
+		},
+		"failed": {
+			"containers": "Couldn't remove stopped containers",
+			"danglingImages": "Couldn't remove untagged images",
+			"networks": "Couldn't remove unused networks",
+			"other": "Couldn't clear the build cache",
+			"unusedImages": "Couldn't remove unused images",
+			"volumes": "Couldn't delete unused volumes"
+		},
+		"freed": {
+			"containers": {
+				"one": "Removed {{count}} stopped container, freed {{size}}",
+				"other": "Removed {{count}} stopped containers, freed {{size}}"
+			},
+			"images": {
+				"one": "Removed {{count}} image, freed {{size}}",
+				"other": "Removed {{count}} images, freed {{size}}"
+			},
+			"volumes": {
+				"one": "Deleted {{count}} volume, freed {{size}}",
+				"other": "Deleted {{count}} volumes, freed {{size}}"
+			}
+		},
+		"freedLine": "Freed {{size}}.",
+		"images": {
+			"confirm": {
+				"one": "Remove {{count}} Image",
+				"other": "Remove {{count}} Images"
+			},
+			"items": "Images"
+		},
+		"keep": {
+			"cluster": "Part of Quayside's Kubernetes cluster, so it stays",
+			"named": "Named, so it stays",
+			"pod": "Part of the pod {{pod}}, so it stays",
+			"rollBack": "Kept so the update to {{reference}} can be rolled back"
+		},
+		"networks": {
+			"body": {
+				"one": "No container is on the network, running or stopped.",
+				"other": "No container is on these networks, running or stopped."
+			},
+			"confirm": {
+				"one": "Remove {{count}} Network",
+				"other": "Remove {{count}} Networks"
+			},
+			"items": "Networks",
+			"title": {
+				"one": "Remove {{count}} unused network?",
+				"other": "Remove {{count}} unused networks?"
+			}
+		},
+		"none": {
+			"containers": "No stopped containers to remove",
+			"danglingImages": "No untagged images to remove",
+			"other": "No unused networks to remove",
+			"unusedImages": "No unused images to remove",
+			"volumes": "No unused volumes to remove"
+		},
+		"noneWhy": {
+			"containers": "Stopped containers that are part of Quayside's Kubernetes cluster or of a pod stay.",
+			"danglingImages": "Untagged images a container uses, and versions kept for Roll Back, stay.",
+			"other": "Networks a container is on, and the cluster's network, stay.",
+			"unusedImages": "Pinned images, images a container uses and versions kept for Roll Back stay.",
+			"volumes": "Named volumes, volumes a container uses and the cluster's volumes stay."
+		},
+		"nothingRemoved": "Nothing was removed",
+		"partial": {
+			"containers": {
+				"one": "Removed {{removed}} of {{count}} stopped container",
+				"other": "Removed {{removed}} of {{count}} stopped containers"
+			},
+			"images": {
+				"one": "Removed {{removed}} of {{count}} image",
+				"other": "Removed {{removed}} of {{count}} images"
+			},
+			"networks": {
+				"one": "Removed {{removed}} of {{count}} network",
+				"other": "Removed {{removed}} of {{count}} networks"
+			},
+			"volumes": {
+				"one": "Deleted {{removed}} of {{count}} volume",
+				"other": "Deleted {{removed}} of {{count}} volumes"
+			}
+		},
+		"readFailed": "Couldn't check what to remove",
+		"total": "Total",
+		"untagged": {
+			"body": {
+				"one": "The image has no tag, and no container uses it. Pulling or building again brings it back if you need it.",
+				"other": "These images have no tag, and no container uses them. Pulling or building again brings back any you need."
+			},
+			"title": {
+				"one": "Remove {{count}} untagged image?",
+				"other": "Remove {{count}} untagged images?"
+			}
+		},
+		"untaggedRepository": "{{repository}} (untagged {{id}})",
+		"unused": {
+			"body": {
+				"one": "No container uses the image, running or stopped. You'll need to pull or build it again to use it.",
+				"other": "No container uses these images, running or stopped. You'll need to pull or build them again to use them."
+			},
+			"title": {
+				"one": "Remove {{count}} unused image?",
+				"other": "Remove {{count}} unused images?"
+			}
+		},
+		"volumes": {
+			"body": {
+				"one": "No container uses the anonymous volume. It's deleted with its data, which can't be undone.",
+				"other": "No container uses these anonymous volumes. They're deleted with their data, which can't be undone."
+			},
+			"confirm": {
+				"one": "Delete {{count}} Volume",
+				"other": "Delete {{count}} Volumes"
+			},
+			"items": "Volumes",
+			"title": {
+				"one": "Delete {{count}} unused volume?",
+				"other": "Delete {{count}} unused volumes?"
+			}
 		}
 	},
 	"cli": {
@@ -3787,14 +3949,6 @@
 			"stoppedSome": {
 				"one": "Stopped {{done}} of {{count}} container",
 				"other": "Stopped {{done}} of {{count}} containers"
-			}
-		},
-		"cleanUp": {
-			"body": "Every container that isn't running is deleted, along with its writable layer. Named volumes and images are kept.",
-			"confirm": "Remove Stopped Containers",
-			"title": {
-				"one": "Remove {{count}} stopped container?",
-				"other": "Remove {{count}} stopped containers?"
 			}
 		},
 		"clearFilters": "Clear Filters",
@@ -8680,19 +8834,10 @@
 		"cleanUp": {
 			"button": "Clean Up",
 			"dangling": {
-				"confirmBody": "Images with no name or tag are deleted. Tagged images and anything a container uses are kept.",
-				"confirmLabel": "Remove Untagged Images",
-				"confirmTitle": {
-					"one": "Remove {{count}} untagged image?",
-					"other": "Remove {{count}} untagged images?"
-				},
 				"menu": "Remove Untagged Images…"
 			},
 			"label": "Clean up images",
 			"unused": {
-				"confirmBody": "Every image that no container uses is deleted, including tagged ones. Pinned images stay. You'll need to pull the others again to use them.",
-				"confirmLabel": "Remove Unused Images",
-				"confirmTitle": "Remove every unused image?",
 				"menu": "Remove Unused Images…"
 			}
 		},
@@ -8885,19 +9030,13 @@
 		"loading": "Looking for patterns",
 		"prune": {
 			"buildCache": {
-				"body": "Cached build steps are deleted, so your next builds run every step again.",
-				"confirm": "Clear Cache",
-				"title": "Clear the build cache?"
+				"confirm": "Clear Cache"
 			},
 			"containers": {
-				"body": "Each stopped container and its writable layer are deleted, including stopped apps' containers. Named volumes and images are kept.",
-				"confirm": "Remove Stopped",
-				"title": "Remove every stopped container?"
+				"confirm": "Remove Stopped"
 			},
 			"images": {
-				"body": "Images with no name or tag that no container uses are deleted. Pulling or building again brings back anything you need.",
-				"confirm": "Remove Images",
-				"title": "Remove unnamed images?"
+				"confirm": "Remove Images"
 			}
 		},
 		"readAnswer": {
@@ -9992,18 +10131,6 @@
 		}
 	},
 	"leftovers": {
-		"networks": {
-			"prune": {
-				"body": {
-					"one": "Removes {{names}}: no container is on it, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
-					"other": "Removes {{names}}: no container is on them, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay."
-				},
-				"confirm": {
-					"one": "Remove {{count}} Network",
-					"other": "Remove {{count}} Networks"
-				}
-			}
-		},
 		"open": {
 			"app": "Open App",
 			"cluster": "Open Kubernetes",
@@ -10020,18 +10147,6 @@
 		"remove": {
 			"clusterNetwork": "Quayside's Kubernetes cluster uses this network. Without it, the cluster can't start.",
 			"clusterVolume": "Quayside's Kubernetes cluster uses this volume. Without it, the cluster can't start."
-		},
-		"volumes": {
-			"prune": {
-				"body": {
-					"one": "Deletes {{names}}, an anonymous volume no container uses, with its data. Named volumes stay until you delete them. This can't be undone.",
-					"other": "Deletes {{names}}: anonymous volumes no container uses, with their data. Named volumes stay until you delete them. This can't be undone."
-				},
-				"confirm": {
-					"one": "Delete {{count}} Volume",
-					"other": "Delete {{count}} Volumes"
-				}
-			}
 		}
 	},
 	"list": {
@@ -14941,24 +15056,6 @@
 			},
 			"stoppedKeeping": "Stopped keeping {{name}}"
 		},
-		"prune": {
-			"done": {
-				"containers": "Removed stopped containers",
-				"danglingImages": "Removed dangling images",
-				"networks": "Removed unused networks",
-				"other": "Cleared the build cache",
-				"unusedImages": "Removed unused images",
-				"volumes": "Removed unused volumes"
-			},
-			"failed": {
-				"containers": "Couldn't remove stopped containers",
-				"danglingImages": "Couldn't remove dangling images",
-				"networks": "Couldn't remove unused networks",
-				"other": "Couldn't clear the build cache",
-				"unusedImages": "Couldn't remove unused images",
-				"volumes": "Couldn't remove unused volumes"
-			}
-		},
 		"remove": {
 			"done": "Removed {{name}}",
 			"failed": "Couldn't remove {{name}}"
@@ -15533,8 +15630,7 @@
 				"query": "No networks match “{{query}}”."
 			},
 			"prune": {
-				"label": "Remove Unused",
-				"title": "Remove unused networks?"
+				"label": "Remove Unused"
 			},
 			"remove": {
 				"body": "Containers connected to it must be disconnected or removed first.",
@@ -15578,7 +15674,6 @@
 					"one": "All data in this volume is deleted. This can't be undone.",
 					"other": "All data in these volumes is deleted. This can't be undone."
 				},
-				"more": "{{names}}, and {{count}} more",
 				"partial": {
 					"one": "Deleted {{deleted}} of {{count}} volume",
 					"other": "Deleted {{deleted}} of {{count}} volumes"
@@ -15640,8 +15735,7 @@
 				"query": "No volumes match “{{query}}”."
 			},
 			"prune": {
-				"label": "Remove Unused",
-				"title": "Remove unused volumes?"
+				"label": "Remove Unused"
 			},
 			"row": {
 				"actions": "Actions for {{name}}",
@@ -18296,8 +18390,6 @@
 			"subject": "this engine"
 		},
 		"buildCache": {
-			"confirmBody": "Cached build steps are deleted, so your next builds run every step again.",
-			"confirmTitle": "Clear the build cache?",
 			"count": {
 				"one": "{{count}} cache entry",
 				"other": "{{count}} cache entries"
@@ -18307,8 +18399,6 @@
 		},
 		"containers": {
 			"active": "{{count}} running",
-			"confirmBody": "Each stopped container and its writable layer are deleted. Named volumes and images are kept.",
-			"confirmTitle": "Remove every stopped container?",
 			"count": {
 				"one": "{{count}} container",
 				"other": "{{count}} containers"
@@ -18328,8 +18418,6 @@
 		},
 		"images": {
 			"active": "{{count}} in use",
-			"confirmBody": "Images no container uses are deleted, including tagged ones. Pinned images stay. You'll need to pull or build the others again.",
-			"confirmTitle": "Remove every unused image?",
 			"count": {
 				"one": "{{count}} image",
 				"other": "{{count}} images"
@@ -18355,8 +18443,6 @@
 		"used": "{{size}} used",
 		"volumes": {
 			"active": "{{count}} in use",
-			"confirmBody": "Anonymous volumes no container uses are deleted with their data. Named volumes stay until you delete them. This can't be undone.",
-			"confirmTitle": "Remove every unused anonymous volume?",
 			"count": {
 				"one": "{{count}} volume",
 				"other": "{{count}} volumes"

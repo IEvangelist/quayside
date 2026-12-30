@@ -1506,27 +1506,96 @@ async fn network_tools(b: Backend) {
     let _ = b.remove(ObjectType::Network, network, true).await;
 }
 
-/// Pruning removes everything unused on the engine, not only what tests made, so this runs only on
+/// Each cleanup lists what it would take without removing anything, then takes exactly the items
+/// it's given: what this test made, never anything else unused on the engine. An item a fresh plan
+/// keeps stays even when it's asked for. Clearing the build cache, which has no list, runs only on
 /// CI or when `QUAYSIDE_LIVE_PRUNE` is set.
 async fn prune(b: Backend) {
+    use crate::engine::cleanup::{CleanupItem, CleanupPlan, Keep};
+    fn item(plan: &CleanupPlan, name: &str) -> Option<CleanupItem> {
+        plan.items.iter().find(|i| i.name == name).cloned()
+    }
+    ensure_image(&b, ALPINE).await;
+
+    // Networks: two unused, and only the one asked for goes.
+    let (network, spare) = (named("net"), named("spare"));
+    for n in [&network, &spare] {
+        let _ = b.remove(ObjectType::Network, n, true).await;
+        b.create_network(n, false).await.unwrap();
+    }
+    let plan = b.cleanup_plan(PruneTarget::Networks).await.unwrap();
+    for n in [&network, &spare] {
+        assert!(item(&plan, n).is_some_and(|i| i.goes()), "{n} is unused: {plan:?}");
+    }
+    let done = b.cleanup(PruneTarget::Networks, std::slice::from_ref(&network)).await.unwrap();
+    assert_eq!(done.removed, [network.as_str()], "{done:?}");
+    let left = b.networks().await.unwrap();
+    assert!(!left.iter().any(|n| n.name == network) && left.iter().any(|n| n.name == spare), "only what was asked for went: {left:?}");
+
+    // Containers: two stopped, one asked for, and a running one that isn't a candidate.
+    let (stopped, kept, running) = (named("stopped"), named("kept"), named("running"));
+    for c in [&stopped, &kept, &running] {
+        clear(&b, c).await;
+    }
+    run(&b, &["create", "--name", &stopped, ALPINE, "true"]).await;
+    run(&b, &["create", "--name", &kept, ALPINE, "true"]).await;
+    b.run_container(&spec(&running, ALPINE, "sleep 300")).await.unwrap();
+    let plan = b.cleanup_plan(PruneTarget::Containers).await.unwrap();
+    let listed = item(&plan, &stopped).unwrap_or_else(|| panic!("{plan:?}"));
+    assert!(listed.goes() && (listed.size_bytes.is_some() || b.kind == EngineKind::Apple), "{listed:?}");
+    assert!(item(&plan, &running).is_none(), "a running container isn't a stopped one: {plan:?}");
+    let done = b.cleanup(PruneTarget::Containers, std::slice::from_ref(&listed.id)).await.unwrap();
+    assert_eq!(done.removed, [stopped.as_str()], "{done:?}");
+    assert!(done.freed_bytes.is_some() || b.kind == EngineKind::Apple, "{done:?}");
+    assert!(container(&b, &stopped).await.is_none() && container(&b, &kept).await.is_some(), "only what was asked for went");
+
+    // Images: the running container's image stays, and an image nothing uses goes.
+    let plan = b.cleanup_plan(PruneTarget::UnusedImages).await.unwrap();
+    let alpine = plan.items.iter().find(|i| i.name.split(", ").any(|r| r == ALPINE)).unwrap_or_else(|| panic!("{plan:?}"));
+    assert!(matches!(&alpine.keep, Some(Keep::InUse { by, .. }) if by.contains(&running)), "{alpine:?}");
+    let image = format!("{}:1", named("img"));
+    let commit = crate::engine::ops::CommitSpec { reference: image, message: None, author: None, pause: false };
+    match b.commit(&kept, &commit, CancellationToken::new(), &mut |_: String| {}).await {
+        Ok(_) => {
+            let plan = b.cleanup_plan(PruneTarget::UnusedImages).await.unwrap();
+            let committed = plan.items.iter().find(|i| i.name.contains(&named("img"))).cloned().unwrap_or_else(|| panic!("{plan:?}"));
+            assert!(committed.goes() && committed.size_bytes.is_some(), "{committed:?}");
+            let done = b.cleanup(PruneTarget::UnusedImages, std::slice::from_ref(&committed.id)).await.unwrap();
+            assert_eq!((done.removed.len(), done.failed.len()), (1, 0), "{done:?}");
+            assert!(!b.images().await.unwrap().iter().any(|i| i.id == committed.id), "the image went");
+        }
+        Err(e) => eprintln!("commit: {e}"),
+    }
+    b.cleanup_plan(PruneTarget::DanglingImages).await.unwrap();
+
+    // Volumes: an anonymous one goes once its container does; a named one stays even when asked for.
+    let (maker, keep) = (named("maker"), named("vol"));
+    clear(&b, &maker).await;
+    let _ = b.remove(ObjectType::Volume, &keep, true).await;
+    run(&b, &["run", "-d", "--name", &maker, "-v", "/scratch", ALPINE, "sleep", "300"]).await;
+    b.create_volume(&keep).await.unwrap();
+    let users = b.volume_users_by_volume().await.unwrap();
+    let anonymous = users.iter().find(|(_, u)| u.iter().any(|u| u.name == maker)).map(|(v, _)| v.clone()).unwrap_or_else(|| panic!("{users:?}"));
+    made(Made::Volume(anonymous.clone()));
+    let plan = b.cleanup_plan(PruneTarget::Volumes).await.unwrap();
+    assert!(matches!(item(&plan, &anonymous).and_then(|i| i.keep), Some(Keep::InUse { by, .. }) if by.contains(&maker)), "{plan:?}");
+    assert_eq!(item(&plan, &keep).and_then(|i| i.keep), Some(Keep::Named));
+    let remove = if b.kind == EngineKind::Wslc { "remove" } else { "rm" };
+    run(&b, &[remove, "--force", &maker]).await;
+    let plan = b.cleanup_plan(PruneTarget::Volumes).await.unwrap();
+    assert!(item(&plan, &anonymous).is_some_and(|i| i.goes()), "{plan:?}");
+    let done = b.cleanup(PruneTarget::Volumes, &[anonymous.clone(), keep.clone()]).await.unwrap();
+    assert_eq!(done.removed, [anonymous.as_str()], "{done:?}");
+    assert_eq!(done.kept.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), [keep.as_str()], "a named volume stays, even asked for");
+    assert!(done.freed_bytes.is_some() || !matches!(b.kind, EngineKind::Docker), "Docker measures volumes: {done:?}");
+    clear(&b, &running).await;
+
     if std::env::var_os("CI").is_none() && std::env::var_os("QUAYSIDE_LIVE_PRUNE").is_none() {
-        eprintln!("skipped: prune removes everything unused on the engine, not only what tests made; it runs on CI, or set QUAYSIDE_LIVE_PRUNE=1");
+        eprintln!("skipped clearing the build cache, which isn't only what tests made; it runs on CI, or set QUAYSIDE_LIVE_PRUNE=1");
         return;
     }
-    let network: &str = &named("net");
-    let _ = b.remove(ObjectType::Network, network, true).await;
-    b.create_network(network, false).await.unwrap();
-    b.prune(PruneTarget::Networks).await.unwrap();
-    assert!(!b.networks().await.unwrap().iter().any(|n| n.name == network), "unused networks are pruned");
-    b.prune(PruneTarget::DanglingImages).await.unwrap();
-    let stopped: &str = &named("stopped");
-    clear(&b, stopped).await;
-    ensure_image(&b, ALPINE).await;
-    run(&b, &["create", "--name", stopped, ALPINE, "true"]).await;
-    b.prune(PruneTarget::Containers).await.unwrap();
-    assert!(container(&b, stopped).await.is_none(), "stopped containers are pruned");
-    match b.prune(PruneTarget::BuildCache).await {
-        Ok(_) => {}
+    match b.clear_build_cache().await {
+        Ok(done) => eprintln!("build cache: freed {:?}", done.freed_bytes),
         Err(EngineError::Unsupported(reason)) => eprintln!("build cache: {reason}"),
         Err(e) => panic!("{e:?}"),
     }

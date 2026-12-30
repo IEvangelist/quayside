@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type EngineKind, type ObjectType, type PruneTarget } from "./api";
+import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type EngineKind, type ObjectType } from "./api";
 import { useActivity } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
 import { t } from "./i18n";
@@ -320,16 +320,6 @@ export function useCreateVolume() {
   });
 }
 
-/** The lists a prune changes. */
-const pruneKeys: Record<PruneTarget, string[]> = {
-  containers: ["containers"],
-  danglingImages: ["images"],
-  unusedImages: ["images"],
-  volumes: ["volumes"],
-  networks: ["networks"],
-  buildCache: [],
-};
-
 /** Pins apply on every engine, so every engine's image list refreshes. */
 export function usePin() {
   const queryClient = useQueryClient();
@@ -358,41 +348,6 @@ export function usePin() {
         "failure",
       ),
     onSettled: () => void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "images" || q.queryKey[1] === "disk" }),
-  });
-}
-
-export function usePrune(target: PruneTarget) {
-  return useEngineMutation((engine) => api.prune(engine, target), {
-    invalidate: [...pruneKeys[target], "disk"],
-    failure: () =>
-      t(
-        "queries.prune.failed",
-        {
-          containers: "Couldn't remove stopped containers",
-          danglingImages: "Couldn't remove dangling images",
-          unusedImages: "Couldn't remove unused images",
-          volumes: "Couldn't remove unused volumes",
-          networks: "Couldn't remove unused networks",
-          other: "Couldn't clear the build cache",
-        },
-        { select: target },
-      ),
-    // With pinned images kept, the engine's summary says which ones stayed.
-    success: (_, result) =>
-      typeof result === "string" && result.includes(" pinned: ")
-        ? result
-        : t(
-            "queries.prune.done",
-            {
-              containers: "Removed stopped containers",
-              danglingImages: "Removed dangling images",
-              unusedImages: "Removed unused images",
-              volumes: "Removed unused volumes",
-              networks: "Removed unused networks",
-              other: "Cleared the build cache",
-            },
-            { select: target },
-          ),
   });
 }
 

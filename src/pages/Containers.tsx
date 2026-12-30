@@ -19,7 +19,8 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { readJson, writeJson } from "../lib/storage";
 import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
-import { useContainerAction, useContainerPending, useContainers, usePrune, useRemove, useStats } from "../lib/queries";
+import { useContainerAction, useContainerPending, useContainers, useRemove, useStats } from "../lib/queries";
+import { useCleanup } from "../lib/cleanup";
 import { useUi } from "../lib/ui";
 import { PageHeading } from "../components/PageHeading";
 import { InsightMark } from "../components/InsightMark";
@@ -385,7 +386,7 @@ export function ContainersPage() {
   const commands = useContainerCommands();
   const action = useContainerAction();
   const pending = useContainerPending();
-  const prune = usePrune("containers");
+  const removeStopped = useCleanup("containers");
   const { openPull, confirm } = useUi();
   const { activeInfo } = useEngine();
   const { notify } = useActivity();
@@ -442,15 +443,6 @@ export function ContainersPage() {
         },
         "info",
       );
-  };
-
-  const cleanUp = async () => {
-    const ok = await confirm({
-      title: t("containers.cleanUp.title", { one: "Remove {{count}} stopped container?", other: "Remove {{count}} stopped containers?" }, { count: stopped }),
-      body: t("containers.cleanUp.body", "Every container that isn't running is deleted, along with its writable layer. Named volumes and images are kept."),
-      confirmLabel: t("containers.cleanUp.confirm", "Remove Stopped Containers"),
-    });
-    if (ok) prune.mutate();
   };
 
   const measured = useMemo(() => [visible, stats.find], [visible, stats.find]);
@@ -510,7 +502,7 @@ export function ContainersPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="containers" />
-          <Button icon={Eraser} variant="quiet" isDisabled={stopped === 0 || prune.isPending} isPending={prune.isPending} onPress={cleanUp}>
+          <Button icon={Eraser} variant="quiet" isDisabled={stopped === 0 || removeStopped.isPending} isPending={removeStopped.isPending} onPress={() => void removeStopped.start()}>
             {t("containers.removeStopped", "Remove Stopped")}
           </Button>
         </div>

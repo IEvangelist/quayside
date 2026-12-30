@@ -1899,8 +1899,6 @@
 		},
 		"cache": {
 			"clear": "Borrar caché",
-			"clearBody": "Se eliminan los pasos de compilación en caché, así que tus próximas compilaciones vuelven a ejecutar todos los pasos.",
-			"clearTitle": "¿Borrar la caché de compilación?",
 			"entries": {
 				"one": "{{count}} entrada de caché",
 				"other": "{{count}} entradas de caché"
@@ -3787,14 +3785,6 @@
 			"stoppedSome": {
 				"one": "Contenedores detenidos: {{done}} de {{count}}",
 				"other": "Contenedores detenidos: {{done}} de {{count}}"
-			}
-		},
-		"cleanUp": {
-			"body": "Se eliminan todos los contenedores que no están en ejecución, junto con su capa grabable. Los volúmenes con nombre y las imágenes se conservan.",
-			"confirm": "Quitar contenedores detenidos",
-			"title": {
-				"one": "¿Quitar {{count}} contenedor detenido?",
-				"other": "¿Quitar {{count}} contenedores detenidos?"
 			}
 		},
 		"clearFilters": "Borrar filtros",
@@ -8680,19 +8670,10 @@
 		"cleanUp": {
 			"button": "Limpiar",
 			"dangling": {
-				"confirmBody": "Se eliminan las imágenes sin nombre ni etiqueta. Se conservan las imágenes etiquetadas y todo lo que use un contenedor.",
-				"confirmLabel": "Quitar imágenes sin etiqueta",
-				"confirmTitle": {
-					"one": "¿Quitar {{count}} imagen sin etiqueta?",
-					"other": "¿Quitar {{count}} imágenes sin etiqueta?"
-				},
 				"menu": "Quitar imágenes sin etiqueta…"
 			},
 			"label": "Limpiar imágenes",
 			"unused": {
-				"confirmBody": "Se eliminan todas las imágenes que no usa ningún contenedor, incluidas las etiquetadas. Las imágenes ancladas se conservan. Tendrás que volver a extraer las demás para usarlas.",
-				"confirmLabel": "Quitar imágenes sin usar",
-				"confirmTitle": "¿Quitar todas las imágenes sin usar?",
 				"menu": "Quitar imágenes sin usar…"
 			}
 		},
@@ -8885,19 +8866,13 @@
 		"loading": "Buscando patrones",
 		"prune": {
 			"buildCache": {
-				"body": "Se eliminan los pasos de compilación en caché, así que tus próximas compilaciones volverán a ejecutar todos los pasos.",
-				"confirm": "Borrar caché",
-				"title": "¿Borrar la caché de compilación?"
+				"confirm": "Borrar caché"
 			},
 			"containers": {
-				"body": "Se eliminan todos los contenedores detenidos y su capa de escritura, incluidos los de aplicaciones detenidas. Se conservan los volúmenes con nombre y las imágenes.",
-				"confirm": "Quitar detenidos",
-				"title": "¿Quitar todos los contenedores detenidos?"
+				"confirm": "Quitar detenidos"
 			},
 			"images": {
-				"body": "Se eliminan las imágenes sin nombre ni etiqueta que no usa ningún contenedor. Al volver a extraer o compilar, recuperas lo que necesites.",
-				"confirm": "Quitar imágenes",
-				"title": "¿Quitar las imágenes sin nombre?"
+				"confirm": "Quitar imágenes"
 			}
 		},
 		"readAnswer": {
@@ -9992,18 +9967,6 @@
 		}
 	},
 	"leftovers": {
-		"networks": {
-			"prune": {
-				"body": {
-					"one": "Quita {{names}}: no hay ningún contenedor en ella, ni en ejecución ni detenido. Las redes integradas y las partes del clúster de Kubernetes de Quayside se conservan.",
-					"other": "Quita {{names}}: no hay ningún contenedor en ellas, ni en ejecución ni detenido. Las redes integradas y las partes del clúster de Kubernetes de Quayside se conservan."
-				},
-				"confirm": {
-					"one": "Quitar {{count}} red",
-					"other": "Quitar {{count}} redes"
-				}
-			}
-		},
 		"open": {
 			"app": "Abrir aplicación",
 			"cluster": "Abrir Kubernetes",
@@ -10020,18 +9983,6 @@
 		"remove": {
 			"clusterNetwork": "El clúster de Kubernetes de Quayside usa esta red. Sin ella, el clúster no puede iniciarse.",
 			"clusterVolume": "El clúster de Kubernetes de Quayside usa este volumen. Sin él, el clúster no puede iniciarse."
-		},
-		"volumes": {
-			"prune": {
-				"body": {
-					"one": "Elimina {{names}}, un volumen anónimo que no usa ningún contenedor, con sus datos. Los volúmenes con nombre se conservan hasta que los elimines. No se puede deshacer.",
-					"other": "Elimina {{names}}: volúmenes anónimos que no usa ningún contenedor, con sus datos. Los volúmenes con nombre se conservan hasta que los elimines. No se puede deshacer."
-				},
-				"confirm": {
-					"one": "Eliminar {{count}} volumen",
-					"other": "Eliminar {{count}} volúmenes"
-				}
-			}
 		}
 	},
 	"list": {
@@ -14941,24 +14892,6 @@
 			},
 			"stoppedKeeping": "Se dejó de conservar {{name}}"
 		},
-		"prune": {
-			"done": {
-				"containers": "Se quitaron los contenedores detenidos",
-				"danglingImages": "Se quitaron las imágenes sin etiqueta",
-				"networks": "Se quitaron las redes sin usar",
-				"other": "Se borró la caché de compilación",
-				"unusedImages": "Se quitaron las imágenes sin usar",
-				"volumes": "Se quitaron los volúmenes sin usar"
-			},
-			"failed": {
-				"containers": "No se pudieron quitar los contenedores detenidos",
-				"danglingImages": "No se pudieron quitar las imágenes sin etiqueta",
-				"networks": "No se pudieron quitar las redes sin usar",
-				"other": "No se pudo borrar la caché de compilación",
-				"unusedImages": "No se pudieron quitar las imágenes sin usar",
-				"volumes": "No se pudieron quitar los volúmenes sin usar"
-			}
-		},
 		"remove": {
 			"done": "Se quitó {{name}}",
 			"failed": "No se pudo quitar {{name}}"
@@ -15534,8 +15467,7 @@
 				"query": "Ninguna red coincide con “{{query}}”."
 			},
 			"prune": {
-				"label": "Quitar no usadas",
-				"title": "¿Quitar las redes no usadas?"
+				"label": "Quitar no usadas"
 			},
 			"remove": {
 				"body": "Antes hay que desconectar o quitar los contenedores conectados a ella.",
@@ -15579,7 +15511,6 @@
 					"one": "Se eliminan todos los datos de este volumen. No se puede deshacer.",
 					"other": "Se eliminan todos los datos de estos volúmenes. No se puede deshacer."
 				},
-				"more": "{{names}} y {{count}} más",
 				"partial": {
 					"one": "Se eliminaron {{deleted}} de {{count}} volumen",
 					"other": "Se eliminaron {{deleted}} de {{count}} volúmenes"
@@ -15641,8 +15572,7 @@
 				"query": "Ningún volumen coincide con “{{query}}”."
 			},
 			"prune": {
-				"label": "Quitar no usados",
-				"title": "¿Quitar los volúmenes no usados?"
+				"label": "Quitar no usados"
 			},
 			"row": {
 				"actions": "Acciones de {{name}}",
@@ -18284,8 +18214,6 @@
 			"subject": "este motor"
 		},
 		"buildCache": {
-			"confirmBody": "Se eliminan los pasos de compilación en caché, así que las próximas compilaciones vuelven a ejecutar todos los pasos.",
-			"confirmTitle": "¿Borrar la caché de compilación?",
 			"count": {
 				"one": "{{count}} entrada de caché",
 				"other": "{{count}} entradas de caché"
@@ -18295,8 +18223,6 @@
 		},
 		"containers": {
 			"active": "En ejecución: {{count}}",
-			"confirmBody": "Se eliminan todos los contenedores detenidos y su capa de escritura. Los volúmenes con nombre y las imágenes se conservan.",
-			"confirmTitle": "¿Quitar todos los contenedores detenidos?",
 			"count": {
 				"one": "{{count}} contenedor",
 				"other": "{{count}} contenedores"
@@ -18316,8 +18242,6 @@
 		},
 		"images": {
 			"active": "En uso: {{count}}",
-			"confirmBody": "Se eliminan las imágenes que no usa ningún contenedor, incluidas las etiquetadas. Las imágenes ancladas se quedan. Tendrás que volver a extraer o compilar las demás.",
-			"confirmTitle": "¿Quitar todas las imágenes no usadas?",
 			"count": {
 				"one": "{{count}} imagen",
 				"other": "{{count}} imágenes"
@@ -18343,8 +18267,6 @@
 		"used": "{{size}} usados",
 		"volumes": {
 			"active": "En uso: {{count}}",
-			"confirmBody": "Se eliminan los volúmenes anónimos que no usa ningún contenedor, con sus datos. Los volúmenes con nombre se conservan hasta que los elimines. No se puede deshacer.",
-			"confirmTitle": "¿Quitar todos los volúmenes anónimos no usados?",
 			"count": {
 				"one": "{{count}} volumen",
 				"other": "{{count}} volúmenes"

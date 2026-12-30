@@ -5,7 +5,7 @@
  * and uses, and two nothing uses. Remove Unused takes what it lists, so the rows go.
  * `leftovers-prune-fails` is the same with Remove Unused refused partway.
  */
-import type { EngineErrorPayload, Network, Volume, VolumeUser } from "../../../src/lib/api";
+import type { CleanupResult, Network, Volume, VolumeUser } from "../../../src/lib/api";
 import { scenario } from "../params";
 import type { Args, Handler } from "../plumbing";
 import { DAY, ago, hex } from "../util";
@@ -92,11 +92,7 @@ function usedBy(): Record<string, VolumeUser[]> {
   return Object.fromEntries(names.map((name) => [name, volumeUsers(name)] as const).filter(([, users]) => users.length > 0));
 }
 
-const refused: EngineErrorPayload = {
-  code: "command",
-  message: "Removed 0 networks. Couldn't remove todo_default: error while removing network: network todo_default has active endpoints",
-  detail: null,
-};
+const refused = "Error response from daemon: error while removing network: network todo_default has active endpoints";
 
 export const handlers: Record<string, Handler> = {
   volumes_used_by: () => usedBy(),
@@ -113,16 +109,15 @@ function after<T>(base: Handler, change: (value: T) => unknown): Handler {
 export const wraps: Record<string, (base: Handler) => Handler> = {
   networks_list: (base) => (on ? after<Network[]>(base, (list) => [...list, ...NETWORKS].filter((n) => !removed.has(n.name))) : base),
   volumes_list: (base) => (on ? after<Volume[]>(base, allVolumes) : base),
-  prune: (base) => (a: Args) => {
+  // The shared cleanup (retro-cleanups.ts) lists and takes these too; this takes them out of the lists.
+  prune: (base) => async (a: Args) => {
     if (!on || (a.target !== "networks" && a.target !== "volumes")) return base(a);
-    if (scenario === `${ID}-prune-fails` && a.target === "networks") throw refused;
-    // What the engine side picks (engine::networks::unused, engine::volumes::unused).
-    if (a.target === "networks") for (const n of NETWORKS) if (!n.cluster) removed.add(n.name);
-    if (a.target === "volumes") {
-      const users = usedBy();
-      for (const v of allVolumes(worldVolumes)) if (/^[0-9a-f]{64}$/.test(v.name) && !users[v.name]) removed.add(v.name);
-    }
-    return a.target === "networks" ? "Removed 1 network." : `Removed ${ANON_LEFT.length + 1} volumes.`;
+    const ids: string[] = Array.isArray(a.ids) ? a.ids : [];
+    const fails: string[] = scenario === `${ID}-prune-fails` && a.target === "networks" ? ids.filter((id) => id === "todo_default") : [];
+    const result = (await base({ ...a, ids: ids.filter((id) => !fails.includes(id)) })) as CleanupResult;
+    const ours = new Set<string>([...NETWORKS.map((n) => n.name), ...VOLUMES.map((v) => v.name)]);
+    for (const name of result.removed) if (ours.has(name)) removed.add(name);
+    return { ...result, failed: [...result.failed, ...fails.map((name) => ({ name, message: refused }))] };
   },
   object_inspect: (base) => (a: Args) => {
     if (!on) return base(a);

@@ -105,8 +105,12 @@ Saving, loading and importing run in Activity, where you can cancel them.
 
 | Choice | Removes | Keeps |
 |---|---|---|
-| **Remove Untagged Images…** | Images with no name or tag, such as earlier builds of an image | Tagged images and anything a container uses |
-| **Remove Unused Images…** | Every image no container uses, tagged or not | Images that containers use, and pinned images |
+| **Remove Untagged Images…** | Images with no name or tag, such as earlier builds of an image | Tagged images, anything a container uses, and the version an update replaced while it's kept for Roll Back |
+| **Remove Unused Images…** | Every image no container uses, tagged or not | Images that containers use, pinned images, and the version an update replaced while it's kept for Roll Back |
+
+The confirmation lists every image the choice would remove, each with its size and the total, then the images it leaves, each with the reason. Confirming removes exactly the images listed, and the notification gives how many went and the space freed, such as *Removed 3 images, freed 387 MB*. An image's size counts every layer in it, so images that share layers free less than their sizes add up to.
+
+::shot cleanup-images | Remove 3 unused images? lists an untagged build at 170 MB, node:22-alpine at 146 MB and python:3.12-slim at 71.2 MB, then the pinned Aspire dashboard and the images containers use, each with why it stays, and a total of 387 MB
 
 The [Storage](/docs/storage) page shows how much space unused images take.
 
@@ -114,7 +118,7 @@ The [Storage](/docs/storage) page shows how much space unused images take.
 
 Pin an image you want to keep, such as a base image you build on, and Quayside won't delete it. Choose **Pin** from its **More actions** menu, or from the menu on its details page. A pin mark appears beside its name, and the details page says *Pinned*.
 
-A pin covers the whole repository on every engine, so `postgres:17` and `postgres:18` are both kept, and a newer pull stays pinned. While an image is pinned, its **Remove…** item is disabled and marked *Pinned*. **Remove Unused Images…**, here and on the [Storage](/docs/storage) page, keeps it and names it in the message when it's done. Removing several selected images skips it. [Ask Quayside](/docs/ai) and agents connected over [MCP](/docs/mcp-server) can't remove it, and **Free Up Space** doesn't suggest it.
+A pin covers the whole repository on every engine, so `postgres:17` and `postgres:18` are both kept, and a newer pull stays pinned. While an image is pinned, its **Remove…** item is disabled and marked *Pinned*. **Remove Unused Images…**, here and on the [Storage](/docs/storage) page, lists it with *Pinned, so it stays* and keeps it. Removing several selected images skips it. [Ask Quayside](/docs/ai) and agents connected over [MCP](/docs/mcp-server) can't remove it, and **Free Up Space** doesn't suggest it.
 
 Quayside pins `mcr.microsoft.com/aspire/nightly/dashboard` itself, because it runs the Aspire dashboard to show its own traces, logs and metrics. Its mark reads *Pinned by Quayside*. You can still choose **Unpin**: Quayside asks first, then lets cleanups remove it. **Pin** puts it back.
 

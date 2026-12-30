@@ -136,18 +136,22 @@ describe("Networks say where they came from", () => {
     expect(await screen.findByRole("menuitem", { name: "Open Kubernetes" })).toBeTruthy();
   }, 30_000);
 
-  it("lists what Remove Unused takes: not a stopped app's network, nor the cluster's", async () => {
+  it("lists what Remove Unused takes, and why a stopped app's network and the cluster's stay", async () => {
     answer("networks_list", () => NETWORKS);
-    const prune = answer("prune", () => "Removed 1 network.");
+    const prune = answer("prune", () => ({ removed: ["quayside-containerize-live-wslc-11948_default"], failed: [], kept: [] }));
     const user = show("/networks?view=list", <NetworksPage />);
     await screen.findByRole("link", { name: "View details for shop_default" }, { timeout: 10_000 });
     await user.click(screen.getByRole("button", { name: "Remove Unused" }));
-    const dialog = await screen.findByRole("alertdialog", { name: "Remove unused networks?" });
-    expect(dialog.textContent).toContain(
-      "Removes quayside-containerize-live-wslc-11948_default: no container is on it, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
-    );
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove 1 unused network?" });
+    expect(dialog.textContent).toContain("No container is on the network, running or stopped.");
+    expect(within(await within(dialog).findByRole("list")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "quayside-containerize-live-wslc-11948_default",
+      "blog_defaultIn use by blog-web-1, so it stays",
+      "k3d-quaysidePart of Quayside's Kubernetes cluster, so it stays",
+      "shop_defaultIn use by shop-web-1, so it stays",
+    ]);
     await user.click(within(dialog).getByRole("button", { name: "Remove 1 Network" }));
-    await waitFor(() => expect(prune).toHaveBeenCalledWith(expect.objectContaining({ target: "networks" })));
+    await waitFor(() => expect(prune).toHaveBeenCalledWith(expect.objectContaining({ target: "networks", ids: ["quayside-containerize-live-wslc-11948_default"] })));
   }, 30_000);
 
   it("can't Remove Unused when every custom network has a container or is the cluster's", async () => {
@@ -197,21 +201,27 @@ describe("Volumes say where they came from", () => {
     expect(await screen.findByRole("menuitem", { name: "Open Container" })).toBeTruthy();
   }, 30_000);
 
-  it("Remove Unused lists only anonymous volumes nothing uses", async () => {
+  it("Remove Unused lists the anonymous volumes nothing uses, and why every other volume stays", async () => {
     answer("volumes_list", () => VOLUMES);
     answer("volumes_used_by", () => USERS);
-    const prune = answer("prune", () => "Removed 1 volume.");
+    const prune = answer("prune", () => ({ removed: [left], failed: [], kept: [] }));
     const user = show("/volumes", <VolumesPage />);
     await screen.findByRole("link", { name: "View details for c0ffee00c0ff" }, { timeout: 10_000 });
     const button = screen.getByRole("button", { name: "Remove Unused" });
     await waitFor(() => expect(button.hasAttribute("disabled") || button.getAttribute("aria-disabled") === "true").toBe(false));
     await user.click(button);
-    const dialog = await screen.findByRole("alertdialog", { name: "Remove unused volumes?" });
-    expect(dialog.textContent).toContain(
-      "Deletes c0ffee00c0ff, an anonymous volume no container uses, with its data. Named volumes stay until you delete them. This can't be undone.",
-    );
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete 1 unused volume?" });
+    expect(dialog.textContent).toContain("No container uses the anonymous volume. It's deleted with its data, which can't be undone.");
+    expect(within(await within(dialog).findByRole("list")).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      `c0ffee00c0ff${left}`,
+      `3f9a1b2c3d4e${made}In use by registry, so it stays`,
+      "k3d-quayside-server-0-dataPart of Quayside's Kubernetes cluster, so it stays",
+      "notesNamed, so it stays",
+      "shop_pgdataIn use by shop-db-1, so it stays",
+      "todo_db-dataNamed, so it stays",
+    ]);
     await user.click(within(dialog).getByRole("button", { name: "Delete 1 Volume" }));
-    await waitFor(() => expect(prune).toHaveBeenCalledWith(expect.objectContaining({ target: "volumes" })));
+    await waitFor(() => expect(prune).toHaveBeenCalledWith(expect.objectContaining({ target: "volumes", ids: [left] })));
   }, 30_000);
 
   it("doesn't ask who uses each volume when none is anonymous", async () => {

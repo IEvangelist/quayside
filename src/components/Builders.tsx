@@ -9,7 +9,8 @@ import { buildkitApi, unsupportedReason } from "../lib/buildkit";
 import { useEngine } from "../lib/engine";
 import { formatBytes, formatRelative } from "../lib/format";
 import { t, useT } from "../lib/i18n";
-import { useDiskUsage, usePrune } from "../lib/queries";
+import { useDiskUsage } from "../lib/queries";
+import { useCleanup } from "../lib/cleanup";
 import { useUi } from "../lib/ui";
 import { Lamp, type LampSpec } from "./status";
 import { ActionMenu, Button, DialogBody, SkeletonRows } from "./ui";
@@ -194,7 +195,7 @@ export function Builders() {
   const builders = useQuery({ queryKey: [engine, "builders"], queryFn: () => api.buildxBuilders(engine!), enabled: !!engine && available, staleTime: 30_000, retry: false });
   const usage = useDiskUsage();
   const cache = usage.data?.categories.find((c) => c.kind === "buildCache");
-  const prune = usePrune("buildCache");
+  const clearCache = useCleanup("buildCache");
   const { confirm } = useUi();
   const { notify, runTask } = useActivity();
   const queryClient = useQueryClient();
@@ -247,15 +248,6 @@ export function Builders() {
       });
       if (ok) await attempt(() => buildkitApi.builderRemove(engine, name), t("builders.remove.done", "Removed {{name}}", { name }), t("builders.remove.failed", "Couldn't remove {{name}}", { name }));
     }
-  };
-
-  const clear = async () => {
-    const ok = await confirm({
-      title: t("builders.cache.clearTitle", "Clear the build cache?"),
-      body: t("builders.cache.clearBody", "Cached build steps are deleted, so your next builds run every step again."),
-      confirmLabel: t("builders.cache.clear", "Clear Cache"),
-    });
-    if (ok) prune.mutate();
   };
 
   return (
@@ -347,7 +339,7 @@ export function Builders() {
                 {cache?.sizeBytes != null ? formatBytes(cache.sizeBytes) : null}
                 {(cache?.reclaimableBytes ?? 0) > 0 && <span className="storage-row-reclaim">{t("builders.cache.reclaimable", "{{size}} reclaimable", { size: formatBytes(cache?.reclaimableBytes) })}</span>}
               </span>
-              <Button size="sm" variant="quiet" icon={Eraser} isDisabled={!cache?.sizeBytes} isPending={prune.isPending} onPress={() => void clear()}>
+              <Button size="sm" variant="quiet" icon={Eraser} isDisabled={!cache?.sizeBytes} isPending={clearCache.isPending} onPress={() => void clearCache.start()}>
                 {t("builders.cache.clear", "Clear Cache")}
               </Button>
             </li>
