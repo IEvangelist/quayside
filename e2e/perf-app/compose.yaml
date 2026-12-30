@@ -1,0 +1,29 @@
+# The app .github/workflows/app-perf.yml starts on GitHub's Windows runner for e2e/perf.mjs to
+# measure Quayside against: five Nano Server services, each writing a line a second, with a health
+# check on db. The runner's Docker runs Windows containers only, so these stand in for the Linux
+# shop app the baselines in docs/performance.md measured. NANOSERVER names the Nano Server image
+# that matches the runner's Windows build.
+name: shop
+
+x-service: &service
+  image: ${NANOSERVER:?set NANOSERVER to the Nano Server image for this Windows build}
+  command: ["cmd", "/c", "ping -t localhost"]
+
+services:
+  web:
+    <<: *service
+    depends_on: [api]
+  api:
+    <<: *service
+    depends_on: [db, cache]
+  worker:
+    <<: *service
+    depends_on: [db]
+  db:
+    <<: *service
+    healthcheck:
+      test: ["CMD", "cmd", "/c", "exit 0"]
+      interval: 10s
+      timeout: 5s
+  cache:
+    <<: *service

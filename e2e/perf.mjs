@@ -1,15 +1,17 @@
 // Measures Quayside's startup and idle cost per page against a real build.
 // Usage: node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe [--idle 60] [--out perf.json]
-//        [--features all|<flag>,<flag>] [--pages containers,apps]
+//        [--features all|<flag>,<flag>] [--pages containers,apps] [--engine docker]
 // It launches the exe with remote debugging, waits for the Containers list, then sits on each page for
 // --idle seconds and records engine calls (from Quayside's own call log), renderer CPU time, JS heap
 // and the process tree's CPU and memory. The app is closed at the end.
 // --features turns Labs flags on through QUAYSIDE_FEATURES, so a feature's background work is measured
 // with it on. --out keeps each feature set's run under its own key ("none" without --features), so
-// running with and without a flag into the same file compares them.
+// running with and without a flag into the same file compares them. --engine names the engine whose
+// containers it looks through for the api container (wslc by default). On CI, each run's table also
+// goes to the job summary (.github/workflows/app-perf.yml).
 import { chromium } from "playwright-core";
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const arg = (name, fallback) => {
@@ -41,26 +43,30 @@ function tree(rootPid) {
 }
 
 const started = Date.now();
-// WebView2's debugging endpoint listens on 127.0.0.1 only.
-const child = spawn(exe, [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, ...(features ? { QUAYSIDE_FEATURES: features } : {}) },
-  stdio: "ignore",
-  windowsHide: false,
-});
+// WebView2's debugging endpoint listens on 127.0.0.1 only. Quayside passes QUAYSIDE_REMOTE_DEBUGGING_PORT
+// to WebView2 itself, since some WebView2 installs ignore the variable once an app passes arguments.
+const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, QUAYSIDE_REMOTE_DEBUGGING_PORT: String(port) };
+if (features) env.QUAYSIDE_FEATURES = features;
+else delete env.QUAYSIDE_FEATURES;
+const child = spawn(exe, [], { env, stdio: "ignore", windowsHide: false });
 
 let browser;
-for (let i = 0; i < 100 && !browser; i++) {
+// A cold runner's first WebView2 start can take tens of seconds.
+for (let i = 0; i < 600 && !browser; i++) {
   await sleep(100);
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => undefined);
 }
-if (!browser) throw new Error("Quayside didn't expose a debugging port");
+if (!browser) {
+  child.kill();
+  throw new Error(`Quayside didn't expose a debugging port on ${port} within 60 seconds`);
+}
 const connectedMs = Date.now() - started;
 let page;
 for (let i = 0; i < 100 && !page; i++) {
   page = browser.contexts().flatMap((c) => c.pages())[0];
   if (!page) await sleep(100);
 }
-await page.waitForFunction(() => document.querySelectorAll("[role=row], tbody tr").length > 1, null, { timeout: 30000 });
+await page.waitForFunction(() => document.querySelectorAll("[role=row], tbody tr").length > 1, null, { timeout: 60000 });
 const dataMs = Date.now() - started;
 const nav = await page.evaluate(() => {
   const paint = performance.getEntriesByName("first-contentful-paint")[0];
@@ -133,23 +139,48 @@ function readPrevious(file) {
 const report = { exe, features: key, at: new Date().toISOString(), idleSeconds: idle / 1000, startup: { connectedMs, dataMs, ...nav }, pages: results };
 console.table(results.map(({ operations, ...r }) => r));
 console.log("startup", report.startup);
+const delta = (now, then) => (then === undefined ? "–" : `${now - then >= 0 ? "+" : ""}${Math.round((now - then) * 10) / 10}`);
+let base;
 if (out) {
   // Each feature set's run is kept under its own key; a file from before keys becomes the "none" run.
   const previous = readPrevious(out);
   const runs = previous.runs ?? (previous.pages ? { none: previous } : {});
   runs[key] = report;
   writeFileSync(out, JSON.stringify({ runs }, null, 2));
-  const base = runs.none;
-  if (key !== "none" && base) {
+  if (key !== "none") base = runs.none;
+  if (base) {
     console.log(`\nWith ${key} on, against the run without flags:`);
     console.table(
       results.map((r) => {
         const b = base.pages.find((p) => p.page === r.page);
-        const delta = (now, then) => (then === undefined ? "–" : `${now - then >= 0 ? "+" : ""}${Math.round((now - then) * 10) / 10}`);
         return { page: r.page, cliPerMin: r.cliPerMin, "Δ CLI/min": delta(r.cliPerMin, b?.cliPerMin), cpuPct: r.cpuPct, "Δ CPU %": delta(r.cpuPct, b?.cpuPct), memMB: r.memMB, "Δ MB": delta(r.memMB, b?.memMB) };
       }),
     );
   }
+}
+if (process.env.GITHUB_STEP_SUMMARY) {
+  // The table docs/performance.md keeps, plus the change from the run without flags.
+  const title = (page) => page[0].toUpperCase() + page.slice(1);
+  const calls = (ops) =>
+    Object.entries(ops)
+      .sort((a, b) => b[1] - a[1])
+      .map(([op, n]) => `${op} ${n}`)
+      .join(", ") || "none";
+  const against = (r) => {
+    const b = base?.pages.find((p) => p.page === r.page);
+    return b ? `CLI/min ${delta(r.cliPerMin, b.cliPerMin)}, CPU % ${delta(r.cpuPct, b.cpuPct)}, MB ${delta(r.memMB, b.memMB)}` : "–";
+  };
+  const md = [
+    `### ${key === "none" ? "No Labs flags" : `QUAYSIDE_FEATURES=${key}`}`,
+    "",
+    `${idle / 1000} s on each page. Window ready in ${(connectedMs / 1000).toFixed(1)} s, first data in ${(dataMs / 1000).toFixed(1)} s, first contentful paint at ${nav.fcp} ms.`,
+    "",
+    `| Page | CLI/min | CPU % | Memory MB | JS heap MB | Calls per minute |${base ? " Against no flags |" : ""}`,
+    `|---|---|---|---|---|---|${base ? "---|" : ""}`,
+    ...results.map((r) => `| ${title(r.page)} | ${r.cliPerMin} | ${r.cpuPct} | ${r.memMB} | ${r.jsHeapMB} | ${calls(r.operations)} |${base ? ` ${against(r)} |` : ""}`),
+    "",
+  ];
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md.join("\n")}\n`);
 }
 await browser.close();
 child.kill();

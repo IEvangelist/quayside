@@ -1,0 +1,98 @@
+name: App performance
+
+# Measures a release build of Quayside with e2e/perf.mjs (docs/performance.md): how long it takes to
+# start, then for each page the engine commands, CPU and memory over an idle minute. It measures
+# twice, with no Labs flag and with every shipped flag on, and the job summary has both tables and
+# the change between them. GitHub's Windows runner has Docker running Windows containers, which
+# Quayside finds as Docker Engine, so a Compose app of Nano Server containers (e2e/perf-app) stands
+# in for the Linux app the baselines measured. Run it by hand from the Actions tab before landing
+# work that polls, streams or runs in the background.
+on:
+  workflow_dispatch:
+    inputs:
+      idle:
+        description: Seconds to stay on each page
+        type: number
+        default: 60
+      features:
+        description: Labs flags for the second run, as QUAYSIDE_FEATURES takes them (all, or ids separated by commas)
+        type: string
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-perf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Measure on Windows
+    runs-on: windows-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      # The same release build as ci.yml's smoke job, so it starts from the cache main saves for
+      # that job. This workflow saves nothing.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          shared-key: smoke
+          save-if: false
+      - run: pnpm install --frozen-lockfile
+      # The release profile as shipped, LTO included. No bundle, so no installer and no updater signature.
+      - name: Build the app
+        timeout-minutes: 50
+        env:
+          COPILOT_SKIP_CLI_DOWNLOAD: "1"
+        run: pnpm tauri build --no-bundle
+      - name: Start a Compose app of Windows containers
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((Get-Service docker).Status -ne 'Running') { Start-Service docker }
+          # Process isolation needs the Nano Server that matches the runner's Windows build.
+          $build = [Environment]::OSVersion.Version.Build
+          $tag = if ($build -ge 26100) { 'ltsc2025' } else { 'ltsc2022' }
+          $env:NANOSERVER = "mcr.microsoft.com/windows/nanoserver:$tag"
+          docker compose -f e2e/perf-app/compose.yaml up -d --wait
+          docker ps --format 'table {{.Names}}\t{{.Status}}'
+          $os = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').ProductName
+          $docker = docker version --format '{{.Server.Version}}'
+          $compose = docker compose version --short
+          "Measured on $os (build $build) with Docker Engine $docker, Compose $compose and five $env:NANOSERVER containers." >> $env:GITHUB_STEP_SUMMARY
+      # Each run in a job object, so nothing Quayside starts can keep the step open (e2e/in-job.ps1).
+      - name: Measure with no Labs flag
+        timeout-minutes: 30
+        shell: pwsh
+        env:
+          IDLE: ${{ inputs.idle || 60 }}
+        run: ./e2e/in-job.ps1 -Minutes 28 -- node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --engine docker --idle $env:IDLE --out perf.json
+      - name: Measure with Labs flags on
+        timeout-minutes: 30
+        shell: pwsh
+        env:
+          IDLE: ${{ inputs.idle || 60 }}
+          FEATURES: ${{ inputs.features || 'all' }}
+        run: ./e2e/in-job.ps1 -Minutes 28 -- node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --engine docker --idle $env:IDLE --out perf.json --features $env:FEATURES
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-perf
+          path: perf.json
+          retention-days: 30
+          if-no-files-found: ignore
