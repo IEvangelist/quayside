@@ -322,7 +322,7 @@ async fn remove_network(b: &Backend, network: &str) {
         _ => "/etc/containers/networks".into(),
     };
     let file = format!("{dir}/{network}.json");
-    if cfg!(target_os = "linux") && rootless {
+    if cfg!(target_os = "linux") {
         std::fs::remove_file(&file).unwrap_or_else(|e| panic!("couldn't remove {file}: {e}"));
     } else {
         let out = std::process::Command::new(&b.exe).args(["machine", "ssh", "sudo", "rm", "-f", &file]).output().unwrap();
