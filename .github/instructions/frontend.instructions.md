@@ -35,7 +35,7 @@ The release gate is WCAG 2.2 AA on every route, at every supported window size, 
 
 - Text people read goes through `t(id, english, values)` or `<T>` from `src/lib/i18n.tsx`, with an id that says where it is (`settings.appearance.language.label`). Components take `t` from `useT()`, so they show a new language without a reload. [docs/localization.md](../../docs/localization.md) covers plurals, select, links inside a message and the catalog.
 - Translations run about a third longer than English. Leave room for that; the `pseudo` mode of `pnpm a11y:demo` finds text that gets cut off.
-- Dates and numbers go through `src/lib/format.ts` or `formatLocale()` from `src/lib/locale.ts`, so they follow the language.
+- Dates and numbers go through `src/lib/format.ts` or `formatLocale()` from `src/lib/locale.ts`, and a list inside a sentence through `formatList` in `src/lib/lists.ts`, so they follow the language.
 
 ## Checks
 
