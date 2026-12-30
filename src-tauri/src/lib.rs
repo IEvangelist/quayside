@@ -515,6 +515,7 @@ pub fn run() {
             kube::kube_select,
             kube::kube_namespaces,
             kube::kube_apps,
+            kube::watch::kube_apps_watch,
             kube::actions::kube_job,
             kube::actions::kube_can_i,
             kube::actions::kube_logs_follow,

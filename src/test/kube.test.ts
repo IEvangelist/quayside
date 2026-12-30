@@ -1,6 +1,38 @@
 import { describe, expect, it } from "vitest";
 import { serviceLamp } from "../lib/apps";
-import { objectName, permissionChecks, readPermissions, since } from "../lib/kube";
+import { APP_READS, KUBE_SAFETY_READ, LIST_READS, nextKubeRead, objectName, permissionChecks, readPermissions, since, type KubeReads } from "../lib/kube";
+
+/** kubectl processes a page's reads of a context's apps start in a minute, after the read it opens with: two a read, and a watch tried again at most once a minute while it's down. */
+function kubectlInAMinute(reads: KubeReads, watching: boolean, changeEvery: number | null): number {
+  let [read, count, changed] = [0, 0, null as number | null];
+  for (let now = 100; now <= 60_000; now += 100) {
+    if (changeEvery !== null && now % changeEvery === 0) changed = now;
+    if (now >= nextKubeRead(read, watching, changed, reads)) [read, count] = [now, count + 1];
+  }
+  return count * 2 + (watching ? 0 : 1);
+}
+
+describe("reading a context's apps", () => {
+  it("reads again when pods change, at once after a quiet stretch and at most once a gap while they keep changing", () => {
+    const reads = { gap: 15_000, poll: 20_000 };
+    expect(nextKubeRead(0, true, null, reads)).toBe(KUBE_SAFETY_READ);
+    expect(nextKubeRead(0, true, 4_000, reads)).toBe(15_000);
+    expect(nextKubeRead(0, true, 30_000, reads)).toBe(30_000);
+    expect(nextKubeRead(10_000, true, 4_000, reads)).toBe(10_000 + KUBE_SAFETY_READ);
+    expect(nextKubeRead(0, false, 4_000, reads)).toBe(20_000);
+  });
+
+  it("holds a Kubernetes app to 8 kubectl processes a minute and Apps to 6, watched or not", () => {
+    for (const [reads, budget] of [
+      [APP_READS, 8],
+      [LIST_READS, 6],
+    ] as const) {
+      expect(kubectlInAMinute(reads, true, null)).toBe(2);
+      expect(kubectlInAMinute(reads, true, 1_000)).toBeLessThanOrEqual(budget);
+      expect(kubectlInAMinute(reads, false, null)).toBeLessThanOrEqual(budget);
+    }
+  });
+});
 
 describe("Kubernetes apps", () => {
   it("names the reason a container is stuck in its lamp", () => {

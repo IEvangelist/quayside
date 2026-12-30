@@ -527,6 +527,70 @@ mod live {
         wait_for(k, ns, "shop is gone", |a| a.is_none()).await;
     }
 
+    /// The watch an app's page and the Apps page keep (`super::super::watch`): it comes up, stays
+    /// quiet while nothing changes, and says so soon after a pod in its namespace does.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a throwaway cluster that runs containers: QUAYSIDE_TEST_KUBECTL, QUAYSIDE_TEST_KUBECONFIG and QUAYSIDE_TEST_CONTEXT"]
+    async fn live_the_pods_watch_says_when_pods_change() {
+        use super::super::watch::{self, AppsWatch};
+        use std::sync::{Arc, Mutex};
+
+        let k = kubectl();
+        let ns = format!("qs-live-watch-{}", crate::engine::build::now_ms() % 1_000_000);
+        k.run(["create".into(), "namespace".into(), ns.clone()], crate::engine::QUERY_TIMEOUT).await.unwrap();
+        let heard: Arc<Mutex<Vec<(Instant, AppsWatch)>>> = Arc::default();
+        let token = CancellationToken::new();
+        let following = tokio::spawn({
+            let (k, ns, token, heard) = (k.clone(), ns.clone(), token.clone(), heard.clone());
+            async move {
+                let mut tell = move |e: AppsWatch| heard.lock().unwrap().push((Instant::now(), e));
+                watch::follow(&k, Some(&ns), &token, &mut tell).await
+            }
+        });
+        let result = tokio::spawn({
+            let (k, ns, heard) = (k.clone(), ns.clone(), heard.clone());
+            async move { watch_scenario(&k, &ns, &heard).await }
+        })
+        .await;
+        token.cancel();
+        let ended = following.await;
+        let _ = k.run(["delete".into(), "namespace".into(), ns.clone(), "--wait=false".into()], crate::engine::QUERY_TIMEOUT).await;
+        if let Err(e) = result {
+            std::panic::resume_unwind(e.into_panic());
+        }
+        assert!(matches!(ended, Ok(Ok(()))), "cancelling ends the watch: {ended:?}");
+    }
+
+    async fn watch_scenario(k: &Kubectl, ns: &str, heard: &std::sync::Mutex<Vec<(Instant, super::super::watch::AppsWatch)>>) {
+        use super::super::watch::{AppsWatch, UP_AFTER};
+        let seen = |kind: AppsWatch| heard.lock().unwrap().iter().find(|(_, e)| *e == kind).map(|(at, _)| *at);
+        let started = Instant::now();
+        while seen(AppsWatch::Watching).is_none() {
+            assert!(started.elapsed() < Duration::from_secs(60), "the watch never came up: {:?}", heard.lock().unwrap());
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        eprintln!("watching after {:?}", started.elapsed());
+        assert!(started.elapsed() >= UP_AFTER);
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(seen(AppsWatch::Changed), None, "nothing changed in an empty namespace");
+
+        let created = Instant::now();
+        k.run(
+            ["-n".into(), ns.into(), "run".into(), "watched".into(), "--image=busybox:1.37".into(), "--restart=Never".into(), "--".into(), "sleep".into(), "300".into()],
+            crate::engine::QUERY_TIMEOUT,
+        )
+        .await
+        .unwrap();
+        while seen(AppsWatch::Changed).is_none() {
+            assert!(created.elapsed() < Duration::from_secs(30), "no change was heard: {:?}", heard.lock().unwrap());
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let after = seen(AppsWatch::Changed).unwrap().saturating_duration_since(created);
+        eprintln!("a new pod was heard {after:?} after kubectl run");
+        assert!(after < Duration::from_secs(10), "{after:?}");
+        assert_eq!(seen(AppsWatch::Lost), None, "{:?}", heard.lock().unwrap());
+    }
+
     /// Logs, the `exec -it` terminal and port-forwards need real containers, which kwok doesn't run.
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "needs a throwaway cluster that runs containers: QUAYSIDE_TEST_KUBECTL, QUAYSIDE_TEST_KUBECONFIG and QUAYSIDE_TEST_CONTEXT"]

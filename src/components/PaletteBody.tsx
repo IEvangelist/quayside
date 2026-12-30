@@ -27,7 +27,7 @@ import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
 import { osName, shortcutText } from "../lib/platform";
 import { catalogKey, templatesApi } from "../lib/templates";
-import { KUBE_CLUSTER_KEY, kubeApi } from "../lib/kube";
+import { useKnownKubeCluster } from "../lib/kube";
 import { canStart, useStartCluster } from "../lib/kubeRecovery";
 import { useAskBeforeSwitch } from "../lib/portability";
 import { commandsOf, pagesOf, runExtensionCommand, useQuaysideExtensions } from "../lib/quaysideExtensions";
@@ -83,8 +83,8 @@ export function PaletteBody({ close }: { close: () => void }) {
   const templates = useQuery({ queryKey: catalogKey(active?.kind ?? "docker"), queryFn: () => templatesApi.catalog(active!.kind), enabled: !!active, staleTime: Infinity }).data;
   // Pages and commands Quayside extensions add, while they're on.
   const extensions = useQuaysideExtensions().data;
-  // Quayside's cluster, read when the palette opens and at most twice a minute; nothing polls it here.
-  const cluster = useQuery({ queryKey: KUBE_CLUSTER_KEY, queryFn: kubeApi.clusterStatus, staleTime: 30_000 }).data;
+  // Quayside's cluster as last read elsewhere; opening the palette reads nothing for it.
+  const cluster = useKnownKubeCluster();
   const startCluster = useStartCluster();
   const liveUpdatesPaused = useLiveUpdatesPaused();
 

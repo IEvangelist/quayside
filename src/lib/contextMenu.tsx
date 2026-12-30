@@ -11,6 +11,8 @@ export interface MenuSpec {
   label: string;
   actions: MenuAction[];
   onAction: (id: string) => void;
+  /** Called as the menu opens. */
+  onOpen?: () => void;
 }
 
 /** A menu that depends on exactly what was clicked inside the element, such as one log line. */
@@ -136,6 +138,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
       const selected = selection && !selection.isCollapsed ? selection.toString() : "";
       const spec = editable ? textMenu(editable) : selected && selection?.containsNode(target, true) ? selectionMenu(selected) : scopedMenu(target);
       if (!spec) return;
+      spec.onOpen?.();
       returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setOpen({ ...point, spec, keyboard });
     };

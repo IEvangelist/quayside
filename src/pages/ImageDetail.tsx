@@ -263,6 +263,7 @@ export function ImageDetailPage() {
                   label={t("imageDetail.actions.more", "More image actions")}
                   actions={[...imageActions.menuFor(tagged), { id: "compare", label: t("imageDetail.actions.compare", "Compare With…"), icon: GitCompareArrows, separatorBefore: true }, pinMenuItem(image)]}
                   onAction={(id) => (id === "compare" ? setComparing(true) : id === "pin" ? void togglePin(image) : imageActions.handle(id, tagged))}
+                  onOpen={imageActions.menuOpened}
                   trigger={
                     <AriaButton className="btn" aria-label={t("imageDetail.actions.more", "More image actions")}>
                       <Ellipsis size={16} aria-hidden="true" />

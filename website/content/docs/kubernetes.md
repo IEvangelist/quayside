@@ -184,6 +184,8 @@ Readiness and liveness probe failures show as the container's health, with the p
 
 **Diagnose** appears while the app isn't fully running and sends the workloads, pods, events and the last lines of the containers in trouble to the [AI assistant](/docs/ai). A container that keeps crashing, runs out of memory, can't pull its image or can't be scheduled also shows up in [Insights](/docs/insights), with the cluster's events as evidence and **View Events** to open the app's Events tab.
 
+While an app's page or the Apps page shows, Quayside keeps one `kubectl get pods --watch` on the namespace, or on every namespace for Apps, and reads the app again when a pod changes. After a quiet stretch it reads at once; while pods keep changing, at most every 15 seconds on an app's page and every 20 on Apps. With no pod changing it reads once a minute, for changes that leave the pods alone, such as a new Service. When Quayside can't watch the pods, the page reads every 20 seconds instead, or every 30 on Apps. Leaving the page, hiding the window or **Pause Live Updates** stops the watch.
+
 ## Actions
 
 Every action runs as a job in [Activity](/docs/activity), where you can follow kubectl's output or cancel it:

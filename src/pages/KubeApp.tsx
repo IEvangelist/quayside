@@ -35,7 +35,7 @@ import { useActivity } from "../lib/activity";
 import { appContainers, appLamp, ROLE_LABEL, roleNote, runningOn, serviceLamp } from "../lib/apps";
 import { useActiveKind } from "../lib/engine";
 import { T, useT, type Translate } from "../lib/i18n";
-import { canRestart, canScale, kubeApi, kubeSubject, objectName, since, useKubeApps, useKubeJob, useKubePermissions, useKubeStatus, type Permission } from "../lib/kube";
+import { APP_READS, canRestart, canScale, kubeApi, kubeSubject, objectName, since, useKubeApps, useKubeJob, useKubePermissions, useKubeStatus, type Permission } from "../lib/kube";
 import { formatCpu, formatMemory, sumSeries, usageKey, useKubeMetrics, useUsageVersion, workloadUsage, type KubeMetrics } from "../lib/kubeMetrics";
 import type { AlertTarget } from "../lib/logalerts";
 import type { FeedSpec } from "../lib/logquery";
@@ -520,9 +520,8 @@ function KubeApp() {
   const { jobs } = useActivity();
   const status = useKubeStatus();
   const context = status.data?.context ?? null;
-  // The page sits at the polling budget, so while Workloads reads CPU and memory every 15 seconds,
-  // the app is read every 7.5 seconds instead of every 5 (docs/performance.md).
-  const apps = useKubeApps(context, namespace, params.get("tab") === "workloads" ? 7_500 : 5_000);
+  // Read again when the namespace's pods change, at most every 15 seconds, and once a minute besides (docs/performance.md#kubernetes-apps).
+  const apps = useKubeApps(context, namespace, APP_READS);
   const app = apps.data?.apps.find((a) => a.name === name);
   const allowed = useKubePermissions(app);
   const kubeJob = useKubeJob();

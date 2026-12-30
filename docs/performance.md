@@ -397,6 +397,21 @@ A Logs tab's query runs in the backend (`src-tauri/src/logquery`), in a view of 
 | Idle engine calls | Unchanged | 6 a minute while the page shows and none while it's hidden, counted by the polling budget test below |
 | Startup JavaScript | 900 KB | 858 KB, 465 bytes more than main's 858 KB (`scripts/check-bundle.mjs`). The page (25 KB) and its commands (2 KB) load when it opens |
 
+## Kubernetes apps
+
+A Kubernetes app's page and the Apps page keep one `kubectl get pods --watch-only -o name` on the namespace, or on every namespace for Apps, while they show (`src-tauri/src/kube/watch.rs`). kubectl watches one kind at a time, and pods change with nearly everything an app does, so a pod's change is when the window reads the app again: a `kube_apps`, which is two kubectl processes, its objects and its Warning events. The window decides when (`nextKubeRead` in `src/lib/kube.ts`). Quayside's cluster's status reads WSL's registry entries instead of running `wsl.exe`. Counted by the polling budget test and the minute of reads in `src/test/kube.test.ts`, with `wsl --list --quiet` timed on the Windows 11 test PC while other sessions' builds ran:
+
+| Measure | Budget | Before | Now |
+|---|---|---|---|
+| kubectl on a Kubernetes app's page, a minute | 8 | 24: `kube_apps` every 5 seconds, 16 on its Workloads tab | 2 while nothing changes, besides the watch the page keeps. At most 8 while pods keep changing, a read every 15 seconds. 7 while Quayside can't watch: a read every 20 seconds and another try at the watch each minute |
+| kubectl on Apps with a context, a minute | 6 | 12: `kube_apps` every 10 seconds | 2 while nothing changes. At most 6 while pods keep changing, a read every 20 seconds. 5 while Quayside can't watch, a read every 30 seconds |
+| A pod's change on screen | None | At the next read, up to 5 seconds on an app's page and 10 on Apps | Within about a second when the page last read the app 15 seconds ago or more (20 on Apps), otherwise at that mark. The watch tells the window once a second at most |
+| Quayside's cluster's status on Images, an image's page, Settings and Preview for Kubernetes, a minute | None while idle | 2 on each page, each a `wsl --list --quiet`: 0.67 to 6.4 s on the test PC, 1.08 s the median of 10 | None. A page reads it as it first shows it and keeps it 5 minutes, Settings again every 2 seconds while the cluster starts, and an image's menu as it opens. Quayside's own start, stop, setup, reset, removal and recovery set it |
+| Opening the command palette | No read | A read when the one kept was over 30 seconds old | None: it offers **Start Quayside's Cluster** from what a page read |
+| One status read | No process | `wsl --list --quiet` on every Windows PC with WSL, then the settings, the kubeconfig and PATH read on an async worker | Those files and PATH on the blocking pool. WSL's registry entries only while a cluster in a WSL distro is set up, being set up or running: about 2 ms through PowerShell, and Quayside reads them through the registry API. A read is reused for 3 seconds, or until Quayside changes the cluster |
+| A stopped cluster in containers | No worker held | A blocking 300 ms connect on an async worker for each read, where a closed port takes about 2 seconds to refuse on Windows, and the engine's volumes and networks listed for each read | The connect waits without holding a worker (`kube::cluster::tests::a_cluster_that_doesnt_answer_holds_no_worker`). Volumes and networks are read once a minute at most, and again once Quayside changes the cluster or its containers change |
+| Startup JavaScript | 900 KB | 885 KB (906,182 bytes) | 885 KB, 56 bytes more (`scripts/check-bundle.mjs`): a menu's `onOpen`, which the image menus use. The watch and its timing load with the Apps page |
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.
@@ -408,22 +423,22 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Containers | 4 (`containers_list`) | 20 | 0 |
 | A container's Stats tab | 4 | 20 | 0 |
 | A container's Logs, Timeline, Inspect and Storage tabs | 4 | 0 | 0 |
-| Apps | 13 (`kube_apps` 6, `containers_list` 4, `apps_list` 2, `devcontainers_list` 1) | 0 | 0 |
+| Apps | 8 (`containers_list` 4, `apps_list` 2, `devcontainers_list` 1, `kube_apps` 1) | 0 | 0 |
 | An app's Graph, Logs, Timeline and Watch tabs | 6 (`containers_list` 4, `apps_list` 2) | 0 | 0 |
 | A dev container and its tabs | 5 (`containers_list` 4, `devcontainers_list` 1) | 0 | 0 |
-| A Kubernetes app | 16 (`kube_apps` 12, `containers_list` 4) | 0 | 0 |
-| A Kubernetes app's Workloads tab | 16 (`kube_apps` 8, `kube_metrics` 4, `containers_list` 4) | 0 | 0 |
+| A Kubernetes app | 5 (`containers_list` 4, `kube_apps` 1) | 0 | 0 |
+| A Kubernetes app's Workloads tab | 9 (`containers_list` 4, `kube_metrics` 4, `kube_apps` 1) | 0 | 0 |
 | Kubernetes | 8 (`kube_objects` 4, `containers_list` 4) | 0 | 0 |
 | Kubernetes, on Nodes or Pods | 12 (`kube_objects` 4, `kube_metrics` 4, `containers_list` 4) | 0 | 0 |
 | Kubernetes, on Helm releases | 8 (`kube_helm_releases` 4, `containers_list` 4) | 0 | 0 |
 | A Helm release | 4 (`containers_list`) | 0 | 0 |
-| Images, an image, Settings, an app's Preview for Kubernetes | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
+| Images, an image, Settings, an app's Preview for Kubernetes | 4 (`containers_list`) | 0 | 0 |
 | Sandboxes, and a sandbox's page with its Flight Recorder, Ports and Limits and Snapshots tabs | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
 | Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
 | Builds, Volumes, a volume (its Save Points and Backups tabs too), Networks, Ports, Devices, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
 | Engines | 4 (`containers_list`), plus 6 `overview_glance` for each running engine, counted apart: 12 with the demo's two | 0 | 0 |
 
-A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. Its Workloads tab reads CPU and memory every 15 seconds, as often as metrics-server does, so while that tab shows, the app is read every 7.5 seconds instead of every 5. Without a metrics API, `kube_metrics` drops to once a minute. The 15-second container list is the floor every page shares.
+A Kubernetes app and Apps read their apps once a minute while the demo's watch reports no change to the pods; [Kubernetes apps](#kubernetes-apps) has what each read costs in kubectl and how often a changing cluster is read. The Workloads tab reads CPU and memory every 15 seconds, as often as metrics-server does. Without a metrics API, `kube_metrics` drops to once a minute. The 15-second container list is the floor every page shares.
 
 With Podman as the engine (`src/test/perf/podmanPolling.dom.test.tsx`, the demo's Podman world):
 

@@ -8,7 +8,7 @@ import { api, type EngineErrorPayload } from "../lib/api";
 import { useActivity, useStillShown } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { T, t, useT } from "../lib/i18n";
-import { kubeApi, useKubeCluster } from "../lib/kube";
+import { kubeApi, refreshKubeCluster, useKnownKubeCluster } from "../lib/kube";
 import { registryOf } from "../lib/registry";
 import { useUi } from "../lib/ui";
 import { Banner, FormDialog, type MenuAction } from "./ui";
@@ -38,7 +38,8 @@ export function useImageActions() {
   const { push, runTask, notify } = useActivity();
   const stillShown = useStillShown();
   const { setActivityOpen } = useUi();
-  const cluster = useKubeCluster();
+  // Only Load into Quayside's Cluster needs the cluster, so its status is read as an image menu opens, not kept fresh on a timer.
+  const cluster = useKnownKubeCluster();
   const [tagging, setTagging] = useState<string | null>(null);
   const [importing, setImporting] = useState<string | null>(null);
 
@@ -95,8 +96,13 @@ export function useImageActions() {
     { id: "tag", label: t("imageActions.tag", "Tag…"), icon: Tag, disabled: !reference },
     { id: "push", label: t("imageActions.push.label", "Push"), icon: Upload, disabled: !reference, hint: reference ? undefined : t("imageActions.push.tagFirst", "Tag it first") },
     { id: "save", label: t("imageActions.save.label", "Save to File…"), icon: Download, disabled: !reference },
-    ...(cluster.data?.state === "running" ? [{ id: "kube", label: t("imageActions.cluster.label", "Load into Quayside's Cluster"), icon: ShipWheel, disabled: !reference } satisfies MenuAction] : []),
+    ...(cluster?.state === "running" ? [{ id: "kube", label: t("imageActions.cluster.label", "Load into Quayside's Cluster"), icon: ShipWheel, disabled: !reference } satisfies MenuAction] : []),
   ];
+
+  /** What an image menu calls as it opens: reads the cluster's status when it's more than a few minutes old. */
+  const menuOpened = () => refreshKubeCluster(queryClient);
+  /** Whether menus offer Load into Quayside's Cluster, for lists that render their rows' menus ahead. */
+  const clusterRunning = cluster?.state === "running";
 
   const handle = (id: string, reference: string | null) => {
     if (!reference) return false;
@@ -135,7 +141,7 @@ export function useImageActions() {
     </>
   );
 
-  return { ...actions, menuFor, handle, dialogs };
+  return { ...actions, menuFor, menuOpened, clusterRunning, handle, dialogs };
 }
 
 export const importMenu: MenuAction[] = [

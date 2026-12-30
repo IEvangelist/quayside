@@ -96,19 +96,22 @@ export function ActionMenu({
   label,
   actions,
   onAction,
+  onOpen,
   trigger,
 }: {
   label: string;
   actions: MenuAction[];
   onAction: (id: string) => void;
+  /** Called as the menu opens, by its button or a right-click: for reading what an item depends on. */
+  onOpen?: () => void;
   trigger: ReactNode;
 }) {
   const disabledKeys = actions.filter((a) => a.disabled).map((a) => a.id);
   // The same actions open on right-click anywhere in the surrounding row.
   const anchor = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => registerMenu(anchor.current, { label, actions, onAction }));
+  useLayoutEffect(() => registerMenu(anchor.current, { label, actions, onAction, onOpen }));
   return (
-    <MenuTrigger>
+    <MenuTrigger onOpenChange={(open) => open && onOpen?.()}>
       <span ref={anchor} className="action-menu-anchor" data-action-menu="">
         {trigger}
       </span>

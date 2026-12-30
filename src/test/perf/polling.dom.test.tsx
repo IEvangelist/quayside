@@ -10,6 +10,8 @@
  * Local models' scans of 127.0.0.1 have one too: only the Models page and AI setup ask. So does the
  * Linux machines list, which runs wsl.exe rather than reaching an engine.
  * USB devices are held to theirs: read only on the Devices page, once every 3 seconds.
+ * No page reads Quayside's cluster's status while it sits idle, and opening the palette reads none;
+ * the kubectl a Kubernetes app's reads start is held to each page's own budget.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
@@ -67,6 +69,23 @@ const RUNNING_ENGINES = 2;
 
 /** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has; `timeline_list` reads the change timeline's files. */
 const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list", "templates_catalog", "templates_launches", "timeline_list", "image_updates"]);
+
+/**
+ * Quayside's cluster's status (src/lib/kube.ts): read when something first shows it, then set by
+ * what Quayside does to the cluster, so no page reads it while it sits idle. Settings reads it every
+ * 2 s only while the cluster starts, and an image's menu as it opens. Opening the palette reads none.
+ */
+const CLUSTER_STATUS = "kube_cluster_status";
+/**
+ * kubectl processes a Kubernetes app's commands start: a `kube_apps` read is two (its objects and
+ * Warning events), and a `kube_apps_watch` one, kept while the page shows. Each page that reads apps
+ * has a budget of its own (docs/performance.md#kubernetes-apps); CPU and memory reads are apart.
+ */
+const KUBECTL: Record<string, number> = { kube_apps: 2, kube_apps_watch: 1 };
+const KUBECTL_BUDGETS: [RegExp, number][] = [
+  [/^\/apps\/k8s\//, 8],
+  [/^\/apps$/, 6],
+];
 
 /**
  * Measurements only the Storage page makes, once as it opens and never on a timer: WSL's breakdown
@@ -156,6 +175,7 @@ const ROUTES = [
 
 let visibility: DocumentVisibilityState = "visible";
 let navigate: (to: string) => void = () => {};
+let setPalette: (open: boolean) => void = () => {};
 
 function Navigator() {
   navigate = useNavigate();
@@ -299,9 +319,13 @@ describe("the polling budget", () => {
     const { ActivityProvider } = await import("../../lib/activity");
     const { EngineProvider } = await import("../../lib/engine");
     const { PreferencesProvider } = await import("../../lib/preferences");
-    const { UiProvider } = await import("../../lib/ui");
+    const { UiProvider, useUi } = await import("../../lib/ui");
     const { UpdatesProvider } = await import("../../lib/updates");
     const { ContextMenuProvider } = await import("../../lib/contextMenu");
+    function PaletteOpener() {
+      setPalette = useUi().setPaletteOpen;
+      return null;
+    }
     // As src/main.tsx builds it, with a memory router in place of the hash router.
     const client = new QueryClient({ defaultOptions: { queries: { retry: (failures, error) => failures < 1 && (error as { code?: string }).code !== "engineChanged", refetchOnWindowFocus: true } } });
     render(
@@ -314,6 +338,7 @@ describe("the polling budget", () => {
                   <UiProvider>
                     <ContextMenuProvider>
                       <Navigator />
+                      <PaletteOpener />
                       <App />
                     </ContextMenuProvider>
                   </UiProvider>
@@ -364,6 +389,8 @@ describe("the polling budget", () => {
       whileHidden: string;
       paused: number;
       whilePaused: string;
+      clusterReads: number;
+      kubectl: number;
     }[] = [];
     for (const route of ROUTES) {
       const entered = last();
@@ -415,8 +442,21 @@ describe("the polling budget", () => {
         whileHidden: breakdown(hidden.counts),
         paused: held.all + held.glances + held.gpu + held.energy + held.scans + held.machines + held.usb,
         whilePaused: breakdown(held.counts),
+        clusterReads: visible.counts.get(CLUSTER_STATUS) ?? 0,
+        kubectl: [...visible.counts].reduce((sum, [cmd, n]) => sum + (KUBECTL[cmd] ?? 0) * n, 0),
       });
     }
+
+    // Opening the command palette reads nothing for Quayside's cluster: Start Quayside's Cluster
+    // shows from the status a page has read.
+    await act(async () => navigate("/containers"));
+    await run(SETTLE_MS);
+    const beforePalette = last();
+    await act(async () => setPalette(true));
+    await run(SETTLE_MS);
+    const paletteShown = !!document.querySelector(".palette");
+    const paletteReads = calls().filter((c) => c.seq > beforePalette && c.cmd === CLUSTER_STATUS).length;
+    await act(async () => setPalette(false));
 
     // QUAYSIDE_POLLING_REPORT=1 prints every route's counts, for docs/performance.md.
     const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -447,7 +487,13 @@ describe("the polling budget", () => {
       ...(r.hiddenGlances > 0 ? [`${r.route}: ${r.hiddenGlances} engine glances a minute while hidden`] : []),
       ...(r.route === GLANCE_ROUTE && r.glances === 0 ? [`${r.route}: no engine glances while showing`] : []),
       ...(r.paused > 0 ? [`${r.route}: ${r.paused} reads a minute with live updates paused (${r.whilePaused || "samples and glances"}); paused, nothing reads`] : []),
+      ...(r.clusterReads > 0 ? [`${r.route}: ${r.clusterReads} reads a minute of Quayside's cluster's status (${r.showing}); a page reads it once, as it first shows it`] : []),
+      ...KUBECTL_BUDGETS.flatMap(([route, budget]) =>
+        route.test(r.route) && r.kubectl > budget ? [`${r.route}: ${r.kubectl} kubectl processes a minute (${r.showing}); the budget is ${budget}`] : [],
+      ),
     ]);
+    if (!paletteShown) over.push("the command palette didn't open, so its reads weren't counted");
+    if (paletteReads > 0) over.push(`opening the command palette read Quayside's cluster's status ${paletteReads} times; it shows what a page read`);
     expect(over).toEqual([]);
   }, 120_000);
 });

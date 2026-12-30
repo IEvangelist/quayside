@@ -86,11 +86,24 @@ pub struct Lxss {
     pub uids: Vec<(String, u32)>,
     /// Each distro's own key under `LXSS_KEY`, by name.
     pub keys: Vec<(String, String)>,
+    /// Each distro's `State`, by name: 1 once it's installed, 3 while it's imported, 4 while it's
+    /// unregistered (`LxssDistributionState` in WSL's `wslservice.idl`).
+    pub states: Vec<(String, u32)>,
 }
+
+/// `State` of a distro that's installed, the only one `wsl --list` lists without `--all`.
+const INSTALLED: u32 = 1;
 
 impl Lxss {
     pub fn uid(&self, name: &str) -> Option<u32> {
         self.uids.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, uid)| *uid)
+    }
+
+    /// Whether `wsl --list` lists the distro: it's registered and not still being imported or
+    /// unregistered. One without a `State` reads as installed.
+    pub fn lists(&self, name: &str) -> bool {
+        self.distros.iter().any(|d| d.name.eq_ignore_ascii_case(name))
+            && self.states.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).is_none_or(|(_, state)| *state == INSTALLED)
     }
 
     /// The distro's own subkey, which only the Windows build writes to.
@@ -108,35 +121,46 @@ pub fn lxss_from_registry(key: &crate::policy::RegKey) -> Lxss {
         _ => None,
     };
     let default_key = text(&key.values, "DefaultDistribution");
+    let dword = |values: &[(String, RegValue)], name: &str| match values.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v) {
+        Some(RegValue::Dword(n)) => Some(*n),
+        _ => None,
+    };
     let mut default = None;
     let mut uids = Vec::new();
     let mut keys = Vec::new();
+    let mut states = Vec::new();
     for (sub, k) in &key.keys {
         let Some(name) = text(&k.values, "DistributionName") else { continue };
         if default_key.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(sub)) {
             default = Some(name.clone());
         }
-        if let Some((_, RegValue::Dword(uid))) = k.values.iter().find(|(n, _)| n.eq_ignore_ascii_case("DefaultUid")) {
-            uids.push((name.clone(), *uid));
+        if let Some(uid) = dword(&k.values, "DefaultUid") {
+            uids.push((name.clone(), uid));
+        }
+        if let Some(state) = dword(&k.values, "State") {
+            states.push((name.clone(), state));
         }
         keys.push((name, sub.clone()));
     }
-    Lxss { distros: from_registry(key), default, uids, keys }
+    Lxss { distros: from_registry(key), default, uids, keys, states }
 }
 
 /// WSL's registry entries, read once. Empty where there's no WSL or they couldn't be read.
 pub fn lxss() -> Lxss {
+    read_lxss().unwrap_or_default()
+}
+
+/// WSL's registry entries, or why they couldn't be read. With no WSL, or no distro ever registered,
+/// there's no key, which reads as none.
+pub fn read_lxss() -> std::io::Result<Lxss> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Registry::HKEY_CURRENT_USER;
-        match crate::policy::registry::read(HKEY_CURRENT_USER, LXSS_KEY) {
-            Ok(Some(key)) => lxss_from_registry(&key),
-            _ => Lxss::default(),
-        }
+        Ok(crate::policy::registry::read(HKEY_CURRENT_USER, LXSS_KEY)?.map(|key| lxss_from_registry(&key)).unwrap_or_default())
     }
     #[cfg(not(windows))]
     {
-        Lxss::default()
+        Ok(Lxss::default())
     }
 }
 
@@ -306,6 +330,25 @@ mod tests {
         assert_eq!(lxss.key("Alpine"), Some("{Alpine}"));
         assert_eq!(lxss.distros.len(), 2);
         assert_eq!(lxss_from_registry(&RegKey::default()), Lxss::default());
+    }
+
+    #[test]
+    fn lists_only_distros_wsl_has_finished_importing() {
+        let with_state = |name: &str, state: Option<u32>| {
+            let (key, mut values) = distro(name, &format!(r"C:\wsl\{name}"), Some(2));
+            values.values.extend(state.map(|s| ("State".to_string(), RegValue::Dword(s))));
+            (key, values)
+        };
+        let key = RegKey {
+            values: Vec::new(),
+            keys: vec![with_state("quayside-k3s", Some(1)), with_state("importing", Some(3)), with_state("unregistering", Some(4)), with_state("older", None)],
+        };
+        let lxss = lxss_from_registry(&key);
+        assert!(lxss.lists("quayside-k3s") && lxss.lists("QUAYSIDE-K3S"), "an installed distro, whatever the case");
+        assert!(!lxss.lists("importing") && !lxss.lists("unregistering"), "wsl --list leaves out a distro on its way in or out");
+        assert!(lxss.lists("older"), "one without a State reads as installed");
+        assert!(!lxss.lists("Ubuntu-24.04"), "one that isn't registered");
+        assert!(!Lxss::default().lists("quayside-k3s"));
     }
 
     // WSL's folders are Windows paths, which join and compare as paths only on Windows.
