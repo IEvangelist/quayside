@@ -16074,7 +16074,8 @@
 		},
 		"events": {
 			"label": "What happened in {{name}}, newest first",
-			"none": "No events match."
+			"none": "No events match.",
+			"noneInRange": "No events match in the time picked."
 		},
 		"export": {
 			"failed": "The flight record wasn't saved",
@@ -16105,10 +16106,33 @@
 			"label": "From {{from}} to {{to}}: {{summary}}."
 		},
 		"loading": "Reading the flight record",
+		"pick": {
+			"at": "At {{time}}",
+			"clear": "Clear the time picked",
+			"live": "Jump to Live",
+			"liveNew": {
+				"one": "Jump to Live ({{count}} new event)",
+				"other": "Jump to Live ({{count}} new events)"
+			},
+			"range": "{{from}} to {{to}}"
+		},
 		"recording": {
 			"off": "Not recording: it isn't running",
 			"on": "Recording",
 			"starting": "Starting to record"
+		},
+		"scrub": {
+			"at": "{{time}}, {{who}}: {{what}}",
+			"hint": "Left and Right move to the event before or after, Shift with them moves {{seconds}} seconds, and Home and End go to the first and newest event. Enter starts a stretch of time; move, then press Enter again to end it. Escape follows the recorder again.",
+			"label": "Moment in the record",
+			"live": "Following the recorder, newest at {{time}}",
+			"range": {
+				"one": "{{from}} to {{to}}, {{count}} event",
+				"other": "{{from}} to {{to}}, {{count}} events"
+			},
+			"readout": "{{time}} · {{use}}",
+			"saidLive": "Following the recorder again.",
+			"saidStart": "A stretch starts at {{time}}. Move, then press Enter to end it."
 		},
 		"search": {
 			"label": "Filter events",
@@ -16137,7 +16161,7 @@
 				"other": "{{count}} requests, {{refused}} refused"
 			}
 		},
-		"truncated": "Only the newest {{limit}} events show here. The exports have them all."
+		"truncatedSettings": "Only the newest {{limit}} events show here. Show more in Settings > Developer tools > Sandboxes, or export the record for all of them."
 	},
 	"sandboxParts": {
 		"egress": {
@@ -17834,6 +17858,43 @@
 				"unnamed": "The engine"
 			},
 			"title": "Engine resources"
+		},
+		"sandboxes": {
+			"eventsShown": {
+				"hint": "How many of a record's newest events the tab loads and its lanes show. The exports always have every event.",
+				"kept": "Newest",
+				"keywords": "sandbox flight recorder events shown list lanes timeline scrub",
+				"label": "Events on the Flight Recorder tab",
+				"preset": {
+					"one": "{{count}} event",
+					"other": "{{count}} events"
+				},
+				"unit": "events"
+			},
+			"recordSize": {
+				"hint": "How large each sandbox's flight record may grow. When it's full, its oldest events go until half is left, so a larger record reaches further back. A smaller size trims records that are already larger.",
+				"kept": "Up to",
+				"keywords": "sandbox flight recorder record size disk history retention mb",
+				"label": "Flight record size",
+				"preset": "{{count}} MB",
+				"unit": "MB"
+			},
+			"step": {
+				"by": "Moves by",
+				"hint": "How far Shift+Left and Shift+Right move the playhead on a flight recorder's lanes. Left and Right alone move one event.",
+				"keywords": "sandbox flight recorder playhead scrub keyboard step seconds shift arrow",
+				"label": "Playhead step",
+				"minutes": {
+					"one": "{{count}} minute",
+					"other": "{{count}} minutes"
+				},
+				"seconds": {
+					"one": "{{count}} second",
+					"other": "{{count}} seconds"
+				},
+				"unit": "seconds"
+			},
+			"title": "Sandboxes"
 		},
 		"savePoints": {
 			"automatic": {

@@ -8,7 +8,10 @@
 use std::{
     io::Write,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use serde::{Deserialize, Serialize};
@@ -19,8 +22,33 @@ use crate::{locks::LockExt, mcp::redact};
 /// Where every sandbox's own files live, under the data folder.
 pub const DIR: &str = "sandboxes";
 const FILE: &str = "flight.jsonl";
-/// The most a record keeps. Past it, the oldest half goes.
-pub const MAX_BYTES: u64 = 4 << 20;
+/// The sizes Settings > Sandboxes may set a record to, in MB.
+pub const LIMIT_MB: (u64, u64) = (1, 1_024);
+/// The most a record keeps, as Settings > Sandboxes sets it. Past it, the oldest events go until
+/// half is left. Zero until the window says, and then nothing is trimmed short of the largest size,
+/// so a record kept at 256 MB doesn't lose half of itself to a batch written as Quayside starts.
+static MAX_BYTES: AtomicU64 = AtomicU64::new(0);
+
+/// Sets how large a record may grow, in MB, and trims every record already past it.
+pub fn set_limit(data: &Path, mb: u64) {
+    let bytes = mb.clamp(LIMIT_MB.0, LIMIT_MB.1) << 20;
+    MAX_BYTES.store(bytes, Ordering::Relaxed);
+    let _held = WRITE.lock_safe();
+    let Ok(folders) = std::fs::read_dir(data.join(DIR)) else { return };
+    for folder in folders.flatten() {
+        let file = folder.path().join(FILE);
+        if std::fs::metadata(&file).is_ok_and(|m| m.len() > bytes) {
+            let _ = compact(&file, bytes);
+        }
+    }
+}
+
+fn limit() -> u64 {
+    match MAX_BYTES.load(Ordering::Relaxed) {
+        0 => LIMIT_MB.1 << 20,
+        bytes => bytes,
+    }
+}
 /// The end of a command's output kept with it.
 const OUTPUT_TAIL: usize = 2_000;
 /// Paths named in one batch of file changes.
@@ -160,8 +188,12 @@ fn path(data: &Path, id: &str) -> PathBuf {
     folder(data, id).join(FILE)
 }
 
-/// Adds events to a sandbox's record, keeping it within `MAX_BYTES`.
+/// Adds events to a sandbox's record, keeping it within the size Settings sets.
 pub fn append(data: &Path, id: &str, events: &[Event]) -> std::io::Result<()> {
+    append_within(data, id, events, limit())
+}
+
+fn append_within(data: &Path, id: &str, events: &[Event], max_bytes: u64) -> std::io::Result<()> {
     if events.is_empty() {
         return Ok(());
     }
@@ -178,19 +210,25 @@ pub fn append(data: &Path, id: &str, events: &[Event]) -> std::io::Result<()> {
     let mut out = std::fs::OpenOptions::new().create(true).append(true).open(&file)?;
     out.write_all(lines.as_bytes())?;
     drop(out);
-    if std::fs::metadata(&file).map(|m| m.len()).unwrap_or_default() > MAX_BYTES {
-        compact(&file)?;
+    if std::fs::metadata(&file).map(|m| m.len()).unwrap_or_default() > max_bytes {
+        compact(&file, max_bytes)?;
     }
     Ok(())
 }
 
-/// Keeps the newest half of a record that grew past its limit.
-fn compact(file: &Path) -> std::io::Result<()> {
+/// Keeps the newest events of a record that grew past its limit, up to half of it.
+fn compact(file: &Path, max_bytes: u64) -> std::io::Result<()> {
     let text = std::fs::read_to_string(file)?;
-    let lines: Vec<&str> = text.lines().collect();
-    let mut kept = lines[lines.len() / 2..].join("\n");
-    kept.push('\n');
-    crate::persist::write_atomic(file, kept.as_bytes())
+    let budget = (max_bytes / 2) as usize;
+    let mut start = text.len();
+    while start > 0 {
+        let line = text.as_bytes()[..start - 1].iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+        if text.len() - line > budget {
+            break;
+        }
+        start = line;
+    }
+    crate::persist::write_atomic(file, &text.as_bytes()[start..])
 }
 
 /// Every event recorded, oldest first. Lines that don't read are skipped.
@@ -451,17 +489,38 @@ mod tests {
         assert!(read(&data, "other").is_empty());
 
         let big: Vec<Event> = (0..40_000).map(|i| egress(i, "registry.npmjs.org", true, i)).collect();
-        append(&data, "1a2b3c4d", &big).unwrap();
+        append_within(&data, "1a2b3c4d", &big, 4 << 20).unwrap();
         let len = std::fs::metadata(path(&data, "1a2b3c4d")).unwrap().len();
-        assert!(len <= MAX_BYTES, "{len} bytes");
+        assert!(len <= 2 << 20, "{len} bytes: trimmed to half its limit");
         let kept = read(&data, "1a2b3c4d");
         assert_eq!(kept.last(), big.last(), "the newest events stay");
         assert!(kept.len() < 40_002);
+        assert!(kept.len() > 10_000, "only what's past the limit goes");
 
         std::fs::write(path(&data, "1a2b3c4d"), "{\"kind\":\"note\",\"atMs\":1,\"by\":\"You\",\"text\":\"x\"}\nnot json\n").unwrap();
         assert_eq!(read(&data, "1a2b3c4d").len(), 1, "a damaged line is skipped");
         remove(&data, "1a2b3c4d");
         assert!(!folder(&data, "1a2b3c4d").exists());
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_smaller_limit_trims_records_already_past_it_and_none_is_trimmed_before_one_is_set() {
+        assert_eq!(limit(), LIMIT_MB.1 << 20, "until the window says, only the largest size trims");
+        let data = dir("limit");
+        let big: Vec<Event> = (0..20_000).map(|i| egress(i, "registry.npmjs.org", true, i)).collect();
+        append_within(&data, "big", &big, u64::MAX).unwrap();
+        append_within(&data, "small", &big[..10], u64::MAX).unwrap();
+        let small = std::fs::read(path(&data, "small")).unwrap();
+        assert!(std::fs::metadata(path(&data, "big")).unwrap().len() > 1 << 20);
+
+        set_limit(&data, 1);
+        assert_eq!(limit(), 1 << 20);
+        assert!(std::fs::metadata(path(&data, "big")).unwrap().len() <= 512 << 10);
+        assert_eq!(read(&data, "big").last(), big.last(), "the newest events stay");
+        assert_eq!(std::fs::read(path(&data, "small")).unwrap(), small, "a record within the limit is left as it is");
+        set_limit(&data, 0);
+        assert_eq!(limit(), 1 << 20, "a size under 1 MB is 1 MB");
         let _ = std::fs::remove_dir_all(&data);
     }
 

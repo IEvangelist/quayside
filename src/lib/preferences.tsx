@@ -62,10 +62,22 @@ export interface Preferences {
    * do nothing, for speech input and anyone who presses keys by accident.
    */
   singleKeyShortcuts: boolean;
+  /** How large each sandbox's flight record may grow, in MB, before its oldest events go. */
+  flightRecordMb: number;
+  /** How many of a flight record's newest events its tab loads. */
+  flightEventsShown: number;
+  /** How far Shift+Left and Shift+Right move the flight recorder's playhead, in seconds. */
+  flightStepSeconds: number;
 }
 
 export const LOG_LINE_PRESETS = [10_000, 50_000, 100_000, 250_000] as const;
 export const LOG_LINE_LIMITS = { min: 1_000, max: 1_000_000 };
+/** The bounds of the flight recorder's settings; the backend clamps to the same ones. */
+export const FLIGHT_LIMITS = {
+  flightRecordMb: { min: 1, max: 1_024, presets: [4, 16, 64, 256] },
+  flightEventsShown: { min: 500, max: 50_000, presets: [2_000, 5_000, 10_000, 25_000] },
+  flightStepSeconds: { min: 1, max: 3_600, presets: [10, 30, 60, 300] },
+} as const;
 
 export const defaultPreferences: Preferences = {
   language: "system",
@@ -96,6 +108,9 @@ export const defaultPreferences: Preferences = {
   updateChannel: "stable",
   imageUpdateChecks: "off",
   singleKeyShortcuts: true,
+  flightRecordMb: 4,
+  flightEventsShown: 2_000,
+  flightStepSeconds: 30,
 };
 
 /** A choice whose name, and hint if it has one, are read in the window's language each time. */
@@ -162,6 +177,10 @@ export function sanitizePreferences(raw: unknown): Partial<Preferences> {
     out[key] = value;
   }
   if (typeof out.logMaxLines === "number") out.logMaxLines = Math.min(LOG_LINE_LIMITS.max, Math.max(LOG_LINE_LIMITS.min, Math.round(out.logMaxLines)));
+  for (const [key, { min, max }] of Object.entries(FLIGHT_LIMITS)) {
+    const n = out[key];
+    if (typeof n === "number") out[key] = Math.min(max, Math.max(min, Math.round(n)));
+  }
   return out as Partial<Preferences>;
 }
 

@@ -16094,8 +16094,7 @@
 				"one": "{{count}} solicitação, recusadas: {{refused}}",
 				"other": "{{count}} solicitações, recusadas: {{refused}}"
 			}
-		},
-		"truncated": "Só os {{limit}} eventos mais recentes aparecem aqui. As exportações têm todos."
+		}
 	},
 	"sandboxParts": {
 		"egress": {

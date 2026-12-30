@@ -8,9 +8,13 @@ import {
   laneMarks,
   limitsProblem,
   microvmProblem,
+  nearestEvent,
   portProblem,
   presetSandbox,
+  sampleAt,
+  stepPlayhead,
   stepTitle,
+  withinPick,
   type DevcontainerPlan,
   type FlightEvent,
   type FlightRecord,
@@ -88,6 +92,42 @@ describe("the flight record, live", () => {
     expect(record.events).toHaveLength(2_000);
     expect(record.events[0].atMs).toBe(100);
     expect(record.truncated).toBe(true);
+    expect(applyBatch(empty, many, 500).events).toHaveLength(500);
+  });
+
+  it("finds the event nearest a time, taking the earlier one on a tie", () => {
+    const events = [egress(100, "a", true), egress(200, "b", true), egress(400, "c", true)];
+    expect([0, 140, 150, 160, 299, 300, 301, 900].map((at) => nearestEvent(events, at))).toEqual([0, 0, 0, 1, 1, 1, 2, 2]);
+    expect(nearestEvent([], 5)).toBe(-1);
+  });
+
+  it("moves the playhead by event, by a step with Shift, and to either end, within the record", () => {
+    const events = [egress(1_000, "a", true), egress(2_000, "b", true), egress(60_000, "c", true)];
+    const step = (at: number, key: string, shift = false) => stepPlayhead(events, at, key, shift, 30_000);
+    expect(step(2_000, "ArrowRight")).toBe(60_000);
+    expect(step(2_000, "ArrowLeft")).toBe(1_000);
+    expect(step(1_500, "ArrowRight"), "from between two events").toBe(2_000);
+    expect(step(1_000, "ArrowLeft"), "stays on the first").toBe(1_000);
+    expect(step(60_000, "ArrowRight"), "stays on the newest").toBe(60_000);
+    expect(step(2_000, "ArrowRight", true)).toBe(32_000);
+    expect(step(50_000, "ArrowRight", true), "no further than the newest").toBe(60_000);
+    expect(step(2_000, "ArrowLeft", true)).toBe(1_000);
+    expect([step(30_000, "Home"), step(30_000, "End")]).toEqual([1_000, 60_000]);
+    expect(step(30_000, "PageUp")).toBeNull();
+    expect(stepPlayhead([], 0, "End", false, 1)).toBeNull();
+  });
+
+  it("keeps the events in a picked stretch, ends included, and all of them for a moment", () => {
+    const events = [egress(100, "a", true), egress(200, "b", true), egress(300, "c", true)];
+    expect(withinPick(events, { from: 200, to: 300 }).map((e) => e.atMs)).toEqual([200, 300]);
+    expect(withinPick(events, { at: 200 })).toBe(events);
+    expect(withinPick(events, null)).toBe(events);
+  });
+
+  it("reads the CPU and memory nearest a time", () => {
+    const sample = (atMs: number, cpuPct: number): FlightEvent => ({ kind: "sample", atMs, cpuPct, memoryBytes: 1, netInBytes: 0, netOutBytes: 0 });
+    expect(sampleAt([sample(0, 5), egress(10, "a", true), sample(30, 40)], 20)).toMatchObject({ cpuPct: 40 });
+    expect(sampleAt([egress(10, "a", true)], 20)).toBeNull();
   });
 
   it("places marks by time on their lanes, flagging refused requests and failed commands", () => {

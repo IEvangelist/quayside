@@ -238,6 +238,27 @@
           <key>locked</key>
           <false/>
         </dict>
+        <key>flightRecordMb</key>
+        <dict>
+          <key>value</key>
+          <integer>4</integer>
+          <key>locked</key>
+          <false/>
+        </dict>
+        <key>flightEventsShown</key>
+        <dict>
+          <key>value</key>
+          <integer>2000</integer>
+          <key>locked</key>
+          <false/>
+        </dict>
+        <key>flightStepSeconds</key>
+        <dict>
+          <key>value</key>
+          <integer>30</integer>
+          <key>locked</key>
+          <false/>
+        </dict>
       </dict>
       <key>updates</key>
       <dict>

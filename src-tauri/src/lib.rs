@@ -757,6 +757,7 @@ pub fn run() {
             sandbox::sandbox_snapshot_restore,
             sandbox::sandbox_snapshot_delete,
             sandbox::sandbox_flight,
+            sandbox::sandbox_flight_set_limit,
             sandbox::sandbox_flight_export,
             sandbox::sandbox_egress_requests,
             sandbox::sandbox_egress_answer,

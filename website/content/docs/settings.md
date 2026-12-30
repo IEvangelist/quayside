@@ -232,6 +232,18 @@ Sets up, starts, stops, resets and removes Quayside's own k3s cluster, chooses w
 
 A checklist of what [dev containers](/docs/dev-containers) use: the Dev Container CLI that Rebuild runs (with the command that installs it when it's missing), how Rebuild reaches the active engine, and VS Code for **Open in VS Code**. **Check Again** looks again after you install something.
 
+## Sandboxes
+
+How a sandbox's [flight recorder](/docs/sandboxes#flight-recorder) keeps and shows its record:
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Flight record size** | 4 MB | How large each sandbox's record may grow, from 1 MB to 1,024 MB. When it's full, its oldest events go until half is left. A smaller size trims records that are already larger. |
+| **Events on the Flight Recorder tab** | 2,000 | How many of a record's newest events the tab loads and its lanes show, from 500 to 50,000. The exports always have every event. |
+| **Playhead step** | 30 seconds | How far <kbd>Shift</kbd> <kbd>←</kbd> and <kbd>Shift</kbd> <kbd>→</kbd> move the playhead when you [scrub through a run](/docs/sandboxes#scrub-through-a-run), from 1 second to an hour. |
+
+An organization can set or lock each one with `flightRecordMb`, `flightEventsShown` and `flightStepSeconds` in [managed settings](/docs/managed-settings#settings-a-policy-can-set).
+
 ## Startup
 
 **Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS, the system tray on Linux) when you sign in. In the [Flatpak](/docs/install#flatpak), the switch asks your desktop's Background portal, and your desktop may ask you first. The portal can't tell Quayside later what it did, so the switch shows your desktop's last answer, and after a refusal it's off and says your desktop didn't allow it. On a desktop without the Background portal the switch stays off, and its hint says where to add Quayside to your desktop's startup applications instead. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.

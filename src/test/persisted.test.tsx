@@ -16,6 +16,7 @@ import preferencesLanguage from "./fixtures/v0.12.0/preferences-language.json";
 import compactWhenIdle from "./fixtures/v0.12.0/wsl-compact-when-idle.json";
 import sidebarLayout from "./fixtures/v0.12.0/sidebar-layout.json";
 import preferencesSingleKeys from "./fixtures/v0.12.1/preferences-single-keys.json";
+import preferencesFlight from "./fixtures/v0.13.1/preferences-flight-recorder.json";
 import { sanitizeSidebarLayout } from "../lib/sidebarLayout";
 import { RECENT_DOCKERFILES_KEY, recentDockerfiles as savedDockerfiles } from "../lib/craft";
 import { BROWSER_PORTS_KEY, chosenWebPort, reloadBrowserPorts, savedBrowserPorts } from "../lib/endpoints";
@@ -110,6 +111,12 @@ describe("state saved by earlier versions", () => {
     expect(sanitizePreferences(preferencesSingleKeys)).toEqual(preferencesSingleKeys);
     expect({ ...defaultPreferences, ...sanitizePreferences(preferencesSingleKeys) }.singleKeyShortcuts).toBe(false);
     expect(sanitizePreferences({ ...preferencesSingleKeys, singleKeyShortcuts: "off" })).not.toHaveProperty("singleKeyShortcuts");
+  });
+
+  it("keeps the flight recorder's settings, starts earlier preferences at 4 MB, 2,000 events and 30 seconds, and holds them in bounds", () => {
+    expect(sanitizePreferences(preferencesFlight)).toEqual(preferencesFlight);
+    expect({ ...defaultPreferences, ...sanitizePreferences(preferencesSingleKeys) }).toMatchObject({ flightRecordMb: 4, flightEventsShown: 2_000, flightStepSeconds: 30 });
+    expect(sanitizePreferences({ ...preferencesFlight, flightRecordMb: 1e6, flightEventsShown: 10, flightStepSeconds: 2.6 })).toMatchObject({ flightRecordMb: 1_024, flightEventsShown: 500, flightStepSeconds: 3 });
   });
 
   it("keeps the disks 0.12.0 was waiting to compact when their engine is next idle", () => {

@@ -2315,24 +2315,33 @@ pub struct FlightView {
     pub truncated: bool,
 }
 
-/// The most events the window gets at once; the exports have them all.
-const FLIGHT_PAGE: usize = 2_000;
+/// How many of the newest events the window gets at once, as Settings > Sandboxes sets it; the
+/// exports have them all.
+const FLIGHT_PAGE: (usize, usize, usize) = (500, 2_000, 50_000);
 
-/// What the flight recorder has for a sandbox. It reads the data folder, not the engine.
+/// What the flight recorder has for a sandbox: its newest `limit` events. It reads the data folder, not the engine.
 #[crate::telemetry::command]
-pub async fn sandbox_flight(state: State<'_, AppState>, id: String) -> EngineResult<FlightView> {
+pub async fn sandbox_flight(state: State<'_, AppState>, id: String, limit: Option<usize>) -> EngineResult<FlightView> {
     let dir = state.data_dir();
     find(&load(&dir), &id)?;
     let recording = recorder::recording(&id);
+    let page = limit.map_or(FLIGHT_PAGE.1, |n| n.clamp(FLIGHT_PAGE.0, FLIGHT_PAGE.2));
     tokio::task::spawn_blocking(move || {
         let events = flight::read(&dir, &id);
         let summary = flight::summarize(&events);
-        let truncated = events.len() > FLIGHT_PAGE;
-        let events = events[events.len().saturating_sub(FLIGHT_PAGE)..].to_vec();
+        let truncated = events.len() > page;
+        let events = events[events.len().saturating_sub(page)..].to_vec();
         FlightView { events, summary, recording, truncated }
     })
     .await
     .map_err(|e| EngineError::Io(e.to_string()))
+}
+
+/// Sets how large each sandbox's flight record may grow, from Settings > Sandboxes.
+#[crate::telemetry::command]
+pub async fn sandbox_flight_set_limit(state: State<'_, AppState>, max_mb: u64) -> EngineResult<()> {
+    let dir = state.data_dir();
+    tokio::task::spawn_blocking(move || flight::set_limit(&dir, max_mb)).await.map_err(|e| EngineError::Io(e.to_string()))
 }
 
 /// A sandbox's flight record as JSON or Markdown.

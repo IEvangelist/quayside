@@ -16098,8 +16098,7 @@
 				"one": "{{count}} requête, {{refused}} refus",
 				"other": "{{count}} requêtes, {{refused}} refus"
 			}
-		},
-		"truncated": "Seuls les {{limit}} événements les plus récents s'affichent ici. Les exports les contiennent tous."
+		}
 	},
 	"sandboxParts": {
 		"egress": {

@@ -93,6 +93,9 @@ A boolean can be `true` and `false`, `1` and `0`, or a registry DWORD.
 | `updateMode`, `updateChannel` | As `updates.mode` and `updates.channel` |
 | `imageUpdateChecks` | `off`, `daily` or `weekly`: whether Quayside checks images for updates on its own (see [Check for updates](/docs/images#check-for-updates)). Locking it to `off` keeps Quayside from asking registries about updates unless someone presses **Check for Updates** |
 | `singleKeyShortcuts` | `true` or `false`: whether keys such as `?` act without Ctrl or Alt (see [Keyboard](/docs/settings#keyboard)) |
+| `flightRecordMb` | Megabytes each sandbox's flight record may grow to, from 1 to 1,024 (see [Sandboxes](/docs/settings#sandboxes)) |
+| `flightEventsShown` | Events the Flight Recorder tab loads, from 500 to 50,000 |
+| `flightStepSeconds` | Seconds <kbd>Shift</kbd> and an arrow move the flight recorder's playhead, from 1 to 3,600 |
 
 ## Allowed registries
 

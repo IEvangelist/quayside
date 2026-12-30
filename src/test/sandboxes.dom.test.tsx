@@ -42,7 +42,7 @@ vi.mock("../lib/activity", async (original) => ({
   ...(await original<typeof import("../lib/activity")>()),
   useActivity: () => ({ notify: state.notify, runTask: vi.fn(), cancel: vi.fn() }),
 }));
-vi.mock("../lib/preferences", () => ({ usePreferences: () => ({ preferences: { desktopNotifications: true } }) }));
+vi.mock("../lib/preferences", () => ({ usePreferences: () => ({ preferences: { desktopNotifications: true, flightEventsShown: 5_000, flightStepSeconds: 1 } }) }));
 
 const { EgressCards } = await import("../components/SandboxParts");
 const { ReviewDialog } = await import("../components/SandboxStart");
@@ -112,11 +112,11 @@ const request = (more: Partial<EgressRequest> = {}): EgressRequest => ({
   ...more,
 });
 
-function show(ui: ReactNode) {
+function show(ui: ReactNode, route = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -280,5 +280,75 @@ describe("the flight recorder", () => {
     await waitFor(() =>
       expect(state.calls.find((c) => c.cmd === "sandbox_flight_export")?.args).toEqual({ id: "c1a0de5b", format: "markdown", destination: "C:\\Users\\dev\\Documents\\claude-shop-flight-record.md" }),
     );
+  });
+
+  describe("scrubbed from the keyboard", () => {
+    const shop = () => <FlightRecorder sandbox={sandbox({ id: "c1a0de5b", name: "claude-shop", status: "running", needsReview: false })} />;
+    const rows = () => within(screen.getByRole("list", { name: "What happened in claude-shop, newest first" })).getAllByRole("listitem");
+    const slider = () => screen.getByRole("slider", { name: "Moment in the record" });
+    const current = () => rows().find((r) => r.getAttribute("aria-current") === "true")?.textContent ?? null;
+
+    it("loads as many events as Settings says", async () => {
+      state.answers.sandbox_flight = () => record;
+      show(shop());
+      await screen.findByRole("slider", { name: "Moment in the record" });
+      expect(state.calls.find((c) => c.cmd === "sandbox_flight")?.args).toEqual({ id: "c1a0de5b", limit: 5_000 });
+    });
+
+    it("moves a playhead by event and by the step Settings sets, marks its row, and lets go with Escape", async () => {
+      state.answers.sandbox_flight = () => record;
+      show(shop());
+      expect((await screen.findByRole("slider")).getAttribute("aria-valuetext")).toMatch(/^Following the recorder/);
+      slider().focus();
+      await userEvent.keyboard("{End}");
+      expect(slider().getAttribute("aria-valuetext")).toContain("api.anthropic.com");
+      expect(current()).toContain("api.anthropic.com");
+      await userEvent.keyboard("{ArrowLeft}");
+      expect(current()).toContain(preset.install);
+      expect(screen.getByText(/^At /)).toBeTruthy();
+      // One second back from the install command, as flightStepSeconds says: the note is nearest.
+      await userEvent.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+      expect(current()).toContain("Started it");
+      await userEvent.keyboard("{Escape}");
+      expect(slider().getAttribute("aria-valuetext")).toMatch(/^Following the recorder/);
+      expect(current()).toBeNull();
+      expect(screen.getByRole("status").textContent).toBe("Following the recorder again.");
+    });
+
+    it("picks a stretch with Enter, lists only what's in it, and says so", async () => {
+      state.answers.sandbox_flight = () => record;
+      show(shop());
+      (await screen.findByRole("slider")).focus();
+      await userEvent.keyboard("{Home}{Enter}{ArrowRight}{Enter}");
+      expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining(preset.install), expect.stringContaining("Started it")]);
+      expect(slider().getAttribute("aria-valuetext")).toMatch(/to .*, 2 events$/);
+      expect(screen.getByRole("status").textContent).toMatch(/, 2 events$/);
+      await userEvent.click(screen.getByRole("radio", { name: "Network" }));
+      expect(screen.getByText("No events match in the time picked.")).toBeTruthy();
+    });
+
+    it("holds the list still while a moment is picked, and Jump to Live brings in what arrived", async () => {
+      state.answers.sandbox_flight = () => record;
+      show(shop());
+      (await screen.findByRole("slider")).focus();
+      await userEvent.keyboard("{End}");
+      await waitFor(() => expect(state.listeners.has("sandbox://flight")).toBe(true));
+      emit("sandbox://flight", { sandbox: "c1a0de5b", events: [{ kind: "egress", atMs: 9_000, host: "pypi.org", port: 443, method: "CONNECT", allowed: false, status: 403, bytes: 0, durationMs: 0 }] });
+      await waitFor(() => expect(screen.getByText(/2 requests, 1 refused/)).toBeTruthy());
+      expect(rows()).toHaveLength(3);
+      await userEvent.click(screen.getByRole("button", { name: "Jump to Live (1 new event)" }));
+      expect(rows()).toHaveLength(4);
+      expect(rows()[0].textContent).toContain("Refused pypi.org:443");
+      expect(screen.queryByRole("button", { name: /^Jump to Live/ })).toBeNull();
+    });
+
+    it("opens on a moment named in the address", async () => {
+      state.answers.sandbox_flight = () => record;
+      show(shop(), "/sandboxes/c1a0de5b?at=2000");
+      await screen.findByRole("slider");
+      expect(current()).toContain(preset.install);
+      await userEvent.click(screen.getByRole("button", { name: "Clear the time picked" }));
+      expect(current()).toBeNull();
+    });
   });
 });

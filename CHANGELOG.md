@@ -7,6 +7,15 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Extension details
 
 Selecting an extension in **Extensions** > **Marketplace** opens a page for it, with its publisher, exact pull count, newest version and last update, **Install** or **Open**, and **View on Docker Hub**. Its tabs show what the extension's image labels say, read from Docker Hub without pulling the image: screenshots, the publisher's long description, links, the Extensions SDK version, its source, the changelog and recent versions. The labels' HTML shows as plain text, and screenshots load from Docker's copies on `desktop.docker.com`.
+### Scrub through a sandbox's flight record
+
+A sandbox's flight recorder can now go back to any moment of a run, while the sandbox is still running ([#103](https://github.com/IEvangelist/quayside/issues/103)).
+
+- Press a point on the **Flight Recorder** tab's lanes to put a playhead on the nearest event and mark its row in the list. A refused request or a failed command opens as well. Drag across the lanes to list only the events in that stretch of time.
+- While something is picked, the lanes and list hold still and new events wait behind **Jump to Live**, which counts them. The address keeps what's picked, so going back returns to it.
+- From the keyboard, the lanes are a slider: the arrow keys move by event, Shift with them by a step of time, Home and End go to either end, Enter starts and ends a stretch, and Esc lets go. A screen reader reads the time and the event at the playhead.
+- Pointing at the lanes shows the time under the pointer and the CPU and memory then.
+- **Settings** > **Developer tools** > **Sandboxes** sets how large each record may grow (4 MB unless you change it, up to 1,024 MB), how many events the tab loads (2,000, up to 50,000) and how far Shift and an arrow move the playhead (30 seconds). An organization can set or lock them as `flightRecordMb`, `flightEventsShown` and `flightStepSeconds`.
 
 ### Other fixes
 
