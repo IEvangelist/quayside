@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Other fixes
+
+- The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+
 ## [0.13.0] - 2026-12-30
 
 Quayside 0.13.0 sorts Settings into groups you can move between, so you no longer scroll one page of 30 sections to find a switch. The six machine-translated languages leave Labs and are always in the language picker. Choices in Settings sit on one row again, the Aspire dashboard template pulls from its current repository, and Quayside's cluster on Podman starts again after it's stopped.

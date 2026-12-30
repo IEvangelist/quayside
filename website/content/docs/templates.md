@@ -81,7 +81,7 @@ A second launch of the same template is separate from the first. Another Postgre
 | Azure Service Bus emulator | `mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.1` with SQL Server | 5672, 5300 |
 | Azure Event Hubs emulator | `mcr.microsoft.com/azure-messaging/eventhubs-emulator:2.2.1` with Azurite | 5672, 5300 |
 | LocalStack | `localstack/localstack:2026.12.2` | 4566 |
-| Aspire dashboard | `mcr.microsoft.com/aspire/dashboard:13.6.5` | 18888, 4317, 4318 |
+| Aspire dashboard | `mcr.microsoft.com/aspire/dashboard:17.0.1` | 18888, 4317, 4318 |
 | Jaeger | `jaegertracing/jaeger:2.23.0` | 16686, 4317, 4318 |
 | Grafana OTEL-LGTM | `grafana/otel-lgtm:0.44.0` | 3000, 4317, 4318 |
 | PostgreSQL with pgAdmin | `postgres:18.7-alpine` and `dpage/pgadmin4:9.20.0` | 5432, 5050 |

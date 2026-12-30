@@ -1387,14 +1387,14 @@
       "icon": "dashboard",
       "summary": "OpenTelemetry dashboard",
       "description": "The Aspire dashboard on its own. Send any app's OpenTelemetry to it and read its logs, traces and metrics.",
-      "image": "mcr.microsoft.com/aspire/dashboard:13.6.5@sha256:e2b7cf9a4ead932de46c6fa2a289c7d6159cfcf06a51aa65f38253a8fae75407",
+      "image": "mcr.microsoft.com/aspire/dashboard:17.0.1@sha256:1a5bf5f466464c4e69e4a9c9de1051fd2e21f37376a66abde2625dc3d1170a6b",
       "platforms": [
         "linux/amd64",
         "linux/arm64"
       ],
       "size": {
-        "amd64": 68582769,
-        "arm64": 65667141
+        "amd64": 71811709,
+        "arm64": 68598578
       },
       "values": [
         {
