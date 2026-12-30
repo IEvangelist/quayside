@@ -15,7 +15,7 @@ Every change is tested at the layer closest to it, and every layer runs in CI. T
 | Smoke | `e2e/smoke.mjs` on the Windows release build, then again with every shipped Labs flag on. CI runs each pass in a job object (`e2e/in-job.ps1`), which ends whatever Quayside leaves running and stops a pass at 9 minutes | `pnpm tauri build --no-bundle`, then `node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe` (add `--features all` for the second run) | `smoke` |
 | Install | `e2e/install.mjs` with each installer on a clean runner: install, start, upgrade from the release before, uninstall | `gh workflow run install.yml --ref <branch>` | `install.yml`, weekly, by hand and after each release |
 | Benches | criterion (`src-tauri/benches/hot_paths.rs`) | `pnpm bench` | `perf`, for reading only |
-| App performance | `e2e/perf.mjs` on a release build | see [performance.md](performance.md#measuring) | By hand before landing background work |
+| App performance | `e2e/perf.mjs` on a release build | see [performance.md](performance.md#measuring) | `app-perf.yml`, by hand before landing background work |
 
 The demo (`demo/`) is the real UI with its backend replaced by fixtures in `demo/fixtures`. Flows, the accessibility audit, the budget tests and the docs screenshots all run on it, so a new command needs a fixture before any of them can reach the page that calls it.
 
@@ -245,3 +245,5 @@ node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --idle 60 --pages 
 ```
 
 `--features` sets `QUAYSIDE_FEATURES` for the app. Each run is kept in `perf.json` under its features (`none` without the flag), and the second run prints how each page changed against the first.
+
+A PC that's busy with other work skews these numbers, and running a second Quayside hands it to the one already open, so the same measurement also runs on GitHub's Windows runner: `gh workflow run app-perf.yml --ref <branch>`, with `-f features=<flag>` for one flag instead of all of them. It builds the release as the smoke job does, starts a Compose app of Windows containers on the runner's Docker (`e2e/perf-app`), measures with no flag and with the flags on, and puts both tables and the change between them in the job summary.

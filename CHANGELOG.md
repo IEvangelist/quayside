@@ -72,6 +72,7 @@ A fifth security review found these in what agents can run, Windows containers' 
 
 - Quayside reads 28 KB less JavaScript before its window first shows, so startup is 879 KB of its 900 KB budget. The Activity panel, the MCP confirmation dialog and the picture an empty search shows load once Quayside is idle, or the moment one is needed before then ([649a8f83](https://github.com/IEvangelist/quayside/commit/649a8f83)).
 - The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer ([341bfebf](https://github.com/IEvangelist/quayside/commit/341bfebf)).
+- The README and the website's front page show what 0.12.0 added: engines on other computers and the Engines page, sandboxes for coding agents, image updates, Kubernetes on every OS, Labs and managed settings. A docs page's links into Quayside now also open **Settings** > **WSL distros**, **Settings** > **Images** and **Diagnostics** > **Calls**.
 
 ## [0.12.0] - 2026-12-29
 

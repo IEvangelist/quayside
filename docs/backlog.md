@@ -59,11 +59,11 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Release engineering | [Publish to the MCP Registry](specs/w4-mcp-registry.md) |  | Done |
 | Security | [Security review 3 fixes](specs/sec-review-3.md) |  | Done |
 | Security | [Security review 4 fixes](specs/sec-review-4.md) |  | Done |
-| Security | [Security review 5 fixes](specs/sec-review-5.md) |  | Planned |
+| Security | [Security review 5 fixes](specs/sec-review-5.md) |  | Done |
 | Gaps | [The flight recorder through the engine's API](specs/sandbox-recorder-api.md) |  | Done |
 | Gaps | [Alert rules on every log](specs/log-alerts-everywhere.md) | `log-alerts` | Done |
 | Gaps | [Linux desktop integration](specs/linux-desktop.md) |  | Done |
-| Gaps | [Portability for remote engines and single containers](specs/portability-remote.md) |  | Planned |
+| Gaps | [Portability for remote engines and single containers](specs/portability-remote.md) |  | Done |
 | Gaps | [A remote engine's ports on this computer](specs/remote-ports.md) |  | Done |
 | Gaps | [Docker clients: their trace context and every pipe address](specs/docker-clients.md) |  | Done |
 | Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
@@ -71,7 +71,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Done |
 | Finishing | [Accessibility gaps from the conformance report](specs/a11y-gaps.md) |  | Planned |
 | Finishing | [Startup without what the first paint doesn't use](specs/startup-diet.md) |  | Done |
-| Finishing | [The final docs pass](specs/w5-docs-polish.md) |  | Planned |
+| Finishing | [The final docs pass](specs/w5-docs-polish.md) |  | Done |
 | Finishing | [Dialogs that fit their content and the window](specs/dialogs.md) |  | Planned |
 | Finishing | [Networks and volumes that say where they came from, and live tests that leave nothing behind](specs/leftovers.md) |  | Planned |
 | Finishing | [Filters for the Templates page](specs/templates-filters.md) |  | Planned |

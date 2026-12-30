@@ -6,19 +6,19 @@
 
 web
 
-Cross-platform Tauri 2 desktop app: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux. Platform-native window controls, tray and notifications; everything inside the window is shared web UI. Built and verified on Windows first; macOS and Linux ship as previews from the same code, not yet verified end to end against a live engine.
+Cross-platform Tauri 2 desktop app: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux. Platform-native window controls, tray and notifications; everything inside the window is shared web UI. Built and verified on Windows first; macOS and Linux ship as previews from the same code. Linux passes the live engine suite on GitHub's Ubuntu runner, and macOS hasn't run against a live engine yet.
 
 ## Users
 
-Developers on Windows, macOS and Linux who build, run and debug Linux containers as part of daily work: running a Compose stack for a service they're coding against, pulling and pruning images, reading logs when something fails, and checking what's eating memory. They're mid-task in an editor or terminal and switch to the app to answer a question fast, then leave. Teams that roll Quayside out to many machines are planned for too: managed settings, a registry allowlist and organization reporting are in the [strategic backlog](docs/backlog.md#strategic-backlog). *(Assumed: no accounts; organization features work through policy files and the organization's own collector.)*
+Developers on Windows, macOS and Linux who build, run and debug Linux containers as part of daily work: running a Compose stack for a service they're coding against, pulling and pruning images, reading logs when something fails, and checking what's eating memory. They're mid-task in an editor or terminal and switch to the app to answer a question fast, then leave. Teams that roll Quayside out to many machines get managed settings, a registry allowlist, offline bundles and organization reporting. *(Assumed: no accounts; organization features work through policy files and the organization's own collector.)*
 
 ## Product Purpose
 
-A cross-platform Docker Desktop replacement that runs Linux containers on the user's choice of engine: WSL Containers (`wslc`, Windows), Docker Engine (without Docker Desktop) or Podman. Success means a developer can see what's running, act on it, and diagnose failures without opening a terminal, and always knows which engine they're using and what it can and can't do.
+A cross-platform Docker Desktop replacement that runs Linux containers on the user's choice of engine: WSL Containers (`wslc`, Windows), Docker Engine (without Docker Desktop), Podman or Apple's containers, on this computer, or Docker Engine or Podman on another computer over SSH. Success means a developer can see what's running, act on it, and diagnose failures without opening a terminal, and always knows which engine they're using and what it can and can't do.
 
 ## Positioning
 
-Engine-honest: one app over two engines, choosing explicitly and never switching silently. Each feature states whether the active engine supports it, and why not when it doesn't. Built on Microsoft's in-box WSL Containers, with no proprietary daemon or account required.
+Engine-honest: one app over every engine you have, choosing explicitly and never switching silently. Each feature states whether the active engine supports it, and why not when it doesn't. Built on Microsoft's in-box WSL Containers, with no proprietary daemon or account required.
 
 ## Operating Context
 
@@ -29,12 +29,12 @@ Engine-honest: one app over two engines, choosing explicitly and never switching
 
 ## Capabilities and Constraints
 
-- Engines: WSL Containers 2.9.3+ (verified on 3.1.0), Docker Engine 24+ through a Windows `docker` CLI or `docker` inside a running WSL distro, and Podman 5.0+. The Docker and Podman adapters are unit-tested but not yet verified on hardware.
+- Engines: WSL Containers 2.9.3+ (verified on 3.1.0), Docker Engine 24+ through a Windows `docker` CLI or `docker` inside a running WSL distro, and Podman 5.0+, each verified with the live engine suite ([docs/compatibility.md](docs/compatibility.md)). Apple's containers on a Mac and Docker's Windows engine (in Labs) are previews.
 - Verified on WSLc: container list, start, stop, restart, kill and remove; logs (follow); stats snapshots; inspect; events stream; images, volumes and networks (list, create, remove, prune); pull with per-layer phases; named volumes; Windows bind mounts; localhost port publishing; request traces from inside a container's network namespace (embedded DNS at 127.0.0.11).
 - WSLc limitations: no pause/unpause; `exec -d` blocks; pull reports layer phases but not byte counts; no Docker API of its own (Quayside serves one; see docs/compatibility.md#docker-api).
 - Terminology: "engine" (WSL Containers, Podman), "container", "image", "volume", "network", "Compose project", "machine" (Podman only).
 - Undecided: final product name ("Quayside" is a working name).
-- Planned (see the [strategic backlog](docs/backlog.md#strategic-backlog)): managed settings and organization controls, and Quayside's own extension API beside Docker Desktop's extensions.
+- Shipped from the [strategic backlog](docs/backlog.md#strategic-backlog) in 0.12.0: managed settings and organization controls, and Quayside's own extension API (in Labs) beside Docker Desktop's extensions.
 
 ## Brand Commitments
 
