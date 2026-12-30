@@ -16,19 +16,6 @@ export interface FitSizes {
   groupGap: number;
 }
 
-/** How tall the groups stand with `shown[i]` pages of group i in view. */
-function heightOf(groups: FitGroup[], shown: number[], sizes: FitSizes) {
-  let height = 0;
-  let drawn = 0;
-  shown.forEach((count, i) => {
-    // A group whose pages all moved into More leaves with them; a folded group keeps its heading.
-    if (count === 0 && groups[i].pages.length > 0) return;
-    height += sizes.heading + sizes.headingGap + count * sizes.page;
-    drawn++;
-  });
-  return height + Math.max(0, drawn - 1) * sizes.groupGap;
-}
-
 /**
  * The pages that move into More when `room` pixels can't hold them all. Every group keeps its
  * heading and first two pages in view (one, when two each don't fit), so a short window still shows
@@ -36,18 +23,16 @@ function heightOf(groups: FitGroup[], shown: number[], sizes: FitSizes) {
  */
 export function overflowPages(groups: FitGroup[], sizes: FitSizes, room: number): string[] {
   const all = groups.map((g) => g.pages.length);
-  if (heightOf(groups, all, sizes) <= room) return [];
+  // A group whose pages all moved into More leaves with them; a folded group keeps its heading.
+  const fits = (shown: number[]) =>
+    shown.reduce((height, count, i) => (count || !all[i] ? height + sizes.heading + sizes.headingGap + count * sizes.page + sizes.groupGap : height), -sizes.groupGap) <= room;
+  if (fits(all)) return [];
   for (const keep of [2, 1, 0]) {
-    const shown = groups.map((g) => Math.min(keep, g.pages.length));
-    if (keep > 0 && heightOf(groups, shown, sizes) > room) continue;
-    fill: for (let i = 0; i < groups.length; i++) {
-      while (shown[i] < groups[i].pages.length) {
-        shown[i]++;
-        if (heightOf(groups, shown, sizes) > room) {
-          shown[i]--;
-          break fill;
-        }
-      }
+    const shown = all.map((n) => Math.min(keep, n));
+    if (keep && !fits(shown)) continue;
+    for (let i = 0; i < shown.length; i++) {
+      while (shown[i] < all[i] && fits(shown.map((n, j) => (j === i ? n + 1 : n)))) shown[i]++;
+      if (shown[i] < all[i]) break;
     }
     return groups.flatMap((g, i) => g.pages.slice(shown[i]));
   }
