@@ -21,6 +21,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+// The Windows host and the tests use all of these; other systems build the module without running it.
+#[cfg_attr(not(windows), allow(unused_imports))]
 pub use quayside_wsl_relay::mux::{Frame, HELLO, MAX_PAYLOAD, encode, status};
 use quayside_wsl_relay::mux::{Reader as Frames, Start};
 
