@@ -16,6 +16,8 @@ node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --idle 60 --out pe
 - **Memory:** working set of the same process tree, and the page's JS heap.
 - **Startup:** time to a debuggable window and to the first rows of data.
 
+`gh workflow run app-perf.yml --ref <branch>` measures the same way on GitHub's Windows runner, with no Labs flag and then with every flag on ([testing.md](testing.md#features-with-background-work)).
+
 ## Baseline: 0.1.1
 
 Release build, WSL Containers 3.1.0, six running containers (a five-service Compose app and the Aspire dashboard), 60 s idle per page, Windows 11 on x64.
@@ -64,6 +66,31 @@ What changed:
 - **Pages load on demand.** Everything but Containers is a separate chunk, preloaded once the app is idle, and Markdown rendering loads only when release notes are shown.
 - **Stats render once per sample.** The stats hook no longer re-renders its page when a fetch starts or ends, and its lookups stay stable between samples.
 - **Build logs stream.** A running build's log is sent as the build writes it, over a Channel (`build_log_follow`), batched every 100 ms, instead of being read every second; a viewer that falls behind rereads the file from where it was, and a finished build's log is read once from where the viewer left off. The viewer keeps a bounded tail.
+
+## Labs flags on and off, on GitHub's Windows runner
+
+Measured on 2026-12-30 by `app-perf.yml` ([run 52669568670](https://github.com/IEvangelist/quayside/actions/runs/52669568670)): a release build on GitHub's `windows-2025-vs2026` runner image (Windows Server 2025, build 26100), with the runner's Docker Engine running five Nano Server ltsc2025 containers as a Compose app, each writing a line a second, and 60 s on each page. The first run has no Labs flag; the second turns on every shipped flag with `QUAYSIDE_FEATURES=all`. A short launch before both chose Docker Engine on the Welcome page, so both start the way a returning user's Quayside does.
+
+Startup: window ready in 0.4 s and first data in 2.5 s, in both runs.
+
+| Page | CLI/min | CPU % | Memory MB | JS heap MB | Calls per minute | Every flag on: CLI/min, CPU %, MB |
+|---|---|---|---|---|---|---|
+| Containers | 15 | 3.9 | 565 | 21 | stats 11, list 4 | 15, 3.6, 568 |
+| Apps | 7 | 1.0 | 504 | 18 | list 7 | 7, 0.7, 508 |
+| Images | 6 | 0.6 | 406 | 23 | list 4, `wsl` 2 | 6, 0.5, 413 |
+| Networks | 4 | 0.4 | 332 | 16 | list 4 | 4, 0.4, 321 |
+| Security | 4 | 1.2 | 334 | 18 | list 4 | 4, 0.5, 330 |
+| Settings | 6 | 1.1 | 383 | 28 | list 4, `wsl` 2 | 6, 1.3, 382 |
+| Logs | 4 | 2.0 | 417 | 22 | list 4 | 4, 2.4, 419 |
+| Stats | 17 | 0.7 | 362 | 27 | stats 12, list 5 | 17, 0.6, 368 |
+
+What it shows:
+
+- With every Labs flag on, each page starts the same engine commands as with none, and its CPU and memory stay within 0.7 points and 11 MB of the run without flags.
+- Each page stays inside the polling budget: 4 to 7 engine commands a minute besides stats, and stats once every 5 seconds on Containers and Stats.
+- Following shop-api-1's line a second on its Logs tab takes 2.0 to 2.4% of a core, most of it the window's own work: about a second of it a minute.
+
+The runner can't run WSL Containers or a Linux engine, so these numbers come from Docker's Windows engine; the baselines above are WSL Containers on a PC.
 
 ## Responsiveness: overlays and the command palette
 

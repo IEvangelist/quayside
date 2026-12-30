@@ -27,7 +27,7 @@ The window, the [Docker API endpoint](/docs/docker-api) and the [MCP server](/do
 ## Getting started
 
 1. [Install Quayside](/docs/install). On Windows the setup installs per user with no admin prompt; macOS and Linux have a DMG, an AppImage and packages.
-2. [Choose an engine](/docs/engines). Quayside finds the engines you have and picks one that's ready.
+2. [Choose an engine](/docs/engines). Quayside finds the engines you have, uses the one that's ready, and asks you to choose when several are.
 3. Open [Containers](/docs/containers), or press <kbd>Ctrl</kbd> <kbd>K</kbd> to reach any action from the keyboard.
 
 > [!NOTE]

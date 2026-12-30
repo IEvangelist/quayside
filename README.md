@@ -32,7 +32,7 @@ Where your containers come ashore. A fast, good-looking desktop app for running 
 
 You want to run a few containers. You don't want a licence conversation, a background VM you didn't ask for, or a dashboard that hides what the engine is actually doing.
 
-Quayside is a small native app (Tauri and Rust under a React UI) that sits on top of the engine you already have. It finds WSL Containers, Docker Engine, Podman or Apple's containers, picks the one that's ready, and tells you plainly what each one can and can't do. It never switches engines behind your back.
+Quayside is a small native app (Tauri and Rust under a React UI) that sits on top of the engine you already have. It finds WSL Containers, Docker Engine, Podman or Apple's containers, uses the one that's ready or asks which when several are, and tells you plainly what each one can and can't do. It never switches engines behind your back.
 
 - Native and light: a desktop app with each OS's own window controls, tray and notifications.
 - Engine-honest: every feature says whether your engine supports it, and why not when it doesn't. The [compatibility matrix](docs/compatibility.md) marks a workflow verified only once it has passed on a real engine.
@@ -121,7 +121,7 @@ Quayside notices problems on its own: restart loops, memory that keeps growing, 
   <img src="docs/images/ai-light.png" alt="The AI page, ready with GitHub Copilot: Ask Quayside with suggested questions, then Insights listing what needs attention, each with Explain or Fix with AI">
 </picture>
 
-Your own agent can use Quayside too: GitHub Copilot, Claude or any MCP agent reads your containers, apps and findings through Quayside's MCP server, and acts on them only after you allow it in Quayside ([details](docs/ai.md#the-mcp-server)). The server is off until you turn it on, and it's listed in the [MCP Registry](https://registry.modelcontextprotocol.io). With the **MCP gateway** on in Labs, the agent also reaches other publishers' MCP servers through Quayside, each running in a sandbox of its own, with every tool off, asking you first or allowed.
+Your own agent can use Quayside too: GitHub Copilot, Claude or any MCP agent reads your containers, apps and findings through Quayside's MCP server, and acts on them only after you allow it in Quayside ([details](docs/ai.md#the-mcp-server)). The server is off until you turn it on, and it's listed in the [MCP Registry](https://registry.modelcontextprotocol.io). With the **MCP gateway** on in Labs, the agent also reaches other publishers' MCP servers through Quayside, which runs each local one in a sandbox of its own, with every tool off, asking you first or allowed.
 
 ## Sandboxes for coding agents
 
@@ -178,7 +178,7 @@ Features that change your system, need administrator rights, open a listener or 
 
 ## For organizations
 
-Managed settings lock or preset any setting and Labs feature, deployed with Group Policy, Intune, a macOS configuration profile, a file on Linux or the MSI. A policy can limit the registries people pull from, require signed images, choose the AI providers, set the proxy, certificates and registry mirrors, and send Quayside's own downloads through an internal mirror. An [offline bundle](https://ievangelist.github.io/quayside/docs/offline) carries Quayside's tools, the scanners and their databases to a computer without internet, and with **Organization reporting** on, each install sends a summary to the organization's own collector. See [Managed settings](https://ievangelist.github.io/quayside/docs/managed-settings).
+Managed settings lock or preset any setting and Labs feature, deployed with Group Policy, Intune, a macOS configuration profile, a file on Linux or the MSI. A policy can limit the registries people pull from and the AI providers they can choose, require signed images, set the proxy, certificates and registry mirrors, and send Quayside's own downloads through an internal mirror. An [offline bundle](https://ievangelist.github.io/quayside/docs/offline) carries Quayside's tools, the scanners and their databases to a computer without internet, and with **Organization reporting** on, each install sends a summary to the organization's own collector. See [Managed settings](https://ievangelist.github.io/quayside/docs/managed-settings).
 
 ## And the rest
 
