@@ -20,6 +20,9 @@ export const flows = [
     title: "Open the Marketplace for the first time: the catalog's figures show at once, exact counts fill in without moving the cards, and Most Pulled orders by them",
     route: MARKETPLACE,
     scenario: "marketplace-pulls-first-visit",
+    // The rounded figures show until the first batch of exact counts, 1.2 s in at the usual pace: slow
+    // enough here that a busy runner finishes the checks before it.
+    query: { pace: 3 },
     steps: [
       { waitFor: card("Disk Usage") },
       { expect: card("Disk Usage"), text: "100K+ pulls" },
@@ -29,12 +32,12 @@ export const flows = [
       first("Disk Usage", 1),
       { expectIpc: { cmd: "extensions_pull_counts", args: { images: (images) => images.length === 9 && images[0] === "aquasec/trivy-docker-extension" } } },
       { shot: "rounded" },
-      { expect: { css: "[aria-label='Disk Usage'] .extension-pulls[data-exact]" }, text: "2.5M pulls", timeout: 8000 },
+      { expect: { css: "[aria-label='Disk Usage'] .extension-pulls[data-exact]" }, text: "2.5M pulls", timeout: 15000 },
       { expect: { css: "[aria-label='Disk Usage'] .visually-hidden" }, text: "2,482,628 pulls", state: "attached" },
       first("Aqua Trivy"),
       { hover: { css: "[aria-label='Disk Usage'] .extension-pulls" } },
       { expect: { role: "tooltip" }, text: "2,482,628 pulls" },
-      { expect: { text: "Reading exact pull counts" }, count: 0, timeout: 8000 },
+      { expect: { text: "Reading exact pull counts" }, count: 0, timeout: 15000 },
       { expect: card("Redis Insight"), text: "10K+ pulls" },
       { shot: "exact" },
       // The exact counts would order the cards differently, so Sort Again offers it.

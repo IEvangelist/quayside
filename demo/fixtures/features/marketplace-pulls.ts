@@ -10,6 +10,7 @@ import type { CatalogEntry } from "../../../src/lib/extensions";
 import type { PullCount, PullsSummary } from "../../../src/lib/marketplacePulls";
 import { catalog } from "../extensions";
 import { sender, timeline, type Handler } from "../plumbing";
+import { pace } from "../params";
 import { scenario } from "../world";
 
 const id = "marketplace-pulls";
@@ -49,7 +50,8 @@ export const handlers: Record<string, Handler> = {
     if (is("first-visit")) {
       // Three at a time, as Docker Hub answers a few requests at once.
       const batches = Array.from({ length: Math.ceil(images.length / 3) }, (_, i) => images.slice(i * 3, i * 3 + 3));
-      return timeline(a.jobId, 1200, [...batches.map((batch) => () => send(batch.map(answer)))], () => summary({ read: images.length, elapsedMs: 1200 * batches.length }));
+      const gap = 1200 * pace;
+      return timeline(a.jobId, gap, [...batches.map((batch) => () => send(batch.map(answer)))], () => summary({ read: images.length, elapsedMs: gap * batches.length }));
     }
     return timeline(a.jobId, 120, [() => send(images.map(answer))], () => summary({ cached: images.length, elapsedMs: 4 }));
   },
