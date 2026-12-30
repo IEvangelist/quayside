@@ -11,6 +11,7 @@ import { useNavigate } from "react-router";
 import { useActivity } from "../../lib/activity";
 import { api, toEngineError } from "../../lib/api";
 import { useEngine } from "../../lib/engine";
+import { focusIfStill } from "../../lib/focus";
 import { formatBytes } from "../../lib/format";
 import { useT, type Translate } from "../../lib/i18n";
 import { formatLocale } from "../../lib/locale";
@@ -165,10 +166,9 @@ export function RunView({ run, actions, onClose, onHide }: { run: MachineRun; ac
   // has moved on to something else meanwhile.
   useEffect(() => {
     const el = root.current;
-    const active = document.activeElement;
-    if (!el || (active && active !== document.body && !el.closest(".modal, .page")?.contains(active))) return;
+    if (!el) return;
     const target = done ? el.querySelector<HTMLElement>(".banner-actions button") : el.querySelector<HTMLElement>(".machine-run-cancel");
-    target?.focus();
+    focusIfStill(target, { within: [el.closest(".modal, .page")] });
   }, [done]);
   return (
     <div className="trace-result machine-run" ref={root}>

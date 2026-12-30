@@ -113,10 +113,10 @@ function Command({ label, command, lang = "shellscript" }: { label?: string; com
     <div className="deploy-cmd">
       {label && <span className="deploy-cmd-label">{label}</span>}
       {html.data ? (
-        // Shiki escapes the code; the markup is its own spans.
-        <span className="deploy-code mono" translate="no" dangerouslySetInnerHTML={{ __html: html.data }} />
+        // Shiki escapes the code; the markup is its own spans. The scroller takes focus, so keys scroll a long command.
+        <span className="deploy-code mono" translate="no" tabIndex={0} dangerouslySetInnerHTML={{ __html: html.data }} />
       ) : (
-        <code className="deploy-code mono" translate="no">
+        <code className="deploy-code mono" translate="no" tabIndex={0}>
           {command}
         </code>
       )}

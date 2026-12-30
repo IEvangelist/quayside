@@ -60,6 +60,8 @@ function shortcutsMd(shortcutList, groups) {
   return [
     "Press ? anywhere in Quayside to see the shortcuts for where you are.",
     "",
+    "While you type in a terminal, shortcuts that use Ctrl or Alt go to the shell: Ctrl + K deletes to the end of the line there instead of opening the command palette. F6 moves focus out of the terminal, and the shortcuts work again. On macOS, shortcuts with Command work in a terminal too.",
+    "",
     "## Everywhere",
     "",
     table(shortcutList),

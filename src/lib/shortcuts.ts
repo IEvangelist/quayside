@@ -158,6 +158,9 @@ function matchShortcut(event: KeyboardEvent, singleKeys: boolean): ShortcutId | 
   const ctrl = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();
   if (event.key === "F5" && !ctrl) return "refresh";
+  // In a terminal, Ctrl and Alt chords are the shell's: Ctrl+K kills the line, Ctrl+B is tmux's prefix
+  // and Ctrl+I is Tab. F6 leaves the terminal for the app's shortcuts; macOS's Command chords stay the app's.
+  if ((event.ctrlKey || event.altKey) && (event.target as Element | null)?.closest?.(".xterm")) return null;
   if (singleKeys && event.key === "?" && !ctrl && !event.altKey && !isTyping(event.target)) return "help";
   if (event.altKey && !ctrl && !event.shiftKey && event.key === "ArrowLeft") return "back";
   if (event.altKey && !ctrl && !event.shiftKey && event.key === "ArrowRight") return "forward";

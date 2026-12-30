@@ -489,7 +489,6 @@ textarea {
 /* The rail never folds, and clipping there would cut off its hover labels. */
 :root[data-sidebar="full"] .nav-fold-clip {
   overflow: clip;
-  overflow-clip-margin: calc(2 * var(--ring));
 }
 
 .nav-fold-inner {
@@ -645,6 +644,11 @@ textarea {
   color: var(--accent);
 }
 
+/* Each page link sits in its fold's clip, which would cut off a ring drawn outside it, so the ring is drawn inside. */
+.nav-link:is(:focus-visible, [data-focus-visible]) {
+  outline-offset: calc(-1 * var(--ring));
+}
+
 .nav-icon {
   flex: none;
 }
@@ -711,11 +715,6 @@ textarea {
 .nav-toggle[data-hovered] {
   background: var(--surface-hover);
   color: var(--ink);
-}
-
-.nav-toggle[data-focus-visible] {
-  outline: var(--ring) solid var(--focus);
-  outline-offset: calc(-1 * var(--ring));
 }
 
 :root[data-sidebar="rail"] {

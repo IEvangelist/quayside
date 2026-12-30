@@ -793,7 +793,7 @@ function FilePanel({ file, review, watch, service }: { file: Draft; review: Revi
           </div>
         </>
       ) : (
-        <div className="cz-code">
+        <div className="cz-code" tabIndex={0} role="region" aria-label={file.name}>
           <CodeView text={file.text.replace(/\n$/, "")} lang={/\.ya?ml$/.test(file.name) ? "yaml" : undefined} />
         </div>
       )}

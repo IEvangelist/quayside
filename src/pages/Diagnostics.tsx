@@ -37,6 +37,7 @@ import { osName } from "../lib/platform";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useFeature } from "../lib/features";
+import { focusIfStill } from "../lib/focus";
 import { T, useT, type Translate } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import { removeKeys } from "../lib/storage";
@@ -467,14 +468,19 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
 
   useEffect(() => {
     if (!focused) return;
+    // Focus goes to the row unless the person moves it meanwhile. Where it is a frame from now counts,
+    // once a closing popover such as the recent log has handed it back.
+    let from: Element | null = null;
+    const frame = requestAnimationFrame(() => (from = document.activeElement));
     // Wait for the tab to render so the row doesn't scroll back out of view.
     const scroll = window.setTimeout(() => {
       const row = document.getElementById(`call-row-${focused}`);
       row?.scrollIntoView({ block: "center" });
-      row?.querySelector<HTMLButtonElement>(".diag-toggle")?.focus({ preventScroll: true });
+      focusIfStill(row?.querySelector<HTMLButtonElement>(".diag-toggle"), { from }, { preventScroll: true });
     }, 300);
     const fade = window.setTimeout(() => setFocused(null), 2500);
     return () => {
+      cancelAnimationFrame(frame);
       window.clearTimeout(scroll);
       window.clearTimeout(fade);
     };

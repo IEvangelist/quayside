@@ -4,10 +4,11 @@
 //
 // Usage: pnpm demo:build && pnpm a11y:demo [-- --url http://127.0.0.1:4600/] [--only ai,layers]
 //        [--modes light,dark,forced,reduced,text200,narrow,pseudo] [--shots <dir>] [--tabs 30] [--json <file>]
-//        [--workers <n>]
+//        [--workers <n>] [--self-test]
 // Without --url it serves dist-demo itself. CHROME_PATH overrides the browser; otherwise Edge (or Chrome).
 // Each route loads in a browser context of its own, and --workers of them run at once (one fewer than
-// the CPUs, at most 3).
+// the CPUs, at most 3). Before a mode that walks Tab stops, the focus check proves itself on the pages
+// in e2e/a11y-selftest.mjs; --self-test does only that, without the demo.
 // Exits 1 when anything fails; --report-only always exits 0.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
@@ -31,6 +32,13 @@ const jsonOut = flag("json") ?? join(repo, "e2e", "_a11y", "report.json");
 const reportOnly = argv.includes("--report-only");
 const workers = Math.max(1, Number(flag("workers") ?? Math.min(3, Math.max(1, cpus().length - 1))));
 for (const m of modes) if (!ALL_MODES.includes(m)) throw new Error(`Unknown mode "${m}"; use ${ALL_MODES.join(", ")}`);
+
+if (argv.includes("--self-test")) {
+  const browser = await launchBrowser();
+  const wrong = await focusSelfTest(browser);
+  await browser.close();
+  process.exit(wrong ? 1 : 0);
+}
 
 // ───────────── Server ─────────────
 
@@ -562,11 +570,16 @@ function inPageAudit(checks) {
   return issues;
 }
 
-/** Runs in the page on the focused element: whether focus shows, and isn't hidden. */
+/**
+ * Runs in the page on the focused element: whether focus shows, and isn't hidden. A ring counts as
+ * showing when at least two of its sides do once every ancestor that clips its overflow, and the
+ * window, have cut it; `cutBy` names the ancestor that cut off a ring that would otherwise show.
+ */
 function inPageFocus(forced) {
   const el = document.activeElement;
   if (!el || el === document.body || el === document.documentElement) return { skip: true };
-  const css = (e) => getComputedStyle(e);
+  const css = (e, pseudo) => getComputedStyle(e, pseudo);
+  const px = (v) => parseFloat(v) || 0;
   const label = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ").slice(0, 50);
   const path = (e) => {
     const parts = [];
@@ -578,21 +591,108 @@ function inPageFocus(forced) {
   };
   // Terminals and editors capture Tab; the check moves on.
   if (el.closest(".xterm")) return { skip: true, trap: true };
-  const shows = (e) => {
+  /**
+   * The rings a focus indicator on `e` draws, as distances out from its border box: an outline 2px
+   * wide and 2px out is { from: 2, to: 4 }, and one drawn inside is { from: -2, to: 0 }.
+   */
+  const rings = (e) => {
     const s = css(e);
-    if (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) return true;
-    if (!forced && s.boxShadow !== "none") return true;
-    for (const pseudo of ["::before", "::after"]) {
-      const p = getComputedStyle(e, pseudo);
-      if (p.content !== "none" && ((p.outlineStyle !== "none" && parseFloat(p.outlineWidth) > 0) || (!forced && p.boxShadow !== "none") || (parseFloat(p.borderTopWidth) > 0 && p.borderTopStyle !== "none"))) return true;
+    const found = [];
+    if (s.outlineStyle !== "none" && px(s.outlineWidth) > 0) found.push({ from: px(s.outlineOffset), to: px(s.outlineOffset) + px(s.outlineWidth) });
+    if (!forced && s.boxShadow !== "none") {
+      // Shadows are split at commas outside a color's parentheses; each reaches its spread and blur.
+      for (const shadow of s.boxShadow.split(/,(?![^(]*\))/)) {
+        const [, , blur = 0, spread = 0] = (shadow.replace(/[a-z-]+\([^)]*\)/gi, "").match(/-?[\d.]+px/g) ?? []).map(parseFloat);
+        const reach = Math.max(1, spread + blur);
+        found.push(/\binset\b/.test(shadow) ? { from: -reach, to: 0 } : { from: 0, to: reach });
+      }
     }
-    return false;
+    for (const pseudo of ["::before", "::after"]) {
+      const p = css(e, pseudo);
+      if (p.content === "none") continue;
+      const width = Math.max(p.outlineStyle !== "none" ? px(p.outlineWidth) : 0, p.borderTopStyle !== "none" ? px(p.borderTopWidth) : 0, !forced && p.boxShadow !== "none" ? 1 : 0);
+      // A pseudo-element's box can't be measured, so its ring is taken as drawn just inside `e`.
+      if (width > 0) found.push({ from: -width, to: 0 });
+    }
+    return found;
+  };
+  /**
+   * What cuts off `e`'s painting: each ancestor whose overflow isn't visible, or that contains paint,
+   * along its chain of containing blocks (an absolutely positioned box escapes the ones in between),
+   * then the window. Innermost first.
+   */
+  const clipsOf = (e) => {
+    const clips = [];
+    let position = css(e).position;
+    for (let a = e.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const s = css(a);
+      const contains = s.transform !== "none" || s.filter !== "none" || s.perspective !== "none" || /paint|layout|strict|content/.test(s.contain);
+      if ((position === "fixed" && !contains) || (position === "absolute" && s.position === "static" && !contains)) continue;
+      position = s.position;
+      const paint = /paint|strict|content/.test(s.contain);
+      const x = s.overflowX !== "visible" || paint;
+      const y = s.overflowY !== "visible" || paint;
+      if (!x && !y) continue;
+      const r = a.getBoundingClientRect();
+      const box = { left: r.left + a.clientLeft, top: r.top + a.clientTop, right: r.left + a.clientLeft + a.clientWidth, bottom: r.top + a.clientTop + a.clientHeight };
+      // overflow: clip both ways, or paint containment, paints past the box by overflow-clip-margin,
+      // which a scroller ignores. Its value is the computed one: Chromium drops a calc() there.
+      if (!/auto|scroll|hidden/.test(`${s.overflowX} ${s.overflowY}`) && (paint || (s.overflowX === "clip" && s.overflowY === "clip"))) {
+        const value = s.overflowClipMargin;
+        const margin = px(value.match(/-?[\d.]+px/)?.[0]);
+        const [l, t, rt, b] = /border-box/.test(value)
+          ? [-px(s.borderLeftWidth), -px(s.borderTopWidth), -px(s.borderRightWidth), -px(s.borderBottomWidth)]
+          : /content-box/.test(value)
+            ? [px(s.paddingLeft), px(s.paddingTop), px(s.paddingRight), px(s.paddingBottom)]
+            : [0, 0, 0, 0];
+        Object.assign(box, { left: box.left + l - margin, top: box.top + t - margin, right: box.right - rt + margin, bottom: box.bottom - b + margin });
+      }
+      clips.push({ el: a, left: x ? box.left : -Infinity, top: y ? box.top : -Infinity, right: x ? box.right : Infinity, bottom: y ? box.bottom : Infinity });
+    }
+    clips.push({ el: null, left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+    return clips;
+  };
+  const span = (a, b, lo, hi) => Math.max(0, Math.min(b, hi) - Math.max(a, lo));
+  /** How many of a ring's four sides `clip` leaves showing for at least half their length. */
+  const sidesShown = (r, ring, clip) => {
+    const out = { left: r.left - ring.to, top: r.top - ring.to, right: r.right + ring.to, bottom: r.bottom + ring.to };
+    const inner = { left: r.left - ring.from, top: r.top - ring.from, right: r.right + ring.from, bottom: r.bottom + ring.from };
+    const thick = Math.min(1, ring.to - ring.from) - 0.25;
+    const across = span(out.left, out.right, clip.left, clip.right) >= (out.right - out.left) / 2;
+    const down = span(out.top, out.bottom, clip.top, clip.bottom) >= (out.bottom - out.top) / 2;
+    return [
+      across && span(out.top, inner.top, clip.top, clip.bottom) >= thick,
+      across && span(inner.bottom, out.bottom, clip.top, clip.bottom) >= thick,
+      down && span(out.left, inner.left, clip.left, clip.right) >= thick,
+      down && span(inner.right, out.right, clip.left, clip.right) >= thick,
+    ].filter(Boolean).length;
   };
   // React Aria focuses hidden inputs and rows; the ring is on the control around them.
   const candidates = [el];
   for (let a = el.parentElement, n = 0; a && n < 3; a = a.parentElement, n++) if (a.matches("[data-focus-visible], [data-focus-within], label, .switch, .checkbox, .radio-chip")) candidates.push(a);
   for (const c of el.querySelectorAll(":scope > *")) candidates.push(c);
-  const visible = candidates.some(shows);
+  let visible = false;
+  let cutBy = null;
+  for (const c of candidates) {
+    const found = rings(c);
+    if (!found.length) continue;
+    const r = c.getBoundingClientRect();
+    const clips = clipsOf(c);
+    const cut = clips.reduce((a, k) => ({ left: Math.max(a.left, k.left), top: Math.max(a.top, k.top), right: Math.min(a.right, k.right), bottom: Math.min(a.bottom, k.bottom) }), { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity });
+    // A control mostly scrolled out of view is the obscured check's to report, not its ring's.
+    const area = r.width * r.height;
+    if (area > 0 && span(r.left, r.right, cut.left, cut.right) * span(r.top, r.bottom, cut.top, cut.bottom) < area / 2) {
+      visible = true;
+      break;
+    }
+    if (found.some((ring) => sidesShown(r, ring, cut) >= 2)) {
+      visible = true;
+      break;
+    }
+    const ring = found.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a));
+    const by = clips.find((k) => sidesShown(r, ring, k) < 2) ?? clips.find((k) => sidesShown(r, ring, k) < 4);
+    cutBy ??= by ? (by.el ? path(by.el) : "the window") : "the ancestors that clip it";
+  }
   // 2.4.11: the focused element is at least partly in view and not covered by something sticky.
   const r = el.getBoundingClientRect();
   const big = r.width > 2 && r.height > 2;
@@ -608,7 +708,32 @@ function inPageFocus(forced) {
     const hit = document.elementFromPoint(x, y);
     return !!hit && (probe.contains(hit) || hit.contains(probe) || el.contains(hit) || hit === el);
   });
-  return { skip: false, target: path(el), label, visible, unobscured };
+  return { skip: false, target: path(el), label, visible, cutBy: visible ? null : cutBy, unobscured };
+}
+
+/**
+ * Runs the focus check on each page in e2e/a11y-selftest.mjs and returns how many it judged wrong,
+ * after printing them.
+ */
+async function focusSelfTest(browser) {
+  const { FOCUS_STYLE, focusCases } = await import(pathToFileURL(join(repo, "e2e", "a11y-selftest.mjs")).href);
+  const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+  const wrong = [];
+  try {
+    for (const c of focusCases) {
+      await page.setContent(`<!doctype html><html lang="en"><head><style>${FOCUS_STYLE}</style></head><body>${c.html}</body></html>`);
+      await page.keyboard.press("Tab");
+      const f = await page.evaluate(inPageFocus, false);
+      if (f.skip) wrong.push(`${c.id}: nothing took focus`);
+      else if (f.visible !== c.visible) wrong.push(`${c.id}: the ring should ${c.visible ? "" : "not "}count as showing, but it does${f.visible ? "" : "n't"}${f.cutBy ? `, cut off by ${f.cutBy}` : ""}`);
+      else if (!c.visible && (c.cutBy ? !c.cutBy.test(f.cutBy ?? "") : f.cutBy)) wrong.push(`${c.id}: should name ${c.cutBy ?? "nothing"} as cutting the ring off, but names ${f.cutBy ?? "nothing"}`);
+    }
+  } finally {
+    await page.close();
+  }
+  for (const w of wrong) console.error(`Focus check self-test: ${w}`);
+  console.log(wrong.length ? `Focus check self-test: judged ${wrong.length} of ${focusCases.length} pages wrong.` : `Focus check self-test: judged all ${focusCases.length} pages right.`);
+  return wrong.length;
 }
 
 // ───────────── Run ─────────────
@@ -710,6 +835,12 @@ async function runSteps(page, steps = [], pseudo = false) {
 }
 
 const browser = await launchBrowser();
+// A focus check that misses what it should would pass every route, so it proves itself first.
+if (modes.some((m) => MODE[m].checks.includes("focus")) && (await focusSelfTest(browser))) {
+  await browser.close();
+  await server?.close();
+  process.exit(1);
+}
 const results = [];
 const probes = {};
 const started = Date.now();
@@ -825,7 +956,7 @@ async function auditPage(page, r, modeName, mode, report) {
       const key = `${f.target}|${f.label}`;
       if (seen.has(key)) break;
       seen.add(key);
-      if (!f.visible) report("focus-visible", f.target, `no focus indicator on "${f.label}"`);
+      if (!f.visible) report("focus-visible", f.target, f.cutBy ? `the focus ring on "${f.label}" is cut off by ${f.cutBy}, which clips what overflows it` : `no focus indicator on "${f.label}"`);
       if (!f.unobscured) report("focus-obscured", f.target, `"${f.label}" is hidden or covered when focused`);
     }
   }

@@ -7,6 +7,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- The sidebar's page links show their focus ring again. The box around each link cut off the ring drawn outside it, so a focused link showed only two dots at its corners, or nothing.
+- Deploy's commands, and the Dockerfile, Compose file, devcontainer.json and Containerize views, show a focus ring when you tab to them. The box that scrolls the code now takes focus, in place of the code inside it, whose ring that box cut off.
+- While you type in a terminal, shortcuts that use Ctrl or Alt go to the shell: Ctrl+K deletes to the end of the line instead of opening the command palette, Ctrl+B reaches tmux, and Ctrl+J or Ctrl+2 no longer leave the page and end the session. F6 moves focus out of the terminal, and the shortcuts work again.
+- Focus stays where you put it while something finishes loading. Tabbing to Cancel while a debug shell starts no longer sends your next Enter to the shell, and the same holds in Dive and Dredge, the AI assistant, Explore's search box and Diagnostics' call log.
 
 ## [0.13.0] - 2026-12-30
 

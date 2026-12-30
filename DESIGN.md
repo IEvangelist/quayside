@@ -713,6 +713,8 @@ Pulls and pushes stack one thin bar per layer (short ID, bar, then bytes moved, 
 - **Do** keep tables dense and sortable; use the URL for filter, sort and tab state.
 - **Do** give every interactive surface a context menu with its real actions.
 - **Do** put text people read through `t()` and leave room for it to grow: translations run about a third longer than English, and the pseudo-locale shows where a label would be cut off (docs/localization.md).
+- **Do** keep every focus ring clear of parents that clip: a control inside a box that clips its overflow draws its ring inside itself (`outline-offset: calc(-1 * var(--ring))`, as the sidebar's links do), and a box that scrolls code takes the tab stop itself rather than the code inside it. The audit fails a ring cut down to fewer than two sides.
+- **Do** move focus after a wait (a frame, a timer or an async result) only through `focusIfStill` or `focusIsStill` in `src/lib/focus.ts`, so someone who moved focus meanwhile keeps their place.
 
 ### Quality bar (every change)
 A change isn't done until all of these hold:
