@@ -232,6 +232,7 @@
   "src/lib/fileTypes.test.ts": 0,
   "src/lib/fileTypes.ts": 0,
   "src/lib/flatpakStartup.ts": 0,
+  "src/lib/focus.ts": 0,
   "src/lib/fonts.ts": 0,
   "src/lib/format.ts": 0,
   "src/lib/gateway.ts": 0,
