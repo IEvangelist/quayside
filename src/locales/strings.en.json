@@ -1031,6 +1031,17 @@
 				"other": "{{count}} workloads"
 			}
 		},
+		"list": {
+			"failed": {
+				"named": "Couldn't list apps from {{engine}}",
+				"other": "Couldn't list apps from the engine"
+			},
+			"loading": "Loading apps",
+			"noResults": {
+				"filters": "No apps match these filters.",
+				"query": "No apps match “{{query}}”."
+			}
+		},
 		"noAppsYet": "No apps yet",
 		"openComposeFile": "Open Compose File…",
 		"openDevContainer": "Open Dev Container…",
@@ -2227,7 +2238,11 @@
 			},
 			"loadingLog": "Loading the log",
 			"logFillsBuildPrints": "The log fills in as the build prints.",
-			"noOutputYet": "No output yet"
+			"noOutputYet": "No output yet",
+			"noResults": {
+				"filters": "No lines match these filters.",
+				"query": "No lines match “{{query}}”."
+			}
 		},
 		"cache": {
 			"everyStage": "{{cache}} (every stage)",
@@ -2293,6 +2308,17 @@
 		"filterBuilds": "Filter builds",
 		"filterImageFolderStatus": "Filter by image, folder or status…",
 		"isntDockerfile": "That isn't a Dockerfile",
+		"list": {
+			"failed": {
+				"named": "Couldn't list builds from {{engine}}",
+				"other": "Couldn't list builds from the engine"
+			},
+			"loading": "Loading builds",
+			"noResults": {
+				"filters": "No builds match these filters.",
+				"query": "No builds match “{{query}}”."
+			}
+		},
 		"moreActions": "More actions for {{name}}",
 		"noBuildsYet": "No builds yet",
 		"openBake": "Open in Bake",
@@ -2645,6 +2671,10 @@
 			"filterPath": "Filter by path",
 			"filterPathPlaceholder": "Filter by path…",
 			"listLabel": "Files that differ between {{a}} and {{b}}, by folder",
+			"noResults": {
+				"filters": "No differences match these filters.",
+				"query": "No differences match “{{query}}”."
+			},
 			"removed": "{{count}} removed ({{size}})",
 			"same": "{{count}} the same",
 			"show": "Show"
@@ -2705,6 +2735,10 @@
 				"other": "{{name}} has {{count}} packages listed."
 			},
 			"loadingPackages": "Loading packages",
+			"noResults": {
+				"filters": "No packages match these filters.",
+				"query": "No packages match “{{query}}”."
+			},
 			"notInstalled": "Not installed",
 			"package": "Package",
 			"packages": "Packages",
@@ -2870,6 +2904,10 @@
 		"engines": "Engines",
 		"filterWorkflows": "Filter workflows",
 		"filterWorkflowsPlaceholder": "Filter workflows…",
+		"noResults": {
+			"filters": "No workflows match these filters.",
+			"query": "No workflows match “{{query}}”."
+		},
 		"notVerifiedEverywhere": "Not Verified Everywhere",
 		"openDocs": "Open in Docs",
 		"show": "Show",
@@ -3806,6 +3844,10 @@
 		"liveUsageUnavailableRight": "Live usage is unavailable right now.",
 		"loadingContainers": "Loading containers",
 		"noContainersYet": "No containers yet",
+		"noResults": {
+			"filters": "No containers match these filters.",
+			"query": "No containers match “{{query}}”."
+		},
 		"pending": {
 			"kill": "Killing…",
 			"pause": "Pausing…",
@@ -4666,6 +4708,10 @@
 			"live": "Live",
 			"narrowFilters": "Narrow the filters, or open the log folder for everything.",
 			"network": "Network",
+			"noResults": {
+				"filters": "No calls match these filters.",
+				"query": "No calls match “{{query}}”."
+			},
 			"operation": "Operation",
 			"result": "Result",
 			"show": "Show",
@@ -6018,6 +6064,10 @@
 			},
 			"inApp": "{{image}} · in {{app}}",
 			"label": "Find on every engine",
+			"noResults": {
+				"filters": "No containers or images match these filters.",
+				"query": "No containers or images match “{{query}}”."
+			},
 			"notSearched": "Not searched",
 			"placeholder": "Find containers and images…",
 			"pullHere": "Pull Here",
@@ -6029,8 +6079,7 @@
 				"resting": "Resting. Wake it to search it.",
 				"stopped": "{{why}} Quayside doesn't start an engine to search it."
 			},
-			"summary": "{{containers}} and {{images}}, from {{engines}}.",
-			"what": "containers or images"
+			"summary": "{{containers}} and {{images}}, from {{engines}}."
 		},
 		"switcher": {
 			"all": "All Engines"
@@ -6092,6 +6141,10 @@
 			"filterTypeRepositoryLike": "Filter, or type a repository like team/app…",
 			"loading": "Loading…",
 			"noRepositoriesYet": "No repositories yet",
+			"noResults": {
+				"filters": "No repositories on {{registry}} match these filters.",
+				"query": "No repositories on {{registry}} match “{{query}}”."
+			},
 			"open": "Open",
 			"pushImageTypeRepository": "Push an image to {{server}}, or type a repository above to open it.",
 			"registryOnlyListsRepositories": "This registry only lists its repositories for signed-in accounts. You can still open a public repository by name.",
@@ -6382,6 +6435,10 @@
 			},
 			"windowsBuild": "The Windows build this image is for"
 		},
+		"noResults": {
+			"filters": "No repositories on {{registry}} match these filters.",
+			"query": "No repositories on {{registry}} match “{{query}}”."
+		},
 		"notGithubOwner": "{{name}} isn't a GitHub user or organization name. Try one of these:",
 		"popular": {
 			"alpine": "A tiny Linux base image",
@@ -6482,6 +6539,10 @@
 			"filterTagsPlaceholder": "Filter tags…",
 			"loadingTags": "Loading tags",
 			"moreActions": "More actions for {{name}}",
+			"noResults": {
+				"filters": "No tags match these filters.",
+				"query": "No tags match “{{query}}”."
+			},
 			"noTagsShow": "No tags to show",
 			"pull": "Pull",
 			"registryDidntListAny": "This registry didn't list any tags for the repository.",
@@ -8043,7 +8104,8 @@
 		"listed": "Listed {{when}} with Syft {{version}}",
 		"loading": "Loading packages",
 		"noResults": {
-			"what": "packages"
+			"filters": "No packages match these filters.",
+			"query": "No packages match “{{query}}”."
 		},
 		"notListed": {
 			"list": "List Packages",
@@ -8131,6 +8193,10 @@
 			"scan": "Scan {{image}}",
 			"scanned": "Scanned {{image}}",
 			"viewReport": "View Report"
+		},
+		"noResults": {
+			"filters": "No vulnerabilities match these filters.",
+			"query": "No vulnerabilities match “{{query}}”."
 		},
 		"report": {
 			"fixable": {
@@ -8596,6 +8662,15 @@
 			"empty": {
 				"body": "Pull an image from Docker Hub or any registry, or build one with {{command}}.",
 				"title": "No images yet"
+			},
+			"failed": {
+				"named": "Couldn't list images from {{engine}}",
+				"other": "Couldn't list images from the engine"
+			},
+			"loading": "Loading images",
+			"noResults": {
+				"filters": "No images match these filters.",
+				"query": "No images match “{{query}}”."
 			},
 			"selectAll": "Select all images"
 		},
@@ -9731,11 +9806,6 @@
 	},
 	"listStates": {
 		"clearFilters": "Clear Filters",
-		"error": {
-			"title": "Couldn't list {{noun}} from {{engine}}",
-			"titleNoEngine": "Couldn't list {{noun}} from the engine"
-		},
-		"loading": "Loading {{noun}}",
 		"retry": "Try Again"
 	},
 	"localDomains": {
@@ -10772,8 +10842,7 @@
 					"terminal": "Terminal"
 				},
 				"terminal": {
-					"cannot": "Quayside can't open a terminal in {{name}}",
-					"noun": "machine"
+					"cannot": "Quayside can't open a terminal in {{name}}"
 				}
 			},
 			"filesFailed": "Couldn't open {{name}}'s files",
@@ -10803,8 +10872,7 @@
 				"filter": {
 					"clear": "Clear Filter",
 					"label": "Filter machines",
-					"placeholder": "Filter by name, Linux or user…",
-					"what": "machines"
+					"placeholder": "Filter by name, Linux or user…"
 				},
 				"finished": {
 					"open": "Open {{name}}"
@@ -10818,6 +10886,10 @@
 					"wsl": "WSL distros"
 				},
 				"new": "New Machine…",
+				"noResults": {
+					"filters": "No machines match these filters.",
+					"query": "No machines match “{{query}}”."
+				},
 				"row": {
 					"lastSnapshot": "Last {{when}}",
 					"noSnapshots": "None",
@@ -13129,7 +13201,6 @@
 			"trace": "Trace a Request…"
 		},
 		"ai": {
-			"diagnose": "Diagnose",
 			"label": "{{assist}}: {{subject}}"
 		},
 		"ask": {
@@ -13755,10 +13826,15 @@
 					"body": "A pod runs containers that share one network, so they reach each other on localhost, and Podman starts and stops them together. Make one from containers you have, or play Kubernetes YAML.",
 					"title": "No pods yet"
 				},
+				"failed": {
+					"named": "Couldn't list pods from {{engine}}",
+					"other": "Couldn't list pods from the engine"
+				},
 				"filter": {
 					"label": "Filter pods",
 					"placeholder": "Filter by pod or container…"
 				},
+				"loading": "Loading pods",
 				"members": {
 					"none": "None yet"
 				},
@@ -13770,7 +13846,10 @@
 					"start": "Start",
 					"stop": "Stop"
 				},
-				"noun": "pods",
+				"noResults": {
+					"filters": "No pods match these filters.",
+					"query": "No pods match “{{query}}”."
+				},
 				"row": {
 					"actions": "Actions for {{name}}",
 					"more": "More actions for {{name}}",
@@ -13808,12 +13887,20 @@
 					"body": "A secret keeps a password or key out of images, compose files and inspect output. A container gets it as a file in {{path}} or as an environment variable, from the Run dialog.",
 					"title": "No secrets yet"
 				},
+				"failed": {
+					"named": "Couldn't list secrets from {{engine}}",
+					"other": "Couldn't list secrets from the engine"
+				},
 				"filter": {
 					"label": "Filter secrets",
 					"placeholder": "Filter by name…"
 				},
+				"loading": "Loading secrets",
 				"new": "New Secret…",
-				"noun": "secrets",
+				"noResults": {
+					"filters": "No secrets match these filters.",
+					"query": "No secrets match “{{query}}”."
+				},
 				"remove": {
 					"body": "Podman deletes its value. Containers that use it may not start again without it.",
 					"confirm": "Remove Secret",
@@ -13863,6 +13950,10 @@
 					"body": "Turn a container into a unit and systemd runs it from then on: it starts {{when}} and restarts the way its restart policy says, whether Quayside is open or not.",
 					"title": "No units yet"
 				},
+				"failed": {
+					"named": "Couldn't list units from {{engine}}",
+					"other": "Couldn't list units from the engine"
+				},
 				"kept": {
 					"body": {
 						"one": "{{names}}, stopped. Remove it once the service works.",
@@ -13874,6 +13965,7 @@
 					},
 					"what": "Their units run them now."
 				},
+				"loading": "Loading units",
 				"menu": {
 					"remove": "Remove…",
 					"restart": "Restart",
@@ -13882,7 +13974,6 @@
 					"viewFile": "View Unit File…"
 				},
 				"new": "New Unit from a Container…",
-				"noun": "units",
 				"refresh": "Refresh",
 				"remove": {
 					"body": {
@@ -14203,7 +14294,10 @@
 			},
 			"label": "Published ports",
 			"loading": "Loading ports",
-			"noResults": "ports"
+			"noResults": {
+				"filters": "No ports match these filters.",
+				"query": "No ports match “{{query}}”."
+			}
 		},
 		"localDomains": "Local domains",
 		"menu": {
@@ -14404,9 +14498,12 @@
 			"placeholder": "Search, or type a full name like ghcr.io/org/app:1.2"
 		},
 		"noResults": {
-			"images": "images",
-			"packages": "packages",
-			"tags": "tags"
+			"imagesFilters": "No images match these filters.",
+			"imagesQuery": "No images match “{{query}}”.",
+			"packagesFilters": "No packages match these filters.",
+			"packagesQuery": "No packages match “{{query}}”.",
+			"tagsFilters": "No tags match these filters.",
+			"tagsQuery": "No tags match “{{query}}”."
 		},
 		"pull": "Pull",
 		"pullTarget": "Pull {{target}}",
@@ -15093,15 +15190,23 @@
 				"body": "The engine didn't report any networks, not even its built-in ones. Check the engine's status.",
 				"title": "No networks"
 			},
+			"failed": {
+				"named": "Couldn't list networks from {{engine}}",
+				"other": "Couldn't list networks from the engine"
+			},
 			"filter": {
 				"label": "Filter networks",
 				"placeholder": "Filter by name, driver or ID…"
 			},
+			"loading": "Loading networks",
 			"menu": {
 				"copyName": "Copy Name",
 				"remove": "Remove…"
 			},
-			"nounPlural": "networks",
+			"noResults": {
+				"filters": "No networks match these filters.",
+				"query": "No networks match “{{query}}”."
+			},
 			"prune": {
 				"body": "Custom networks that no container is connected to are removed. Built-in networks are kept.",
 				"confirm": "Remove Unused Networks",
@@ -15184,17 +15289,25 @@
 				"body": "Volumes keep data safe when containers are removed or recreated. Mount one with {{command}}.",
 				"title": "No volumes yet"
 			},
+			"failed": {
+				"named": "Couldn't list volumes from {{engine}}",
+				"other": "Couldn't list volumes from the engine"
+			},
 			"filter": {
 				"label": "Filter volumes",
 				"placeholder": "Filter by name or driver…"
 			},
+			"loading": "Loading volumes",
 			"menu": {
 				"backUp": "Back Up…",
 				"copyName": "Copy Name",
 				"delete": "Delete…",
 				"takeSavePoint": "Take Save Point…"
 			},
-			"nounPlural": "volumes",
+			"noResults": {
+				"filters": "No volumes match these filters.",
+				"query": "No volumes match “{{query}}”."
+			},
 			"prune": {
 				"body": "Volumes that no container uses are deleted with all of their data. This can't be undone.",
 				"confirm": "Delete Unused Volumes",
@@ -16492,8 +16605,16 @@
 					"body": "Pull or build an image, then scan it here for known vulnerabilities.",
 					"title": "No images to scan"
 				},
+				"failed": {
+					"named": "Couldn't list images from {{engine}}",
+					"other": "Couldn't list images from the engine"
+				},
 				"label": "Images and their vulnerabilities",
-				"noun": "images"
+				"loading": "Loading images",
+				"noResults": {
+					"filters": "No images match these filters.",
+					"query": "No images match “{{query}}”."
+				}
 			},
 			"row": {
 				"actions": "Actions for {{image}}",
@@ -17121,7 +17242,9 @@
 		},
 		"noResults": {
 			"clear": "Clear Search",
-			"hint": "Try a different word, like “theme”, “font” or “notifications”."
+			"filters": "No settings match these filters.",
+			"hint": "Try a different word, like “theme”, “font” or “notifications”.",
+			"query": "No settings match “{{query}}”."
 		},
 		"notifications": {
 			"desktopNotifications": {
@@ -17673,6 +17796,10 @@
 		},
 		"groups": "Shortcuts",
 		"hint": "Press {{key}} anywhere to open this.",
+		"noResults": {
+			"filters": "No shortcuts match these filters.",
+			"query": "No shortcuts match “{{query}}”."
+		},
 		"search": {
 			"label": "Search shortcuts",
 			"placeholder": "Search shortcuts…"
@@ -18056,8 +18183,7 @@
 			},
 			"filter": {
 				"label": "Filter templates",
-				"placeholder": "Filter templates…",
-				"what": "templates"
+				"placeholder": "Filter templates…"
 			},
 			"flight": {
 				"cancelled": "Cancelled",
@@ -18090,6 +18216,10 @@
 			},
 			"lede": "Databases, message brokers, cloud emulators and dashboards, each pinned to an image Quayside has tested. Launch one and Quayside downloads it, makes its passwords and hands you the connection string once it's ready.",
 			"loading": "Loading templates",
+			"noResults": {
+				"filters": "No templates match these filters.",
+				"query": "No templates match “{{query}}”."
+			},
 			"platform": {
 				"only": "{{platforms}} only"
 			},
@@ -18176,15 +18306,13 @@
 		},
 		"stopped": {
 			"body": {
-				"container": "A shell runs inside the container itself, so it has to be running first.",
 				"machine": "A shell runs inside the machine itself, so it has to be running first.",
-				"other": "A shell runs inside the {{noun}} itself, so it has to be running first."
+				"other": "A shell runs inside the container itself, so it has to be running first."
 			},
 			"start": "Start",
 			"title": {
-				"container": "Start the container to open a shell",
 				"machine": "Start the machine to open a shell",
-				"other": "Start the {{noun}} to open a shell"
+				"other": "Start the container to open a shell"
 			}
 		},
 		"title": "Shell in {{name}}"
@@ -18388,7 +18516,11 @@
 				},
 				"label": "Test sessions",
 				"lede": "Every run of Testcontainers through Quayside's Docker API: the containers it made, how long each took to be ready, and whether anything was left behind.",
-				"noun": "test sessions",
+				"loading": "Loading test sessions",
+				"noResults": {
+					"filters": "No test sessions match these filters.",
+					"query": "No test sessions match “{{query}}”."
+				},
 				"row": {
 					"actions": "Actions for {{session}}",
 					"containers": {
@@ -18754,8 +18886,9 @@
 		},
 		"noResults": {
 			"changes": "Showing changes only.",
+			"filters": "No entries match these filters.",
 			"problems": "Showing problems only.",
-			"what": "entries"
+			"query": "No entries match “{{query}}”."
 		},
 		"off": {
 			"body": "Turned on, Quayside records what happens to {{name}} from then on: crashes and restarts, Apply Changes and what it recreated, image changes, Watch rebuilds and what agents do, each with who did it.",
