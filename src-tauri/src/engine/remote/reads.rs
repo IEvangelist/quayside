@@ -9,14 +9,18 @@
 //!   host over SSH.
 //! - The Engines page's glances at a remote engine that isn't in use go over connections of their
 //!   own, made with the first glance and let go a minute after the last: Podman's API as above, and
-//!   Docker's for Docker Engine, whose CPU use is measured from one glance to the next.
+//!   Docker's for Docker Engine, whose CPU use is measured from one glance to the next. A Podman
+//!   glance's connection gets a ping when it has sat 5 s, since Podman's service lets one go after
+//!   10 s without a request.
 //!
 //! A host whose API doesn't answer (Podman's socket is off, which the connection test warns about)
 //! is read over SSH as before, and not asked through its API again for five minutes.
 
 use std::{
     collections::HashMap,
+    future::Future,
     path::Path,
+    pin::Pin,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -45,6 +49,10 @@ use crate::{
 const NO_API_FOR: Duration = Duration::from_secs(5 * 60);
 /// How long a glance's connections stay after the last glance: the Engines page glances every 10 s.
 const GLANCES_KEPT: Duration = Duration::from_secs(60);
+/// How long a Podman glance's connection sits before a ping keeps it. Podman's service, started by
+/// its socket as hosts usually run it, lets a connection go after 10 s without a request, which a
+/// glance every 10 s would often just miss.
+const PODMAN_PING_AFTER: Duration = Duration::from_secs(5);
 /// Docker stats asked for at once in a glance, each over a connection of its own.
 const STATS_AT_ONCE: usize = 4;
 
@@ -98,23 +106,55 @@ fn api_unreachable(id: &str, why: &str) {
     crate::telemetry::warn("Remote engine · API", id, &format!("Reading over SSH for 5 minutes: {why}"));
 }
 
+/// `body`, with engine `id`'s lists read by their commands over SSH while it runs, as they were
+/// before Podman's were read through its API.
+#[cfg(test)]
+pub(crate) async fn by_commands<T>(id: &str, body: impl Future<Output = T>) -> T {
+    NO_API.lock_safe().get_or_insert_with(HashMap::new).insert(id.to_string(), Instant::now());
+    let out = body.await;
+    NO_API.lock_safe().as_mut().map(|m| m.remove(id));
+    out
+}
+
 impl Backend {
     /// A list command's output. For Podman on another computer it's read through its endpoint's
     /// kept connections, in Podman's own API, and written as the command prints it; for any other
     /// engine, and when that API doesn't answer, the command runs.
-    pub(crate) async fn read(&self, args: Vec<String>, what: Read<'_>) -> EngineResult<String> {
-        if let Some((id, upstream)) = podman_upstream(self)
-            && let Some(path) = what.podman_path()
-        {
-            match tokio::time::timeout(QUERY_TIMEOUT, podman_text(&upstream, &path, what)).await {
-                Ok(Ok(text)) => return Ok(text),
-                Ok(Err(ApiError::Engine(e))) => return Err(e),
-                Ok(Err(ApiError::Unreachable(why))) => api_unreachable(&id, &why),
-                Err(_) => return Err(EngineError::Timeout(QUERY_TIMEOUT.as_secs())),
+    ///
+    /// The future comes boxed, and the API's part in a box of its own: these engine calls are
+    /// awaited deep inside long futures, and a debug build gives each one's future a copy in every
+    /// frame it passes through, past what a test thread's stack holds (`sandbox::live`'s did).
+    pub(crate) fn read<'a>(&'a self, args: Vec<String>, what: Read<'a>) -> Reading<'a, EngineResult<String>> {
+        Box::pin(async move {
+            if let Some(api) = through_api(self, what)
+                && let Some(answer) = api.await
+            {
+                return answer;
             }
-        }
-        self.run(args, QUERY_TIMEOUT).await
+            self.run(args, QUERY_TIMEOUT).await
+        })
     }
+}
+
+/// A read still to come, boxed.
+pub(crate) type Reading<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// The read through Podman's API when it can be asked there: its answer, or None when the API
+/// couldn't be reached and the command should run instead.
+fn through_api<'a>(backend: &Backend, what: Read<'a>) -> Option<Reading<'a, Option<EngineResult<String>>>> {
+    let (id, upstream) = podman_upstream(backend)?;
+    let path = what.podman_path()?;
+    Some(Box::pin(async move {
+        match tokio::time::timeout(QUERY_TIMEOUT, podman_text(&upstream, &path, what)).await {
+            Ok(Ok(text)) => Some(Ok(text)),
+            Ok(Err(ApiError::Engine(e))) => Some(Err(e)),
+            Ok(Err(ApiError::Unreachable(why))) => {
+                api_unreachable(&id, &why);
+                None
+            }
+            Err(_) => Some(Err(EngineError::Timeout(QUERY_TIMEOUT.as_secs()))),
+        }
+    }))
 }
 
 /// The kept connections of a remote Podman engine's endpoint, while it serves and its API answers.
@@ -256,6 +296,7 @@ struct Glanced {
     command: Vec<String>,
     upstream: Arc<Upstream>,
     used: Instant,
+    podman: bool,
 }
 
 static GLANCED: Mutex<Option<HashMap<String, Glanced>>> = Mutex::new(None);
@@ -273,16 +314,18 @@ pub fn glance_upstream(engine: &RemoteEngine, data_dir: &Path) -> EngineResult<O
     let dial: Vec<String> = [engine.kind.program(), "system", "dial-stdio"].iter().map(|w| w.to_string()).collect();
     let args = target.command(ssh::Mode::Normal, &dial, false);
     let command: Vec<String> = std::iter::once(target.ssh.display().to_string()).chain(args.iter().cloned()).collect();
+    let podman = matches!(engine.kind, RemoteKind::Podman);
     let mut glanced = GLANCED.lock_safe();
     let entry = glanced.get_or_insert_with(HashMap::new).entry(engine.id.clone()).or_insert_with(|| Glanced {
         command: command.clone(),
         upstream: Upstream::new(target.ssh.clone(), args.clone()),
         used: Instant::now(),
+        podman,
     });
     if entry.command != command {
         // The engine was changed since: its old connections go.
         entry.upstream.drain();
-        *entry = Glanced { command, upstream: Upstream::new(target.ssh.clone(), args), used: Instant::now() };
+        *entry = Glanced { command, upstream: Upstream::new(target.ssh.clone(), args), used: Instant::now(), podman };
     }
     entry.used = Instant::now();
     let upstream = entry.upstream.clone();
@@ -291,26 +334,33 @@ pub fn glance_upstream(engine: &RemoteEngine, data_dir: &Path) -> EngineResult<O
     Ok(Some(upstream))
 }
 
-/// Lets go of glances' connections a minute after their last glance.
+/// Pings a Podman glance's connections before its service can let them go, and lets go of every
+/// glance's connections a minute after its last glance.
 fn tidy_later() {
     if TIDYING.swap(true, Ordering::SeqCst) {
         return;
     }
     tauri::async_runtime::spawn(async {
         loop {
-            tokio::time::sleep(GLANCES_KEPT / 2).await;
-            let mut glanced = GLANCED.lock_safe();
-            let map = glanced.get_or_insert_with(HashMap::new);
-            map.retain(|_, g| {
-                let keep = g.used.elapsed() < GLANCES_KEPT;
-                if !keep {
-                    g.upstream.drain();
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let podman: Vec<Arc<Upstream>> = {
+                let mut glanced = GLANCED.lock_safe();
+                let map = glanced.get_or_insert_with(HashMap::new);
+                map.retain(|_, g| {
+                    let keep = g.used.elapsed() < GLANCES_KEPT;
+                    if !keep {
+                        g.upstream.drain();
+                    }
+                    keep
+                });
+                if map.is_empty() {
+                    TIDYING.store(false, Ordering::SeqCst);
+                    return;
                 }
-                keep
-            });
-            if map.is_empty() {
-                TIDYING.store(false, Ordering::SeqCst);
-                return;
+                map.values().filter(|g| g.podman).map(|g| g.upstream.clone()).collect()
+            };
+            for upstream in podman {
+                upstream.keep_warm(PODMAN_PING_AFTER).await;
             }
         }
     });

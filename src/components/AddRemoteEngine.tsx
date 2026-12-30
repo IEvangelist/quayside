@@ -1,3 +1,4 @@
+import { Channel } from "@tauri-apps/api/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, CircleCheck, CircleX, Copy, Fingerprint, FolderOpen, Plug, ShieldCheck, Square, TriangleExclamationPoint } from "lucide-react";
@@ -24,11 +25,11 @@ import {
   type Key,
 } from "react-aria-components";
 import { useActivity } from "../lib/activity";
-import { api, type EngineErrorPayload } from "../lib/api";
+import { api, call, type EngineErrorPayload } from "../lib/api";
 import { useEngine } from "../lib/engine";
 import { useT, type Translate } from "../lib/i18n";
 import { platform } from "../lib/platform";
-import { REMOTE_KEY, remoteApi, useRemoteOverview, type KeyFile, type RemoteKind, type RemoteOverview, type RemoteReport, type RemoteView } from "../lib/remoteEngines";
+import { REMOTE_KEY, useRemoteOverview, type Draft, type HostKey, type KeyFile, type RemoteKind, type RemoteOverview, type RemoteReport, type RemoteView, type SshHost } from "../lib/remoteEngines";
 import {
   aliasSentence,
   connectionOf,
@@ -47,6 +48,20 @@ import { reportMarkdown } from "../lib/remoteReport";
 import { StepRow } from "./NetDiag";
 import { Snippet } from "./Snippet";
 import { Banner, Button, DialogBody } from "./ui";
+
+/** The dialog's calls, which load with it rather than at startup. */
+const dialogApi = {
+  hosts: () => call<SshHost[]>("remote_ssh_hosts"),
+  keys: (path?: string) => call<KeyFile[]>("remote_ssh_keys", { path: path ?? null }),
+  test: (draft: Draft, jobId: string, onReport: (report: RemoteReport) => void) => {
+    const channel = new Channel<RemoteReport>();
+    channel.onmessage = onReport;
+    return call<RemoteReport>("remote_engine_test", { draft, jobId, onReport: channel });
+  },
+  trust: (draft: Draft, fingerprint: string) => call<HostKey>("remote_engine_trust", { draft, fingerprint }),
+  add: (draft: Draft, options: { id?: string | null; socket?: string | null; useNow: boolean }) =>
+    call<RemoteOverview>("remote_engine_add", { draft, id: options.id ?? null, socket: options.socket ?? null, useNow: options.useNow }),
+};
 
 // i18n-ignore-start: product names, the same in every language.
 const KINDS: { id: RemoteKind; label: string }[] = [
@@ -276,8 +291,8 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
   };
   const ids = { about: useId(), kind: useId(), host: useId(), auth: useId(), test: useId() };
 
-  const hosts = useQuery({ queryKey: ["remote-ssh-hosts"], queryFn: remoteApi.hosts, staleTime: 60_000 });
-  const keys = useQuery({ queryKey: ["remote-ssh-keys"], queryFn: () => remoteApi.keys(), staleTime: 60_000, enabled: form.auth === "key" });
+  const hosts = useQuery({ queryKey: ["remote-ssh-hosts"], queryFn: dialogApi.hosts, staleTime: 60_000 });
+  const keys = useQuery({ queryKey: ["remote-ssh-keys"], queryFn: () => dialogApi.keys(), staleTime: 60_000, enabled: form.auth === "key" });
 
   // A test running when the dialog closes stops with it.
   useEffect(() => () => void (jobRef.current && api.cancelJob(jobRef.current)), []);
@@ -334,7 +349,7 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
     const testing = connection;
     setTestedFor(testing);
     try {
-      const done = await remoteApi.test(draftOf(form), id, (r) => jobRef.current === id && setReport(r));
+      const done = await dialogApi.test(draftOf(form), id, (r) => jobRef.current === id && setReport(r));
       if (jobRef.current === id) setReport(done);
       // The test kept what the host said with the engine, so the remote engines' portability
       // columns read it again.
@@ -374,7 +389,7 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
     setTrusting(true);
     setTrustError(null);
     try {
-      await remoteApi.trust(draftOf(form), offered.fingerprint);
+      await dialogApi.trust(draftOf(form), offered.fingerprint);
       setTrusting(false);
       await test(true);
     } catch (e) {
@@ -390,7 +405,7 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
     const draft = draftOf(form);
     let added: RemoteOverview;
     try {
-      added = await remoteApi.add(draft, { id: edit?.id ?? null, socket: passed ? report?.socket : null, useNow: false });
+      added = await dialogApi.add(draft, { id: edit?.id ?? null, socket: passed ? report?.socket : null, useNow: false });
       client.setQueryData(REMOTE_KEY, added);
     } catch (e) {
       setError(e as EngineErrorPayload);
@@ -426,7 +441,7 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
     const picked = await openFile({ title: t("addRemoteEngine.key.pickerTitle", "Choose your private key"), multiple: false, directory: false });
     if (typeof picked !== "string") return;
     try {
-      const [key] = await remoteApi.keys(picked);
+      const [key] = await dialogApi.keys(picked);
       if (key) {
         setPickedKeys((list) => [...list.filter((k) => k.path !== key.path), key]);
         update({ key: key.path });

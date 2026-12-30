@@ -2,10 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useActivity } from "../lib/activity";
+import { call } from "../lib/api";
 import { useEngine } from "../lib/engine";
 import { T, useT } from "../lib/i18n";
-import { checkRemotes } from "../lib/remoteCheck";
-import { openAddRemote, REMOTE_KEY, remoteApi, type RemoteView } from "../lib/remoteEngines";
+import { checkRemotes, openAddRemote, REMOTE_KEY, type RemoteOverview, type RemoteView } from "../lib/remoteEngines";
 import { useUi } from "../lib/ui";
 import { useUseRemote } from "./RemoteEngines";
 import { Button, IconButton } from "./ui";
@@ -38,7 +38,7 @@ export function RemoteEngineActions({ view }: { view: RemoteView }) {
     if (!ok) return;
     setRemoving(true);
     try {
-      client.setQueryData(REMOTE_KEY, await remoteApi.remove(view.id));
+      client.setQueryData(REMOTE_KEY, await call<RemoteOverview>("remote_engine_remove", { id: view.id }));
       notify({ tone: "ok", title: t("remoteEngineSettings.remove.done", "Removed {{name}}", { name: view.name }) }, "success");
     } catch (e) {
       const error = e as { message: string; detail?: string | null };

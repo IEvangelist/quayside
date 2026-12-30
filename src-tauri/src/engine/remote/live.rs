@@ -297,7 +297,7 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
     let started = Instant::now();
     let backend = commands::backend(&engine, &data).await.unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(backend.remote().map(|r| r.id), Some(engine.id.clone()));
-    assert!(backend.containers().await.is_ok());
+    backend.containers().await.unwrap_or_else(|e| panic!("the first list: {e:?}"));
     budget("connect and list", started.elapsed(), Duration::from_secs(10));
 
     // Docker clients reach it through Quayside's Docker API, by its endpoint.
@@ -310,16 +310,18 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
     let _ = backend.remove(ObjectType::Container, &name, true).await;
     let spec = RunSpec { image: ALPINE.into(), name: Some(name.clone()), command: Some("sleep 600".into()), ..Default::default() };
     backend.run_container(&spec).await.unwrap_or_else(|e| panic!("run on the remote engine: {e:?}"));
-    assert!(backend.containers().await.unwrap().iter().any(|c| c.name == name));
+    let list = backend.containers().await.unwrap_or_else(|e| panic!("the list after the run: {e:?}"));
+    assert!(list.iter().any(|c| c.name == name), "{name} in {list:?}");
 
     // A minute on Containers: a list every 15 s and a stats sample every 3 s. Through the
     // endpoint's kept connections that's a sign-in or two; as a command over SSH each, 24.
     let minute = |b: Backend| async move {
         for i in 0..20 {
             if i % 5 == 0 {
-                assert!(b.containers().await.unwrap().iter().any(|c| c.state == crate::engine::model::ContainerState::Running));
+                let list = b.containers().await.unwrap_or_else(|e| panic!("a list: {e:?}"));
+                assert!(list.iter().any(|c| c.state == crate::engine::model::ContainerState::Running), "the running container in {list:?}");
             }
-            let stats = b.stats().await.unwrap();
+            let stats = b.stats().await.unwrap_or_else(|e| panic!("a stats sample: {e:?}"));
             assert!(!stats.is_empty(), "the running container's use");
         }
     };
@@ -328,7 +330,7 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
     let kept = host.sign_ins().await - before;
     let ssh_backend = crate::overview::by_ssh(&engine, &data).unwrap();
     let before = host.sign_ins().await;
-    minute(ssh_backend).await;
+    super::reads::by_commands(&engine.id, minute(ssh_backend.clone())).await;
     let each = host.sign_ins().await - before;
     eprintln!("sign-ins for a minute's lists and stats: {kept} through the endpoint, {each} as commands over SSH");
     // Elsewhere ssh shares one connection between commands (ControlMaster); Windows' can't.
@@ -338,15 +340,18 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
     assert!(kept <= 2, "{kept} sign-ins for a minute's lists and stats: reads aren't going over kept connections");
 
     // A minute on the Engines page, for an engine that isn't in use: six glances, through the
-    // engine's API over connections of their own.
+    // engine's API over connections of their own, read as the engine's command line reads them.
+    let commands = super::reads::by_commands(&engine.id, ssh_backend.stats()).await.unwrap_or_else(|e| panic!("stats over SSH: {e:?}"));
+    let memory = commands.iter().find(|s| s.name == name).map(|s| s.memory_used_bytes);
     let glance = super::reads::glance_upstream(&engine, &data).unwrap().expect("an API to try");
     let before = host.sign_ins().await;
     for _ in 0..6 {
         let list = super::reads::glance_containers(&engine, &glance).await.unwrap_or_else(|e| panic!("a glance's list: {e:?}"));
         let running: Vec<&crate::engine::model::Container> = list.iter().filter(|c| c.state == crate::engine::model::ContainerState::Running).collect();
-        assert!(running.iter().any(|c| c.name == name));
+        assert!(running.iter().any(|c| c.name == name), "{name} running in {list:?}");
         let stats = super::reads::glance_stats(&engine, &glance, &running).await.unwrap_or_else(|e| panic!("a glance's stats: {e:?}"));
-        assert!(stats.iter().any(|s| s.name == name && s.memory_used_bytes > 0), "{stats:?}");
+        let ours = stats.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name}'s use in {stats:?}"));
+        assert_eq!(ours.memory_used_bytes > 0, memory.is_some_and(|m| m > 0), "memory as the command line reads it, {commands:?}, in {stats:?}");
     }
     let glanced = host.sign_ins().await - before;
     eprintln!("sign-ins for a minute's glances at an engine not in use: {glanced}");

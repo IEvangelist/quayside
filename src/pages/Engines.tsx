@@ -52,7 +52,7 @@ import { formatBytes, formatCount, formatPercent, formatRelative } from "../lib/
 import { T, useT, type Translate } from "../lib/i18n";
 import { useListState } from "../lib/list";
 import { formatLocale } from "../lib/locale";
-import { checkRemotes } from "../lib/remoteCheck";
+import { checkRemotes } from "../lib/remoteEngines";
 import { useRemotePorts } from "../lib/remotePorts";
 import { restText, saverLamp, useResourceSaver, useSaverActive, wakeNow } from "../lib/resourceSaver";
 import { useUi } from "../lib/ui";

@@ -10,6 +10,7 @@ import { api, type Blocker, type EngineErrorPayload, type EngineInfo } from "../
 import { useActivity, useJobs } from "../lib/activity";
 import { enginesElsewhere, useEngine } from "../lib/engine";
 import { t, useT } from "../lib/i18n";
+import { checkRemotes } from "../lib/remoteEngines";
 import { useUi } from "../lib/ui";
 import { platform } from "../lib/platform";
 import { AddRemoteButton, RemoteChip, RemoteEngineCards } from "./RemoteEngines";
@@ -345,7 +346,7 @@ export function EngineSwitcher() {
                 onPress={async () => {
                   setChecking(true);
                   try {
-                    await Promise.all([refresh(), remotes.length ? import("../lib/remoteCheck").then(({ checkRemotes }) => checkRemotes(client, true)) : null]);
+                    await Promise.all([refresh(), remotes.length ? checkRemotes(client, true) : null]);
                   } catch (e) {
                     notify({ tone: "danger", title: t("engineSwitcher.list.checkFailed", "Couldn't check the engines"), description: (e as EngineErrorPayload).message }, "failure");
                   } finally {

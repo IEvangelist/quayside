@@ -7,6 +7,7 @@ import { useEngine } from "../lib/engine";
 import { t as translate, useT, type Translate } from "../lib/i18n";
 import { useAskBeforeSwitch } from "../lib/portability";
 import {
+  checkRemotes,
   closeAddRemote,
   latencyLamp,
   latencySentence,
@@ -84,8 +85,7 @@ export function useRemoteCheck(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    import("../lib/remoteCheck")
-      .then(({ checkRemotes }) => checkRemotes(client, false))
+    checkRemotes(client, false)
       .catch(() => undefined)
       .finally(() => live && setChecking(false));
     return () => {

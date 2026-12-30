@@ -196,6 +196,8 @@ Quayside finds the computer's [GPUs](../website/content/docs/gpus.md) once a lau
 
 GPU use is read with `nvidia-smi`, never as an engine call, and only on a GPU container's Stats tab while it shows. `src/test/perf/polling.dom.test.tsx` runs in the `w1-gpu-nvidia` demo world and holds it there: 30 samples a minute on `/containers/ollama?tab=stats` (one every 2 seconds), none while hidden, and none on any other page, with no extra engine calls from the GPU chip, the GPUs fact or Settings. Without NVIDIA's driver nothing is sampled at all.
 
+The samples come from one `nvidia-smi --query-gpu=… -lms 2000`, which starts with the tab's first sample, prints every GPU's reading every 2 seconds, and stops 6 seconds after the last sample was asked for, as when the tab closes or the window hides. A minute on the tab starts one process where it started 30, one a sample (`host::gpu::tests::one_followed_program_answers_every_sample_until_nobody_asks`, which asks a stand-in for `nvidia-smi` six times and counts one start, then sees it stop and start again).
+
 The startup JavaScript grows by 6 KB (854 KB to 860 KB) for the Containers list's GPU chip and the calls behind it. The Run dialog's GPUs, the Stats tab's charts and Settings > Engines > GPUs load with the pages that show them, so Check GPU's steps don't bring the network diagnostics they share into startup.
 
 ## Local models
@@ -538,7 +540,7 @@ The [Engines page](../website/content/docs/engines.md#every-engine-at-once) read
 | One read | Median under 5 s, well inside the 10 s between reads | 2.0 s on Docker Desktop 29.10.2 and 2.0 s on WSL Containers 3.1.0, median of 9 (slowest 2.5 and 3.3 s), with the PC's CPU near 100% from other builds (`overview::live`). Taking the list and stats one after the other, the medians were 3.4 and 3.0 s |
 | A remote engine's read | 25 s at most | Each call is cut off at 25 s (`REMOTE_LIMIT`). A remote engine that isn't in use is read over SSH as the switcher checks it, without opening its endpoint |
 | Disk | In the background, at most every 5 minutes | Measured after an engine's first read (`DISK_EVERY`): 150.7 GB on Docker Desktop from `system df`, and 7.0 GB of WSL Containers' session disks from the drive, each within 90 s (`overview::live`) |
-| Engines not in use | Found again at most once a minute | `DETECTED_FOR`. Docker Engine in a WSL distro is asked only while `wsl --list --running` names its distro, since `wsl -d` would start it (`docker_engine_in_a_stopped_distro_isnt_asked`) |
+| Engines not in use | Found again at most once a minute | `DETECTED_FOR`. Docker Engine in a WSL distro is asked only while `wsl --list --running` names its distro, since `wsl -d` would start it. A read of the running distros that found the distro stopped stands for 30 s and one that found it running for 5 s, under the 8 s WSL leaves an idle distro running, so a stopped Docker Engine costs 2 `wsl.exe` a minute where it cost 6, and a running one still 6. The engine in use keeps its distro running and isn't asked about it while it answers, where that cost 6 a minute; a read that fails asks then, to say the distro is stopped (`running_distros_are_read_again_before_a_stopped_one_could_be_started`, `docker_engine_in_a_stopped_distro_reads_as_stopped`) |
 | Search | One image list per running engine, kept 60 s | `overview_images` when a search starts (`IMAGES_STALE`); stopped and resting engines aren't asked |
 | Startup JavaScript | 900 KB, as for every page | 877 KB, 1 KB more than main's 876 KB (`scripts/check-bundle.mjs`): the route, its sidebar item, palette commands and the switcher's All Engines. The page (24 KB) loads when it first opens |
 
@@ -659,7 +661,7 @@ A remote engine's column ([the spec](specs/portability-remote.md)) comes from wh
 
 | Measure | Budget | Now |
 |---|---|---|
-| Reading usbipd-win | Only while the Devices page shows | 20 `usb_devices` calls a minute on the Devices page, one every 3 s, none on any other page and none while hidden (the polling budget test, which runs every route with the flag on). usbipd-win isn't an engine, so these aren't engine calls; the page's foot shows how long each read took |
+| Reading usbipd-win | Only while the Devices page shows, every 30 s, and at once when a device is plugged in or removed | 2 `usb_devices` calls a minute on the Devices page, where there were 20, one every 3 s; none on any other page or while hidden (the polling budget test, which runs every route with the flag on). A device plugged in or removed reads at once: Windows calls back through `CM_Register_Notification` for USB devices' interface class, and on Linux a node appears or goes under `/dev/bus/usb`, so nothing polls for it; the window hears `usb://changed` once a burst of callbacks settles for 300 ms (`devices-read-on-change` flow, `usb::changes::tests`). usbipd-win isn't an engine, so these aren't engine calls; the page's foot shows how long each read took |
 | Engine calls on the Devices page | 16 a minute | 4, all `containers_list`, on WSL Containers and on Podman (both polling budget tests). Where the containers run (`usb_engine`) and which containers have devices (`containers_devices`) are read as the page opens, and again only when the attached devices or the running containers change. A container's devices are read from `inspect` once, since they can't change without making a new container |
 | Looking inside WSL for an attached device's paths | Once for each change, never in a stopped distro | 169 ms to list the running distros and 1.7 s for the probe in docker-desktop, one `wsl.exe` call (`usb::live::usb_attached_devices_show_up_in_wsl`). With nothing attached, WSL has no USB bus, so Quayside doesn't look |
 | Startup JavaScript | 900 KB | 859 KB, 464 bytes more than main's (`scripts/check-bundle.mjs`): the route and the sidebar item. The Devices page (19 KB) and the helpers it shares with the Run dialog (3 KB) load when first needed |
@@ -840,6 +842,16 @@ A program in Quayside's `tools` or `ai` folder runs without being hashed while t
 | The first run of a program in a folder that isn't protected | None; off the async workers, once a run | trivy.exe, 181 MB: 123 ms (153 ms the first time); grype, 94 MB: 70 ms; syft, 90 MB: 77 ms. 1.2 to 1.5 GB/s from the file cache, 2 GB/s in memory. The docker CLI and its plugins, about 170 MB, hash side by side, and callers that arrive together, as the engine's first commands do, share one hash |
 | Closing up a folder that was there already, on the first start after the upgrade | None; in the background, once | Every program recorded in it, at the speeds above. Until that pass ends, a program's first run hashes it, as in a folder that isn't protected |
 | A later check of the same program in the same run, in a folder that isn't protected | No hashing | Its size and time, about 40 µs |
+
+## Programs started in the background
+
+Some readers used to start a program each time they ran; these read the same thing without one. Counted from the code:
+
+| Reader | Before | Now |
+|---|---|---|
+| WSL's distros and their folders (`engine::location::wsl_distros`), which Insights read every 2 minutes for Docker Engine in WSL, and the Engines page, Storage and save points read too | One PowerShell, given 30 s, each time | WSL's registry entries, read in `spawn_blocking`, which start nothing (`reading_wsls_distros_starts_no_process`) |
+| Why an engine failed (`commands::failure_of`) | One PowerShell probe of WSL's plug-ins and every installed program, before the reason showed | WSL's plug-ins from the registry; the PowerShell probe runs only when the error names one of them (`a_failure_that_names_no_plugin_starts_nothing`) |
+| A remote engine's round trip, every 30 s while it's in use | The reading went into the remote engines' list, which re-rendered everything that reads the engine | Kept apart for the lamps that show it: two readings re-rendered a component that reads the engine twice, and now not at all (`remoteEngines.dom.test.tsx`) |
 
 ## Live updates, time limits and window titles
 

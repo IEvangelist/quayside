@@ -24,7 +24,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ### Other changes
 
-- With Podman on another computer in use, Quayside reads its containers, what they use, its images, volumes and networks through Podman's API over connections it keeps open, as it does for Docker Engine, instead of signing in over SSH for each read. On Windows, a minute on the Containers page signed in 24 times and now signs in at most twice. The Engines page reads a remote engine that isn't in use the same way: at most once a minute, where it signed in 12 times. Without the host's Podman socket, reads go over SSH as before.
+- With Podman on another computer in use, Quayside reads its containers, what they use, its images, volumes and networks through Podman's API over connections it keeps open, as it does for Docker Engine, instead of signing in over SSH for each read. On Windows, a minute on the Containers page signed in 24 times and now signs in at most twice. The Engines page reads a remote engine that isn't in use the same way, and signs in to it at most once a minute, where it signed in up to 12 times. Without the host's Podman socket, reads go over SSH as before.
 - Checking remote engines shows each one's state as soon as its host answers, so a host that's off no longer holds every card for up to 20 seconds. A card Quayside hasn't read yet says **Checking** until then.
 - The Devices page reads usbipd-win as soon as a device is plugged in or removed, and otherwise every 30 seconds instead of every 3.
 - A GPU container's Stats tab keeps one `nvidia-smi` running while it shows, instead of starting one every 2 seconds.

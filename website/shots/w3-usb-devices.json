@@ -1,7 +1,7 @@
 [
   {
     "id": "devices",
-    "alt": "The Devices page on Windows with usbipd-win 5.3.0, on Docker Engine, whose containers get the devices attached to WSL through Ubuntu-24.04. A Logitech keyboard receiver, a J-Link and an integrated webcam are Not shared, each with Share. USB-SERIAL CH340 (COM3) on bus 2-1 is In use by esphome, with its paths /dev/ttyUSB0 and /dev/bus/usb/001/002, each with a button to copy its --device flag, and Attach automatically on. Arduino Uno (COM4) is Shared, with Attach. Under Shared, not plugged in, a Silicon Labs CP210x adapter is Unplugged. A note says Quayside reads usbipd-win every 3 seconds while the page shows, and not at all otherwise.",
+    "alt": "The Devices page on Windows with usbipd-win 5.3.0, on Docker Engine, whose containers get the devices attached to WSL through Ubuntu-24.04. A Logitech keyboard receiver, a J-Link and an integrated webcam are Not shared, each with Share. USB-SERIAL CH340 (COM3) on bus 2-1 is In use by esphome, with its paths /dev/ttyUSB0 and /dev/bus/usb/001/002, each with a button to copy its --device flag, and Attach automatically on. Arduino Uno (COM4) is Shared, with Attach. Under Shared, not plugged in, a Silicon Labs CP210x adapter is Unplugged. A note says Quayside reads usbipd-win as soon as a device is plugged in or removed, and every 30 seconds while the page shows.",
     "route": "?flags=usb-devices&engine=docker#/devices",
     "steps": [{ "wait": 1500 }],
     "height": 980,

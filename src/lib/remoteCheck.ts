@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import type { QueryClient } from "@tanstack/react-query";
-import { REMOTE_KEY, remoteApi, type RemoteOverview, type RemoteView } from "./remoteEngines";
+import { call } from "./api";
+import { REMOTE_KEY, type RemoteOverview, type RemoteView } from "./remoteEngines";
 
 /**
  * Checking remote engines (`remote_engines_check`): the answer comes at once with the states
@@ -51,7 +52,7 @@ export async function checkRemotes(client: QueryClient, force: boolean): Promise
     if (waiting.delete(payload.id) && !waiting.size) finish();
   });
   try {
-    const answer = await remoteApi.check(force);
+    const answer = await call<RemoteOverview>("remote_engines_check", { force });
     client.setQueryData<RemoteOverview>(REMOTE_KEY, (known) => withAnswer(known, answer));
     waiting = new Set(answer.engines.filter((e) => e.checking && !arrived.has(e.id)).map((e) => e.id));
     if (waiting.size) await Promise.race([finished, new Promise((resolve) => window.setTimeout(resolve, CHECK_LIMIT_MS))]);
