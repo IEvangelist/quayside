@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Other changes
+
+- On Podman, Quayside's cluster in containers starts again after it's stopped. Podman gave each node a new address every time it started, and k3s stops as it starts when its node's address in the cluster isn't the container's, so Podman started it again on yet another address and it never stayed up. Each node now starts on the address it was made with, every time. A cluster that already failed to start this way may stop and start k3s a few more times before it settles.
+
 ## [0.12.1] - 2026-12-30
 
 Quayside 0.12.1's interface comes in six more languages, machine-translated for now and turned on in Labs. Dialogs grow with the window and keep their title and buttons in view, the Kubernetes page says why a cluster doesn't answer and gets Quayside's own back, and most of the gaps the accessibility conformance report found are fixed. A new MCP gateway in Labs runs other publishers' MCP servers for your agents in sandboxes and asks you before their tools run, Portability checks apps and containers against your remote engines, and fixes from a fifth security review cover what agents can run, Windows containers' setup and the Docker API.

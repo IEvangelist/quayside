@@ -144,6 +144,60 @@ async fn published_on_loopback_only(b: &Backend, name: &str) {
     }
 }
 
+/// What the engine prints for `items`, stdout and stderr together, or why it couldn't run them.
+async fn engine_says(b: &Backend, items: &[&str]) -> String {
+    match cli::capture(&b.exe, &b.argv(strings(items)), QUERY_TIMEOUT).await {
+        Ok(out) => format!("{}{}", out.stdout, out.stderr).trim().to_string(),
+        Err(e) => format!("({e})"),
+    }
+}
+
+/// Each node's address and how often the engine restarted it since it was last started.
+async fn nodes_now(b: &Backend, spec: &k3d::Spec) -> Vec<(String, String, u32)> {
+    let mut nodes = Vec::new();
+    for node in spec.nodes() {
+        let said = engine_says(b, &["inspect", "--format", "{{.RestartCount}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", &node]).await;
+        let mut words = said.split_whitespace();
+        let restarts = words.next().and_then(|w| w.parse().ok()).unwrap_or(u32::MAX);
+        nodes.push((node, words.next().unwrap_or_default().to_string(), restarts));
+    }
+    nodes
+}
+
+/// Why the API server doesn't answer through the kubeconfig: each container's state, restarts and
+/// address, what publishes the API server's port, the end of the load balancer's log (nginx names
+/// the address it couldn't reach) and k3s's last errors.
+async fn explain(b: &Backend, spec: &k3d::Spec, failed: &str) {
+    eprintln!("── {failed} ──");
+    let format = "{{.State.Status}} restarts={{.RestartCount}} started={{.State.StartedAt}} address={{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}";
+    for container in spec.containers() {
+        eprintln!("  {container}: {}", engine_says(b, &["inspect", "--format", format, &container]).await);
+    }
+    let lb = format!("k3d-{}-serverlb", spec.name);
+    eprintln!("  {lb} publishes {}", engine_says(b, &["port", &lb]).await);
+    for line in engine_says(b, &["logs", "--tail", "12", &lb]).await.lines() {
+        eprintln!("  {lb}: {line}");
+    }
+    let server = &spec.nodes()[0];
+    let said = engine_says(b, &["logs", "--tail", "600", server]).await;
+    let errors: Vec<&str> = said.lines().filter(|l| l.contains("level=error") || l.contains("level=fatal") || l.starts_with(['E', 'F'])).collect();
+    for line in &errors[errors.len().saturating_sub(12)..] {
+        eprintln!("  {server}: {line}");
+    }
+}
+
+/// kubectl through the cluster's own kubeconfig, saying why first when the API server doesn't answer.
+async fn ask(b: &Backend, spec: &k3d::Spec, k: &Kubectl, args: Vec<String>) -> String {
+    match k.run(args.clone(), QUERY_TIMEOUT).await {
+        Ok(out) => out,
+        Err(e) => {
+            let failed = format!("kubectl {}: {e:?}", args.join(" "));
+            explain(b, spec, &failed).await;
+            panic!("{failed}");
+        }
+    }
+}
+
 /// Runs the test on a thread of its own: in a debug build every await in it keeps its own copy of
 /// a future on the stack, more than a test thread's 2 MiB holds by the time it resets the cluster.
 /// It runs there as this test, so what it makes is named from it.
@@ -298,13 +352,35 @@ async fn end_to_end(b: Backend) {
     })
     .await;
 
-    // Stop, start, and both resets.
+    // Stop, start, and both resets. Each node starts on the address it was made with: on Podman a
+    // new one each time made k3s stop as it started, over and over.
+    let spec = saved(&data).k3d_spec(cleanup.runner.as_ref().is_some_and(|r| r.rootless));
+    let made = nodes_now(&b, &spec).await;
+    eprintln!("nodes before stopping: {made:?}");
     stop_any(&data, &engines).await.unwrap();
     assert_eq!(current(&data, &engines).await.state, ClusterState::Stopped);
-    start_any(&data, &engines, &token, &mut log).await.unwrap();
+    let start = start_any(&data, &engines, &token, &mut log).await;
+    if let Err(e) = &start {
+        explain(&b, &spec, &format!("start: {e:?}")).await;
+    }
+    start.unwrap();
     assert_eq!(current(&data, &engines).await.state, ClusterState::Running);
+    ask(&b, &spec, &k, args(["get", "configmap", "keep-me", "-o", "name"])).await;
+    let started = nodes_now(&b, &spec).await;
+    eprintln!("nodes started: {started:?}");
     reset_any(&data, &engines, ResetLevel::System, &token, &mut log).await.unwrap();
-    assert!(k.run(args(["get", "configmap", "keep-me", "-o", "name"]), QUERY_TIMEOUT).await.is_ok(), "a system reset keeps workloads and data");
+    ask(&b, &spec, &k, args(["get", "configmap", "keep-me", "-o", "name"])).await;
+    let again = nodes_now(&b, &spec).await;
+    eprintln!("nodes started again: {again:?}");
+    // An agent whose address changed stopped again and again for a while, 15 seconds in.
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    let later = nodes_now(&b, &spec).await;
+    eprintln!("nodes 20 seconds on: {later:?}");
+    let addresses = |nodes: &[(String, String, u32)]| nodes.iter().map(|(n, a, _)| (n.clone(), a.clone())).collect::<Vec<_>>();
+    for nodes in [&started, &again, &later] {
+        assert_eq!(addresses(nodes), addresses(&made), "each node starts on the address it was made with");
+        assert!(nodes.iter().all(|(_, _, restarts)| *restarts == 0), "no node stopped as it started: {nodes:?}");
+    }
     reset_any(&data, &engines, ResetLevel::Everything, &token, &mut log).await.unwrap();
     let kc = own_kubeconfig(&data, &engines).await.unwrap();
     let k = kc.kubectl().unwrap();
@@ -407,6 +483,8 @@ async fn repair(b: Backend) {
     kc.kubectl().unwrap().run(args(["create", "configmap", "keep-me", "--from-literal=kept=yes"]), QUERY_TIMEOUT).await.unwrap();
 
     // A prune takes a stopped cluster's network and leaves its containers and volumes.
+    let spec = saved(&data).k3d_spec(cleanup.runner.as_ref().is_some_and(|r| r.rootless));
+    eprintln!("nodes before stopping: {:?}", nodes_now(&b, &spec).await);
     stop_any(&data, &engines).await.unwrap();
     let network = k3d::network_name(&name);
     remove_network(&b, &network).await;
@@ -421,7 +499,11 @@ async fn repair(b: Backend) {
             eprintln!("  {e:?}");
             events.push(e);
         };
-        recover(&data, &engines, Recovery::Start, &token, &mut Steps::new(&mut send)).await.unwrap();
+        let recovered = recover(&data, &engines, Recovery::Start, &token, &mut Steps::new(&mut send)).await;
+        if let Err(e) = &recovered {
+            explain(&b, &spec, &format!("repair: {e:?}")).await;
+        }
+        recovered.unwrap();
     }
     eprintln!("repaired in {:.0?}", started.elapsed());
     let done = |id: &str| events.iter().any(|e| matches!(e, SetupEvent::Step { id: i, status: StepStatus::Done, .. } if *i == id));
@@ -434,7 +516,8 @@ async fn repair(b: Backend) {
     assert_eq!(labels(&made).get("app").and_then(Value::as_str), Some("k3d"), "made as k3d makes it: {made}");
     let kc = own_kubeconfig(&data, &engines).await.unwrap();
     let k = kc.kubectl().unwrap();
-    assert_eq!(k.run(args(["get", "configmap", "keep-me", "-o", "jsonpath={.data.kept}"]), QUERY_TIMEOUT).await.unwrap(), "yes", "what it stores stays");
+    eprintln!("nodes repaired: {:?}", nodes_now(&b, &spec).await);
+    assert_eq!(ask(&b, &spec, &k, args(["get", "configmap", "keep-me", "-o", "jsonpath={.data.kept}"])).await, "yes", "what it stores stays");
 
     // With its server and that node's data gone, only a reset brings it back.
     stop_any(&data, &engines).await.unwrap();
