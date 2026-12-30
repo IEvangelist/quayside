@@ -22,6 +22,7 @@ vi.mock("../lib/ui", async (original) => ({ ...(await original<typeof import("..
 vi.mock("../lib/engine", async (original) => ({
   ...(await original<typeof import("../lib/engine")>()),
   useActiveKind: () => "docker",
+  useActiveKindOrNull: () => "docker",
   useEngine: () => ({ engines: [{ kind: "docker", displayName: "Docker Engine" }], active: { kind: "docker", generation: 1 }, activeInfo: { kind: "docker", displayName: "Docker Engine" } }),
 }));
 
@@ -80,6 +81,9 @@ let detail: SessionDetail;
 let unreadable = false;
 /** OpenTelemetry export can open a trace in a dashboard. */
 let canOpen = false;
+/** Open Trace goes to the Aspire dashboard Quayside runs, in this state. */
+let dashboard: "running" | "stopped" | null = null;
+const dashboardStatus = vi.fn(async () => ({ state: dashboard, image: "", url: "" }));
 const otelOpen = vi.fn(async (_traceId: string | null, _spanId: string | null) => {});
 const call = vi.fn(async (command: string, args?: Record<string, unknown>) => {
   switch (command) {
@@ -107,9 +111,9 @@ const call = vi.fn(async (command: string, args?: Record<string, unknown>) => {
 });
 vi.mock("../lib/api", async (original) => {
   const real = await original<typeof import("../lib/api")>();
-  return { ...real, call, api: { ...real.api, otelOpen } };
+  return { ...real, call, api: { ...real.api, otelOpen, dashboardStatus } };
 });
-const otelStatus = vi.fn(() => ({ data: { canOpen } }));
+const otelStatus = vi.fn(() => ({ data: { canOpen, settings: { dashboard: dashboard !== null } } }));
 vi.mock("../lib/otel", async (original) => ({ ...(await original<typeof import("../lib/otel")>()), useOtelStatus: otelStatus }));
 
 const { TestsPage, TestSessionPage } = await import("../pages/Tests");
@@ -152,6 +156,7 @@ beforeEach(() => {
   confirm.mockClear();
   unreadable = false;
   canOpen = false;
+  dashboard = null;
   features = { features: [flag()], environment: null };
   view = { record: true, keep: false, keeping: false, labs: true, here: true, held: 0, sessions: [orders(), catalog], stablePorts: [], now: NOW };
   detail = { ...orders(), lanes: [], holds: [], bindings: [], now: NOW };
@@ -277,6 +282,28 @@ describe("a test session", () => {
     expect(within(cache).queryByRole("button", { name: "Copy trace ID" })).toBeNull();
     await userEvent.click(await within(db).findByRole("button", { name: "Open trace in the dashboard" }));
     await waitFor(() => expect(otelOpen).toHaveBeenCalledWith("4bf92f3577b34da6a3ce929d0e0e4736", null));
+  });
+
+  it("offers the Aspire dashboard only while it's running", async () => {
+    canOpen = true;
+    dashboard = "stopped";
+    detail = {
+      ...orders(),
+      lanes: [{ id: "d".repeat(64), name: "orders-db", image: "postgres:17-alpine", created: NOW - MIN, started: NOW - MIN + 500, traceId: "4bf92f3577b34da6a3ce929d0e0e4736" }],
+      holds: [],
+      bindings: [],
+      now: NOW,
+    };
+    show(`/tests/${ORDERS}`);
+    const db = (await screen.findByRole("rowheader", { name: "orders-db" })).closest("tr")!;
+    await waitFor(() => expect(dashboardStatus).toHaveBeenCalledWith("docker"));
+    expect(within(db).getByRole("button", { name: "Copy trace ID" })).toBeTruthy();
+    expect(within(db).queryByRole("button", { name: "Open trace in the dashboard" })).toBeNull();
+    cleanup();
+
+    dashboard = "running";
+    show(`/tests/${ORDERS}`);
+    expect(await screen.findByRole("button", { name: "Open trace in the dashboard" })).toBeTruthy();
   });
 
   it("leaves the trace out of a run whose client sent none, and Open out while nothing can show it", async () => {

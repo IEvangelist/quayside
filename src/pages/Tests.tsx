@@ -45,7 +45,7 @@ import { useFeatures } from "../lib/features";
 import { formatDateTime } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
-import { useOtelStatus } from "../lib/otel";
+import { useCanOpenTrace, useOtelStatus } from "../lib/otel";
 import { useContainers } from "../lib/queries";
 import {
   countsText,
@@ -659,7 +659,7 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
   const t = useT();
   // Shown only for a run whose client sent its trace context, so the column is there when it says something.
   const traced = lanes.some((c) => c.traceId);
-  const otel = useOtelStatus();
+  const canOpenTrace = useCanOpenTrace(useOtelStatus().data);
   return (
     <table className="kv tests-grid tests-containers">
       <thead>
@@ -702,7 +702,7 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
                   <span className="tests-left">{t("tests.page.containers.stillThere", "Still there")}</span>
                 )}
               </td>
-              {traced && <td>{c.traceId ? <TraceCell traceId={c.traceId} canOpen={!!otel.data?.canOpen} /> : <span className="subtle">—</span>}</td>}
+              {traced && <td>{c.traceId ? <TraceCell traceId={c.traceId} canOpen={canOpenTrace} /> : <span className="subtle">—</span>}</td>}
             </tr>
           );
         })}

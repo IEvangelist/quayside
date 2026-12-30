@@ -12,6 +12,7 @@ Selecting an extension in **Extensions** > **Marketplace** opens a page for it, 
 
 - The Extensions page's title has the puzzle icon beside it, as other pages' titles have their sidebar icon.
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- Diagnostics and Tests offer Open in Dashboard only while Quayside's Aspire dashboard is running. Before, the button showed after the dashboard stopped and opened a page that wouldn't load.
 
 ## [0.13.0] - 2026-12-30
 

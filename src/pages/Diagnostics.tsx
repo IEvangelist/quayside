@@ -29,7 +29,7 @@ import { Banner, Button, SearchFilter, Segmented, SkeletonRows, SwitchControl } 
 import { api } from "../lib/api";
 import { callFacts, callIssue, formatDuration, operationKey, operationStats, operationTrends, traceFamily, useCalls, waterfall, type Call, type Trend, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
 import { OtelSection } from "../components/OtelSection";
-import { useOtelStatus } from "../lib/otel";
+import { useCanOpenTrace, useOtelStatus } from "../lib/otel";
 import { useAssist } from "../components/ai/Assist";
 import { useAppVersion } from "../components/Splash";
 import { REPO_URL } from "../components/TitleBar";
@@ -102,6 +102,7 @@ export function DiagnosticsPage() {
   const { activeInfo } = useEngine();
   const { calls, clear } = useCalls(api.diagnosticsCalls, false);
   const otel = useOtelStatus();
+  const canOpenTrace = useCanOpenTrace(otel.data);
   const health = useQuery({
     queryKey: ["diagnostics", "health", activeInfo?.kind ?? null],
     queryFn: () => api.diagnosticsHealth(activeInfo?.kind ?? null),
@@ -220,7 +221,7 @@ export function DiagnosticsPage() {
           />
         </TabPanel>
         <TabPanel id="calls" className="tab-panel diag-panel">
-          <CallLog calls={calls} initialKind={initialKind} focusCall={params.get("call")} canOpen={!!otel.data?.canOpen} />
+          <CallLog calls={calls} initialKind={initialKind} focusCall={params.get("call")} canOpen={canOpenTrace} />
         </TabPanel>
         <TabPanel id="performance" className="tab-panel diag-panel">
           <Performance calls={calls} />

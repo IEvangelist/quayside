@@ -8,7 +8,7 @@ import type { DashboardStatus, OtelMinute, OtelSettings, OtelSource, OtelStatus 
 import { useEngine } from "../lib/engine";
 import { formatDateTime } from "../lib/format";
 import { useT, type Translate } from "../lib/i18n";
-import { OTEL_QUERY_KEY, useOtelStatus } from "../lib/otel";
+import { dashboardQueryKey, OTEL_QUERY_KEY, useOtelStatus } from "../lib/otel";
 import { Section } from "./Section";
 import { Banner, Button, SwitchControl } from "./ui";
 
@@ -144,7 +144,7 @@ export function OtelSection() {
   const { active, activeInfo } = useEngine();
   const engine = active?.kind ?? null;
   const dashboard = useQuery({
-    queryKey: ["otel", "dashboard", engine],
+    queryKey: dashboardQueryKey(engine),
     queryFn: () => api.dashboardStatus(engine!),
     enabled: !!engine,
     refetchInterval: 10_000,
