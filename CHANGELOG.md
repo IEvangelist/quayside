@@ -7,6 +7,14 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- Turning on **Live** in Diagnostics' call log no longer stops the view with "This view hit a problem". New calls appear as they come, and turning Live off holds the list still again.
+- The status bar's recent log stops reading Quayside's call log while the window is in the tray or minimized and while live updates are paused, and reads it every 15 seconds while it's closed, down from every 4. Diagnostics reads it every 3 seconds unless **Live** is on, down from every second, and a new read no longer draws every row again.
+- Pages that sample CPU, memory, GPUs, energy or USB devices also stop while the window is in the tray or minimized, as do Insights' checks, the Models page's scan for model servers and the AI page's check for agents' calls.
+- With metrics export on, Quayside takes containers, stats, images and volumes from what the window already read, and reads the engine itself at most twice a minute, in the tray too. It read all four every 15 seconds before.
+
+### Other changes
+
+- Calls Quayside makes on its own, such as reads for metrics export, now show in Diagnostics' call log and the status bar's recent log with a **Background** chip. Both used to leave them out. Type `background` in the call log's filter to list them. They aren't sent to OpenTelemetry.
 
 ## [0.13.0] - 2026-12-30
 

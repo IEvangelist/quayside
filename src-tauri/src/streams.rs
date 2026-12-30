@@ -274,6 +274,7 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
                         crate::engine::debug::on_engine_event(&app, &event);
                         crate::insights::record(&event);
                         crate::energy::on_engine_event(&backend, &event);
+                        crate::otel::on_engine_event(&event);
                         crate::mcp::events::publish(&event);
                         crate::timeline::on_engine_event(&backend, &event);
                         crate::logalerts::on_engine_event(&event);

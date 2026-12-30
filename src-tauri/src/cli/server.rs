@@ -249,6 +249,7 @@ fn record(scope: &telemetry::Scope, served: Served) {
         error: served.result.as_ref().err().map(|f| f.message.chars().take(300).collect()),
         output: None,
         trace: None,
+        background: false,
     });
 }
 

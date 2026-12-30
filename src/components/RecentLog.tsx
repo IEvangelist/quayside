@@ -2,10 +2,10 @@ import { CircleCheck, FolderOpen, ScrollText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tooltip, TooltipTrigger } from "react-aria-components";
 import { api } from "../lib/api";
-import { formatDuration, useCalls, type Call } from "../lib/diagnostics";
+import { CALL_LOG_INTERVAL, formatDuration, RECENT_LOG_INTERVAL, useCalls, type Call } from "../lib/diagnostics";
 import { useT } from "../lib/i18n";
 import { formatLocale } from "../lib/locale";
-import { failed, KIND, outcomeLabel, slow } from "./calls";
+import { BACKGROUND, failed, KIND, outcomeLabel, slow } from "./calls";
 import { Button, Segmented } from "./ui";
 
 const SHOWN = 80;
@@ -58,8 +58,18 @@ function LedgerRow({ call: c, now, onOpen }: { call: Call; now: number; onOpen: 
           {formatAgo(c.at, now)}
         </time>
         <KindIcon size={13} className="subtle" aria-label={kind.label} />
-        <span className="ledger-op mono" title={c.detail} translate="no">
-          {c.operation}
+        <span className="ledger-what">
+          <span className="ledger-op mono" title={c.detail} translate="no">
+            {c.operation}
+          </span>
+          {c.background && (
+            <>
+              <span className="visually-hidden">, </span>
+              <span className="tag ledger-background" title={BACKGROUND.hint}>
+                {BACKGROUND.label}
+              </span>
+            </>
+          )}
         </span>
         <span className="ledger-ms num" data-slow={slow(c) || undefined}>
           {formatDuration(c.durationMs)}
@@ -149,9 +159,10 @@ function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void })
 export function RecentLog() {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const { calls } = useCalls(api.diagnosticsCalls, false, open ? 1000 : 4000);
+  const { calls } = useCalls(api.diagnosticsCalls, false, open ? CALL_LOG_INTERVAL : RECENT_LOG_INTERVAL);
   const [seen, setSeen] = useState(() => Date.now());
-  const unseen = useMemo(() => countFailures(calls.filter((c) => c.at > seen)), [calls, seen]);
+  // A background call that failed is in the ledger, but it wasn't anything you asked for.
+  const unseen = useMemo(() => countFailures(calls.filter((c) => c.at > seen && !c.background)), [calls, seen]);
   const onOpenChange = (next: boolean) => {
     setOpen(next);
     setSeen(Date.now());

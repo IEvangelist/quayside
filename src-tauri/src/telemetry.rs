@@ -88,6 +88,10 @@ pub struct Call {
     /// Where the call sits in a trace. `record` fills it in from the enclosing `Scope`, if any.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub trace: Option<TraceIds>,
+    /// Made by work Quayside does on its own, inside [`quietly`], such as sampling the engine for
+    /// metrics export. `record` sets it; the call log marks these calls, and they aren't exported.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub background: bool,
 }
 
 /// W3C trace context ids, as lowercase hex: the same ids an OpenTelemetry backend shows.
@@ -113,9 +117,16 @@ tokio::task_local! {
     static QUIET: ();
 }
 
-/// Runs background work, such as sampling containers for metrics, without recording its calls.
+/// Runs work Quayside does on its own rather than for something on screen, such as sampling the
+/// engine for metrics export. Its calls go in the call log marked as background, so the cost shows,
+/// but they aren't exported and it raises no log records.
 pub fn quietly<F: Future>(fut: F) -> impl Future<Output = F::Output> {
     QUIET.scope((), fut)
+}
+
+/// Whether the current task runs inside [`quietly`].
+fn in_background() -> bool {
+    QUIET.try_with(|_| ()).is_ok()
 }
 
 fn current() -> Option<SpanContext> {
@@ -251,6 +262,7 @@ impl Caller {
             error: failure.map(truncate),
             output: None,
             trace: Some(ids(ctx, parent)),
+            background: false,
         };
         // The window already shows this call in the call log; the collector gets the backend's side.
         crate::otel::served(&call);
@@ -342,6 +354,7 @@ async fn traced<F: Future>(operation: String, detail: String, fut: std::pin::Pin
         output: error.as_deref().and_then(output_text),
         error: error.map(|e| e.lines().next().unwrap_or_default().to_string()),
         trace: None,
+        background: false,
     });
     out
 }
@@ -359,7 +372,7 @@ pub enum Level {
 /// trace, so a collector links it to the call it happened in. `event` names it (`engine.selected`);
 /// attributes are masked like the call log and must never hold secrets.
 pub fn event(level: Level, event: &str, message: impl std::fmt::Display, attributes: &[(&str, String)]) {
-    if QUIET.try_with(|_| ()).is_ok() {
+    if in_background() {
         return;
     }
     let trace = current().map(|c| ids(c, None));
@@ -511,13 +524,15 @@ pub fn diagnostics_set_retention(days: u64, max_mb: u64) {
 }
 
 pub fn record(mut call: Call) {
-    if QUIET.try_with(|_| ()).is_ok() {
-        return;
-    }
     if call.trace.is_none() {
         call.trace = Some(child_ids());
     }
-    crate::otel::export(&call);
+    // Background calls show in the call log, where their cost can be seen, but stay out of the export.
+    if in_background() {
+        call.background = true;
+    } else {
+        crate::otel::export(&call);
+    }
     store(call);
 }
 
@@ -538,9 +553,6 @@ fn store(mut call: Call) {
 /// Records a problem in Quayside's own work, such as a state file it couldn't read or save: in the
 /// call log, and for a collector as a WARN log record, since nothing took time.
 pub fn warn(operation: &str, detail: impl std::fmt::Display, error: &str) {
-    if QUIET.try_with(|_| ()).is_ok() {
-        return;
-    }
     let detail = truncate(detail.to_string());
     event(Level::Warn, operation, format!("{operation}: {error}"), &[("quayside.detail", detail.clone())]);
     store(Call {
@@ -555,6 +567,7 @@ pub fn warn(operation: &str, detail: impl std::fmt::Display, error: &str) {
         error: Some(error.to_string()),
         output: None,
         trace: Some(child_ids()),
+        background: in_background(),
     });
 }
 
@@ -755,6 +768,7 @@ fn call_for(
         error,
         output,
         trace: None,
+        background: false,
     }
 }
 
@@ -834,6 +848,7 @@ impl TimedSend for reqwest::RequestBuilder {
             error,
             output: None,
             trace: None,
+            background: false,
         });
         result
     }
@@ -1276,6 +1291,41 @@ mod tests {
         scope.run(step(&plain, "", async {})).await;
         assert_eq!(since(0).into_iter().rev().find(|c| c.operation == plain).expect("recorded").outcome, Outcome::Ok);
     }
+
+    /// Work Quayside does on its own, such as sampling for metrics export, shows in the call log
+    /// marked as background, where Diagnostics and `e2e/perf.mjs` count it; the window's own calls
+    /// aren't marked. A warning in the background is a background call too.
+    #[tokio::test]
+    async fn calls_made_in_the_background_are_logged_and_marked() {
+        let tag = random_u64();
+        let probe = |operation: String| Call {
+            id: 0,
+            at: now_ms(),
+            kind: CallKind::Command,
+            detail: format!("docker {operation}"),
+            operation,
+            duration_ms: 12,
+            outcome: Outcome::Ok,
+            status: Some("0".into()),
+            error: None,
+            output: None,
+            trace: None,
+            background: false,
+        };
+        let (quiet, plain, warned) = (format!("probe.background.{tag}"), format!("probe.foreground.{tag}"), format!("probe.warned.{tag}"));
+        quietly(async {
+            record(probe(quiet.clone()));
+            warn(&warned, "settings.json", "unreadable");
+        })
+        .await;
+        record(probe(plain.clone()));
+        let logged =
+            |operation: &str| since(0).into_iter().rev().find(|c| c.operation == operation).unwrap_or_else(|| panic!("{operation} isn't in the call log"));
+        let (quiet, plain, warned) = (logged(&quiet), logged(&plain), logged(&warned));
+        assert!(quiet.background && warned.background && !plain.background);
+        assert!(serde_json::to_string(&quiet).unwrap().contains(r#""background":true"#));
+        assert!(!serde_json::to_string(&plain).unwrap().contains("background"), "only background calls say so");
+    }
     /// What `#[telemetry::command]` does with a command's body: calls it makes are the window's call's children.
     #[tokio::test]
     async fn a_command_s_work_nests_under_the_window_s_call() {
@@ -1498,6 +1548,7 @@ mod tests {
                 error: None,
                 output: None,
                 trace: None,
+                background: false,
             });
         }
         assert!(since(0).len() <= CAPACITY);

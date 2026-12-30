@@ -64,6 +64,17 @@ const USB_ROUTE = "/devices";
 const GLANCE = "overview_glance";
 const GLANCE_ROUTE = "/engines";
 const RUNNING_ENGINES = 2;
+/**
+ * The call log (src/lib/diagnostics.ts) reads Quayside's own records, not an engine, so it has a
+ * budget of its own. One reader serves the whole window: the status bar's recent log asks for it
+ * once a RECENT_LOG_INTERVAL, Diagnostics once a CALL_LOG_INTERVAL, and the AI page's agent list
+ * every 5 seconds while an agent is connected. Nothing reads it while the window is hidden or live
+ * updates are paused.
+ */
+const CALL_LOG = "diagnostics_calls";
+const CALL_LOG_ROUTES = new Set(["/diagnostics", "/diagnostics?tab=network"]);
+const AGENT_ROUTES = new Set(["/ai"]);
+const AGENT_POLL_MS = 5_000;
 
 /** Commands that take an engine but only read Quayside's own records. `endpoints_list` builds the Ports page from the container list the window already has; `timeline_list` reads the change timeline's files. */
 const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect", "endpoints_list", "templates_catalog", "templates_launches", "timeline_list", "image_updates"]);
@@ -193,7 +204,8 @@ function engineCallsSince(seq: number) {
   const scans = calls().filter((c) => c.seq > seq && c.cmd === MODEL_SCAN).length;
   const machines = calls().filter((c) => c.seq > seq && c.cmd === MACHINES_LIST).length;
   const usb = calls().filter((c) => c.seq > seq && c.cmd === USB_READ).length;
-  return { all, polls: all - samples - (counts.get(GLANCE) ?? 0), samples, glances, gpu, energy, energyReads, scans, machines, usb, counts };
+  const callLog = calls().filter((c) => c.seq > seq && c.cmd === CALL_LOG).length;
+  return { all, polls: all - samples - (counts.get(GLANCE) ?? 0), samples, glances, gpu, energy, energyReads, scans, machines, usb, callLog, counts };
 }
 
 const breakdown = (counts: Map<string, number>) =>
@@ -341,6 +353,8 @@ describe("the polling budget", () => {
     const maxUsbReads = 60_000 / USB_REFRESH;
     const { GLANCE_INTERVAL } = await import("../../lib/engineOverview");
     const maxGlances = (60_000 / GLANCE_INTERVAL) * RUNNING_ENGINES;
+    const { RECENT_LOG_INTERVAL, CALL_LOG_INTERVAL } = await import("../../lib/diagnostics");
+    const maxCallLogReads = (route: string) => 60_000 / (CALL_LOG_ROUTES.has(route) ? CALL_LOG_INTERVAL : RECENT_LOG_INTERVAL) + (AGENT_ROUTES.has(route) ? 60_000 / AGENT_POLL_MS : 0);
     const results: {
       route: string;
       polls: number;
@@ -359,6 +373,9 @@ describe("the polling budget", () => {
       hiddenScans: number;
       hiddenMachines: number;
       hiddenUsb: number;
+      callLog: number;
+      hiddenCallLog: number;
+      pausedCallLog: number;
       measured: number;
       showing: string;
       whileHidden: string;
@@ -410,6 +427,9 @@ describe("the polling budget", () => {
         hiddenScans: hidden.scans,
         hiddenMachines: hidden.machines,
         hiddenUsb: hidden.usb,
+        callLog: visible.callLog,
+        hiddenCallLog: hidden.callLog,
+        pausedCallLog: held.callLog,
         measured,
         showing: breakdown(visible.counts),
         whileHidden: breakdown(hidden.counts),
@@ -447,6 +467,9 @@ describe("the polling budget", () => {
       ...(r.hiddenGlances > 0 ? [`${r.route}: ${r.hiddenGlances} engine glances a minute while hidden`] : []),
       ...(r.route === GLANCE_ROUTE && r.glances === 0 ? [`${r.route}: no engine glances while showing`] : []),
       ...(r.paused > 0 ? [`${r.route}: ${r.paused} reads a minute with live updates paused (${r.whilePaused || "samples and glances"}); paused, nothing reads`] : []),
+      ...(r.callLog > maxCallLogReads(r.route) ? [`${r.route}: ${r.callLog} call log reads a minute while showing; ${maxCallLogReads(r.route)} at most here`] : []),
+      ...(r.hiddenCallLog > 0 ? [`${r.route}: ${r.hiddenCallLog} call log reads a minute while hidden; nothing reads it then`] : []),
+      ...(r.pausedCallLog > 0 ? [`${r.route}: ${r.pausedCallLog} call log reads a minute with live updates paused; nothing reads it then`] : []),
     ]);
     expect(over).toEqual([]);
   }, 120_000);

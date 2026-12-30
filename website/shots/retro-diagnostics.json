@@ -1,0 +1,16 @@
+[
+  {
+    "id": "diagnostics-calls",
+    "alt": "The Calls tab of Diagnostics with background typed in the filter box, so the log lists only the calls Quayside made on its own, newest first: image and volume lists and a wslc stats call, each with a Background chip. The newest, a wslc volume list call, is open, showing its command line, when it started, how long it took, its trace ID and a Background note: Quayside made this call on its own, such as a read for metrics export, and calls like this stay in this log and aren't sent to OpenTelemetry. A Show New button and the Live switch, off, sit at the top right.",
+    "route": "#/diagnostics?tab=calls",
+    "steps": [
+      { "wait": 1200 },
+      { "fill": { "label": "Filter calls", "value": "background" } },
+      { "wait": 300 },
+      { "click": "tr.diag-row:has(.diag-background) .diag-toggle" },
+      { "wait": 400 }
+    ],
+    "height": 900,
+    "settle": 600
+  }
+]

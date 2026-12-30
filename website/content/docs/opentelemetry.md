@@ -100,7 +100,9 @@ Warnings in the call log, such as a settings file Quayside couldn't read, are Wa
 
 ::shot aspire-call-duration | How long Quayside's calls took, with exemplars that open the trace of a slow call
 
-Each container is its own resource in Aspire, named after the container, with `container.name`, `container.id`, `container.image.name` and `quayside.engine` on it. Quayside samples containers every 15 seconds while metrics are on. The commands it runs to sample them don't appear in the call log or as spans.
+Each container is its own resource in Aspire, named after the container, with `container.name`, `container.id`, `container.image.name` and `quayside.engine` on it.
+
+Metrics come from what the window already reads: its container list, the stats the Containers page and a container's **Stats** tab sample, and the engine's events, which say when something changed. Quayside reads the rest itself, one read at a time and at most twice a minute: stats once a minute while a container runs, and the container list, images and volumes when an event changes them or every 5 minutes. They show in the [call log](/docs/diagnostics#call-log) marked **Background**, and aren't sent as spans. Container CPU and memory are at most a minute old while nothing on screen samples them, and a value Quayside hasn't read lately is left out rather than sent as current.
 
 ::shot aspire-container-memory | Memory use of one container over five minutes
 

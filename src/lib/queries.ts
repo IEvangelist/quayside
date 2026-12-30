@@ -4,7 +4,7 @@ import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload
 import { useActivity } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
 import { t } from "./i18n";
-import { useLiveUpdatesPaused } from "./liveUpdates";
+import { useLiveUpdatesPaused, useWindowAway } from "./liveUpdates";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -61,7 +61,8 @@ export function useInspect(object: ObjectType, id: string | undefined) {
 
 /**
  * Whether the page is on screen with live updates running: what every poller on a timer waits for.
- * Pause Live Updates turns it false as hiding the window does (src/lib/liveUpdates.ts).
+ * Pause Live Updates turns it false as hiding the window does (src/lib/liveUpdates.ts), and so does
+ * the window going to the tray or being minimized, where WebView2 still calls the page visible.
  */
 export function usePageVisible() {
   const [visible, setVisible] = useState(() => document.visibilityState === "visible");
@@ -71,7 +72,8 @@ export function usePageVisible() {
     return () => document.removeEventListener("visibilitychange", onChange);
   }, []);
   const paused = useLiveUpdatesPaused();
-  return visible && !paused;
+  const away = useWindowAway();
+  return visible && !paused && !away;
 }
 
 /**

@@ -52,6 +52,16 @@ export const KIND: Record<CallKind, { label: string; icon: LucideIcon }> = {
 /** Calls whose status is an HTTP status rather than an exit code. */
 const HTTP_KINDS: CallKind[] = ["http", "mcp", "dockerApi"];
 
+/** A call Quayside made on its own (`Call.background`): its chip's word, and what its tooltip says. */
+export const BACKGROUND = {
+  get label() {
+    return t("calls.background.label", "Background");
+  },
+  get hint() {
+    return t("calls.background.hint", "Quayside made this call on its own, such as a read for metrics export. Calls like this stay in this log and aren't sent to OpenTelemetry.");
+  },
+};
+
 /** Streams run for as long as someone watches them, so their duration isn't latency. */
 export const SLOW_MS = 1000;
 

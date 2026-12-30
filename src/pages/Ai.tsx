@@ -29,7 +29,7 @@ import { useFeatures } from "../lib/features";
 import { T, t, useT, type Translate } from "../lib/i18n";
 import { formatCount, formatRelative } from "../lib/format";
 import { bindListener } from "../lib/listen";
-import { liveUpdatesPaused } from "../lib/liveUpdates";
+import { liveUpdatesPaused, windowAway } from "../lib/liveUpdates";
 import { mcpStateLine, useMcpStatus } from "../lib/mcp";
 import { useContainers } from "../lib/queries";
 import { useUi } from "../lib/ui";
@@ -300,7 +300,7 @@ function useAgentCalls(live: boolean) {
   }, [read]);
   useEffect(() => {
     if (!live) return;
-    const id = window.setInterval(() => document.visibilityState === "visible" && !liveUpdatesPaused() && void read(), AGENT_POLL_MS);
+    const id = window.setInterval(() => document.visibilityState === "visible" && !liveUpdatesPaused() && !windowAway() && void read(), AGENT_POLL_MS);
     return () => window.clearInterval(id);
   }, [live, read]);
   return calls;

@@ -228,6 +228,8 @@ A failure names the route and each command's count:
 
 `QUAYSIDE_POLLING_REPORT=1 npx vitest run src/test/perf/polling.dom.test.tsx --silent=false` prints every route's counts. A new page goes in the test's `ROUTES`. The test takes about 10 seconds. Pages that show only on one engine get a test of their own over that engine's demo world, as `src/test/perf/podmanPolling.dom.test.tsx` does for Podman's (`?engine=podman`).
 
+The same test counts reads of Quayside's own call log (`diagnostics_calls`), which reach no engine but run on every page: the status bar's recent log reads it once every 15 seconds, Diagnostics every 3, and nothing reads it while the window is hidden or live updates are paused. `src/test/diagnostics.dom.test.tsx` checks the same while the window is in the tray or minimized, where WebView2 still calls the page visible.
+
 `src/test/perf/resting.dom.test.tsx` opens the same pages, read from that `ROUTES`, while [Resource saver](../website/content/docs/engines.md#resource-saver) rests the engine, and fails when any of them reaches it. The window holds a resting engine's reads and wakes it for anything else, so a new command that only reads the engine goes in `READS` in `src/lib/resourceSaver.ts`, and one that reads only Quayside's own records in `OWN`; otherwise opening its page wakes the engine.
 
 ### Rendering

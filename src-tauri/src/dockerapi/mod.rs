@@ -879,6 +879,7 @@ pub(crate) fn record(scope: &crate::telemetry::Scope, method: &Method, path: &st
         error: None,
         output: None,
         trace: Some(scope.ids()),
+        background: false,
     };
     if poll {
         crate::otel::count(&call);

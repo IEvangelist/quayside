@@ -293,6 +293,7 @@ mod live {
                     error: result.err().map(|e| e.to_string()),
                     output: None,
                     trace: None,
+                    background: false,
                 });
             }
 
@@ -317,6 +318,7 @@ mod live {
                 error: None,
                 output: None,
                 trace: None,
+                background: false,
             });
 
             // Explore searching Docker Hub, and checking a registry.
@@ -362,14 +364,11 @@ mod live {
         assert!(status.is_ok_and(|s| s.success()), "e2e/aspire-shots.mjs failed");
     }
 
-    /// The exporter's container sampling, done here because the test has no app to ask.
+    /// The exporter's own reads, done here because the test has no app to ask.
     async fn sample(b: &Backend) {
-        crate::telemetry::quietly(async {
-            let list = b.containers().await.unwrap_or_default();
-            let stats = b.stats().await.unwrap_or_default();
-            crate::otel::observe(crate::engine::model::EngineKind::Wslc, &list, stats);
-        })
-        .await;
+        let kind = crate::engine::model::EngineKind::Wslc;
+        crate::otel::saw_containers(kind, crate::telemetry::quietly(b.containers()).await.as_deref());
+        crate::otel::saw_stats(kind, crate::telemetry::quietly(b.stats()).await.as_deref().unwrap_or_default());
     }
 }
 

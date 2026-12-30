@@ -9822,10 +9822,24 @@ button.files-crumb[data-focus-visible] {
   white-space: nowrap;
 }
 
+/* The operation, then a Background chip for a call Quayside made on its own. */
+.ledger-what {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
 .ledger-op {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ledger-background,
+.diag-background {
+  flex: none;
 }
 
 .ledger-ms {
