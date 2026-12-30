@@ -90,6 +90,43 @@ textarea {
     outline: var(--ring) solid Highlight !important;
   }
 
+  /* That outline goes where the shadow's ring was: inside a control whose ring is inset, against the
+     edge of one whose ring hugs it. Otherwise it lands outside, where a parent that clips cuts it off. */
+  :is(
+      .log-entry:focus-visible,
+      .layer-step[data-focus-visible],
+      .file-history-row[data-focus-visible],
+      .hub-item[data-focus-visible],
+      .ledger-list:is(:focus-visible, [data-focus-visible]),
+      .ledger-row[data-focus-visible],
+      .pager .btn[data-focus-visible],
+      .preview-body:focus-visible,
+      button.step-row[data-focus-visible],
+      .build-log-body:focus-visible,
+      .graph-viewport:focus-visible,
+      .c2k-item:focus-visible,
+      .df-recent-link[data-focus-visible],
+      .df-finding-head[data-focus-visible]
+    ) {
+    outline-offset: calc(-1 * var(--ring));
+  }
+
+  :is(
+      .tree:focus-visible,
+      .files-access[data-focus-visible],
+      .doctor-hop-button[data-focus-visible],
+      .doctor-group-title:focus-visible,
+      .suggest-chip[data-focus-visible],
+      .repo-card[data-focus-visible],
+      .pkg-list:focus-visible,
+      .palette-card[data-focus-visible],
+      .graph-node[data-focus-visible],
+      :is(.c2k-chip, .c2k-note, .c2k-link, .c2k-service-panel, .c2k-object-tab)[data-focus-visible],
+      :is(.df-marker, .df-keyword)[data-focus-visible]
+    ) {
+    outline-offset: 0;
+  }
+
   .tree:focus-visible .tree-row[data-active] {
     outline: var(--ring) solid Highlight;
     outline-offset: calc(-1 * var(--ring));
