@@ -26,7 +26,7 @@ fn loopback(port: u16) -> PortSpec {
 }
 
 async fn answer(check: &str) -> probe::Answer {
-    let targets = probe::parse_checks(&[check.to_string()]).unwrap();
+    let targets = probe::parse_asked(&[check.to_string()], &[]).unwrap();
     let probe = probe::probe_all(&targets, true).await.remove(0);
     eprintln!("{check} answered {:?} in {} ms", probe.answer, probe.ms);
     probe.answer

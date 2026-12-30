@@ -1,8 +1,9 @@
 //! What answers at an endpoint, asked the way a browser would and no harder: a TCP connect, then
 //! GET / over HTTP, then over HTTPS, always to a loopback address and never through a proxy
 //! (`http::Purpose::Loopback`). One second covers the whole answer, and at most eight addresses
-//! are asked at once. Answers are kept for 55 seconds, so the Ports page reopening or its list
-//! refreshing doesn't ask again; the page itself asks once a minute while it's open.
+//! are asked at once. Answers are kept for 55 seconds, by address and by who holds it there, so the
+//! Ports page reopening or its list refreshing doesn't ask again, and a port another container
+//! took over is asked afresh; the page itself asks once a minute while it's open.
 //!
 //! A connection that's accepted and then closed without a byte is told apart from a server that
 //! waits for its client to speak first (a database) by opening one more connection and saying
@@ -48,10 +49,27 @@ const MAX_BANNER: usize = 80;
 const MAX_REDIRECTS: usize = 3;
 /// How long a quiet connection is watched for a hang-up or a server's first words.
 const QUIET: Duration = Duration::from_millis(250);
+/// The longest owner an answer is kept for: endpoint ids, joined when several share an address.
+const MAX_OWNER: usize = 512;
 
 static GATE: Semaphore = Semaphore::const_new(AT_ONCE);
-static CACHE: LazyLock<Mutex<HashMap<SocketAddr, (Instant, Probe)>>> = LazyLock::new(Default::default);
+static CACHE: LazyLock<Mutex<HashMap<Asked, (Instant, Probe)>>> = LazyLock::new(Default::default);
 static TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<title\b[^>]*>(.*?)</title\s*>").expect("title pattern"));
+
+/// An address to ask, and who holds it there: the ids of the endpoints that publish it. An answer
+/// is kept for both, so when another container takes a port over within the 55 seconds, the
+/// port is asked again instead of showing the last app's status and page title.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Asked {
+    pub addr: SocketAddr,
+    pub owner: String,
+}
+
+impl Asked {
+    pub fn new(addr: SocketAddr, owner: impl Into<String>) -> Asked {
+        Asked { addr, owner: owner.into() }
+    }
+}
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -103,46 +121,61 @@ pub fn parse_checks(checks: &[String]) -> EngineResult<Vec<SocketAddr>> {
         .collect()
 }
 
-/// What answers at each of `targets`, in order. Answers from the last 55 seconds are reused
-/// unless `fresh` is set.
-pub async fn probe_all(targets: &[SocketAddr], fresh: bool) -> Vec<Probe> {
-    let mut found: HashMap<SocketAddr, Probe> = HashMap::new();
+/// `checks` with who holds each, `owners` in the same order, checked: the window isn't trusted.
+/// A caller that doesn't know the owners sends none.
+pub fn parse_asked(checks: &[String], owners: &[String]) -> EngineResult<Vec<Asked>> {
+    let addrs = parse_checks(checks)?;
+    if !owners.is_empty() && owners.len() != addrs.len() {
+        return Err(EngineError::InvalidInput("Give who holds each address, or no one for any.".into()));
+    }
+    if owners.iter().any(|o| o.len() > MAX_OWNER || o.chars().any(char::is_control)) {
+        return Err(EngineError::InvalidInput("Who holds an address is a list of endpoint ids.".into()));
+    }
+    Ok(addrs.into_iter().enumerate().map(|(i, addr)| Asked::new(addr, owners.get(i).cloned().unwrap_or_default())).collect())
+}
+
+/// What answers at each of `targets`, in order. Answers from the last 55 seconds for the same
+/// address and owner are reused unless `fresh` is set. Each address is asked once, whoever holds it.
+pub async fn probe_all(targets: &[Asked], fresh: bool) -> Vec<Probe> {
+    let mut found: HashMap<&Asked, Probe> = HashMap::new();
     if !fresh {
         let cache = CACHE.lock_safe();
         for t in targets {
             if let Some((_, probe)) = cache.get(t).filter(|(at, _)| at.elapsed() < FRESH) {
-                found.insert(*t, probe.clone());
+                found.insert(t, probe.clone());
             }
         }
     }
     let mut asking = JoinSet::new();
     let mut queued = Vec::new();
-    for t in targets.iter().copied() {
-        if found.contains_key(&t) || queued.contains(&t) {
+    for t in targets {
+        if found.contains_key(t) || queued.contains(&t.addr) {
             continue;
         }
-        queued.push(t);
+        let addr = t.addr;
+        queued.push(addr);
         asking.spawn(crate::telemetry::propagate(async move {
             // The gate is never closed, so a permit always comes.
             let _permit = GATE.acquire().await.ok();
-            (t, probe(t).await)
+            (addr, probe(addr).await)
         }));
     }
-    let mut asked = Vec::new();
+    let mut asked: HashMap<SocketAddr, Probe> = HashMap::new();
     while let Some(done) = asking.join_next().await {
-        if let Ok((t, probe)) = done {
-            asked.push((t, probe));
+        if let Ok((addr, probe)) = done {
+            asked.insert(addr, probe);
         }
     }
     {
         let mut cache = CACHE.lock_safe();
         cache.retain(|_, (at, _)| at.elapsed() < FRESH * 4);
-        for (t, probe) in &asked {
-            cache.insert(*t, (Instant::now(), probe.clone()));
+        for t in targets.iter().filter(|t| !found.contains_key(t)) {
+            if let Some(probe) = asked.get(&t.addr) {
+                cache.insert(t.clone(), (Instant::now(), probe.clone()));
+            }
         }
     }
-    found.extend(asked);
-    targets.iter().filter_map(|t| found.get(t).cloned()).collect()
+    targets.iter().filter_map(|t| found.get(t).or_else(|| asked.get(&t.addr)).cloned()).collect()
 }
 
 async fn probe(target: SocketAddr) -> Probe {
@@ -488,7 +521,16 @@ mod tests {
     }
 
     async fn ask_one(addr: SocketAddr) -> Answer {
-        probe_all(&[addr], true).await.remove(0).answer
+        probe_all(&[Asked::new(addr, "")], true).await.remove(0).answer
+    }
+
+    /// A port held bound and never listening: nothing answers there, and no other test can be
+    /// handed it while this one asks.
+    fn closed_port() -> (tokio::net::TcpSocket, SocketAddr) {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = socket.local_addr().unwrap();
+        (socket, addr)
     }
 
     #[test]
@@ -598,17 +640,50 @@ mod tests {
 
     #[tokio::test]
     async fn nothing_listening_is_closed_and_answers_are_reused_until_asked_fresh() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        drop(listener);
+        let (_held, addr) = closed_port();
         assert_eq!(ask_one(addr).await, Answer::Closed);
 
-        let live = web(vec![("/", html("200 OK", "<title>One</title>"))]).await;
-        let first = probe_all(&[live], false).await.remove(0);
-        let again = probe_all(&[live], false).await.remove(0);
-        assert_eq!(first.checked_ms, again.checked_ms, "reused within 55 seconds");
-        assert!(matches!(first.answer, Answer::Http { status: 200, .. }));
-        assert_eq!(probe_all(&[live, live], false).await.len(), 2, "one answer per address asked, in order");
+        // An owner of this test's own, so no other test's answers are found or replaced.
+        let live = Asked::new(web(vec![("/", html("200 OK", "<title>One</title>"))]).await, "test:reused-until-asked-fresh");
+        let first = probe_all(std::slice::from_ref(&live), false).await.remove(0);
+        let again = probe_all(std::slice::from_ref(&live), false).await.remove(0);
+        assert_eq!(first.checked_ms, again.checked_ms, "reused within 55 seconds: {first:?} then {again:?}");
+        assert!(matches!(first.answer, Answer::Http { status: 200, .. }), "{first:?}");
+        assert_eq!(probe_all(&[live.clone(), live], false).await.len(), 2, "one answer per address asked, in order");
+    }
+
+    /// The case B6 found: another container took a port over within the 55 seconds, and the Ports
+    /// page showed the last app's status and title until it was asked again.
+    #[tokio::test]
+    async fn answers_are_kept_for_the_address_and_who_holds_it() {
+        let (_held, addr) = closed_port();
+        let shop = Asked::new(addr, "docker:5f0c7a1d2e3b:8080/tcp");
+        let earlier = Probe {
+            check: addr.to_string(),
+            answer: Answer::Http { status: 200, title: Some("Shop".into()), content_type: Some("text/html".into()), landed: None, redirect: None },
+            ms: 3,
+            checked_ms: 1,
+        };
+        CACHE.lock_safe().insert(shop.clone(), (Instant::now() - Duration::from_secs(10), earlier.clone()));
+
+        let reused = probe_all(std::slice::from_ref(&shop), false).await.remove(0);
+        assert_eq!(reused, earlier, "the shop's answer is reused within 55 seconds");
+        let other = Asked::new(addr, "docker:9a8b7c6d5e4f:8080/tcp");
+        let asked = probe_all(std::slice::from_ref(&other), false).await.remove(0);
+        assert_eq!(asked.answer, Answer::Closed, "the container that took the port over is asked: {asked:?}");
+        let fresh = probe_all(&[shop], true).await.remove(0);
+        assert_eq!(fresh.answer, Answer::Closed, "asked fresh, nothing is reused: {fresh:?}");
+    }
+
+    #[test]
+    fn owners_come_one_for_each_address_or_not_at_all() {
+        let checks = vec!["127.0.0.1:8080".to_string(), "[::1]:3000".to_string()];
+        let asked = parse_asked(&checks, &["docker:aaa:8080/tcp".into(), "forward:abc".into()]).unwrap();
+        assert_eq!(asked[1], Asked::new("[::1]:3000".parse().unwrap(), "forward:abc"));
+        assert!(parse_asked(&checks, &[]).unwrap().iter().all(|a| a.owner.is_empty()));
+        assert!(parse_asked(&checks, &["docker:aaa:8080/tcp".into()]).is_err());
+        assert!(parse_asked(&checks[..1], &["x".repeat(MAX_OWNER + 1)]).is_err());
+        assert!(parse_asked(&checks[..1], &["docker:aaa\n".into()]).is_err());
     }
 
     #[tokio::test]
@@ -618,7 +693,7 @@ mod tests {
         let mut addrs = Vec::new();
         for _ in 0..12 {
             let (open, most) = (open.clone(), most.clone());
-            addrs.push(
+            addrs.push(Asked::new(
                 server(move |mut stream| {
                     let (open, most) = (open.clone(), most.clone());
                     async move {
@@ -634,7 +709,8 @@ mod tests {
                     }
                 })
                 .await,
-            );
+                "",
+            ));
         }
         let started = std::time::Instant::now();
         let answers = probe_all(&addrs, true).await;

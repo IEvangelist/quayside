@@ -11,6 +11,8 @@ import {
   holdersOf,
   loopbackCheck,
   parsePort,
+  probesKey,
+  probeTargets,
   rangeText,
   reloadBrowserPorts,
   rememberBrowserPort,
@@ -71,6 +73,18 @@ describe("endpoints", () => {
     expect(containersSignature([c])).toBe(containersSignature([same]));
     expect(containersSignature([c])).not.toBe(containersSignature([{ ...c, state: "exited" }]));
     expect(containersSignature([c])).not.toBe(containersSignature([{ ...c, ports: [port(8081, 80)] }]));
+  });
+
+  it("asks a port again when another container takes it over", () => {
+    const shop = [endpoint(8080, { id: "docker:5f0c7a1d2e3b:8080/tcp" }), endpoint(5432, { id: "docker:5f0c7a1d2e3b:5432/tcp", check: null })];
+    const before = probeTargets(shop);
+    expect(before).toEqual({ checks: ["127.0.0.1:8080"], owners: ["docker:5f0c7a1d2e3b:8080/tcp"] });
+    const after = probeTargets([endpoint(8080, { id: "docker:9a8b7c6d5e4f:8080/tcp" })]);
+    expect(after.checks).toEqual(before.checks);
+    expect(probesKey(after.checks, after.owners)).not.toEqual(probesKey(before.checks, before.owners));
+    // Two endpoints on one address, as while a container takes it over: one check, owned by both.
+    const both = probeTargets([endpoint(8080, { id: "podman:b:8080/tcp" }), endpoint(8080, { id: "podman:a:8080/tcp" }), endpoint(3000)]);
+    expect(both).toEqual({ checks: ["127.0.0.1:3000", "127.0.0.1:8080"], owners: ["wslc:abc:3000/tcp", "podman:a:8080/tcp podman:b:8080/tcp"] });
   });
 
   it("names a program that listens beside the engine's relay, and nothing else", () => {

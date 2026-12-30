@@ -94,7 +94,8 @@ export interface Reserved {
 export const endpointsApi = {
   /** The containers go along, so the backend needn't list them again through the engine. */
   list: (engine: EngineKind, containers: Container[]) => call<Endpoint[]>("endpoints_list", { engine, containers }),
-  probe: (checks: string[], fresh: boolean) => call<Probe[]>("endpoints_probe", { checks, fresh }),
+  /** `owners` says who holds each address, in the same order, so an answer isn't reused for another container that took the port over. */
+  probe: (checks: string[], fresh: boolean, owners?: string[]) => call<Probe[]>("endpoints_probe", { checks, fresh, owners }),
   owners: (ports: number[]) => call<Owner[]>("host_port_owners", { ports }),
   reserved: (refresh = false) => call<Reserved>("excluded_port_ranges", { refresh }),
 };
@@ -140,19 +141,34 @@ export function useEndpoints() {
   return { endpoints: query.data, isPending: containers.isPending || (signature !== null && query.isPending), containers, error: query.error };
 }
 
+/**
+ * The addresses to ask about, with who holds each: the ids of the endpoints there, sorted and
+ * joined, as the backend keeps an answer. When another container takes a port over, its owner
+ * changes, so the port is asked again rather than showing the last app's answer.
+ */
+export function probeTargets(endpoints: Endpoint[] | undefined): { checks: string[]; owners: string[] } {
+  const held = new Map<string, string[]>();
+  for (const e of endpoints ?? []) if (e.check) held.set(e.check, [...(held.get(e.check) ?? []), e.id]);
+  const checks = [...held.keys()].sort().slice(0, MAX_CHECKS);
+  return { checks, owners: checks.map((c) => (held.get(c) ?? []).sort().join(" ")) };
+}
+
+/** Where the answers for these addresses and owners are kept. */
+export const probesKey = (checks: string[], owners: string[]) => ["endpoint-probes", checks, owners];
+
 /** What answers at each endpoint, asked once a minute while the window shows. Answers from the last minute are reused. */
 export function useProbes(endpoints: Endpoint[] | undefined) {
-  const checks = useMemo(() => [...new Set((endpoints ?? []).flatMap((e) => (e.check ? [e.check] : [])))].sort().slice(0, MAX_CHECKS), [endpoints]);
+  const { checks, owners } = useMemo(() => probeTargets(endpoints), [endpoints]);
   const query = useQuery({
-    queryKey: ["endpoint-probes", checks],
-    queryFn: () => endpointsApi.probe(checks, false),
+    queryKey: probesKey(checks, owners),
+    queryFn: () => endpointsApi.probe(checks, false, owners),
     enabled: checks.length > 0,
     placeholderData: keepPreviousData,
     refetchInterval: CHECK_EVERY,
     staleTime: CHECK_EVERY - 5_000,
   });
   const byCheck = useMemo(() => new Map((query.data ?? []).map((p) => [p.check, p])), [query.data]);
-  return { ...query, checks, byCheck };
+  return { ...query, checks, owners, byCheck };
 }
 
 /** The programs listening on each of `ports`. */

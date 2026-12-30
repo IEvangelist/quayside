@@ -329,9 +329,16 @@ pub async fn collect(backend: Option<&Backend>, data_dir: &Path, forwards: &[For
 
 /// What answers at each endpoint and who holds its port, asked side by side.
 pub async fn described(endpoints: Vec<Endpoint>) -> Vec<Listing> {
-    let checks: Vec<String> = endpoints.iter().filter_map(|e| e.check.clone()).take(probe::MAX_CHECKS).collect();
+    let mut held_at: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for e in &endpoints {
+        if let Some(check) = &e.check {
+            held_at.entry(check).or_default().push(&e.id);
+        }
+    }
+    let (checks, owners): (Vec<String>, Vec<String>) =
+        held_at.into_iter().take(probe::MAX_CHECKS).map(|(check, mut ids)| (check.to_string(), owner_of(&mut ids))).unzip();
     let ports: Vec<u16> = endpoints.iter().map(|e| e.host_port).collect::<BTreeSet<_>>().into_iter().take(owners::MAX_PORTS).collect();
-    let targets = probe::parse_checks(&checks).unwrap_or_default();
+    let targets = probe::parse_asked(&checks, &owners).unwrap_or_default();
     let (answers, held) = tokio::join!(probe::probe_all(&targets, false), owners::owners(&ports));
     let answers: BTreeMap<String, probe::Answer> = answers.into_iter().map(|p| (p.check, p.answer)).collect();
     let held = held.unwrap_or_default();
@@ -431,11 +438,19 @@ pub fn endpoints_list(state: State<'_, AppState>, forwards: State<'_, Forwards>,
     Ok(list)
 }
 
-/// What answers at each of `checks` (loopback addresses from `Endpoint::check`). Answers from the
-/// last 55 seconds are reused unless `fresh` is set.
+/// Who holds an address, as its answer is kept: the ids of the endpoints there, in order, the way
+/// the window joins them (`src/lib/endpoints.ts`).
+fn owner_of(ids: &mut [&str]) -> String {
+    ids.sort_unstable();
+    ids.join(" ")
+}
+
+/// What answers at each of `checks` (loopback addresses from `Endpoint::check`), with who holds
+/// each (`owners`, the endpoints' ids, in the same order). Answers from the last 55 seconds for the
+/// same address and owner are reused unless `fresh` is set.
 #[crate::telemetry::command]
-pub async fn endpoints_probe(checks: Vec<String>, fresh: bool) -> EngineResult<Vec<probe::Probe>> {
-    let targets = probe::parse_checks(&checks)?;
+pub async fn endpoints_probe(checks: Vec<String>, fresh: bool, owners: Option<Vec<String>>) -> EngineResult<Vec<probe::Probe>> {
+    let targets = probe::parse_asked(&checks, owners.as_deref().unwrap_or_default())?;
     let detail = format!("{} addresses", targets.len());
     Ok(crate::telemetry::step("endpoints.probe", detail, probe::probe_all(&targets, fresh)).await)
 }
