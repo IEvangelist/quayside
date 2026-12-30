@@ -1,0 +1,13 @@
+{
+  "counts": {
+    "docker/disk-usage-extension": {
+      "pulls": 2482628,
+      "readMs": 1798601012000
+    },
+    "quayside/moved-extension": {
+      "pulls": null,
+      "readMs": 1798601012000
+    }
+  },
+  "restUntilMs": 1798601072000
+}

@@ -6691,7 +6691,6 @@
 			"installed": "Installée",
 			"noDescription": "Aucune description",
 			"open": "Ouvrir",
-			"pulls": "{{pulls}}{{#hidden}} tirages{{/hidden}}",
 			"reviewedDocker": "Vérifiée par Docker"
 		},
 		"empty": {

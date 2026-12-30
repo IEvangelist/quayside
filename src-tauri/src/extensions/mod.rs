@@ -14,6 +14,7 @@
 pub mod calls;
 #[cfg(all(test, windows))]
 mod live;
+pub mod pulls;
 pub mod quayside;
 pub mod server;
 
@@ -838,7 +839,11 @@ pub struct CatalogEntry {
     pub publisher: String,
     pub description: String,
     pub logo: Option<String>,
+    /// The exact count from Docker Hub's repository API, when Quayside read it in the last day
+    /// (`pulls::extensions_pull_counts` reads the rest).
     pub pulls: Option<u64>,
+    /// The catalog's own figure, which Docker Hub rounds ("10K+").
+    pub rounded_pulls: Option<pulls::RoundedPulls>,
     /// Docker reviewed it.
     pub reviewed: bool,
     pub categories: Vec<String>,
@@ -862,7 +867,8 @@ pub fn catalog_page(page: &Value) -> (Vec<CatalogEntry>, u64) {
                 publisher: r.pointer("/publisher/name").and_then(Value::as_str).unwrap_or_default().to_string(),
                 description: text("short_description"),
                 logo: r.pointer("/logo_url/large").and_then(Value::as_str).filter(|u| u.starts_with("https://desktop.docker.com/")).map(str::to_string),
-                pulls: r.pointer("/rate_plans/0/repositories/0/pull_count").and_then(Value::as_str).and_then(crate::hub::parse_compact),
+                pulls: None,
+                rounded_pulls: pulls::rounded(r.pointer("/rate_plans/0/repositories/0/pull_count")),
                 reviewed: r.get("extension_reviewed").and_then(Value::as_bool).unwrap_or(false),
                 categories: r.get("categories").and_then(Value::as_array).into_iter().flatten().filter_map(|c| c.get("name").or(Some(c)).and_then(Value::as_str).map(str::to_string)).collect(),
                 image,
@@ -872,9 +878,10 @@ pub fn catalog_page(page: &Value) -> (Vec<CatalogEntry>, u64) {
     (entries, total)
 }
 
-/// Every extension in the catalog, most pulled first.
+/// Every extension in the catalog, most pulled first: by the exact counts Quayside read in the last
+/// day, and by the catalog's rounded figure for the rest.
 #[crate::telemetry::command]
-pub async fn extensions_catalog() -> EngineResult<Vec<CatalogEntry>> {
+pub async fn extensions_catalog(state: State<'_, AppState>) -> EngineResult<Vec<CatalogEntry>> {
     let client = crate::hub::client_with(Duration::from_secs(15))?;
     let mut all = Vec::new();
     let mut from = 0u64;
@@ -897,7 +904,8 @@ pub async fn extensions_catalog() -> EngineResult<Vec<CatalogEntry>> {
             break;
         }
     }
-    all.sort_by(|a, b| b.pulls.cmp(&a.pulls).then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())));
+    pulls::fill(&mut all, &pulls::load(&state.data_dir()), crate::engine::build::now_ms());
+    all.sort_by(|a, b| pulls::best(b).cmp(&pulls::best(a)).then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase())));
     Ok(all)
 }
 
@@ -1112,8 +1120,11 @@ volumes:
         let (entries, total) = catalog_page(&page);
         assert_eq!(total, 2);
         assert_eq!(entries.len(), 2);
-        assert_eq!((entries[0].title.as_str(), entries[0].description.as_str(), entries[0].pulls, entries[0].reviewed), ("Disk usage", "Optimize disk use", Some(1_200_000), true));
+        assert_eq!((entries[0].title.as_str(), entries[0].description.as_str(), entries[0].reviewed), ("Disk usage", "Optimize disk use", true));
+        // The catalog's figure stays as Docker Hub wrote it; the exact count comes from the repository.
+        assert_eq!(entries[0].pulls, None);
+        assert_eq!(entries[0].rounded_pulls, Some(pulls::RoundedPulls { text: "1.2M".into(), about: 1_200_000 }));
         assert_eq!(entries[0].categories, ["Utility tools"]);
-        assert_eq!((entries[1].title.as_str(), entries[1].logo.as_deref()), ("me/plain", None));
+        assert_eq!((entries[1].title.as_str(), entries[1].logo.as_deref(), entries[1].rounded_pulls.as_ref()), ("me/plain", None, None));
     }
 }

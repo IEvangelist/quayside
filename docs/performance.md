@@ -516,6 +516,21 @@ A check asks each tagged image's registry which digest its tag names now (`src-t
 | A preview | Manifests, configs and SBOMs only | The layers are never downloaded; the Grype comparison of both SBOMs runs once per update and is kept for the session |
 | Automatic checks, when on | One check a day or a week | The schedule reads when the last check ran every 15 minutes, from that file, and checks while the window is idle |
 
+## Marketplace pull counts
+
+The Marketplace shows the catalog as soon as Docker Hub's search answers, and exact [pull counts](../website/content/docs/extensions.md#pull-counts) fill in after it (`src-tauri/src/extensions/pulls.rs`). Quayside asks Docker Hub's repository API only for the counts it hasn't read in the last day, four at a time, and sends them to the window in 100 ms batches. Nothing polls: the read runs once when the Marketplace opens, and cards don't move as counts arrive. Measured on the Windows 11 test PC against Docker Hub's 118 extensions, in the debug build the tests run, while other sessions' Rust builds kept the CPU busy:
+
+| Measure | Budget | Now |
+|---|---|---|
+| First paint | Doesn't wait for exact counts | The cards render with the catalog's figures while the read runs (`src/test/marketplacePulls.dom.test.tsx`, the `marketplace-exact-pulls` flow) |
+| Requests at once | A few | 4 (`extensions::pulls::tests::at_most_a_few_requests_run_at_once`) |
+| A first visit's read | In the background | 4.4 s for all 118 counts, the first batch after 230 ms, in 32 batches |
+| Docker Hub's rate limit | Leave room for Explore | A first visit takes 118 of the 180 requests Docker Hub allows an address in a minute. The read stops while 30 or fewer are left, and after a 429 it waits the time Docker Hub gives, at most 15 minutes (`extensions::pulls::tests::while_docker_hub_limits_requests_nothing_is_asked`) |
+| Opening the Marketplace again within a day | No requests | None: all 118 counts answered from `extension-pulls.json` in 1.1 ms (`extensions::pulls::tests::a_second_read_answers_from_the_first_and_asks_docker_hub_nothing`) |
+| Docker Hub unreachable | Gives up quickly | After 8 failures in a row (`extensions::pulls::tests::an_unreachable_docker_hub_is_given_up_on_quickly`) |
+| Engine calls | Unchanged | None: the read never reaches an engine |
+| Startup JavaScript | 900 KB | Unchanged at 899,925 bytes, 879 KB, before and after (`scripts/check-bundle.mjs`): the Marketplace, `src/lib/marketplacePulls.ts` included, loads with the Extensions page |
+
 ## Bake, builders and BuildKit history
 
 [Bake](../website/content/docs/builds.md#bake) reads a definition when its page opens and on **Read Again**, and nothing on the Builds or Bake page polls: the Builders section reads `buildx ls` once (kept 30 s), BuildKit history reads `history ls` once (kept 30 s, with what `history --help` offers kept 10 minutes), and a run streams. Measured in a release build on a Windows 11 PC while other builds and the accessibility audit ran, and against Docker Desktop 29.10.2 (Buildx 0.39.0) in a debug build:

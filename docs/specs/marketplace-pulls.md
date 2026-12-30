@@ -26,3 +26,10 @@ Why: the Marketplace's counts come from Docker Hub's catalog search, which gives
 - Performance: the Marketplace's first paint doesn't wait for exact counts; at most a few requests run at once.
 - The Extensions docs page says where the counts come from. Screenshots of the Marketplace in light and dark.
 - One CHANGELOG entry under `## [Unreleased]`.
+
+## As built
+
+- `extensions_pull_counts` (`src-tauri/src/extensions/pulls.rs`) takes the repositories the window lacks counts for, answers the ones read in the last day from `extension-pulls.json` in the data folder, and reads the rest four at a time, streaming them in 100 ms batches. `extensions_catalog` fills in the counts read in the last day, so a second visit shows them at first paint and asks nothing.
+- Docker Hub allows each address 180 requests a minute (`x-ratelimit-*` headers). Quayside stops starting requests once 30 or fewer are left, or on a 429, and keeps the time Docker Hub gives (`Retry-After`, else the window's reset, at most 15 minutes) in the same file. A 404 is kept as "no count" for a day; errors and timeouts aren't kept, and eight failures in a row end the read.
+- The Marketplace has a **Most Pulled** and **Name** sort. Cards keep their places while counts arrive; **Sort Again** appears once the counts that arrived would order them differently.
+- Demo scenarios: `marketplace-pulls-first-visit`, `marketplace-pulls-limited` and `marketplace-pulls-unreachable`; without one, the demo is a visit within a day of the last. The live test is `extensions::pulls::live::docker_hub_gives_an_extensions_exact_pull_count`, which `live.yml`'s Docker job runs.

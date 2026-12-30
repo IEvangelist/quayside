@@ -18,7 +18,7 @@ use crate::{
     telemetry::TimedSend,
 };
 
-const HUB: &str = "https://hub.docker.com/v2";
+pub(crate) const HUB: &str = "https://hub.docker.com/v2";
 const QUAY: &str = "https://quay.io";
 const MCR: &str = "https://mcr.microsoft.com";
 const MAX_RESULTS: usize = 25;
@@ -540,6 +540,12 @@ struct HubRepo {
     pull_count: Option<u64>,
     #[serde(default)]
     last_updated: Option<String>,
+}
+
+/// The exact `pull_count` in Docker Hub's answer for one repository (`/v2/repositories/<namespace>/<name>/`).
+/// `Ok(None)` when the answer has no count; `Err` when it isn't a repository answer at all.
+pub fn pull_count(page: &str) -> Result<Option<u64>, serde_json::Error> {
+    serde_json::from_str::<HubRepo>(page).map(|r| r.pull_count)
 }
 
 pub fn hub_info(name: &str, page: &str) -> Option<RepoInfo> {

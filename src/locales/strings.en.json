@@ -6717,8 +6717,12 @@
 			"installed": "Installed",
 			"noDescription": "No description",
 			"open": "Open",
-			"pulls": "{{pulls}}{{#hidden}} pulls{{/hidden}}",
-			"reviewedDocker": "Reviewed by Docker"
+			"pullCount": {
+				"=1": "{{pulls}} pull",
+				"other": "{{pulls}} pulls"
+			},
+			"reviewedDocker": "Reviewed by Docker",
+			"roundedTitle": "Docker Hub's catalog rounds this count"
 		},
 		"empty": {
 			"body": "Extensions add tools to Quayside: disk usage, log explorers, security scanners, and more.",
@@ -6755,9 +6759,20 @@
 		},
 		"marketplace": {
 			"couldntLoadMarketplace": "Couldn't load the Marketplace",
+			"count": {
+				"=1": "{{count}} extension",
+				"other": "{{count}} extensions"
+			},
 			"noExtensionsMatch": "No extensions match",
+			"pullsLimited": "Docker Hub is limiting requests, so some counts stay rounded for now.",
+			"pullsUnreachable": "Couldn't reach Docker Hub for exact counts, so they stay rounded.",
+			"readingPulls": "Reading exact pull counts from Docker Hub…",
 			"searchExtensions": "Search extensions…",
 			"searchMarketplace": "Search the Marketplace",
+			"sort": "Sort",
+			"sortAgain": "Sort Again",
+			"sortName": "Name",
+			"sortPulls": "Most Pulled",
 			"tryAnotherWordInstall": "Try another word, or install one by its image above."
 		},
 		"noExtensionsYet": "No extensions yet",

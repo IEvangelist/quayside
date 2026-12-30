@@ -6691,7 +6691,6 @@
 			"installed": "已安装",
 			"noDescription": "无描述",
 			"open": "打开",
-			"pulls": "{{pulls}}{{#hidden}} 次拉取{{/hidden}}",
 			"reviewedDocker": "已由 Docker 审核"
 		},
 		"empty": {

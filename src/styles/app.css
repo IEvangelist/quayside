@@ -20241,6 +20241,18 @@ tr[data-expanded] .compat-chevron {
   margin: 0 0 0 auto;
 }
 
+/* The Marketplace's sort, with a lamp beside it while exact counts are read or can't be. */
+.marketplace-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.marketplace-pulls-status {
+  font-size: var(--text-xs);
+}
+
 .extension-from-image {
   display: flex;
   gap: var(--s2);
