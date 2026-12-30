@@ -10966,7 +10966,6 @@
 				"delete": "Löschen…",
 				"takeSavePoint": "Speicherpunkt erstellen…"
 			},
-			"noun": "Volume",
 			"nounPlural": "Volumes",
 			"prune": {
 				"body": "Volumes, die kein Container verwendet, werden mit allen Daten gelöscht. Dies kann nicht rückgängig gemacht werden.",

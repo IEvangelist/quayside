@@ -10965,7 +10965,6 @@
 				"delete": "删除…",
 				"takeSavePoint": "创建保存点…"
 			},
-			"noun": "卷",
 			"nounPlural": "卷",
 			"prune": {
 				"body": "将删除未被任何容器使用的卷及其所有数据。此操作无法撤消。",

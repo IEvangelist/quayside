@@ -344,7 +344,7 @@ export function VolumesPage() {
         </ListStates>
       </div>
 
-      <SelectionBar count={selection.count} noun={t("resources.volumes.noun", "volume")} onClear={selection.clear}>
+      <SelectionBar count={selection.count} noun="volume" onClear={selection.clear}>
         <Button size="sm" icon={Trash} isPending={bulkPending} isDisabled={bulkPending} onPress={() => void bulkRemove()}>
           {t("resources.volumes.bulkDelete.label", "Delete…")}
         </Button>

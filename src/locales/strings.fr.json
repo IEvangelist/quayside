@@ -10966,7 +10966,6 @@
 				"delete": "Supprimer…",
 				"takeSavePoint": "Créer un point de sauvegarde…"
 			},
-			"noun": "volume",
 			"nounPlural": "volumes",
 			"prune": {
 				"body": "Les volumes qu'aucun conteneur n'utilise sont supprimés avec toutes leurs données. Cette action est irréversible.",

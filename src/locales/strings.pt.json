@@ -10966,7 +10966,6 @@
 				"delete": "Excluir…",
 				"takeSavePoint": "Criar ponto de salvamento…"
 			},
-			"noun": "volume",
 			"nounPlural": "volumes",
 			"prune": {
 				"body": "Os volumes que nenhum contêiner usa serão excluídos com todos os seus dados. Isso não pode ser desfeito.",

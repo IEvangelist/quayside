@@ -13761,7 +13761,6 @@
 				"delete": "Delete…",
 				"takeSavePoint": "Take Save Point…"
 			},
-			"noun": "volume",
 			"nounPlural": "volumes",
 			"prune": {
 				"body": "Volumes that no container uses are deleted with all of their data. This can't be undone.",
