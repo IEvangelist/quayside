@@ -142,3 +142,9 @@ pub fn log_query_save(state: State<'_, AppState>, scope: saved::Scope, name: Str
 pub fn log_query_delete(state: State<'_, AppState>, scope: saved::Scope, id: String) -> EngineResult<Vec<saved::Saved>> {
     saved::remove(&state.data_dir(), &scope, &id)
 }
+
+/// Undo for a removed saved query: puts it back where it was in its scope's list.
+#[crate::telemetry::command]
+pub fn log_query_restore(state: State<'_, AppState>, query: saved::Saved) -> EngineResult<Vec<saved::Saved>> {
+    saved::restore(&state.data_dir(), &query)
+}

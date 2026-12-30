@@ -1213,7 +1213,14 @@
 			"lead": "Ask about anything here: why something is slow, what's using space, why one container can't reach another. Quayside looks into it with its own tools, and asks before changing anything.",
 			"suggestions": "Suggested questions"
 		},
-		"title": "Ask Quayside"
+		"title": "Ask Quayside",
+		"width": {
+			"default": "Default Width",
+			"label": "Dock width",
+			"narrower": "Narrower",
+			"tooltip": "Width",
+			"wider": "Wider"
+		}
 	},
 	"assistDialog": {
 		"label": "{{assist}}: {{subject}}"
@@ -7566,6 +7573,10 @@
 			},
 			"logs": "View Logs",
 			"mounts": "mounts {{volumes}}",
+			"networks": {
+				"one": "on network {{networks}}",
+				"other": "on networks {{networks}}"
+			},
 			"notCreated": "Not created",
 			"notRunning": "Not running",
 			"onNetwork": "On {{network}}",
@@ -7593,6 +7604,14 @@
 			"fit": "Fit to view",
 			"fitTooltip": "Fit to view ({{key}})",
 			"label": "{{label}} view",
+			"panDown": "Pan down",
+			"panDownTooltip": "Pan down ({{key}})",
+			"panLeft": "Pan left",
+			"panLeftTooltip": "Pan left ({{key}})",
+			"panRight": "Pan right",
+			"panRightTooltip": "Pan right ({{key}})",
+			"panUp": "Pan up",
+			"panUpTooltip": "Pan up ({{key}})",
 			"zoomIn": "Zoom in",
 			"zoomInTooltip": "Zoom in ({{key}})",
 			"zoomLabel": "Zoom {{percent}}. Reset to actual size",
@@ -9955,6 +9974,13 @@
 		}
 	},
 	"list": {
+		"columnMenu": {
+			"any": "Column",
+			"fit": "Fit to Content",
+			"label": "{{column}} column",
+			"narrower": "Narrower",
+			"wider": "Wider"
+		},
 		"resizer": {
 			"any": "Resize column",
 			"column": "Resize {{column}}"
@@ -15585,7 +15611,7 @@
 			"label": "Environment variables",
 			"name": "Variable name",
 			"namePlaceholder": "NAME…",
-			"remove": "Remove variable",
+			"remove": "Remove variable {{number}}",
 			"value": "Value",
 			"valuePlaceholder": "value…"
 		},
@@ -15642,7 +15668,7 @@
 			"label": "Ports",
 			"listening": "{{program}} is listening on port {{port}}, so the container may not start.",
 			"protocol": "Protocol",
-			"remove": "Remove port",
+			"remove": "Remove port {{number}}",
 			"reserved": "Windows reserved ports {{range}}, so no program can use {{port}}. Pick a port outside that range.",
 			"taken": "Port {{port}} is already published by {{owner}}.",
 			"twice": "Port {{port}} is used twice."
@@ -15664,7 +15690,7 @@
 			"label": "Volumes",
 			"path": "Use an absolute path inside the container, like /data.",
 			"readOnly": "Read-only",
-			"remove": "Remove volume",
+			"remove": "Remove volume {{number}}",
 			"source": "Volume or folder",
 			"sourceMissing": "Choose a volume or a folder on this PC.",
 			"sourceMissingRemote": "Choose a volume, or a folder on the engine's host.",
@@ -16677,11 +16703,13 @@
 			"placeholderNoQuery": "Write a query first"
 		},
 		"remove": "Remove {{name}}",
+		"removed": "Removed {{name}}",
 		"save": "Save",
 		"title": {
 			"app": "Saved queries for the {{name}} app",
 			"container": "Saved queries for {{name}}"
-		}
+		},
+		"undo": "Undo"
 	},
 	"savepoints": {
 		"every": {

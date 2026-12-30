@@ -33,6 +33,22 @@ Status is always a lamp shape plus a word:
 | Triangle | Unhealthy, or needs attention |
 | Crossed circle | Dead, failed or not responding |
 
+An app's graph marks each network's dots with the network's letter as well as its color, and its legend pairs each letter with the network's name.
+
+## Tooltips and dragging
+
+A tooltip stays while the pointer is on its control or on the tooltip, or focus is on its control, even while a log scrolls beside it. <kbd>Esc</kbd> closes it without moving the pointer or focus.
+
+Anything you can drag also works with clicks or keys:
+
+| Instead of dragging | Use |
+|---|---|
+| A column's edge | Right-click the column header, or press <kbd>Shift</kbd> <kbd>F10</kbd> on it, for **Wider**, **Narrower** and **Fit to Content** |
+| The Ask Quayside panel's edge | **Dock width** in the panel's header, for **Wider**, **Narrower** and **Default Width** |
+| A graph's canvas | **Pan left**, **Pan up**, **Pan down** and **Pan right** in the graph's toolbar, or the arrow keys |
+| An app or container onto another engine | **Move Here** on its row on the Engines page |
+| A file onto Apps or Builds | **Open Compose File…**, **Open Dev Container…**, or choosing a Dockerfile or folder |
+
 ## Text size and density
 
 **Text size** goes from 90% to 200%, with 100% the default. It scales text, spacing and controls together, so layouts keep their proportions, and every page is checked at 200% in a 1920 by 1080 window without anything cut off or overlapping. **Density** switches between **Comfortable** and **Compact**, which fits more rows on screen and hides secondary details in each row. Your **Interface font**, **Code font** and **Reading font** can each be any font installed on your PC.

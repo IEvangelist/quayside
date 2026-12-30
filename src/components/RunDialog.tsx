@@ -114,6 +114,8 @@ export function RunDialog({
   const containers = useContainers();
   const volumes = useVolumes();
   const volumeListId = useId();
+  // Each section's column labels, which name its fields together with the row's number (WCAG 3.3.2).
+  const cols = useId();
   const form = useRef<HTMLFormElement>(null);
 
   const [name, setName] = useState("");
@@ -393,58 +395,83 @@ export function RunDialog({
               <Text className="field-description">
                 {t("run.ports.hint", { windows: "Publish container ports to Windows. Leave the host port empty to pick a free one.", other: "Publish container ports to this computer. Leave the host port empty to pick a free one." }, { select: platform })}
               </Text>
-              {ports.map((row) => {
-                const problem = submitted || row.host || row.container ? portProblem(row) : null;
-                const warning = problem ? null : portWarning(row);
-                const update = (patch: Partial<PortRow>) => setPorts((list) => list.map((p) => (p.id === row.id ? { ...p, ...patch } : p)));
-                return (
-                  <div key={row.id} className="run-row-wrap">
-                    <div className="run-row run-row-port">
-                      <Input
-                        className="input mono"
-                        aria-label={t("run.ports.host", "Host port")}
-                        inputMode="numeric"
-                        placeholder={t("run.ports.hostPlaceholder", "Host…")}
-                        value={row.host}
-                        onChange={(e) => update({ host: e.target.value })}
-                        aria-invalid={!!problem || undefined}
-                      />
-                      <span className="subtle" aria-hidden="true">
-                        →
-                      </span>
-                      <Input
-                        className="input mono"
-                        aria-label={t("run.ports.container", "Container port")}
-                        inputMode="numeric"
-                        placeholder={t("run.ports.containerPlaceholder", "Container…")}
-                        value={row.container}
-                        onChange={(e) => update({ container: e.target.value })}
-                      />
-                      <Segmented
-                        label={t("run.ports.protocol", "Protocol")}
-                        value={row.protocol}
-                        onChange={(protocol) => update({ protocol })}
-                        options={[
-                          { id: "tcp", label: "TCP" },
-                          { id: "udp", label: "UDP" },
-                        ]}
-                      />
-                      <IconButton size="sm" label={t("run.ports.remove", "Remove port")} icon={X} onPress={() => setPorts((list) => list.filter((p) => p.id !== row.id))} />
-                    </div>
-                    {problem && (
-                      <p className="field-error" role="alert">
-                        {problem}
-                      </p>
-                    )}
-                    {warning && (
-                      <p className="field-warning" role="status">
-                        <TriangleExclamationPoint size={14} aria-hidden="true" />
-                        <span>{warning}</span>
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
+              {ports.length > 0 && (
+                <div className="run-table run-table-port">
+                  <span className="run-col" id={`${cols}-host`}>
+                    {t("run.ports.host", "Host port")}
+                  </span>
+                  <span />
+                  <span className="run-col" id={`${cols}-container`}>
+                    {t("run.ports.container", "Container port")}
+                  </span>
+                  <span className="run-col" id={`${cols}-protocol`}>
+                    {t("run.ports.protocol", "Protocol")}
+                  </span>
+                  <span />
+                  {ports.map((row, i) => {
+                    const problem = submitted || row.host || row.container ? portProblem(row) : null;
+                    const warning = problem ? null : portWarning(row);
+                    const update = (patch: Partial<PortRow>) => setPorts((list) => list.map((p) => (p.id === row.id ? { ...p, ...patch } : p)));
+                    const number = `${cols}-port-${row.id}`;
+                    return (
+                      <div key={row.id} className="run-row-wrap">
+                        <div className="run-row run-row-port">
+                          <span id={number} hidden>
+                            {i + 1}
+                          </span>
+                          <Input
+                            className="input mono"
+                            aria-labelledby={`${cols}-host ${number}`}
+                            inputMode="numeric"
+                            placeholder={t("run.ports.hostPlaceholder", "Host…")}
+                            value={row.host}
+                            onChange={(e) => update({ host: e.target.value })}
+                            aria-invalid={!!problem || undefined}
+                          />
+                          <span className="subtle" aria-hidden="true">
+                            →
+                          </span>
+                          <Input
+                            className="input mono"
+                            aria-labelledby={`${cols}-container ${number}`}
+                            inputMode="numeric"
+                            placeholder={t("run.ports.containerPlaceholder", "Container…")}
+                            value={row.container}
+                            onChange={(e) => update({ container: e.target.value })}
+                          />
+                          <Segmented
+                            label={t("run.ports.protocol", "Protocol")}
+                            labelledBy={`${cols}-protocol ${number}`}
+                            value={row.protocol}
+                            onChange={(protocol) => update({ protocol })}
+                            options={[
+                              { id: "tcp", label: "TCP" },
+                              { id: "udp", label: "UDP" },
+                            ]}
+                          />
+                          <IconButton
+                            size="sm"
+                            label={t("run.ports.remove", "Remove port {{number}}", { number: i + 1 })}
+                            icon={X}
+                            onPress={() => setPorts((list) => list.filter((p) => p.id !== row.id))}
+                          />
+                        </div>
+                        {problem && (
+                          <p className="field-error" role="alert">
+                            {problem}
+                          </p>
+                        )}
+                        {warning && (
+                          <p className="field-warning" role="status">
+                            <TriangleExclamationPoint size={14} aria-hidden="true" />
+                            <span>{warning}</span>
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <Button size="sm" variant="quiet" icon={Plus} onPress={() => setPorts((list) => [...list, { id: newId(), host: "", container: "", protocol: "tcp" }])}>
                 {t("run.ports.add", "Add Port")}
               </Button>
@@ -460,23 +487,59 @@ export function RunDialog({
                   </span>
                 </p>
               )}
-              {env.map((row) => {
-                const problem = submitted || row.key ? envProblem(row) : null;
-                const update = (patch: Partial<EnvRow>) => setEnv((list) => list.map((e) => (e.id === row.id ? { ...e, ...patch } : e)));
-                return (
-                  <div key={row.id} className="run-row-wrap">
-                    <div className="run-row run-row-env">
-                      <Input className="input mono" aria-label={t("run.env.name", "Variable name")} placeholder={t("run.env.namePlaceholder", "NAME…")} value={row.key} onChange={(e) => update({ key: e.target.value })} spellCheck={false} />
-                      <span className="subtle" aria-hidden="true">
-                        =
-                      </span>
-                      <Input className="input mono" aria-label={t("run.env.value", "Value")} placeholder={t("run.env.valuePlaceholder", "value…")} value={row.value} onChange={(e) => update({ value: e.target.value })} spellCheck={false} autoComplete="off" />
-                      <IconButton size="sm" label={t("run.env.remove", "Remove variable")} icon={X} onPress={() => setEnv((list) => list.filter((e) => e.id !== row.id))} />
-                    </div>
-                    {problem && <p className="field-error">{problem}</p>}
-                  </div>
-                );
-              })}
+              {env.length > 0 && (
+                <div className="run-table run-table-env">
+                  <span className="run-col" id={`${cols}-name`}>
+                    {t("run.env.name", "Variable name")}
+                  </span>
+                  <span />
+                  <span className="run-col" id={`${cols}-value`}>
+                    {t("run.env.value", "Value")}
+                  </span>
+                  <span />
+                  {env.map((row, i) => {
+                    const problem = submitted || row.key ? envProblem(row) : null;
+                    const update = (patch: Partial<EnvRow>) => setEnv((list) => list.map((e) => (e.id === row.id ? { ...e, ...patch } : e)));
+                    const number = `${cols}-env-${row.id}`;
+                    return (
+                      <div key={row.id} className="run-row-wrap">
+                        <div className="run-row run-row-env">
+                          <span id={number} hidden>
+                            {i + 1}
+                          </span>
+                          <Input
+                            className="input mono"
+                            aria-labelledby={`${cols}-name ${number}`}
+                            placeholder={t("run.env.namePlaceholder", "NAME…")}
+                            value={row.key}
+                            onChange={(e) => update({ key: e.target.value })}
+                            spellCheck={false}
+                          />
+                          <span className="subtle" aria-hidden="true">
+                            =
+                          </span>
+                          <Input
+                            className="input mono"
+                            aria-labelledby={`${cols}-value ${number}`}
+                            placeholder={t("run.env.valuePlaceholder", "value…")}
+                            value={row.value}
+                            onChange={(e) => update({ value: e.target.value })}
+                            spellCheck={false}
+                            autoComplete="off"
+                          />
+                          <IconButton
+                            size="sm"
+                            label={t("run.env.remove", "Remove variable {{number}}", { number: i + 1 })}
+                            icon={X}
+                            onPress={() => setEnv((list) => list.filter((e) => e.id !== row.id))}
+                          />
+                        </div>
+                        {problem && <p className="field-error">{problem}</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <Button size="sm" variant="quiet" icon={Plus} onPress={() => setEnv((list) => [...list, { id: newId(), key: "", value: "" }])}>
                 {t("run.env.add", "Add Variable")}
               </Button>
@@ -490,33 +553,69 @@ export function RunDialog({
                   <option key={v.name} value={v.name} />
                 ))}
               </datalist>
-              {mounts.map((row) => {
-                const problem = submitted || row.source || row.target ? mountProblem(row) : null;
-                const update = (patch: Partial<VolumeRow>) => setMounts((list) => list.map((m) => (m.id === row.id ? { ...m, ...patch } : m)));
-                return (
-                  <div key={row.id} className="run-row-wrap">
-                    <div className="run-row run-row-volume">
-                      <Input className="input mono" aria-label={t("run.volumes.source", "Volume or folder")} placeholder={t("run.volumes.sourcePlaceholder", "Volume or folder…")} list={volumeListId} value={row.source} onChange={(e) => update({ source: e.target.value })} spellCheck={false} />
-                      <span className="subtle" aria-hidden="true">
-                        →
-                      </span>
-                      <Input className="input mono" aria-label={t("run.volumes.target", "Path in container")} placeholder={onWindows ? String.raw`C:\data…` : "/data…"} value={row.target} onChange={(e) => update({ target: e.target.value })} spellCheck={false} />
-                      <Checkbox className="checkbox" isSelected={row.readOnly} onChange={(readOnly) => update({ readOnly })}>
-                        {({ isSelected }) => (
-                          <>
-                            <span className="checkbox-box" aria-hidden="true">
-                              {isSelected && <Check size={12} strokeWidth={3} />}
-                            </span>
-                            {t("run.volumes.readOnly", "Read-only")}
-                          </>
-                        )}
-                      </Checkbox>
-                      <IconButton size="sm" label={t("run.volumes.remove", "Remove volume")} icon={X} onPress={() => setMounts((list) => list.filter((m) => m.id !== row.id))} />
-                    </div>
-                    {problem && <p className="field-error">{problem}</p>}
-                  </div>
-                );
-              })}
+              {mounts.length > 0 && (
+                <div className="run-table run-table-volume">
+                  <span className="run-col" id={`${cols}-source`}>
+                    {t("run.volumes.source", "Volume or folder")}
+                  </span>
+                  <span />
+                  <span className="run-col" id={`${cols}-target`}>
+                    {t("run.volumes.target", "Path in container")}
+                  </span>
+                  <span className="run-col" id={`${cols}-readonly`}>
+                    {t("run.volumes.readOnly", "Read-only")}
+                  </span>
+                  <span />
+                  {mounts.map((row, i) => {
+                    const problem = submitted || row.source || row.target ? mountProblem(row) : null;
+                    const update = (patch: Partial<VolumeRow>) => setMounts((list) => list.map((m) => (m.id === row.id ? { ...m, ...patch } : m)));
+                    const number = `${cols}-volume-${row.id}`;
+                    return (
+                      <div key={row.id} className="run-row-wrap">
+                        <div className="run-row run-row-volume">
+                          <span id={number} hidden>
+                            {i + 1}
+                          </span>
+                          <Input
+                            className="input mono"
+                            aria-labelledby={`${cols}-source ${number}`}
+                            placeholder={t("run.volumes.sourcePlaceholder", "Volume or folder…")}
+                            list={volumeListId}
+                            value={row.source}
+                            onChange={(e) => update({ source: e.target.value })}
+                            spellCheck={false}
+                          />
+                          <span className="subtle" aria-hidden="true">
+                            →
+                          </span>
+                          <Input
+                            className="input mono"
+                            aria-labelledby={`${cols}-target ${number}`}
+                            placeholder={onWindows ? String.raw`C:\data…` : "/data…"}
+                            value={row.target}
+                            onChange={(e) => update({ target: e.target.value })}
+                            spellCheck={false}
+                          />
+                          <Checkbox className="checkbox" aria-labelledby={`${cols}-readonly ${number}`} isSelected={row.readOnly} onChange={(readOnly) => update({ readOnly })}>
+                            {({ isSelected }) => (
+                              <span className="checkbox-box" aria-hidden="true">
+                                {isSelected && <Check size={12} strokeWidth={3} />}
+                              </span>
+                            )}
+                          </Checkbox>
+                          <IconButton
+                            size="sm"
+                            label={t("run.volumes.remove", "Remove volume {{number}}", { number: i + 1 })}
+                            icon={X}
+                            onPress={() => setMounts((list) => list.filter((m) => m.id !== row.id))}
+                          />
+                        </div>
+                        {problem && <p className="field-error">{problem}</p>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <Button size="sm" variant="quiet" icon={Plus} onPress={() => setMounts((list) => [...list, { id: newId(), source: "", target: "", readOnly: false }])}>
                 {t("run.volumes.add", "Add Volume")}
               </Button>

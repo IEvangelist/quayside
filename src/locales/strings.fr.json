@@ -15368,7 +15368,6 @@
 			"label": "Variables d'environnement",
 			"name": "Nom de la variable",
 			"namePlaceholder": "NOM…",
-			"remove": "Supprimer la variable",
 			"value": "Valeur",
 			"valuePlaceholder": "valeur…"
 		},
@@ -15425,7 +15424,6 @@
 			"label": "Ports",
 			"listening": "{{program}} écoute sur le port {{port}} ; le conteneur risque donc de ne pas démarrer.",
 			"protocol": "Protocole",
-			"remove": "Supprimer le port",
 			"reserved": "Windows a réservé les ports {{range}} ; aucun programme ne peut donc utiliser {{port}}. Choisissez un port hors de cette plage.",
 			"taken": "Le port {{port}} est déjà publié par {{owner}}.",
 			"twice": "Le port {{port}} est utilisé deux fois."
@@ -15447,7 +15445,6 @@
 			"label": "Volumes",
 			"path": "Utilisez un chemin absolu dans le conteneur, comme /data.",
 			"readOnly": "Lecture seule",
-			"remove": "Supprimer le volume",
 			"source": "Volume ou dossier",
 			"sourceMissing": "Choisissez un volume ou un dossier sur ce PC.",
 			"sourceMissingRemote": "Choisissez un volume, ou un dossier sur l'hôte du moteur.",

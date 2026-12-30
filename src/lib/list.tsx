@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Minus } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronsLeftRight, ChevronsRightLeft, Minus, Scan } from "lucide-react";
 import { forwardRef, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Checkbox,
@@ -13,6 +13,7 @@ import {
   type SortDescriptor,
 } from "react-aria-components";
 import { useSearchParams } from "react-router";
+import { useMenuScope } from "./contextMenu";
 import { useT } from "./i18n";
 import { useParamWriter } from "./searchParams";
 
@@ -99,16 +100,38 @@ export function matches(query: string, ...fields: (string | null | undefined)[])
   return fields.some((f) => f?.toLowerCase().includes(q));
 }
 
+/** What a resizable column's header menu does: Wider and Narrower step its width, and Fit to Content puts it back. */
+export interface WidthMenu {
+  wider: () => void;
+  narrower: () => void;
+  /** At its narrowest, so Narrower does nothing. */
+  narrowest: boolean;
+  /** Sized to its content, as nobody has set its width. */
+  fitted: boolean;
+}
+
 export function SortableColumn({
   children,
   className,
   resizable,
   onResetWidth,
+  widthMenu,
   ...props
-}: ColumnProps & { children: ReactNode; className?: string; resizable?: boolean; onResetWidth?: () => void }) {
+}: ColumnProps & { children: ReactNode; className?: string; resizable?: boolean; onResetWidth?: () => void; widthMenu?: WidthMenu }) {
   const t = useT();
+  const column = typeof children === "string" ? children : null;
+  // Right-click, Shift+F10 or the Menu key on the header sets the width without a drag (WCAG 2.5.7).
+  const menu = useMenuScope({
+    label: column ? t("list.columnMenu.label", "{{column}} column", { column }) : t("list.columnMenu.any", "Column"),
+    actions: [
+      { id: "wider", label: t("list.columnMenu.wider", "Wider"), icon: ChevronsLeftRight },
+      { id: "narrower", label: t("list.columnMenu.narrower", "Narrower"), icon: ChevronsRightLeft, disabled: widthMenu?.narrowest },
+      { id: "fit", label: t("list.columnMenu.fit", "Fit to Content"), icon: Scan, disabled: widthMenu?.fitted, separatorBefore: true },
+    ],
+    onAction: (id) => (id === "wider" ? widthMenu?.wider() : id === "narrower" ? widthMenu?.narrower() : onResetWidth?.()),
+  });
   return (
-    <Column {...props} className={`react-aria-Column ${className ?? ""}`}>
+    <Column {...props} ref={resizable && widthMenu ? menu : undefined} className={`react-aria-Column ${className ?? ""}`}>
       {({ allowsSorting, sortDirection }) => (
         <>
           <span className="column-head">

@@ -499,4 +499,6 @@ export const logQueryApi = {
   saved: (scope: QueryScope) => call<SavedQuery[]>("log_queries_list", { scope }),
   save: (scope: QueryScope, name: string, query: string) => call<SavedQuery[]>("log_query_save", { scope, name, query }),
   remove: (scope: QueryScope, id: string) => call<SavedQuery[]>("log_query_delete", { scope, id }),
+  /** Undo for `remove`: puts the query back where it was. */
+  restore: (query: SavedQuery) => call<SavedQuery[]>("log_query_restore", { query }),
 };

@@ -12,6 +12,8 @@ export interface DocLine {
   muted?: boolean;
   /** Network colour indexes drawn as dots before the text. */
   dots?: number[];
+  /** Each dot's letter, so it reads without its colour. */
+  marks?: string[];
 }
 
 export interface DocNode {
@@ -40,7 +42,7 @@ export interface GraphDoc {
   height: number;
   nodes: DocNode[];
   edges: DocEdge[];
-  legend?: { label: string; color: number }[];
+  legend?: { label: string; color: number; mark?: string }[];
 }
 
 interface Palette {
@@ -112,6 +114,15 @@ const attr = (s: string) => s.replace(/"/g, "'");
 const PAD = 28;
 const LEGEND = 30;
 
+/** A network's dot: its colour, with its letter in the node's colour when it has one. */
+function dot(p: Palette, cx: number, cy: number, color: number, mark: string | undefined) {
+  if (!mark) return `<circle cx="${cx}" cy="${cy}" r="3.5" fill="${p.svc[color % 8]}"/>`;
+  return [
+    `<circle cx="${cx}" cy="${cy}" r="6" fill="${p.svc[color % 8]}"/>`,
+    `<text x="${cx}" y="${cy + 3}" text-anchor="middle" fill="${p.node}" font-family="${attr(p.ui)}" font-size="8" font-weight="700">${esc(mark)}</text>`,
+  ].join("");
+}
+
 /** A standalone SVG of the graph in the current theme, plus its size in CSS pixels. */
 export function graphSvg(doc: GraphDoc, scope: Element): { svg: string; width: number; height: number } {
   const p = readPalette(scope);
@@ -146,9 +157,9 @@ export function graphSvg(doc: GraphDoc, scope: Element): { svg: string; width: n
     const font = `11px ${p.mono}`;
     measure.font = font;
     for (const item of doc.legend) {
-      out.push(`<circle cx="${x + 4}" cy="${PAD + 7}" r="4" fill="${p.svc[item.color % 8]}"/>`);
-      out.push(`<text x="${x + 13}" y="${PAD + 11}" fill="${p.ink2}" font-family="${attr(p.mono)}" font-size="11">${esc(item.label)}</text>`);
-      x += 13 + measure.measureText(item.label).width + 20;
+      out.push(dot(p, x + 6, PAD + 7, item.color, item.mark));
+      out.push(`<text x="${x + 16}" y="${PAD + 11}" fill="${p.ink2}" font-family="${attr(p.mono)}" font-size="11">${esc(item.label)}</text>`);
+      x += 16 + measure.measureText(item.label).width + 20;
     }
   }
 
@@ -199,10 +210,11 @@ export function graphSvg(doc: GraphDoc, scope: Element): { svg: string; width: n
     lines.forEach((line, li) => {
       const y = y0 + 18 + li * 17 + 12.5;
       let lx = n.x + 14;
-      for (const dot of line.dots ?? []) {
-        out.push(`<circle cx="${lx + 3.5}" cy="${y - 4}" r="3.5" fill="${p.svc[dot % 8]}"/>`);
-        lx += 11;
-      }
+      (line.dots ?? []).forEach((d, di) => {
+        const mark = line.marks?.[di];
+        out.push(dot(p, lx + (mark ? 6 : 3.5), y - 4, d, mark));
+        lx += mark ? 15 : 11;
+      });
       if (line.dots?.length) lx += 2;
       const family = line.mono ? p.mono : p.ui;
       const text = fit(line.text, `11px ${family}`, n.x + n.w - 14 - lx);

@@ -165,6 +165,9 @@ const STILL = `
     scroll-behavior: auto !important;
   }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  /* A 1ms duration makes every property transition, and the context menu measures its anchor
+     before the anchor has moved to the pointer, so the menu would open in the window's corner. */
+  .context-anchor { transition: none !important; }
 `;
 const NO_TOASTS = `.toast-region { display: none !important; }`;
 
@@ -212,7 +215,7 @@ function locate(page, target) {
 async function runStep(page, step) {
   if ("press" in step) await page.keyboard.press(step.press);
   else if ("type" in step) await page.keyboard.type(step.type, { delay: 15 });
-  else if ("click" in step) await locate(page, step.click).click({ timeout: 8_000 });
+  else if ("click" in step) await locate(page, step.click).click({ button: step.button, timeout: 8_000 });
   else if ("hover" in step) await locate(page, step.hover).hover({ timeout: 8_000 });
   else if ("fill" in step) await locate(page, step.fill).fill(step.fill.value, { timeout: 8_000 });
   else if ("wait" in step) await page.waitForTimeout(step.wait);

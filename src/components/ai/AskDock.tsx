@@ -1,16 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { MessageSquarePlus, Maximize2, Minimize2, Sparkles, X } from "lucide-react";
+import { ChevronsLeftRight, ChevronsRightLeft, MessageSquarePlus, Maximize2, Minimize2, MoveHorizontal, RotateCcw, Sparkles, X } from "lucide-react";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MutableRefObject, type PointerEvent } from "react";
 import { useLocation } from "react-router";
 import { buildName, type AskContext, type AskSubject, type AssistInput } from "../../lib/ai";
 import { closeAsk, useAsk } from "../../lib/ask";
 import { askContext, contextLabel, followUpText, starterQuestions } from "../../lib/askContext";
-import { clampDockWidth, DOCK_DEFAULT_REM, DOCK_MIN_REM, saveDockLayout, savedDockLayout, type AskDockLayout } from "../../lib/askDock";
+import { clampDockWidth, DOCK_DEFAULT_REM, DOCK_MIN_REM, DOCK_STEP_REM, saveDockLayout, savedDockLayout, type AskDockLayout } from "../../lib/askDock";
 import type { BuildRecord, Container, EngineKind } from "../../lib/api";
 import { useActiveKind } from "../../lib/engine";
 import { T, useT } from "../../lib/i18n";
 import { shortcutText } from "../../lib/platform";
-import { Button, IconButton } from "../ui";
+import { ActionMenu, Button, IconButton } from "../ui";
 import { AssistPanel } from "./AssistPanel";
 import { Composer } from "./Composer";
 
@@ -185,7 +185,7 @@ function ResizeEdge({ width, max, onResize, onCommit }: { width: number; max: nu
     onCommit(d.last);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.shiftKey ? 4 : 1;
+    const step = e.shiftKey ? DOCK_STEP_REM : 1;
     const next = { ArrowLeft: width + step, ArrowRight: width - step, Home: DOCK_MIN_REM, End: max }[e.key];
     if (next === undefined) return;
     e.preventDefault();
@@ -344,23 +344,29 @@ export function AskDock() {
               onPress={newConversation}
             />
           )}
-          {layout.full ? (
-            <IconButton
-              size="sm"
-              icon={Minimize2}
-              label={t("askDock.exitFullScreen.label", "Exit full screen")}
-              tooltip={t("askDock.exitFullScreen.tooltip", "Exit Full Screen")}
-              onPress={() => commitLayout({ full: false })}
-            />
-          ) : (
-            <IconButton
-              size="sm"
-              icon={Maximize2}
-              label={t("askDock.fullScreen.label", "Full screen")}
-              tooltip={t("askDock.fullScreen.tooltip", "Full Screen")}
-              onPress={() => commitLayout({ full: true })}
+          {!layout.full && (
+            // The width with a click instead of a drag on the edge (WCAG 2.5.7).
+            <ActionMenu
+              label={t("askDock.width.label", "Dock width")}
+              actions={[
+                { id: "wider", label: t("askDock.width.wider", "Wider"), icon: ChevronsLeftRight, disabled: width >= room.max },
+                { id: "narrower", label: t("askDock.width.narrower", "Narrower"), icon: ChevronsRightLeft, disabled: width <= DOCK_MIN_REM },
+                { id: "default", label: t("askDock.width.default", "Default Width"), icon: RotateCcw, separatorBefore: true, disabled: width === clampDockWidth(DOCK_DEFAULT_REM, room.max) },
+              ]}
+              onAction={(id) =>
+                commitLayout({ width: clampDockWidth(id === "default" ? DOCK_DEFAULT_REM : width + (id === "wider" ? DOCK_STEP_REM : -DOCK_STEP_REM), room.max) })
+              }
+              trigger={<IconButton size="sm" icon={MoveHorizontal} label={t("askDock.width.label", "Dock width")} tooltip={t("askDock.width.tooltip", "Width")} />}
             />
           )}
+          {/* One button that turns into its opposite, so focus stays on it. */}
+          <IconButton
+            size="sm"
+            icon={layout.full ? Minimize2 : Maximize2}
+            label={layout.full ? t("askDock.exitFullScreen.label", "Exit full screen") : t("askDock.fullScreen.label", "Full screen")}
+            tooltip={layout.full ? t("askDock.exitFullScreen.tooltip", "Exit Full Screen") : t("askDock.fullScreen.tooltip", "Full Screen")}
+            onPress={() => commitLayout({ full: !layout.full })}
+          />
           <IconButton
             size="sm"
             icon={X}

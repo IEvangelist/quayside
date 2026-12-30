@@ -15366,7 +15366,6 @@
 			"label": "Umgebungsvariablen",
 			"name": "Variablenname",
 			"namePlaceholder": "NAME…",
-			"remove": "Variable entfernen",
 			"value": "Wert",
 			"valuePlaceholder": "Wert…"
 		},
@@ -15423,7 +15422,6 @@
 			"label": "Ports",
 			"listening": "{{program}} lauscht auf Port {{port}}, daher startet der Container möglicherweise nicht.",
 			"protocol": "Protokoll",
-			"remove": "Port entfernen",
 			"reserved": "Windows hat die Ports {{range}} reserviert, daher kann kein Programm {{port}} verwenden. Wählen Sie einen Port außerhalb dieses Bereichs.",
 			"taken": "Port {{port}} wird bereits von {{owner}} veröffentlicht.",
 			"twice": "Port {{port}} wird doppelt verwendet."
@@ -15445,7 +15443,6 @@
 			"label": "Volumes",
 			"path": "Verwenden Sie einen absoluten Pfad im Container, z. B. /data.",
 			"readOnly": "Schreibgeschützt",
-			"remove": "Volume entfernen",
 			"source": "Volume oder Ordner",
 			"sourceMissing": "Wählen Sie ein Volume oder einen Ordner auf diesem PC.",
 			"sourceMissingRemote": "Wählen Sie ein Volume oder einen Ordner auf dem Host der Engine.",

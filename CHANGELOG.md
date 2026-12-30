@@ -32,6 +32,15 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - For Quayside's own cluster, the page says what's wrong with it. **Start Cluster** starts a stopped one with each step shown as it runs, and the page loads when the API server answers. **Repair** makes the network of a cluster in containers again after a prune removed it, as k3d made it, and keeps what the cluster stores. **Reset Cluster…** makes it again, empty, when a container or volume of it is gone, and **Set Up Again…** follows a WSL distro that was unregistered.
 - **Start it when I open Kubernetes**, under **Start Cluster** and in **Settings** > **Kubernetes**, has the page start a stopped cluster on its own. The command palette offers **Start Quayside's Cluster** while it's stopped, `quayside cluster` says why the cluster can't start, and `quayside cluster start` makes a missing network again before it starts it.
 
+### Accessibility
+
+- A tooltip stays while the pointer is on its control or on the tooltip, or focus is on its control, even while a log scrolls beside it or you click somewhere else. Esc closes it.
+- What you could only drag also works with clicks. Right-click a column header, or press Shift+F10 on it, for **Wider**, **Narrower** and **Fit to Content**. **Dock width** in Ask Quayside's header has **Wider**, **Narrower** and **Default Width**, and a graph's toolbar has pan buttons beside its zoom buttons.
+- An app's graph marks each network's dots with the network's letter as well as its color, its legend pairs each letter with the network's name, and a screen reader hears which networks each service is on.
+- The Run dialog labels each column of ports, variables and volumes, and a screen reader names each field by its column and row, such as "Host port 2".
+- Removing a saved log query leaves **Undo** in its place for 10 seconds, which puts it back where it was.
+- With a Preview language on, the window says it's in that language once the language has translations, and English left in a sentence with a link or formatting is marked as English for screen readers.
+- Add Remote Engine's **User** field says it holds a user name, for autofill and assistive technology.
 ### Other changes
 
 - The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer.

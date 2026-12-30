@@ -485,8 +485,11 @@ function TagPicker({
 
       {fallbackTag && !selected ? (
         <p className="tag-detail">
-          {/* i18n-ignore: a tag's name */}
-          <T id="pullDialog.tags.fallback" message="There's no {{latest}} tag, so Quayside will pull the newest, {{tag}}." values={{ latest: <span className="mono">latest</span>, tag: <span className="mono">{fallbackTag}</span> }} />
+          {/* One child in every language: the row's separators and first-item color are for its facts, not this sentence. */}
+          <span>
+            {/* i18n-ignore: a tag's name */}
+            <T id="pullDialog.tags.fallback" message="There's no {{latest}} tag, so Quayside will pull the newest, {{tag}}." values={{ latest: <span className="mono">latest</span>, tag: <span className="mono">{fallbackTag}</span> }} />
+          </span>
         </p>
       ) : (
         detail &&

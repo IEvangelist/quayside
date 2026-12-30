@@ -16,6 +16,7 @@ beforeAll(() => {
     "ResizeObserver",
     class {
       observe() {}
+      unobserve() {}
       disconnect() {}
     },
   );
@@ -88,6 +89,8 @@ describe("Ask Quayside's dock layout", () => {
     expect(screen.queryByRole("separator")).toBeNull();
     expect(container.querySelector<HTMLElement>(".main")!.inert).toBe(true);
     expect(saved().full).toBe(true);
+    // The button keeps focus as it turns into its opposite, rather than dropping it on the page.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Exit full screen" }));
     unmount();
 
     const again = renderDock();
@@ -95,11 +98,38 @@ describe("Ask Quayside's dock layout", () => {
     await user.click(screen.getByRole("button", { name: "Exit full screen" }));
     expect(again.container.querySelector<HTMLElement>(".sidebar")!.inert).toBe(false);
     expect(saved().full).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Full screen" }));
   });
 
   it("ignores a saved layout it can't read", () => {
     localStorage.setItem(ASK_DOCK_KEY, JSON.stringify({ width: "wide", full: "yes" }));
     renderDock();
     expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("26");
+  });
+
+  it("changes width from its width menu with clicks, within the room beside the page (WCAG 2.5.7)", async () => {
+    const user = userEvent.setup();
+    renderDock();
+    await act(() => new Promise(requestAnimationFrame));
+    const edge = screen.getByRole("separator", { name: "Resize Ask Quayside" });
+    const choose = async (item: string) => {
+      await user.click(screen.getByRole("button", { name: "Dock width" }));
+      await user.click(await screen.findByRole("menuitem", { name: item }));
+    };
+    await choose("Wider");
+    expect(edge.getAttribute("aria-valuenow")).toBe("30");
+    expect(saved()).toEqual({ width: 30, full: false });
+    await choose("Narrower");
+    await choose("Narrower");
+    expect(saved().width).toBe(22);
+    // Never narrower than it can be used, and Narrower stops there.
+    await choose("Narrower");
+    expect(saved().width).toBe(20);
+    await user.click(screen.getByRole("button", { name: "Dock width" }));
+    expect((await screen.findByRole("menuitem", { name: "Narrower" })).getAttribute("aria-disabled")).toBe("true");
+    await user.click(screen.getByRole("menuitem", { name: "Default Width" }));
+    expect(saved().width).toBe(26);
+    // Focus goes back to the menu's button.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Dock width" }));
   });
 });

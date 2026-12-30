@@ -696,7 +696,7 @@ async function runSteps(page, steps = [], pseudo = false) {
     else if (step.press) await page.keyboard.press(step.press);
     else if (step.type) await page.keyboard.type(step.type);
     else if (step.focus) await page.locator(step.focus).first().focus();
-    else if (step.click) await locate(page, step.click, pseudo).click({ timeout: 10000 });
+    else if (step.click) await locate(page, step.click, pseudo).click({ button: step.button, timeout: 10000 });
     else if (step.fill) await locate(page, step.fill, pseudo).fill(step.fill.value, { timeout: 5000 });
     else if (step.go) await page.evaluate((h) => (location.hash = h), step.go);
     if (!step.wait) await page.waitForTimeout(250);

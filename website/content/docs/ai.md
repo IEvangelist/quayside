@@ -33,6 +33,10 @@ Each question goes with what's on screen: the page you're on and the container, 
 
 The question field stays at the bottom of the panel while the conversation scrolls above it. <kbd>Enter</kbd> asks and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line. The model name beside it switches models; with GitHub Copilot the next follow-up already uses the new one, and with other providers the next conversation does.
 
+To change how wide the panel is, drag its left edge, use the arrow keys with the edge focused, or choose **Dock width** in its header for **Wider**, **Narrower** and **Default Width**. Quayside keeps the width you pick. **Full Screen** fills the window with the conversation.
+
+::shot ask-dock-width | Ask Quayside beside the Containers page, with its width menu open: Wider, Narrower and Default Width
+
 ### Dictation
 
 Select the microphone in the question field to say your question instead of typing it. What you say appears in the field, and nothing is asked until you press **Send**, the arrow beside the microphone. While it listens, bars beside the microphone rise and fall with your voice. Select the microphone again to stop, or press <kbd>Esc</kbd> to throw away what it heard.

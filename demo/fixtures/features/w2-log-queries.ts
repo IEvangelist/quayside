@@ -549,6 +549,19 @@ function saveQuery(a: Record<string, unknown>): SavedQuery[] | Promise<never> {
   return saved.get(scopeKey(scope))!;
 }
 
+/** Undo for a removed saved query, as the backend does it: back with its id and time, so it's where it was. `log_query_restore` is answered in a11y-gaps-2.ts. */
+export function restoreSavedQuery(q: SavedQuery): SavedQuery[] | Promise<never> {
+  const key = scopeKey(q.scope);
+  const list = saved.get(key) ?? [];
+  if (list.some((x) => x.id === q.id)) return list;
+  if (list.some((x) => x.name.toLowerCase() === q.name.trim().toLowerCase())) return Promise.reject(invalid(`${q.name} was saved again since, so the one you removed can't come back.`));
+  const c = tryCompile(q.query);
+  if ("error" in c) return Promise.reject(invalid(`The query doesn't read: ${c.error.message}`));
+  if (!c.compiled) return Promise.reject(invalid("Write a query to save."));
+  saved.set(key, [...list, q].sort((x, y) => y.createdMs - x.createdMs));
+  return saved.get(key)!;
+}
+
 // ───────────── Alert rules ─────────────
 
 const SHOP_CONTAINERS = ["shop-web-1", "shop-api-1", "shop-worker-1", "shop-db-1", "shop-cache-1"];

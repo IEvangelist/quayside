@@ -168,6 +168,30 @@ pub fn list(data_dir: &Path, scope: &Scope) -> Vec<Saved> {
 /// Saves a query under a name. Saving a name the scope already has replaces that query.
 pub fn add(data_dir: &Path, scope: &Scope, name: &str, query: &str) -> EngineResult<Vec<Saved>> {
     let scope = scope.checked()?;
+    let (name, query) = entry(name, query)?;
+    {
+        let _guard = LOCK.lock_safe();
+        let mut store = load(data_dir);
+        store.version = VERSION;
+        let created_ms = now_ms();
+        if let Some(same) = store.queries.iter_mut().find(|q| q.scope == scope && q.name.eq_ignore_ascii_case(&name)) {
+            same.query = query;
+            same.name = name;
+            same.created_ms = created_ms;
+        } else {
+            if store.queries.iter().filter(|q| q.scope == scope).count() >= MAX_PER_SCOPE {
+                return Err(full(&scope));
+            }
+            store.queries.push(Saved { id: new_id(created_ms), scope: scope.clone(), name, query, created_ms });
+        }
+        write(data_dir, &store)?;
+    }
+    Ok(list(data_dir, &scope))
+}
+
+/// A name and query as they're kept: the name trimmed, without control characters and at most
+/// `MAX_NAME` long, and a query that reads.
+fn entry(name: &str, query: &str) -> EngineResult<(String, String)> {
     let name: String = name.trim().chars().filter(|c| !c.is_control()).collect();
     if name.is_empty() {
         return Err(EngineError::InvalidInput("Name the query.".into()));
@@ -181,22 +205,40 @@ pub fn add(data_dir: &Path, scope: &Scope, name: &str, query: &str) -> EngineRes
         Ok(None) => return Err(EngineError::InvalidInput("Write a query to save.".into())),
         Err(e) => return Err(EngineError::InvalidInput(format!("The query doesn't read: {e}"))),
     }
+    Ok((name, query.to_string()))
+}
+
+fn full(scope: &Scope) -> EngineError {
+    EngineError::InvalidInput(format!("{} has {MAX_PER_SCOPE} saved queries, the most it keeps. Remove one first.", scope.name()))
+}
+
+/// Puts back a query removed a moment ago (Undo) with its id and time, so it's where it was in the
+/// list. What the window sends is checked as a new query is. Putting back one that's there already
+/// changes nothing; one saved again under its name since, or a scope that's full, stays as it is.
+pub fn restore(data_dir: &Path, removed: &Saved) -> EngineResult<Vec<Saved>> {
+    let scope = removed.scope.checked()?;
+    let (name, query) = entry(&removed.name, &removed.query)?;
+    let id = removed.id.as_str();
+    if id.is_empty() || id.len() > 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(EngineError::InvalidInput("That isn't a saved query's id.".into()));
+    }
+    if removed.created_ms <= 0 {
+        return Err(EngineError::InvalidInput("That saved query has no time it was saved.".into()));
+    }
     {
         let _guard = LOCK.lock_safe();
         let mut store = load(data_dir);
-        store.version = VERSION;
-        let created_ms = now_ms();
-        if let Some(same) = store.queries.iter_mut().find(|q| q.scope == scope && q.name.eq_ignore_ascii_case(&name)) {
-            same.query = query.to_string();
-            same.name = name;
-            same.created_ms = created_ms;
-        } else {
-            if store.queries.iter().filter(|q| q.scope == scope).count() >= MAX_PER_SCOPE {
-                return Err(EngineError::InvalidInput(format!("{} has {MAX_PER_SCOPE} saved queries, the most it keeps. Remove one first.", scope.name())));
+        if !store.queries.iter().any(|q| q.id == id) {
+            if store.queries.iter().any(|q| q.scope == scope && q.name.eq_ignore_ascii_case(&name)) {
+                return Err(EngineError::InvalidInput(format!("{name} was saved again since, so the one you removed can't come back.")));
             }
-            store.queries.push(Saved { id: new_id(created_ms), scope: scope.clone(), name, query: query.to_string(), created_ms });
+            if store.queries.iter().filter(|q| q.scope == scope).count() >= MAX_PER_SCOPE {
+                return Err(full(&scope));
+            }
+            store.version = VERSION;
+            store.queries.push(Saved { id: id.to_string(), scope: scope.clone(), name, query, created_ms: removed.created_ms });
+            write(data_dir, &store)?;
         }
-        write(data_dir, &store)?;
     }
     Ok(list(data_dir, &scope))
 }

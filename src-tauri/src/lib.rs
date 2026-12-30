@@ -383,6 +383,7 @@ pub fn run() {
             logquery::log_queries_list,
             logquery::log_query_save,
             logquery::log_query_delete,
+            logquery::log_query_restore,
             logalerts::log_alerts_list,
             logalerts::log_alert_save,
             logalerts::log_alert_remove,

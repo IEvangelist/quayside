@@ -39,3 +39,19 @@ export function curve(x1: number, y1: number, x2: number, y2: number) {
   const dx = Math.max(24, (x2 - x1) / 2);
   return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 }
+
+/**
+ * One letter for each network, so its dots read without their color: the first letter of each word
+ * in its name that no network before it took (`default` is D, `backend` B, then `bridge` R), else a
+ * digit.
+ */
+export function networkMarks(names: readonly string[]): string[] {
+  const taken = new Set<string>();
+  return names.map((name) => {
+    const letters = name.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const starts = name.split(/[^A-Za-z0-9]+/).flatMap((word) => (word ? [word[0].toUpperCase()] : []));
+    const mark = [...starts, ...letters, ..."123456789"].find((c) => !taken.has(c)) ?? "#";
+    taken.add(mark);
+    return mark;
+  });
+}

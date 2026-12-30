@@ -163,12 +163,15 @@ export function SearchFilter({
 
 export function Segmented<T extends string>({
   label,
+  labelledBy,
   value,
   options,
   onChange,
   isDisabled,
 }: {
   label: string;
+  /** Ids of visible text that names the control, such as a column's label and a row's number; `label` names it otherwise. */
+  labelledBy?: string;
   value: T;
   options: { id: T; label: string; isDisabled?: boolean }[];
   onChange: (value: T) => void;
@@ -177,7 +180,8 @@ export function Segmented<T extends string>({
   return (
     <ToggleButtonGroup
       className="segmented"
-      aria-label={label}
+      aria-label={labelledBy ? undefined : label}
+      aria-labelledby={labelledBy}
       selectionMode="single"
       disallowEmptySelection
       isDisabled={isDisabled}

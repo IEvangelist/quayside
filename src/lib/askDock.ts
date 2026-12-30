@@ -9,6 +9,8 @@ export interface AskDockLayout {
 export const ASK_DOCK_KEY = "quayside.askDock.v1";
 export const DOCK_DEFAULT_REM = 26;
 export const DOCK_MIN_REM = 20;
+/** How much Wider and Narrower in the dock's width menu change it, as Shift and an arrow key on its edge do. */
+export const DOCK_STEP_REM = 4;
 
 const DEFAULT_LAYOUT: AskDockLayout = { width: DOCK_DEFAULT_REM, full: false };
 

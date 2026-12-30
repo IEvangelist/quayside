@@ -1,6 +1,10 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Box,
   BrainCircuit,
   ClipboardCopy,
@@ -33,7 +37,7 @@ import { api, type AppContainer, type AppModel, type Container, type ContainerSt
 import { baseName, layoutAppGraph, ROLE_LABEL, serviceLamp } from "../lib/apps";
 import { useMenuResolver, type MenuSpec } from "../lib/contextMenu";
 import { useFeature } from "../lib/features";
-import { barycenterOrder, curve } from "../lib/graph";
+import { barycenterOrder, curve, networkMarks } from "../lib/graph";
 import { fileStem, graphSvg, MERMAID_STATE_CLASSES, mermaidIds, mermaidLabel, svgToPng, type GraphDoc } from "../lib/graphExport";
 import { t, useLanguage, useT } from "../lib/i18n";
 import { appModelLamp, contextText, servedByText } from "../lib/models";
@@ -156,6 +160,15 @@ export function GraphFrame({
   const pan = useCallback((dx: number, dy: number) => setView((v) => bound({ ...v, x: v.x + dx, y: v.y + dy, fit: false, smooth: false })), [bound]);
   const fit = useCallback(() => setView(fitted(true)), [fitted]);
   const actual = useCallback(() => zoomAt(1 / view.z, true), [zoomAt, view.z]);
+  // The toolbar's pan buttons move a quarter of the view at a click, so nothing needs a drag (WCAG 2.5.7).
+  const across = Math.max(48, Math.round(size.w / 4));
+  const down = Math.max(48, Math.round(size.h / 4));
+  const panButtons = [
+    { id: "left", icon: ArrowLeft, label: t("graphs.toolbar.panLeft", "Pan left"), tooltip: t("graphs.toolbar.panLeftTooltip", "Pan left ({{key}})", { key: "←" }), dx: across, dy: 0 },
+    { id: "up", icon: ArrowUp, label: t("graphs.toolbar.panUp", "Pan up"), tooltip: t("graphs.toolbar.panUpTooltip", "Pan up ({{key}})", { key: "↑" }), dx: 0, dy: down },
+    { id: "down", icon: ArrowDown, label: t("graphs.toolbar.panDown", "Pan down"), tooltip: t("graphs.toolbar.panDownTooltip", "Pan down ({{key}})", { key: "↓" }), dx: 0, dy: -down },
+    { id: "right", icon: ArrowRight, label: t("graphs.toolbar.panRight", "Pan right"), tooltip: t("graphs.toolbar.panRightTooltip", "Pan right ({{key}})", { key: "→" }), dx: -across, dy: 0 },
+  ];
 
   useEffect(() => {
     const el = viewport.current!;
@@ -364,6 +377,10 @@ export function GraphFrame({
         />
         <IconButton size="sm" icon={Scan} label={t("graphs.toolbar.fit", "Fit to view")} tooltip={t("graphs.toolbar.fitTooltip", "Fit to view ({{key}})", { key: "0" })} onPress={fit} />
         <span className="graph-toolbar-sep" aria-hidden="true" />
+        {panButtons.map((b) => (
+          <IconButton key={b.id} size="sm" icon={b.icon} label={b.label} tooltip={b.tooltip} onPress={() => pan(b.dx, b.dy)} />
+        ))}
+        <span className="graph-toolbar-sep" aria-hidden="true" />
         <ActionMenu
           label={t("graphs.toolbar.exportLabel", "Export {{label}}", { label })}
           actions={exportActions}
@@ -481,7 +498,8 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
   const model = useMemo(() => {
     const layout = layoutAppGraph(app);
     const networkKeys = [...new Set(layout.containers.flatMap((c) => c.networks))];
-    return { ...layout, networkKeys };
+    // Each network's dots carry its letter besides its color, and the legend pairs them with its name (WCAG 1.4.1).
+    return { ...layout, networkKeys, marks: networkMarks(networkKeys) };
   }, [app]);
   /** Edges to and from models: a model to the services that use it, Ollama to the models it serves. */
   const modelEdges = [...model.serves, ...model.uses];
@@ -528,7 +546,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
   const doc = (): GraphDoc => ({
     width: model.width,
     height: model.height,
-    legend: model.networkKeys.map((k, i) => ({ label: networkName(k), color: i })),
+    legend: model.networkKeys.map((k, i) => ({ label: networkName(k), color: i, mark: model.marks[i] })),
     edges: [
       ...model.deps.map((e) => {
         const condition = e.condition ? conditions[e.condition] : undefined;
@@ -552,7 +570,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
           lines:
             c.role === "sidecar"
               ? [image]
-              : [image, ...(names.length ? [{ text: names[0].name, mono: true }] : []), ...(meta || dots.length ? [{ text: meta, dots }] : [])],
+              : [image, ...(names.length ? [{ text: names[0].name, mono: true }] : []), ...(meta || dots.length ? [{ text: meta, dots, marks: dots.map((d) => model.marks[d]) }] : [])],
         };
       }),
       ...model.models.map(({ id, info }) => ({
@@ -627,14 +645,16 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
 
   const legend =
     model.networkKeys.length > 0 ? (
-      <div className="graph-legend" aria-label={t("graphs.service.networks", "Networks")}>
+      <ul className="graph-legend" aria-label={t("graphs.service.networks", "Networks")}>
         {model.networkKeys.map((k, i) => (
-          <span key={k} className="graph-chip" data-color={i % 8}>
-            <span className="app-dot" aria-hidden="true" />
+          <li key={k} className="graph-chip" data-color={i % 8}>
+            <span className="graph-dot" aria-hidden="true">
+              {model.marks[i]}
+            </span>
             {networkName(k)}
-          </span>
+          </li>
         ))}
-      </div>
+      </ul>
     ) : undefined;
 
   return (
@@ -756,9 +776,14 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
               {!sidecar && (
                 <span className="graph-node-meta">
                   {c.role === "init" && <span className="graph-state" data-tone={lamp.tone}>{lamp.label}</span>}
-                  {c.networks.map((n) => (
-                    <span key={n} className="graph-dot" data-color={model.networkKeys.indexOf(n) % 8} title={t("graphs.node.onNetwork", "On {{network}}", { network: networkName(n) })} aria-hidden="true" />
-                  ))}
+                  {c.networks.map((n) => {
+                    const i = model.networkKeys.indexOf(n);
+                    return (
+                      <span key={n} className="graph-dot" data-color={i % 8} title={t("graphs.node.onNetwork", "On {{network}}", { network: networkName(n) })} aria-hidden="true">
+                        {model.marks[i]}
+                      </span>
+                    );
+                  })}
                   {ports.length > 0 && <span className="num">:{ports.join(", :")}</span>}
                   {volumes.length > 0 && (
                     <span className="graph-vol" title={volumes.join(", ")}>
@@ -778,6 +803,7 @@ export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; n
                 {sidecar ? `, ${t("graphs.node.sharesNetwork", "shares {{main}}'s network", { main: c.sidecarOf ?? "" })}` : ""}
                 {waits.length ? `, ${t("graphs.node.startsAfter", "starts after {{services}}", { services: andList(waits) })}` : ""}
                 {volumes.length ? `, ${t("graphs.node.mounts", "mounts {{volumes}}", { volumes: andList(volumes) })}` : ""}
+                {!sidecar && c.networks.length ? `, ${t("graphs.node.networks", { one: "on network {{networks}}", other: "on networks {{networks}}" }, { count: c.networks.length, networks: andList(c.networks.map(networkName)) })}` : ""}
                 {!sidecar && names.length ? `, ${t("graphs.node.opensAt", "opens at {{names}}", { names: andList(names.map((r) => r.name)) })}` : ""}
               </span>
             </>
