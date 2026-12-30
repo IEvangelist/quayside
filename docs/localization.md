@@ -20,6 +20,7 @@ t("settings.appearance.theme.hint", "System follows your {{os}} light or dark se
 - `{{name}}` takes a value. A number is formatted for the language (`1,234`, or `1.234` in German); pass a string, such as a port, to keep its digits as they are.
 - Write whole sentences. A sentence put together from pieces can't be translated, because other languages order the pieces differently.
 - A shared component that says something about a list takes the whole message from its caller: NoResults' `fact`, and ListStates' `loading`, `failed` and `fact`. A word such as `what="images"` only picks NoResults' quip.
+- Code doesn't change or compare text people read. A word that goes mid-sentence gets its own form for it, as `triggerText(trigger, true)` and `whenWords(when, true)` have, instead of `toLowerCase()`. Look things up by an id or a status: a job by the subject `runTask` gave it (`runningOn` in `src/lib/apps.ts`), an image's signature by its verdict.
 - A value that people read has to go through `t()` too; the ratchet counts a literal passed as a value.
 - Text that comes from Rust stays in English: an engine's errors, insights, desktop notifications and MCP confirmations. Translating it would take ids and values across the IPC boundary. Pass it into a message as a value, and don't wrap it in `t()`.
 
@@ -40,6 +41,8 @@ Text with a link or other markup inside it is `<T>`. `{{#name}}…{{/name}}` han
 ```
 
 Dates and numbers follow the language through the helpers in `src/lib/format.ts`, and `formatLocale()` in `src/lib/locale.ts` gives the locale for any other `Intl` formatter. English keeps the system's formats; another language takes the system's region when the system has that language (`de-AT`), and its own defaults otherwise.
+
+A list inside a sentence goes through `formatList` in `src/lib/lists.ts`, which joins it the way the window's language does: "web, api and worker" in English, "web, api und worker" in German and "web、api、worker" in Japanese. A list follows the language rather than the system's region, and English is written without a comma before "and".
 
 ## The catalog
 
