@@ -1,0 +1,208 @@
+// @vitest-environment jsdom
+/**
+ * Sandboxes, MCP and the AI page change language without a reload (docs/specs/w5-i18n-sweep.md,
+ * mop-up w5-i18n-mopup-mcp). The whole app renders over the demo's fixtures, each page opens in
+ * English, and the window switches to the pseudo-locale and back. A message of these files still in
+ * English after the switch, or still accented after the way back, comes from a component that didn't
+ * render again: text kept in a module constant, a memo without `t`, or the plain `t` in a component
+ * that never calls useT().
+ *
+ * Only messages that no other source file or demo fixture has as a literal are counted, so text the
+ * other shards own, and the demo's own data, can't stand in for one of these.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render } from "@testing-library/react";
+import { MemoryRouter, useNavigate } from "react-router";
+import { parseSync } from "vite";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import english from "../locales/strings.en.json";
+import { flatten, switchLanguage } from "../lib/i18n";
+import { pseudo } from "../lib/pseudo";
+
+/** The files this mop-up moved, and the id namespaces their messages use. */
+const FILES = [
+  "../pages/Sandboxes.tsx",
+  "../pages/SandboxDetail.tsx",
+  "../pages/McpServer.tsx",
+  "../pages/Ai.tsx",
+  "../components/McpSettings.tsx",
+  "../components/McpConfirm.tsx",
+  "../components/SandboxFlight.tsx",
+  "../components/calls.ts",
+  "../components/gateway/AddServerDialog.tsx",
+  "../components/gateway/McpServers.tsx",
+  "../lib/gateway.ts",
+  "../lib/mcp.ts",
+  "../lib/aiPage.ts",
+  "../lib/isolation.ts",
+  "../App.tsx",
+];
+const NAMESPACES = ["sandboxes.", "sandboxDetail.", "sandboxFlight.", "mcpServer.", "mcpSettings.", "mcp.", "gateway.", "ai.", "aiPage.", "calls.", "isolation.", "app."];
+
+/** Each page, and the tabs that show more of its own text. */
+const ROUTES = [
+  "/sandboxes",
+  "/sandboxes/1a2b3c4d",
+  "/sandboxes/1a2b3c4d?tab=settings",
+  "/sandboxes/1a2b3c4d?tab=snapshots",
+  "/ai",
+  "/ai/mcp/5c1d9e02",
+  "/ai/mcp/5c1d9e02?tab=activity",
+  "/ai/mcp/5c1d9e02?tab=settings",
+  "/ai/mcp/7a0c3f58",
+];
+
+const SETTLE_MS = 5_000;
+
+// Every literal in the rest of src/ and in the demo: strings, template text and JSX text.
+const others = import.meta.glob<string>(["../**/*.ts", "../**/*.tsx", "../../demo/**/*.ts", "!../test/**", "!../**/*.d.ts"], { query: "?raw", import: "default", eager: true });
+const ours = new Set(FILES);
+const elsewhere = new Set<string>();
+const collect = (node: unknown) => {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) return node.forEach(collect);
+  const { type, value, quasis } = node as { type?: string; value?: unknown; quasis?: { value: { cooked: string | null } }[] };
+  if ((type === "Literal" || type === "JSXText") && typeof value === "string") elsewhere.add(value.replace(/\s+/g, " ").trim());
+  for (const q of (type === "TemplateLiteral" && quasis) || []) elsewhere.add((q.value.cooked ?? "").replace(/\s+/g, " ").trim());
+  for (const [key, child] of Object.entries(node)) if (key !== "type" && child && typeof child === "object") collect(child);
+};
+for (const [path, code] of Object.entries(others)) {
+  if (!ours.has(path)) collect(parseSync(path, code, { lang: path.endsWith(".tsx") ? "tsx" : "ts", astType: "ts" }).program);
+}
+
+/** These files' plain messages that only they show. */
+const MESSAGES = new Set(
+  [...flatten(english)].flatMap(([id, message]) =>
+    typeof message === "string" && NAMESPACES.some((n) => id.startsWith(n)) && !message.includes("{{") && /[A-Za-z]/.test(message) && !elsewhere.has(message) ? [message] : [],
+  ),
+);
+
+let navigate: (to: string) => void = () => {};
+
+function Navigator() {
+  navigate = useNavigate();
+  return null;
+}
+
+async function run(ms: number) {
+  for (let left = ms; left > 0; left -= 1000) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(Math.min(1000, left));
+    });
+  }
+}
+
+async function show(language: "pseudo" | "en") {
+  await act(async () => {
+    await switchLanguage(language);
+  });
+  await run(1_000);
+}
+
+/** Every text node and text attribute in the window, each as a whole. */
+function shown(): Set<string> {
+  const out = new Set<string>();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.nodeValue?.replace(/\s+/g, " ").trim();
+    if (text) out.add(text);
+  }
+  const attrs = ["aria-label", "title", "placeholder", "alt", "aria-description"];
+  for (const el of document.body.querySelectorAll(attrs.map((a) => `[${a}]`).join(","))) {
+    for (const name of attrs) {
+      const text = el.getAttribute(name)?.replace(/\s+/g, " ").trim();
+      if (text) out.add(text);
+    }
+  }
+  return out;
+}
+
+beforeAll(async () => {
+  document.documentElement.dataset.platform = "windows";
+  class Inert {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  }
+  vi.stubGlobal("ResizeObserver", Inert);
+  vi.stubGlobal("IntersectionObserver", Inert);
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+  Element.prototype.scrollTo = () => {};
+  Element.prototype.scrollIntoView = () => {};
+  if (!("fonts" in document)) Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} } });
+
+  window.history.replaceState(null, "", "/?flags=preview-languages,mcp-gateway&engine=docker");
+  const { installMocks } = await import("../../demo/fixtures/mock");
+  installMocks({ log: true });
+  await Promise.all([
+    import("../pages/Sandboxes"),
+    import("../pages/SandboxDetail"),
+    import("../pages/McpServer"),
+    import("../pages/Ai"),
+    import("../components/gateway/McpServers"),
+    import("../components/SandboxFlight"),
+  ]);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
+}, 60_000);
+
+afterAll(async () => {
+  await switchLanguage("en");
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("sandboxes, MCP and the AI page", () => {
+  it("show every message of their own in a new language without a reload, and in English again after", async () => {
+    const { App } = await import("../App");
+    const { ActivityProvider } = await import("../lib/activity");
+    const { EngineProvider } = await import("../lib/engine");
+    const { PreferencesProvider } = await import("../lib/preferences");
+    const { UiProvider } = await import("../lib/ui");
+    const { UpdatesProvider } = await import("../lib/updates");
+    const { ContextMenuProvider } = await import("../lib/contextMenu");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: (failures, error) => failures < 1 && (error as { code?: string }).code !== "engineChanged" } } });
+    render(
+      <PreferencesProvider>
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={["/sandboxes"]}>
+            <ActivityProvider>
+              <EngineProvider>
+                <UpdatesProvider>
+                  <UiProvider>
+                    <ContextMenuProvider>
+                      <Navigator />
+                      <App />
+                    </ContextMenuProvider>
+                  </UiProvider>
+                </UpdatesProvider>
+              </EngineProvider>
+            </ActivityProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </PreferencesProvider>,
+    );
+    expect(MESSAGES.size, "messages only these files show").toBeGreaterThan(300);
+
+    const problems: string[] = [];
+    for (const route of ROUTES) {
+      await act(async () => navigate(route));
+      await run(SETTLE_MS);
+      const before = [...shown()].filter((text) => MESSAGES.has(text));
+      if (!before.length) problems.push(`${route}: shows none of its own messages`);
+
+      await show("pseudo");
+      const accented = shown();
+      for (const text of MESSAGES) if (accented.has(text)) problems.push(`${route}: still English in the pseudo-locale: ${JSON.stringify(text)}`);
+      if (before.length && !before.some((text) => accented.has(pseudo(text)))) problems.push(`${route}: nothing changed to the pseudo-locale`);
+
+      await show("en");
+      const back = shown();
+      for (const text of MESSAGES) if (back.has(pseudo(text))) problems.push(`${route}: still accented back in English: ${JSON.stringify(text)}`);
+    }
+    expect(problems).toEqual([]);
+  }, 180_000);
+});
