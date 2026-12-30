@@ -4418,6 +4418,11 @@ input[type="search"]::-webkit-search-cancel-button {
   font-weight: var(--weight-semibold);
 }
 
+/* A lamp that runs long in another language goes under the engine's name rather than out of the card. */
+.engine-card > div:has(> h2) {
+  flex-wrap: wrap;
+}
+
 .engine-card-body {
   color: var(--ink-2);
 }
@@ -15087,8 +15092,9 @@ a.btn {
   font-weight: var(--weight-semibold);
 }
 
+/* One line while the pills fit; a longer language wraps them rather than clipping one. */
 .table .sev-counts {
-  flex-wrap: nowrap;
+  row-gap: var(--s0-5);
 }
 
 /* ───────────── Transfer progress (pulls, pushes, builds) ───────────── */
@@ -23363,7 +23369,8 @@ button.flight-row-head[data-focus-visible] {
 
 .wsl-distro-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* The text keeps room for the name and its chip; the controls wrap first when a language runs long. */
+  grid-template-columns: minmax(min(12rem, 100%), 1fr) auto;
   align-items: center;
   gap: var(--s2) var(--s6);
 }
