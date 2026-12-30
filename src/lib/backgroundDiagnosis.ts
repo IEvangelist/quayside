@@ -2,7 +2,7 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import { useEffect, useRef, useState } from "react";
 import { useActivity } from "./activity";
 import { aiApi, useAi, visibleAnswer, type AiView, type AssistInput } from "./ai";
-import { BACKGROUND_TITLE, recordExplanation } from "./aiHistory";
+import { backgroundTitle, recordExplanation } from "./aiHistory";
 import type { EngineKind } from "./api";
 import { useActiveKind } from "./engine";
 import { t } from "./i18n";
@@ -107,7 +107,7 @@ async function diagnose(engine: EngineKind, insight: Insight) {
   const preview = await aiApi.prepare(input);
   const answer = await aiApi.run(preview.id, crypto.randomUUID(), () => undefined, true);
   return recordExplanation({
-    title: BACKGROUND_TITLE,
+    title: backgroundTitle(),
     subject: insight.title,
     provider: preview.provider,
     model: preview.model,

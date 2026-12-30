@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { explanationsNow, HISTORY_KEY, reloadExplanations } from "../lib/aiHistory";
+import { answerFinder, explanationsNow, HISTORY_KEY, OLD_TITLES, reloadExplanations, type Explanation } from "../lib/aiHistory";
 import { ASK_DOCK_KEY, savedDockLayout } from "../lib/askDock";
 import { DISMISSED_KEY, reloadDismissed, useDismissed } from "../lib/insights";
 import { EXPLORE_REGISTRIES_KEY, savedExploreRegistries } from "../lib/registry";
 import aiHistory from "./fixtures/v0.1.2/ai-history.json";
+import aiHistoryAssists from "./fixtures/v0.12.1/ai-history.json";
 import dismissed from "./fixtures/v0.2.0/insights-dismissed.json";
 import exploreRegistries from "./fixtures/v0.6.0/explore-registries.json";
 import askDock from "./fixtures/v0.8.0/ask-dock.json";
@@ -37,6 +38,27 @@ describe("state saved by earlier versions", () => {
   it("keeps the AI answers 0.1.2 remembered, with the way to ask again", () => {
     store.set(HISTORY_KEY, JSON.stringify(aiHistory));
     expect(explanationsNow()).toEqual(aiHistory);
+  });
+
+  it("keeps the assist each answer came from in 0.12.1, and finds answers by it in any language", () => {
+    store.set(HISTORY_KEY, JSON.stringify(aiHistoryAssists));
+    expect(explanationsNow()).toEqual(aiHistoryAssists);
+    const find = answerFinder(explanationsNow());
+    // Asked while the window showed French and Japanese; the rows ask in English.
+    expect(find({ assist: "insight", subject: "api keeps restarting", titles: [OLD_TITLES.diagnose, OLD_TITLES.fix] })?.title).toBe("Diagnostiquer");
+    expect(find({ assist: "container", subject: "web", titles: [OLD_TITLES.diagnose] })?.title).toBe("診断");
+    expect(find({ assist: "fix", subject: "Port 8080 is taken", titles: [OLD_TITLES.fix] })?.provider).toBe("Ollama");
+    // Another assist about the same subject isn't the same question.
+    expect(find({ assist: "app", subject: "web", titles: [OLD_TITLES.diagnose] })).toBeUndefined();
+  });
+
+  it("finds answers kept before 0.12.1 by their English title, and the newest of two", () => {
+    const old: Explanation = { id: "o1", title: "Fix with AI", subject: "api keeps restarting", provider: "Ollama", model: "llama3.2", at: 1_000, text: "Old.", truncated: false, href: null, ask: null };
+    const newer: Explanation = { ...old, id: "n1", title: "Diagnostiquer", at: 2_000, background: true, assist: "insight" };
+    const question = { assist: "insight", subject: "api keeps restarting", titles: [OLD_TITLES.diagnose, OLD_TITLES.fix] } as const;
+    expect(answerFinder([old])(question)?.id).toBe("o1");
+    expect(answerFinder([newer, old])(question)?.id).toBe("n1");
+    expect(answerFinder([{ ...old, title: "Explain" }])(question)).toBeUndefined();
   });
 
   it("keeps the insights 0.2.0 dismissed and snoozed", () => {

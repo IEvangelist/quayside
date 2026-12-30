@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-aria-components";
 import { openAssist, useAiOn } from "../lib/ai";
 import { api, type Container, type EngineKind } from "../lib/api";
-import { BACKGROUND_TITLE, type Explanation } from "../lib/aiHistory";
+import { OLD_TITLES, type AnswerQuestion, type Explanation, type FindAnswer } from "../lib/aiHistory";
 import { attentionList, type ExplainItem, type ExplainKind } from "../lib/aiPage";
 import { useActiveKind } from "../lib/engine";
 import { formatCount, formatRelative } from "../lib/format";
@@ -255,18 +255,13 @@ export interface DiagnoseItems {
   /** Every insight, dismissed ones too, so an item an insight covers never shows twice. */
   all: Insight[];
   containers?: Container[];
-  /** Earlier answers, by `label\u0000subject`. */
-  answers?: Map<string, Explanation>;
+  /** The newest earlier answer to a row's question. */
+  findAnswer?: FindAnswer;
   onRead?: (id: string) => void;
 }
 
-/** The newest answer about an insight: a background diagnosis, or Fix with AI. */
-function insightAnswer(answers: Map<string, Explanation> | undefined, insight: Insight): Explanation | undefined {
-  if (!answers) return undefined;
-  // i18n-ignore: a key, the label insightRequest in lib/insights.ts stores Fix with AI's answers under
-  const found = [BACKGROUND_TITLE, "Fix with AI"].flatMap((title) => answers.get(`${title}\u0000${insight.title}`) ?? []);
-  return found.sort((a, b) => b.at - a.at)[0];
-}
+/** What answers about an insight are found by: a background diagnosis, or Fix with AI. */
+const insightQuestion = (insight: Insight): AnswerQuestion => ({ assist: "insight", subject: insight.title, titles: [OLD_TITLES.diagnose, OLD_TITLES.fix] });
 
 function HiddenRow({ insight }: { insight: Insight }) {
   const t = useT();
@@ -334,11 +329,11 @@ export function InsightsView({
                 engine={engine}
                 aiOn={aiOn}
                 focused={focus === e.insight.id}
-                answer={insightAnswer(diagnose?.answers, e.insight)}
+                answer={diagnose?.findAnswer?.(insightQuestion(e.insight))}
                 onRead={diagnose?.onRead}
               />
             ) : (
-              <DiagnoseRow key={e.key} item={e.item} aiOn={aiOn} answer={diagnose?.answers?.get(`${e.item.request.label}\u0000${e.item.request.subject}`)} onRead={diagnose?.onRead} />
+              <DiagnoseRow key={e.key} item={e.item} aiOn={aiOn} answer={diagnose?.findAnswer?.(e.item.question)} onRead={diagnose?.onRead} />
             ),
           )}
         </ul>
