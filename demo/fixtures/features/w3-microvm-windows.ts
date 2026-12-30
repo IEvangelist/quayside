@@ -97,7 +97,7 @@ const supported = !onMac && !onLinux;
 let hypervisor: "ready" | "off" | "restart" = scenario === `${ID}-whp-off` ? "off" : "ready";
 let installed = !(scenario === `${ID}-setup` || scenario === `${ID}-mismatch` || scenario === `${ID}-whp-off`);
 const DOWNLOAD = 68_605_440;
-const ON_DISK = 118_206_772;
+const ON_DISK = 122_990_456;
 
 const LICENSES = [
   { component: "OpenVMM", license: "MIT", source: null },

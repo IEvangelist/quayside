@@ -303,10 +303,27 @@ async fn a_preset_installs_node_and_its_agent_through_the_proxy() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The budgets in docs/performance.md, "microVM sandboxes": the median cold boot, from starting
+/// OpenVMM to the guest agent answering, and what an idle VM's process holds of this computer's
+/// memory with the default 2 GB and with an agent's 4 GB, the guest's RAM included.
+const BOOT_BUDGET_MS: u64 = 1000;
+const IDLE_BUDGET_2GB: u64 = 120 << 20;
+const IDLE_BUDGET_4GB: u64 = 170 << 20;
+
+/// Times nine boots of three VMs, then measures them idle, and an agent-sized one alone, printing
+/// this computer's own CPU load beside the boots. A busy PC skews both, so the budgets hold only
+/// with `QUAYSIDE_LIVE_BUDGETS` set.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "live: needs Windows Hypervisor Platform"]
 async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
     let Some(dir) = data_dir("budget").await else { return };
+    // A session's first start checks the runtime, and the first after an install makes a sandbox's
+    // initramfs, which the data folder here doesn't have yet.
+    for check in ["making a sandbox's initramfs", "once it's there"] {
+        let at = Instant::now();
+        release::verify(&dir).unwrap();
+        eprintln!("checking the runtime, {check}: {} ms", at.elapsed().as_millis());
+    }
     let mut boots = Vec::new();
     let mut made_ones = Vec::new();
     for i in 0..3 {
@@ -316,6 +333,10 @@ async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
         stop(&s).await.unwrap();
         made_ones.push(s);
     }
+    let agent = made(&dir, "live-microvm-budget-agent", |n| n.limits.memory_mb = Some(4096));
+    boot(&dir, &agent).await;
+    stop(&agent).await.unwrap();
+    let load = system_times();
     for _ in 0..3 {
         for s in &made_ones {
             let took = boot(&dir, s).await;
@@ -324,11 +345,17 @@ async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
             stop(s).await.unwrap();
         }
     }
-    let mut agent: Vec<u64> = boots.iter().map(|b| b.1).collect();
-    agent.sort_unstable();
+    let busy = busy_since(load);
+    let mut to_agent: Vec<u64> = boots.iter().map(|b| b.1).collect();
+    to_agent.sort_unstable();
     let mut whole: Vec<u64> = boots.iter().map(|b| b.0).collect();
     whole.sort_unstable();
-    eprintln!("cold boot to the guest agent, ms: median {} (min {}, max {})", agent[agent.len() / 2], agent[0], agent[agent.len() - 1]);
+    let median = to_agent[to_agent.len() / 2];
+    eprintln!(
+        "cold boot to the guest agent, ms: median {median} (min {}, max {}), with this computer's CPU {busy:.0}% busy",
+        to_agent[0],
+        to_agent[to_agent.len() - 1]
+    );
     eprintln!("start to running, ms: median {} (min {}, max {})", whole[whole.len() / 2], whole[0], whole[whole.len() - 1]);
 
     // Idle: three running, then what each VM process holds of this computer's memory.
@@ -341,12 +368,16 @@ async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
         let _ = sample(&s.id, limit);
     }
     tokio::time::sleep(Duration::from_secs(5)).await;
+    let mut idle = Vec::new();
     for s in &made_ones {
-        let l = live(&s.id).unwrap();
-        let (_, working, private) = vm::usage(l.pid).unwrap();
+        let pid = live(&s.id).unwrap().pid;
         let Some(Event::Sample { cpu_pct, .. }) = sample(&s.id, limit) else { panic!("no sample") };
-        eprintln!("{}: working set {} MB, private working set {} MB, CPU {cpu_pct}% idle", s.name, working >> 20, private >> 20);
+        eprintln!("{}: {}; CPU {cpu_pct}% idle", s.name, held(pid));
+        idle.push(vm::usage(pid).unwrap().1);
     }
+    // The guest's own account of a boot: when its kernel ran /init, and the memory it set aside.
+    let (guest, _) = run(&made_ones[0], "dmesg | grep -E 'Memory:|Run /init'").await;
+    eprintln!("{}", guest.trim());
     // What Quayside itself spends on them while they idle: each VM's driver and nothing else.
     let (cpu, from) = (own_cpu(), Instant::now());
     tokio::time::sleep(Duration::from_secs(15)).await;
@@ -354,7 +385,40 @@ async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
     for s in &made_ones {
         remove(&dir, s).await.unwrap();
     }
+
+    // An agent's 4 GB reaches past the 4 GB address, where Linux would make a 64 MB bounce buffer.
+    boot(&dir, &agent).await;
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let pid = live(&agent.id).unwrap().pid;
+    eprintln!("{}, 4 GB: {}", agent.name, held(pid));
+    let agent_idle = vm::usage(pid).unwrap().1;
+    remove(&dir, &agent).await.unwrap();
     let _ = std::fs::remove_dir_all(&dir);
+
+    if std::env::var_os("QUAYSIDE_LIVE_BUDGETS").is_some() {
+        assert!(median < BOOT_BUDGET_MS, "a cold boot's median took {median} ms; its budget is {BOOT_BUDGET_MS} ms");
+        for working in idle {
+            assert!(working < IDLE_BUDGET_2GB, "an idle 2 GB microVM holds {} MB; its budget is {} MB", working >> 20, IDLE_BUDGET_2GB >> 20);
+        }
+        assert!(agent_idle < IDLE_BUDGET_4GB, "an idle 4 GB microVM holds {} MB; its budget is {} MB", agent_idle >> 20, IDLE_BUDGET_4GB >> 20);
+    }
+}
+
+/// What a VM's process holds of this computer's memory, in words: its working set, and how much
+/// of it is the guest's RAM, OpenVMM's program files, which every VM shares, and its own memory,
+/// the private working set Task Manager shows.
+fn held(pid: u32) -> String {
+    let (_, working, private) = vm::usage(pid).unwrap();
+    let (guest, files, own) = resident(pid);
+    let mb = |bytes: u64| bytes as f64 / f64::from(1 << 20);
+    format!(
+        "working set {:.1} MB: the guest's RAM {:.1} MB, OpenVMM's program files {:.1} MB, its own {:.1} MB (private working set {:.1} MB)",
+        mb(working),
+        mb(guest),
+        mb(files),
+        mb(own),
+        mb(private)
+    )
 }
 
 /// CPU time this process has used so far.
@@ -538,4 +602,73 @@ async fn microvms_end_with_the_process_that_started_them() {
         assert!(ended, "OpenVMM {pid} outlived the process that started it");
     }
     let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("quayside-live-microvm-orphans-{helper_pid}")));
+}
+
+// ───────────── Measuring ─────────────
+
+/// Busy and total CPU time of this computer so far, in 100 ns ticks, over all its processors.
+fn system_times() -> (u64, u64) {
+    use windows_sys::Win32::{Foundation::FILETIME, System::Threading::GetSystemTimes};
+    let mut t = [FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 }; 3];
+    let [idle, kernel, user] = &mut t;
+    // SAFETY: each pointer is to a FILETIME the call fills.
+    assert!(unsafe { GetSystemTimes(idle, kernel, user) } != 0);
+    let ticks = |f: &FILETIME| (u64::from(f.dwHighDateTime) << 32) | u64::from(f.dwLowDateTime);
+    let (idle, total) = (ticks(&t[0]), ticks(&t[1]) + ticks(&t[2]));
+    (total - idle, total)
+}
+
+/// The share of this computer's CPU that was busy since `from`, in percent.
+fn busy_since(from: (u64, u64)) -> f64 {
+    let now = system_times();
+    (now.0 - from.0) as f64 / (now.1 - from.1).max(1) as f64 * 100.0
+}
+
+/// A VM process's resident memory by kind, in bytes: the guest's RAM (shared pages of a section
+/// no file backs), mapped files (OpenVMM's program and its DLLs), and its own private pages.
+fn resident(pid: u32) -> (u64, u64, u64) {
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::{
+            ProcessStatus::{K32GetMappedFileNameW, K32QueryWorkingSet},
+            Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ},
+        },
+    };
+    // SAFETY: plain Win32 calls on a handle closed at the end; each buffer is the size it's said to be.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
+        assert!(!process.is_null(), "can't open OpenVMM {pid}");
+        // The count of pages, then a word for each: its address from bit 12, and bit 8 if it's shareable.
+        let mut buf: Vec<usize> = vec![0; 1 << 16];
+        while K32QueryWorkingSet(process, buf.as_mut_ptr().cast(), (buf.len() * size_of::<usize>()) as u32) == 0 {
+            let need = buf[0] + 4096;
+            buf.resize(need.max(buf.len() * 2), 0);
+        }
+        let mut pages: Vec<usize> = buf[1..=buf[0]].to_vec();
+        pages.sort_unstable_by_key(|page| page >> 12);
+        let shared = |page: usize| page & 0x100 != 0;
+        let (mut guest, mut files, mut private) = (0u64, 0u64, 0u64);
+        let mut i = 0;
+        while i < pages.len() {
+            let mut j = i + 1;
+            while j < pages.len() && pages[j] >> 12 == (pages[j - 1] >> 12) + 1 && shared(pages[j]) == shared(pages[i]) {
+                j += 1;
+            }
+            let bytes = ((j - i) as u64) << 12;
+            if !shared(pages[i]) {
+                private += bytes;
+            } else {
+                let mut name = [0u16; 512];
+                let address = ((pages[i] >> 12) << 12) as *const core::ffi::c_void;
+                if K32GetMappedFileNameW(process, address, name.as_mut_ptr(), name.len() as u32) == 0 {
+                    guest += bytes;
+                } else {
+                    files += bytes;
+                }
+            }
+            i = j;
+        }
+        CloseHandle(process);
+        (guest, files, private)
+    }
 }

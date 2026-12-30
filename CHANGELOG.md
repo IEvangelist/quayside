@@ -58,6 +58,9 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 ### Other fixes
 
 - An app's **Watch** tab says "and 2 more" after the files a sync copied, where it said "and 2 mores".
+### microVM sandboxes
+
+- A microVM sandbox starts about 100 ms sooner, in about half a second, and an idle one holds 14 MB less of this computer's memory. One with more than 3 GB of memory, as every coding agent's sandbox has, holds about 60 MB less. Quayside makes a copy of NVX's initramfs with only what a sandbox's boot runs, which adds 5 MB to the runtime in its data folder.
 
 ## [0.12.0] - 2026-12-29
 
