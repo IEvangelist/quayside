@@ -4318,7 +4318,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .setting-wide {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .kbd {
@@ -15495,6 +15495,11 @@ a.btn {
 .about-history-table :is(th, td):last-child {
   padding-right: 0;
   text-align: right;
+}
+
+/* A translation's "Changes from 0.8.1 to 0.12.0" can be longer than the row has room for. */
+.about-history-table td.about-history-links {
+  white-space: normal;
 }
 
 .about-history-version {
