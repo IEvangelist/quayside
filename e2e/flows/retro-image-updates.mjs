@@ -79,4 +79,17 @@ export const flows = [
     scenario: SCENARIO,
     steps: [{ waitFor: { text: "published 14 hours ago" } }, { waitFor: { text: /1 of 1 layer new/ } }, { expect: LIST, count: 0 }, { expect: { role: "button", name: /Update and Recreate/ }, count: 0 }],
   },
+  {
+    id: "image-updates-recreate-small-window",
+    title: "In the smallest window, each container's lamp, sentence and left-out settings still fit",
+    route: POSTGRES,
+    scenario: SCENARIO,
+    viewport: { width: 960, height: 640 },
+    steps: [
+      { waitFor: LIST },
+      { expect: { role: "listitem", within: SCRATCH }, count: 2 },
+      { expect: { text: "--publish-all", within: SCRATCH } },
+      { shot: "scratch", of: { css: ".upd-recreate-item", hasText: "pg-scratch" } },
+    ],
+  },
 ];

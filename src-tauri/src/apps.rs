@@ -298,7 +298,8 @@ pub(crate) fn keep_anonymous_volumes(spec: &mut RunSpec, old: &Value, image: &Va
         "" => "/".to_string(),
         trimmed => trimmed.to_string(),
     };
-    let declared: HashSet<String> = image.pointer("/Config/Volumes").and_then(Value::as_object).map(|v| v.keys().map(|k| clean(k)).collect()).unwrap_or_default();
+    let declared: HashSet<String> =
+        image.pointer("/Config/Volumes").and_then(Value::as_object).map(|v| v.keys().map(|k| clean(k)).collect()).unwrap_or_default();
     for m in old.get("Mounts").and_then(Value::as_array).into_iter().flatten() {
         let name = m.get("Name").and_then(Value::as_str).unwrap_or_default();
         let Some(target) = m.get("Destination").and_then(Value::as_str).map(clean) else { continue };

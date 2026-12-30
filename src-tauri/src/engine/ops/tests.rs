@@ -622,7 +622,9 @@ fn a_recreate_puts_a_podman_container_back_in_its_pod() {
 #[test]
 fn a_recreate_leaves_sandboxes_and_pod_infra_containers_alone() {
     let sandbox = json!({ "Name": "/sb", "Image": "sha256:1", "Config": { "Image": "alpine", "Labels": { "dev.quayside.sandbox": "abc" } } });
-    let Err(EngineError::Unsupported(why)) = created::read(&sandbox, None, EngineKind::Docker, Purpose::Recreate) else { panic!("a sandbox stays as reviewed") };
+    let Err(EngineError::Unsupported(why)) = created::read(&sandbox, None, EngineKind::Docker, Purpose::Recreate) else {
+        panic!("a sandbox stays as reviewed")
+    };
     assert!(why.contains("doesn't recreate one on another image"), "{why}");
     let infra = json!({ "Name": "abc-infra", "IsInfra": true, "Image": "sha256:1", "Config": { "Image": "localhost/podman-pause:5.8.9" } });
     assert!(matches!(created::read(&infra, None, EngineKind::Podman, Purpose::Recreate), Err(EngineError::Unsupported(_))));
