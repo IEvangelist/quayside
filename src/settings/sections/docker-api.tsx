@@ -3,13 +3,14 @@ import { PipeWarningLamp, UseQuaysideContext } from "../../components/DockerPipe
 import { useDockerApi, useDockerTools } from "../../lib/dockerApi";
 import { pipeWarnings } from "../../lib/dockerPipes";
 import { useEngine } from "../../lib/engine";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "docker-api";
 export const order = 70;
 export const group: SettingsGroupId = "networking";
+export const heading = (t: Translate) => t("settings.dockerApi.title", "Docker API");
 
 export function useSection(): SettingsSection {
   const t = useT();
@@ -28,7 +29,7 @@ export function useSection(): SettingsSection {
       render: () => (i === 0 ? <UseQuaysideContext /> : null),
     }),
   );
-  const title = t("settings.dockerApi.title", "Docker API");
+  const title = heading(t);
   return {
     id,
     title,

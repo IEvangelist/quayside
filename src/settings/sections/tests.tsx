@@ -7,13 +7,14 @@ import { Button, IconButton, SwitchControl } from "../../components/ui";
 import { useActivity } from "../../lib/activity";
 import type { EngineErrorPayload } from "../../lib/api";
 import { useFeatures } from "../../lib/features";
-import { T, useT } from "../../lib/i18n";
+import { T, useT, type Translate } from "../../lib/i18n";
 import { FLAG, TESTS_KEY, testsApi, useTests, type TestsView } from "../../lib/tests";
 import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "tests";
 export const order = 71;
 export const group: SettingsGroupId = "developer";
+export const heading = (t: Translate) => t("settings.tests.title", "Test sessions");
 
 function useChange() {
   const client = useQueryClient();
@@ -184,5 +185,5 @@ export function useSection(): SettingsSection | null {
       </Button>
     ),
   });
-  return { id, title: t("settings.tests.title", "Test sessions"), rows };
+  return { id, title: heading(t), rows };
 }

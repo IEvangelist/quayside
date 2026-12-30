@@ -17426,14 +17426,6 @@
 				"keywords": "アラート 通知 デスクトップ webhook インサイト",
 				"label": "ルールがトリガーされたとき"
 			},
-			"off": {
-				"hint": "ルールは、コンテナーまたはアプリのログをクエリで監視し、十分な頻度で一致したとき、または一致しなくなったときに通知します。Labs の機能です。",
-				"hintLocked": "組織のポリシーによってアラート ルールはオフにされているため、ここではオンにできません。",
-				"keywords": "アラート ルール ログ クエリ しきい値 webhook 通知 labs",
-				"label": "ログ アラート ルール",
-				"tag": "オフ",
-				"turnOn": "Labs でオンにする"
-			},
 			"rule": {
 				"lastFired": "最終トリガー: {{when}}",
 				"openLogs": "ログを開く",
@@ -17510,11 +17502,6 @@
 				"label": "保持するスナップショット数"
 			},
 			"keywords": "linux マシン wsl ディストリビューション lima apple container podman スナップショット 復元 保持 保持期間 バックアップ",
-			"off": {
-				"hint": "オンにすると、Quayside は WSL ディストリビューション、Podman マシン、Lima インスタンス、Apple のコンテナー マシンを一覧表示し、新しいマシンの作成やスナップショットの保持を行います。Labs の機能です。",
-				"label": "Linux マシンはオフです",
-				"turnOn": "Labs でオンにする"
-			},
 			"page": {
 				"hint": "マシンの開始、停止、コピー、削除と、スナップショットの作成と復元は、マシン ページで行います。",
 				"label": "マシン",
@@ -17586,7 +17573,6 @@
 		},
 		"noResults": {
 			"clear": "検索をクリア",
-			"filters": "これらのフィルターに一致する設定はありません。",
 			"hint": "「テーマ」、「フォント」、「通知」など、別の言葉を試してください。",
 			"query": "「{{query}}」に一致する設定はありません。"
 		},
@@ -17750,11 +17736,6 @@
 				"wakeFailed": "{{engine}} を再開できませんでした",
 				"waking": "{{engine}} を再開しています。",
 				"wakingFor": "{{waker}} のために {{engine}} を再開しています。"
-			},
-			"saverOff": {
-				"hint": "オンにすると、使用中のエンジンがアイドル状態のまま一定時間が過ぎたときに停止し、Quayside、Docker クライアント、エージェントが必要としたときに再び開始します。Labs の機能です。",
-				"label": "リソース セーバーはオフです",
-				"turnOn": "Labs でオンにする"
 			},
 			"saverWakes": {
 				"hint": "エンジンの再開中、Docker クライアントは最大 30 秒待機します。Quayside で操作すると、まずエンジンが再開されます。再開にかかる時間の目安は、WSL ディストリビューションで 5 s 未満、Podman マシンで 15 s 未満です。",
@@ -17975,15 +17956,6 @@
 		"windowsContainers": {
 			"keywords": "windows コンテナー windows server nanoserver servercore iis hyper-v 分離 プロセス dockerd サービス エンジン labs",
 			"title": "Windows コンテナー",
-			"windowsElsewhere": {
-				"hint": "Quayside は Docker の Windows エンジンでこれらを実行します。このエンジンには、Windows 10 または 11 の Pro、Enterprise、Education、または Windows Server が必要です。",
-				"label": "Windows コンテナーは Windows で実行されます"
-			},
-			"windowsOff": {
-				"hint": "オンにすると、Quayside は Docker の Windows エンジンを専用のサービスとしてセットアップし、Linux エンジンと並行して Windows コンテナーを実行できるようにします。Labs の機能です。",
-				"label": "Windows コンテナーはオフです",
-				"turnOn": "Labs でオンにする"
-			},
 			"windowsState": {
 				"checking": "この PC を確認しています…",
 				"error": "Quayside はこの PC を確認できませんでした。セットアップ ページを開いて、もう一度お試しください。",

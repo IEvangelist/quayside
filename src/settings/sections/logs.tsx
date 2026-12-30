@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router";
 import { Button } from "../../components/ui";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { LOG_LINE_LIMITS, LOG_LINE_PRESETS, usePreferences } from "../../lib/preferences";
 import { NumberChoice, switchRow } from "../controls";
 import type { SettingsSection, SettingsGroupId } from "../types";
@@ -8,6 +8,7 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "logs";
 export const order = 110;
 export const group: SettingsGroupId = "developer";
+export const heading = (t: Translate) => t("settings.logs.title", "Logs");
 
 export function useSection(): SettingsSection {
   const t = useT();
@@ -15,7 +16,7 @@ export function useSection(): SettingsSection {
   const navigate = useNavigate();
   return {
     id,
-    title: t("settings.logs.title", "Logs"),
+    title: heading(t),
     resetKeys: ["logTimestamps", "logWrap", "logMaxLines", "diagnosticsDays", "diagnosticsMaxMb"],
     rows: [
       switchRow("logTimestamps", t("settings.logs.timestamps.label", "Show timestamps"), t("settings.logs.timestamps.hint", "Prefix each log line with the time it was written.")),

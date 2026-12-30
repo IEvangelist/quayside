@@ -12,6 +12,7 @@ import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 export const id = "organization";
 export const order = 15;
 export const group: SettingsGroupId = "organization";
+export const heading = (t: Translate) => t("settings.organization.title", "Organization");
 
 function reportingRow(t: Translate, words: string, status: OrgStatus, feature: Feature, turnOn: () => void): SettingRow {
   const r = status.reporting;
@@ -58,7 +59,7 @@ export function useSection(): SettingsSection {
   const { active } = useEngine();
   const navigate = useNavigate();
   const status = org.data;
-  const title = t("settings.organization.title", "Organization");
+  const title = heading(t);
   const words = t("settings.organization.keywords", "organization company enterprise it admin administrator policy managed");
   const policyLabel = t("settings.organization.orgPolicy.label", "Policy");
   if (!status) {

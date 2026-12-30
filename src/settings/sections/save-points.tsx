@@ -7,7 +7,7 @@ import { engineNames, type EngineErrorPayload } from "../../lib/api";
 import { useActivity } from "../../lib/activity";
 import { useEngine } from "../../lib/engine";
 import { formatBytes, formatRelative } from "../../lib/format";
-import { T, useT } from "../../lib/i18n";
+import { T, useT, type Translate } from "../../lib/i18n";
 import { credentialStore } from "../../lib/platform";
 import { everyText, runLamp, savePoints, useBackupKeys, useSavePointSettings, useSavePoints, useSchedules, type SavePointSettings } from "../../lib/savepoints";
 import { useUi } from "../../lib/ui";
@@ -17,6 +17,7 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "save-points";
 export const order = 65;
 export const group: SettingsGroupId = "images";
+export const heading = (t: Translate) => t("settings.savePoints.title", "Save points and volume backups");
 
 const GB = 1_000_000_000;
 
@@ -144,7 +145,7 @@ export function useSection(): SettingsSection | null {
   const maxTotalLabel = t("settings.savePoints.maxTotal.label", "Room for save points");
   return {
     id,
-    title: t("settings.savePoints.title", "Save points and volume backups"),
+    title: heading(t),
     rows: [
       {
         id: "automatic",

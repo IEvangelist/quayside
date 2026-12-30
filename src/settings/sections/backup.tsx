@@ -1,13 +1,14 @@
 import { ClipboardPaste, Copy } from "lucide-react";
 import { Button } from "../../components/ui";
 import { useActivity } from "../../lib/activity";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { usePreferences, type Preferences } from "../../lib/preferences";
 import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "backup";
 export const order = 140;
 export const group: SettingsGroupId = "general";
+export const heading = (t: Translate) => t("settings.backup.title", "Backup");
 
 export function useSection(): SettingsSection {
   const t = useT();
@@ -15,7 +16,7 @@ export function useSection(): SettingsSection {
   const { notify } = useActivity();
   return {
     id,
-    title: t("settings.backup.title", "Backup"),
+    title: heading(t),
     rows: [
       {
         id: "export",

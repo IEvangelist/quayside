@@ -4,7 +4,7 @@ import { Radio, RadioGroup } from "react-aria-components";
 import { FontPicker, FontSample, PalettePicker } from "../../components/Appearance";
 import { LanguagePicker, LanguageStatus } from "../../components/LanguagePicker";
 import type { FontRole } from "../../lib/fonts";
-import { LANGUAGES, useLanguage, useT } from "../../lib/i18n";
+import { LANGUAGES, useLanguage, useT, type Translate } from "../../lib/i18n";
 import { osName, platform } from "../../lib/platform";
 import { SettingLocked } from "../../lib/policy";
 import { accents, usePreferences, type Accent, type Preferences } from "../../lib/preferences";
@@ -14,6 +14,7 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "appearance";
 export const order = 40;
 export const group: SettingsGroupId = "appearance";
+export const heading = (t: Translate) => t("settings.appearance.title", "Appearance");
 
 /** Accent colors as swatches: the color is the choice; the row's tag names the current one. */
 function AccentPicker({ label, value, onChange }: { label: string; value: Accent; onChange: (a: Accent) => void }) {
@@ -63,7 +64,7 @@ export function useSection(): SettingsSection {
   };
   return {
     id,
-    title: t("settings.appearance.title", "Appearance"),
+    title: heading(t),
     resetKeys: ["language", "theme", "palette", "accent", "accentReach", "textScale", "fontUi", "fontMono", "fontProse", "density", "motion", "nativeTitleBar"],
     rows: [
       {

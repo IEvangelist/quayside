@@ -5,13 +5,14 @@ import { Certificates, InspectionAction, inspectionHint, NetworkTest, ProxySetti
 import { Lamp } from "../../components/status";
 import { useEngine } from "../../lib/engine";
 import { certificatesHint, proxyHint as containerProxyHint, useContainerNetwork, useFollowNetwork } from "../../lib/engineNetwork";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { joinNames, useInspection, useNetwork, type NetworkSettings } from "../../lib/network";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "network";
 export const order = 75;
 export const group: SettingsGroupId = "networking";
+export const heading = (t: Translate) => t("settings.network.title", "Network");
 
 export function useSection(): SettingsSection {
   const t = useT();
@@ -31,7 +32,7 @@ export function useSection(): SettingsSection {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedKey]);
 
-  const title = t("settings.network.title", "Network");
+  const title = heading(t);
   const proxyLabel = t("settings.network.proxy.label", "Proxy");
   const proxyWords = t(
     "settings.network.proxy.keywords",

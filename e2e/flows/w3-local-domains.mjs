@@ -35,7 +35,8 @@ export const a11y = [
   },
   { id: "local-domains-linux", route: `?os=linux&flags=local-domains${SETTINGS}` },
   { id: "local-domains-error", route: at("error") },
-  { id: "local-domains-off", route: SETTINGS },
+  // Off, a link to its section opens Labs at the flag.
+  { id: "local-domains-off", route: "#/settings?section=labs&flag=local-domains", steps: [{ wait: 900 }] },
   { id: "local-domains-kept", route: `?scenario=w3-local-domains-kept${SETTINGS}` },
   {
     id: "local-domains-hosts",
@@ -53,12 +54,10 @@ export const flows = [
     title: "Turn on local domains in Labs, trust the certificate authority after reading what changes, and open a name",
     route: SETTINGS,
     steps: [
-      { waitFor: button("Turn On Local Domains…") },
-      { expect: { text: "Opens each container that publishes a web port at a name such as web.shop.localhost" } },
-      // Off, nothing listens and nothing is made.
-      { expect: button("Remove…"), count: 0 },
-      { click: button("Turn On Local Domains…") },
-      { expectUrl: "#/settings?section=labs" },
+      // Off, nothing listens and nothing is made: Settings has no Local domains section, and its link opens Labs at the flag.
+      { expectUrl: "#/settings?section=labs&flag=local-domains" },
+      { expect: section, count: 0 },
+      { click: { css: "#labs-flag-local-domains .labs-switch" } },
       { expect: { role: "group", name: "Turn on Local domains and HTTPS?" } },
       { expect: { text: "Listens on 127.0.0.1 and ::1, ports 80 and 443" } },
       { expect: { text: "Keeps a certificate authority's key in the credential store" } },

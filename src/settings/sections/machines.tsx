@@ -1,14 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { FlaskConical, FolderOpen, Server } from "lucide-react";
-import { Link } from "react-aria-components";
+import { FolderOpen, Server } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Button } from "../../components/ui";
 import { useActivity } from "../../lib/activity";
 import { toEngineError } from "../../lib/api";
-import { useFeature } from "../../lib/features";
+import { useFeature, type FeatureId } from "../../lib/features";
 import { formatBytes } from "../../lib/format";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { KEEP_CHOICES, keepLabel, MACHINES_SETTINGS_KEY, machinesApi, useMachinesSettings } from "../../lib/machines";
 import { Choice } from "../controls";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
@@ -17,42 +16,21 @@ export const id = "machines";
 // Beside Save points, the other snapshots Quayside keeps.
 export const order = 63;
 export const group: SettingsGroupId = "engines";
+export const heading = (t: Translate) => t("settings.machines.title", "Linux machines");
+export const flag: FeatureId = "linux-machines";
 
-/** Linux machines' settings (docs/specs/w3-linux-machines.md): how many snapshots each machine keeps. */
+/** Linux machines' settings (docs/specs/w3-linux-machines.md), while the flag is on: how many snapshots each machine keeps. */
 export function useSection(): SettingsSection | null {
   const t = useT();
-  const on = useFeature("linux-machines");
+  const on = useFeature(flag);
   const settings = useMachinesSettings(on);
   const client = useQueryClient();
   const { notify } = useActivity();
   const navigate = useNavigate();
-  const title = t("settings.machines.title", "Linux machines");
+  const title = heading(t);
   const keywords = t("settings.machines.keywords", "linux machines machine wsl distro lima apple container machine podman snapshot snapshots restore keep retention backup");
-  if (!on) {
-    return {
-      id,
-      title,
-      rows: [
-        {
-          id: "machines-off",
-          label: t("settings.machines.off.label", "Linux machines is off"),
-          hint: t(
-            "settings.machines.off.hint",
-            "Turned on, Quayside lists your WSL distros, Podman machines, Lima instances and Apple container machines, makes new ones and keeps snapshots of them. It's in Labs.",
-          ),
-          keywords,
-          render: () => (
-            <Link className="btn btn-sm" href="/settings?section=labs&confirm=linux-machines">
-              <FlaskConical size={14} aria-hidden="true" />
-              <span className="btn-label">{t("settings.machines.off.turnOn", "Turn On in Labs")}</span>
-            </Link>
-          ),
-        },
-      ],
-    };
-  }
   const view = settings.data;
-  if (!view) return null;
+  if (!on || !view) return null;
   const save = async (keep: number) => {
     client.setQueryData(MACHINES_SETTINGS_KEY, { ...view, keep });
     try {

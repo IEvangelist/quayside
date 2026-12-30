@@ -8,6 +8,12 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
 
+### Other changes
+
+- Settings opens faster. Each group builds only its own sections, the heading and the list on the left show before them, and new data in one section redraws only that section. Groups other than **Developer tools** no longer check Quayside's Kubernetes cluster every 30 seconds.
+- The list on the left of Settings keeps the group and section you're on in view as you scroll or follow a link, also with several groups expanded in the smallest window.
+- Windows containers, Resource saver, Linux machines, Local domains and Alert rules get their Settings sections once their feature is on in **Settings** > **Labs**. Until then the list leaves them out, and a link to one of them opens Labs at that feature's switch. Local domains still shows while it's off when a certificate authority it made is left to remove.
+
 ## [0.13.0] - 2026-12-30
 
 Quayside 0.13.0 sorts Settings into groups you can move between, so you no longer scroll one page of 30 sections to find a switch. The six machine-translated languages leave Labs and are always in the language picker. Choices in Settings sit on one row again, the Aspire dashboard template pulls from its current repository, and Quayside's cluster on Podman starts again after it's stopped.

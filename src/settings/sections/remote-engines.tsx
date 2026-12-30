@@ -3,7 +3,7 @@ import { CheckRemotesButton, RemoteEngineActions, terminalCommand } from "../../
 import { AddRemoteButton, remoteStateLamp, useRemoteCheck } from "../../components/RemoteEngines";
 import { Lamp } from "../../components/status";
 import { useEngine } from "../../lib/engine";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
 import { remoteSentence, useRemoteOverview } from "../../lib/remoteEngines";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
@@ -12,6 +12,7 @@ export const id = "remote-engines";
 // Between Engines (50) and WSL distros (55): engines on other computers sit with the local ones.
 export const order = 53;
 export const group: SettingsGroupId = "engines";
+export const heading = (t: Translate) => t("settings.remoteEngines.title", "Remote engines");
 
 /** Settings > Remote engines: Docker Engine or Podman on other computers, reached over SSH. */
 export function useSection(): SettingsSection {
@@ -86,5 +87,5 @@ export function useSection(): SettingsSection {
       render: () => <RemoteEngineActions view={view} />,
     });
   }
-  return { id, title: t("settings.remoteEngines.title", "Remote engines"), rows };
+  return { id, title: heading(t), rows };
 }

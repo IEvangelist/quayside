@@ -214,10 +214,10 @@ export const flows = [
       { expect: { role: "button", name: /^Rules/ }, count: 0 },
       { expectIpc: { cmd: "log_alerts_list", count: 0 } },
       { go: "#/settings?section=log-alerts" },
-      { expect: { text: /^A rule watches a container's or an app's logs for a query/ } },
-      { click: { role: "button", name: "Turn On in Labs", within: "#settings-log-alerts" } },
-      // Labs drops `confirm` from the address once the confirmation opens.
-      { expectUrl: /#\/settings\?section=labs(&confirm=log-alerts)?$/ },
+      // Settings has no Alert rules section while the flag is off: the link opens Labs at the flag.
+      { expectUrl: "#/settings?section=labs&flag=log-alerts" },
+      { expect: { css: "#settings-log-alerts" }, count: 0 },
+      { click: { css: "#labs-flag-log-alerts .labs-switch" } },
       { expect: { role: "group", name: "Turn on Log alert rules?" } },
       { expect: { text: "Follows the logs your rules name in the background" } },
       { expect: { text: "Calls a rule's webhook over HTTPS when it fires" } },
@@ -374,8 +374,9 @@ export const flows = [
       { expect: { role: "switch", name: "Log alert rules" }, state: "disabled" },
       { expect: { css: ".labs-flag:has-text('Log alert rules')", hasText: "Set by your organization" } },
       { go: "#/settings?section=log-alerts" },
-      { expect: { text: "Your organization's policy keeps alert rules off, so they can't be turned on here." } },
-      { expect: { role: "button", name: "Turn On in Labs", within: "#settings-log-alerts" }, count: 0 },
+      { expectUrl: "#/settings?section=labs&flag=log-alerts" },
+      { expect: { css: "#settings-log-alerts" }, count: 0 },
+      { expect: { css: "#labs-flag-log-alerts", hasText: "Set by your organization" } },
       { go: "#/containers/shop-api-1?tab=logs" },
       { waitFor: API },
       { expect: { role: "button", name: /^Rules/ }, count: 0 },
@@ -431,5 +432,6 @@ export const a11y = [
   },
   { id: "logs-rules-fired", route: "?flags=log-alerts&scenario=w2-log-queries-webhook-failed#/apps/shop?tab=logs", steps: [{ wait: 600 }, { click: { role: "button", name: /^Rules/ } }, { wait: 300 }] },
   { id: "settings-log-alerts", route: "?flags=log-alerts#/settings?section=log-alerts" },
-  { id: "settings-log-alerts-off", route: "#/settings?section=log-alerts" },
+  // Off, a link to its section opens Labs at the flag.
+  { id: "settings-log-alerts-off", route: "#/settings?section=labs&flag=log-alerts", steps: [{ wait: 900 }] },
 ];

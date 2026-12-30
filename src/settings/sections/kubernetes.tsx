@@ -21,6 +21,8 @@ import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 export const id = "kubernetes";
 export const order = 80;
 export const group: SettingsGroupId = "developer";
+// i18n-ignore: a product name
+export const heading = () => "Kubernetes";
 
 export function useSection(): SettingsSection {
   const t = useT();
@@ -31,8 +33,7 @@ export function useSection(): SettingsSection {
   const startOnOpen = t("settings.kubernetes.startOnOpen.label", "Start the cluster when I open Kubernetes");
   return {
     id,
-    // i18n-ignore: a product name
-    title: "Kubernetes",
+    title: heading(),
     rows: [
       {
         id: "kube-cluster",

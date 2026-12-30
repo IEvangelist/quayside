@@ -2,12 +2,13 @@ import { RefreshCw } from "lucide-react";
 import { ToolChecks } from "../../components/DevContainerParts";
 import { Button, SkeletonRows } from "../../components/ui";
 import { useDevTools } from "../../lib/devcontainers";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import type { SettingsSection, SettingsGroupId } from "../types";
 
 export const id = "dev-containers";
 export const order = 83;
 export const group: SettingsGroupId = "developer";
+export const heading = (t: Translate) => t("settings.devContainers.title", "Dev containers");
 
 /** What Rebuild and Open in VS Code need, as a checklist, with Check Again. */
 function DevTools() {
@@ -31,7 +32,7 @@ export function useSection(): SettingsSection {
   const t = useT();
   return {
     id,
-    title: t("settings.devContainers.title", "Dev containers"),
+    title: heading(t),
     rows: [
       {
         id: "devcontainer-tools",

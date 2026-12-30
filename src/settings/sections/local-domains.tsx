@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { AuthorityActions, AuthorityFacts, DomainsSetup, HostsDialog, KEY_STORE, NamesList } from "../../components/LocalDomains";
 import { Button } from "../../components/ui";
-import { useFeatures } from "../../lib/features";
+import { useFeatures, type FeatureId } from "../../lib/features";
 import { useT, type Translate } from "../../lib/i18n";
 import { useDomains, type DomainsStatus } from "../../lib/localDomains";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
@@ -11,6 +11,8 @@ import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 export const id = "local-domains";
 export const order = 77;
 export const group: SettingsGroupId = "networking";
+export const heading = (t: Translate) => t("settings.localDomains.title", "Local domains");
+export const flag: FeatureId = "local-domains";
 
 function HostsButton({ status }: { status: DomainsStatus }) {
   const t = useT();
@@ -40,16 +42,21 @@ function authorityRow(status: DomainsStatus, t: Translate, keywords: string): Se
   };
 }
 
-/** Settings > Local domains: setup, names, the certificate authority and the hosts file while `local-domains` is on; how to turn it on while it's off. */
+/**
+ * Settings > Local domains: setup, names, the certificate authority and the hosts file while
+ * `local-domains` is on. Off, Labs lists it instead, and the section shows only to remove a
+ * certificate authority made while it was on.
+ */
 export function useSection(): SettingsSection | null {
   const t = useT();
   const { data: features } = useFeatures();
   const navigate = useNavigate();
-  const feature = features?.features.find((f) => f.id === "local-domains");
+  const feature = features?.features.find((f) => f.id === flag);
   // While it's off, an authority made before can still be removed.
   const { data: status } = useDomains({ whenOff: true });
   if (!feature || feature.hidden || !feature.shipped) return null;
-  const title = t("settings.localDomains.title", "Local domains");
+  if (!feature.active && !status?.authority) return null;
+  const title = heading(t);
   const keywords = t(
     "settings.localDomains.keywords",
     "local domains localhost https tls ssl certificate authority ca trust names proxy reverse proxy port 80 443 hosts file dev.quayside.domain label",

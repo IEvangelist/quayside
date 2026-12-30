@@ -238,6 +238,8 @@ The `dialogs-bulk-many` flow opens the confirmation for 501 volumes in the demo,
 
 `src/test/perf/templatesRender.dom.test.tsx` gives the Templates page 500 templates. A keystroke in its filter box commits the page three times (the text, React Aria's state for the field, then the URL catching up), with one more allowed because a busy machine can split the URL's catch-up, and a filter change at most twice. Rows that stay on screen don't render again, so narrowing the list or sorting the one list again renders no rows, and filtering the catalog itself takes well under a millisecond.
 
+Settings is counted in section hooks, since each section builds itself in a component of its own (`src/pages/Settings.tsx`). In `render.dom.test.tsx`, opening Developer tools runs none of another group's hooks, new data for Test sessions runs that section's hook and no other, and the side list following the scroll runs none. The `settings-groups-open` flow (`e2e/flows/retro-settings.mjs`) opens each group a second time and prints how long its heading took to show, failing only past a second for the same reason as the bulk dialog's.
+
 ### Startup and bundle
 
 Startup JavaScript stays under 900 KB: `scripts/check-bundle.mjs` fails the `web` job past it, and the summary shows what a change adds against main. New pages are lazy routes.

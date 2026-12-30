@@ -17431,14 +17431,6 @@
 				"keywords": "alerte notification notifier bureau webhook observation",
 				"label": "Quand une règle se déclenche"
 			},
-			"off": {
-				"hint": "Une règle surveille les journaux d'un conteneur ou d'une application à l'aide d'une requête et vous avertit quand elle correspond assez souvent, ou cesse de correspondre. Disponible dans Labs.",
-				"hintLocked": "La stratégie de votre organisation maintient les règles d'alerte désactivées ; elles ne peuvent donc pas être activées ici.",
-				"keywords": "alerte alertes règle règles journal journaux requête seuil webhook notifier notification labs",
-				"label": "Règles d'alerte sur les journaux",
-				"tag": "Désactivé",
-				"turnOn": "Activer dans Labs"
-			},
 			"rule": {
 				"lastFired": "dernier déclenchement {{when}}",
 				"openLogs": "Ouvrir les journaux",
@@ -17515,11 +17507,6 @@
 				"label": "Instantanés à conserver"
 			},
 			"keywords": "linux machines machine wsl distribution lima apple container machine podman instantané instantanés restaurer conserver rétention sauvegarde",
-			"off": {
-				"hint": "Une fois activé, Quayside répertorie vos distributions WSL, machines Podman, instances Lima et machines Apple container, en crée de nouvelles et en conserve des instantanés. Disponible dans Labs.",
-				"label": "Les machines Linux sont désactivées",
-				"turnOn": "Activer dans Labs"
-			},
 			"page": {
 				"hint": "Démarrez, arrêtez, copiez et supprimez des machines, et créez et restaurez des instantanés, sur la page Machines.",
 				"label": "Machines",
@@ -17591,7 +17578,6 @@
 		},
 		"noResults": {
 			"clear": "Effacer la recherche",
-			"filters": "Aucun paramètre ne correspond à ces filtres.",
 			"hint": "Essayez un autre mot, comme « thème », « police » ou « notifications ».",
 			"query": "Aucun paramètre ne correspond à « {{query}} »."
 		},
@@ -17755,11 +17741,6 @@
 				"wakeFailed": "{{engine}} ne s'est pas réveillé",
 				"waking": "{{engine}} se réveille.",
 				"wakingFor": "{{engine}} se réveille pour {{waker}}."
-			},
-			"saverOff": {
-				"hint": "Une fois activé, il arrête le moteur utilisé après une période d'inactivité et le redémarre quand Quayside, un client Docker ou un agent en a besoin. Disponible dans Labs.",
-				"label": "L'économiseur de ressources est désactivé",
-				"turnOn": "Activer dans Labs"
 			},
 			"saverWakes": {
 				"hint": "Un client Docker attend jusqu'à 30 secondes pendant le réveil du moteur, et une action dans Quayside le réveille d'abord. Une distribution WSL devrait se réveiller en moins de 5 s et une machine Podman en moins de 15 s.",
@@ -17980,15 +17961,6 @@
 		"windowsContainers": {
 			"keywords": "conteneurs windows windows server nanoserver servercore iis hyper-v isolation processus dockerd service moteur labs",
 			"title": "Conteneurs Windows",
-			"windowsElsewhere": {
-				"hint": "Quayside les exécute avec le moteur Windows de Docker, qui nécessite Windows 10 ou 11 Professionnel, Entreprise ou Éducation, ou Windows Server.",
-				"label": "Les conteneurs Windows s'exécutent sous Windows"
-			},
-			"windowsOff": {
-				"hint": "Une fois cette option activée, Quayside installe le moteur Windows de Docker comme service distinct, pour que les conteneurs Windows s'exécutent à côté de votre moteur Linux. Disponible dans Labs.",
-				"label": "Les conteneurs Windows sont désactivés",
-				"turnOn": "Activer dans Labs"
-			},
 			"windowsState": {
 				"checking": "Vérification de ce PC…",
 				"error": "Quayside n'a pas pu vérifier ce PC. Ouvrez la page de configuration pour réessayer.",

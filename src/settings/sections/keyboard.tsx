@@ -1,5 +1,5 @@
 import { Kbd } from "../../components/ui";
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { shortcutText } from "../../lib/platform";
 import { shortcutKeys, shortcutList, useSingleKeys } from "../../lib/shortcuts";
 import { switchRow } from "../controls";
@@ -8,6 +8,7 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "keyboard";
 export const order = 130;
 export const group: SettingsGroupId = "general";
+export const heading = (t: Translate) => t("settings.keyboard.title", "Keyboard");
 
 export function useSection(): SettingsSection {
   const t = useT();
@@ -15,7 +16,7 @@ export function useSection(): SettingsSection {
   const keywords = t("settings.keyboard.shortcut.keywords", "shortcut hotkey");
   return {
     id,
-    title: t("settings.keyboard.title", "Keyboard"),
+    title: heading(t),
     grid: true,
     resetKeys: ["singleKeyShortcuts"],
     rows: [

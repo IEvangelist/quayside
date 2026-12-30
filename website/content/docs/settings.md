@@ -4,7 +4,9 @@ description: Each Settings section in order, covering version details, registrie
 share: Themes, engine limits, sign-ins and log retention
 ---
 
-Settings holds Quayside's preferences and the facts about your install. Open it from **Settings** in the sidebar, press <kbd>Ctrl</kbd> <kbd>,</kbd>, or type "Open Settings" in the command palette. The list on the left sorts the sections into groups: About, General, Appearance, Engines, Images and storage, Networking, Developer tools, Organization and Labs. Selecting a group shows its sections. The chevron beside a group lists its sections without opening it, and selecting one of them opens the group at that section. Changes apply as you make them, and once anything in a section differs from the default, a button such as **Reset Appearance** appears beside its title.
+Settings holds Quayside's preferences and the facts about your install. Open it from **Settings** in the sidebar, press <kbd>Ctrl</kbd> <kbd>,</kbd>, or type "Open Settings" in the command palette. The list on the left sorts the sections into groups: About, General, Appearance, Engines, Images and storage, Networking, Developer tools, Organization and Labs. Selecting a group shows its sections. The chevron beside a group lists its sections without opening it, and selecting one of them opens the group at that section. As you scroll or follow a link, the list marks the section you're on and scrolls itself to keep that section and its group in view. Changes apply as you make them, and once anything in a section differs from the default, a button such as **Reset Appearance** appears beside its title.
+
+Windows containers, Resource saver, Linux machines, Local domains and Alert rules have sections once their feature is on in [Labs](/docs/labs). Until then, the list leaves them out, and a link to one of them opens Labs at that feature's switch.
 
 When your organization manages Quayside, a setting it locks shows a lock and "Set by your organization", its control is unavailable, and **Reset** leaves it alone. See [Managed settings](/docs/managed-settings).
 
@@ -222,7 +224,7 @@ Network chooses how Quayside finds a proxy (**System**, **Manual**, **PAC Script
 
 ## Local domains
 
-With **Local domains and HTTPS** on in [Labs](/docs/labs), this section sets up names such as `web.shop.localhost` for your containers: a checklist for listening, the certificate authority and trusting it, with **Trust…** and **Check**, then every name and what it opens, the certificate authority with **Copy Certificate** and **Remove…**, and **Show Hosts Lines…** for programs that don't find the names. While the flag is off, the section has **Turn On Local Domains…**, which opens Labs, and **Remove…** for a certificate authority made before. See [Local domains](/docs/local-domains).
+With **Local domains and HTTPS** on in [Labs](/docs/labs), this section sets up names such as `web.shop.localhost` for your containers: a checklist for listening, the certificate authority and trusting it, with **Trust…** and **Check**, then every name and what it opens, the certificate authority with **Copy Certificate** and **Remove…**, and **Show Hosts Lines…** for programs that don't find the names. While the flag is off, the section shows only when a certificate authority made before is still there, with **Remove…**. See [Local domains](/docs/local-domains).
 
 ## Kubernetes
 
@@ -259,7 +261,7 @@ A container's log history is also what a Logs tab's [queries](/docs/container-de
 
 ## Alert rules
 
-With **Log alert rules** on in [Labs](/docs/labs), this section lists every [alert rule](/docs/container-details#alert-rules): its name, what it watches (a container, an app, a pod, a dev container or a Kubernetes app), its threshold, its state and when it last fired, with **Open Logs** and a switch to turn it off. **Open Logs** goes to the Logs tab the rule was made on. Rules are made and edited from a Logs tab's **Rules**. While the flag is off, the section has **Turn On in Labs**, or says your organization keeps it off.
+With **Log alert rules** on in [Labs](/docs/labs), this section lists every [alert rule](/docs/container-details#alert-rules): its name, what it watches (a container, an app, a pod, a dev container or a Kubernetes app), its threshold, its state and when it last fired, with **Open Logs** and a switch to turn it off. **Open Logs** goes to the Logs tab the rule was made on. Rules are made and edited from a Logs tab's **Rules**.
 
 ## AI and agents
 

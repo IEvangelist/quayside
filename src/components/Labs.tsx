@@ -161,7 +161,7 @@ export function LabsFlag({ feature: f }: { feature: Feature }) {
 
   const pending = f.restart && f.on !== f.active;
   return (
-    <div className="labs-flag" data-on={f.on || undefined} data-locked={f.lock ? "" : undefined} data-unavailable={f.available ? undefined : ""}>
+    <div className="labs-flag" id={`labs-flag-${f.id}`} data-on={f.on || undefined} data-locked={f.lock ? "" : undefined} data-unavailable={f.available ? undefined : ""}>
       <div className="labs-flag-head">
         <div className="labs-flag-text">
           <h3 className="labs-flag-name">

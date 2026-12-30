@@ -3,15 +3,37 @@
  * Render budgets from docs/performance.md, counted as React commits: the Containers page with 200
  * containers commits once per stats sample, the log viewer taking 1,000 lines a second commits at
  * most once per batch the backend sends (it sends one every 100 ms), and the Volumes page with 200
- * volumes doesn't commit at all while a confirmation opens over it.
+ * volumes doesn't commit at all while a confirmation opens over it. Settings is counted in section
+ * hooks: a section's new data runs its own hook and no other.
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Profiler, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Handler } from "../../../demo/fixtures/handlers";
 import type { Container, ContainerStats, LogLine, Volume } from "../../lib/api";
+import type { SettingsSectionModule } from "../../settings/types";
+
+// Which Settings sections build themselves, counted per section: a section's hook runs each time it renders.
+const hooks = vi.hoisted(() => {
+  const runs: Record<string, number> = {};
+  const counted = (module: SettingsSectionModule) => ({
+    ...module,
+    // A mocked module refuses to read an export it doesn't have, and most sections have no flag.
+    flag: module.flag,
+    useSection: () => {
+      runs[module.id] = (runs[module.id] ?? 0) + 1;
+      return module.useSection();
+    },
+  });
+  return { runs, counted };
+});
+vi.mock("../../settings/sections/tests", async (load) => hooks.counted(await load()));
+vi.mock("../../settings/sections/logs", async (load) => hooks.counted(await load()));
+vi.mock("../../settings/sections/kubernetes", async (load) => hooks.counted(await load()));
+vi.mock("../../settings/sections/updates", async (load) => hooks.counted(await load()));
+vi.mock("../../settings/sections/appearance", async (load) => hooks.counted(await load()));
 
 let handlers: Record<string, Handler>;
 let Providers: (props: { children: ReactNode; entry?: string }) => ReactNode;
@@ -52,7 +74,7 @@ beforeAll(async () => {
   const { EngineProvider, useEngine } = await import("../../lib/engine");
   const { PreferencesProvider } = await import("../../lib/preferences");
   const { UiProvider } = await import("../../lib/ui");
-  await Promise.all([import("../../pages/Containers"), import("../../components/LogViewer")]);
+  await Promise.all([import("../../pages/Containers"), import("../../components/LogViewer"), import("../../pages/Settings")]);
 
   // Pages render once an engine is connected, as App.tsx's Workspace does.
   function Connected({ children }: { children: ReactNode }) {
@@ -153,6 +175,61 @@ describe("render budgets", () => {
     expect(within(dialog).getAllByRole("listitem")).toHaveLength(200);
     expect(atAnswer, "the confirmation reads which volumes are in use").toBeGreaterThanOrEqual(0);
     expect(commits - atAnswer, `${commits - atAnswer} commits of the Volumes page while the confirmation opened over it`).toBe(0);
+  }, 60_000);
+
+  // Settings shows one group at a time, and each section builds itself: new data for one section
+  // runs that section's hook alone, other groups' sections don't run at all, and the side list
+  // following the scroll renders no section.
+  it("runs only the changed section's hook on a Settings page, and none as the page scrolls", async () => {
+    const { SettingsPage } = await import("../../pages/Settings");
+    const { UpdatesProvider } = await import("../../lib/updates");
+    const { TESTS_KEY } = await import("../../lib/tests");
+    let client: QueryClient | undefined;
+    function Client() {
+      client = useQueryClient();
+      return null;
+    }
+    const counts = () => ({ ...hooks.runs });
+    const reset = () => Object.keys(hooks.runs).forEach((id) => delete hooks.runs[id]);
+    reset();
+    render(
+      <Providers entry="/settings?group=developer">
+        <UpdatesProvider>
+          <Client />
+          <SettingsPage />
+        </UpdatesProvider>
+      </Providers>,
+    );
+    await run(2_000, 100);
+    expect(document.getElementById("settings-tests")).not.toBeNull();
+    expect(document.getElementById("settings-logs")).not.toBeNull();
+    expect(counts(), "General's and Appearance's sections on the Developer tools page").not.toHaveProperty("updates");
+    expect(counts()).not.toHaveProperty("appearance");
+
+    reset();
+    await act(async () => void client!.setQueryData<{ record: boolean }>(TESTS_KEY, (view) => view && { ...view, record: !view.record }));
+    await run(200);
+    expect(counts().tests, "Test sessions, whose data changed").toBeGreaterThan(0);
+    expect(counts(), "Kubernetes and Logs, whose data didn't").toEqual({ tests: counts().tests });
+
+    // The page scrolls until Logs reaches the top of the pane: the side list marks it, and no section renders.
+    reset();
+    const main = document.getElementById("main")!;
+    Object.defineProperties(main, { scrollHeight: { value: 6_000, configurable: true }, clientHeight: { value: 600, configurable: true } });
+    const tops: Record<string, number> = { "settings-tests": -1_600, "settings-command-line": -1_200, "settings-kubernetes": -800, "settings-dev-containers": -400, "settings-logs": 0 };
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const y = tops[this.id] ?? (this.classList.contains("settings-section") ? 900 : 0);
+      return { x: 0, y, top: y, left: 0, right: 0, bottom: y + 300, width: 0, height: 300, toJSON: () => ({}) } as DOMRect;
+    });
+    try {
+      fireEvent.scroll(main);
+      await run(200, 50);
+      const nav = screen.getByRole("navigation", { name: "Settings sections" });
+      expect(within(nav).getByRole("button", { name: "Logs" }).getAttribute("aria-current")).toBe("location");
+      expect(counts(), "sections rendered while the side list followed the scroll").toEqual({});
+    } finally {
+      rect.mockRestore();
+    }
   }, 60_000);
 
   // With a query, every line also comes marked with whether it matches, as the backend's view sends

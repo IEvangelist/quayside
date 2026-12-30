@@ -1,4 +1,4 @@
-import { useT } from "../../lib/i18n";
+import { useT, type Translate } from "../../lib/i18n";
 import { osName } from "../../lib/platform";
 import { switchRow } from "../controls";
 import type { SettingsSection, SettingsGroupId } from "../types";
@@ -6,12 +6,13 @@ import type { SettingsSection, SettingsGroupId } from "../types";
 export const id = "notifications";
 export const order = 100;
 export const group: SettingsGroupId = "general";
+export const heading = (t: Translate) => t("settings.notifications.title", "Notifications");
 
 export function useSection(): SettingsSection {
   const t = useT();
   return {
     id,
-    title: t("settings.notifications.title", "Notifications"),
+    title: heading(t),
     resetKeys: ["desktopNotifications", "notifyOnSuccess", "notifyOnFailure", "notifyOnDisconnect"],
     rows: [
       switchRow(
