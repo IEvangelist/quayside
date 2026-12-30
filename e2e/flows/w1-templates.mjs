@@ -131,6 +131,9 @@ export const flows = [
     scenario: "w1-templates-arm",
     steps: [
       { waitFor: { role: "list", name: "Databases" } },
+      // Runs on This Computer starts on where something can't run (docs/specs/templates-filters.md).
+      { expect: { role: "button", name: "Launch SQL Server…" }, count: 0 },
+      { click: { role: "button", name: "Remove filter: Runs on This Computer" } },
       { expect: { text: "SQL Server runs on x64 only, and this computer is Arm." } },
       { expect: { role: "button", name: "Launch SQL Server…", state: "disabled" } },
       { expect: { text: "Azure Service Bus emulator runs on x64 only, and this computer is Arm." } },

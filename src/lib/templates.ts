@@ -228,17 +228,148 @@ export interface CategoryGroup {
   templates: Template[];
 }
 
+/** Which kind of template the page shows. */
+export type KindFilter = "all" | "container" | "stack";
+
+/** The Filters menu's checkable filters, in its order; `?has=` lists the ones on. */
+export const TRAITS = ["runs-here", "web", "no-sign-in", "no-license", "launched"] as const;
+export type Trait = (typeof TRAITS)[number];
+
+export type TemplateSort = "category" | "name" | "size";
+
+/** What the Templates page shows, as its URL says: `?q=&kind=stack&category=databases&has=web,no-license&sort=size`. */
+export interface TemplateFilters {
+  query: string;
+  kind: KindFilter;
+  /** A category's id, or null for every category. */
+  category: string | null;
+  /** In `TRAITS` order. */
+  traits: Trait[];
+  sort: TemplateSort;
+}
+
+/** Runs on This Computer starts on when anything in the catalog can't run here, so the page opens on what can. */
+export function defaultTraits(catalog: Pick<Catalog, "templates">): Trait[] {
+  return catalog.templates.some((t) => t.support !== "available") ? ["runs-here"] : [];
+}
+
+/** The page's filters from its URL. A value it doesn't know reads as the default, so an old or mistyped link still opens. */
+export function readFilters(params: URLSearchParams, catalog: Pick<Catalog, "categories" | "templates">): TemplateFilters {
+  const kind = params.get("kind");
+  const category = params.get("category");
+  const sort = params.get("sort");
+  // ?has is absent until someone changes the filters; `?has=` means none, even where Runs on This Computer starts on.
+  const has = params.get("has");
+  const listed = has?.split(",") ?? [];
+  return {
+    query: params.get("q") ?? "",
+    kind: kind === "container" || kind === "stack" ? kind : "all",
+    category: category && catalog.categories.some((c) => c.id === category) ? category : null,
+    traits: has == null ? defaultTraits(catalog) : TRAITS.filter((x) => listed.includes(x)),
+    sort: sort === "name" || sort === "size" ? sort : "category",
+  };
+}
+
+/** Writes `change` into `params`, leaving each default out so a plain link stays plain. */
+export function writeFilters(params: URLSearchParams, change: Partial<Omit<TemplateFilters, "query">>, catalog: Pick<Catalog, "templates">) {
+  const put = (key: string, value: string | null) => (value == null ? params.delete(key) : params.set(key, value));
+  if (change.kind !== undefined) put("kind", change.kind === "all" ? null : change.kind);
+  if (change.category !== undefined) put("category", change.category);
+  if (change.sort !== undefined) put("sort", change.sort === "category" ? null : change.sort);
+  if (change.traits !== undefined) {
+    const traits = TRAITS.filter((x) => change.traits!.includes(x));
+    const usual = defaultTraits(catalog);
+    put("has", traits.length === usual.length && traits.every((x, i) => x === usual[i]) ? null : traits.join(","));
+  }
+}
+
+/** Whether a template has a trait; `launched` holds the ids of templates launched on this engine. */
+export function hasTrait(t: Template, trait: Trait, launched: ReadonlySet<string>): boolean {
+  switch (trait) {
+    case "runs-here":
+      return t.support === "available";
+    case "web":
+      return t.web;
+    case "no-sign-in":
+      return !t.auth;
+    case "no-license":
+      return !t.accept;
+    case "launched":
+      return launched.has(t.id);
+  }
+}
+
+/** How many templates each choice would show with the other filters as they are, so a choice that shows nothing says 0. */
+export interface TemplateCounts {
+  kinds: Record<KindFilter, number>;
+  /** By category id. */
+  categories: Record<string, number>;
+  /** All Categories. */
+  everyCategory: number;
+  traits: Record<Trait, number>;
+}
+
+export interface TemplateView {
+  /** What the page shows, in the order it shows them. */
+  shown: Template[];
+  /** By category for the By Category sort; null for the other sorts, which make one list. */
+  groups: CategoryGroup[] | null;
+  counts: TemplateCounts;
+}
+
+/** What each template's text filter reads, lowercased once per catalog. */
+const searchText = new WeakMap<Template, string>();
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/**
+ * The catalog through the page's filters, and every choice's count, in one pass: 500 templates take
+ * well under a millisecond, so a keystroke or a click costs one render.
+ */
+export function viewTemplates(catalog: Catalog, filters: TemplateFilters, launched: ReadonlySet<string>): TemplateView {
+  const words = filters.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const names = new Map(catalog.categories.map((c) => [c.id, c.name]));
+  const counts: TemplateCounts = {
+    kinds: { all: 0, container: 0, stack: 0 },
+    categories: Object.fromEntries(catalog.categories.map((c) => [c.id, 0])),
+    everyCategory: 0,
+    traits: { "runs-here": 0, web: 0, "no-sign-in": 0, "no-license": 0, launched: 0 },
+  };
+  let shown: Template[] = [];
+  for (const t of catalog.templates) {
+    if (words.length) {
+      let text = searchText.get(t);
+      if (text === undefined) {
+        text = [t.name, t.summary, t.description, names.get(t.category) ?? t.category, t.id, ...t.images].join(" ").toLowerCase();
+        searchText.set(t, text);
+      }
+      if (!words.every((w) => text!.includes(w))) continue;
+    }
+    if (!filters.traits.every((x) => hasTrait(t, x, launched))) continue;
+    const kindOk = filters.kind === "all" || t.kind === filters.kind;
+    const categoryOk = filters.category == null || t.category === filters.category;
+    if (categoryOk) {
+      counts.kinds.all++;
+      counts.kinds[t.kind]++;
+    }
+    if (kindOk) {
+      counts.everyCategory++;
+      counts.categories[t.category] = (counts.categories[t.category] ?? 0) + 1;
+    }
+    if (!kindOk || !categoryOk) continue;
+    shown.push(t);
+    for (const x of TRAITS) if (hasTrait(t, x, launched)) counts.traits[x]++;
+  }
+  if (filters.sort === "category") {
+    const groups = catalog.categories.map((c) => ({ id: c.id, name: c.name, templates: shown.filter((t) => t.category === c.id) })).filter((g) => g.templates.length > 0);
+    return { shown: groups.flatMap((g) => g.templates), groups, counts };
+  }
+  shown = filters.sort === "name" ? shown.sort((a, b) => collator.compare(a.name, b.name)) : shown.sort((a, b) => (a.size ?? Infinity) - (b.size ?? Infinity) || collator.compare(a.name, b.name));
+  return { shown, groups: null, counts };
+}
+
 /** The catalog by category, in the catalog's order, keeping templates that match `query`. */
 export function groupTemplates(catalog: Catalog, query: string): CategoryGroup[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const categoryName = (id: string) => catalog.categories.find((c) => c.id === id)?.name ?? id;
-  const matches = (t: Template) => {
-    const text = [t.name, t.summary, t.description, categoryName(t.category), t.id, ...t.images].join(" ").toLowerCase();
-    return words.every((w) => text.includes(w));
-  };
-  return catalog.categories
-    .map((c) => ({ id: c.id, name: c.name, templates: catalog.templates.filter((t) => t.category === c.id && matches(t)) }))
-    .filter((g) => g.templates.length > 0);
+  return viewTemplates(catalog, { query, kind: "all", category: null, traits: [], sort: "category" }, new Set()).groups!;
 }
 
 /** Whether a template's images run on this computer. */

@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { Container } from "../lib/api";
-import { applyEvent, groupTemplates, launchState, nameProblem, portProblem, shownStatus, stepLine, takenProblem, type Catalog, type Flight, type Template } from "../lib/templates";
+import {
+  applyEvent,
+  groupTemplates,
+  launchState,
+  nameProblem,
+  portProblem,
+  readFilters,
+  shownStatus,
+  stepLine,
+  takenProblem,
+  viewTemplates,
+  writeFilters,
+  type Catalog,
+  type Flight,
+  type Template,
+  type TemplateFilters,
+} from "../lib/templates";
 
 const template = (over: Partial<Template>): Template =>
   ({
@@ -99,6 +115,101 @@ describe("the catalog as the page lists it", () => {
     expect(groupTemplates(catalog, "EMULATORS").flatMap((g) => g.templates.map((t) => t.id))).toEqual(["azurite"]);
     expect(groupTemplates(catalog, "mcr.microsoft.com azure").flatMap((g) => g.templates.map((t) => t.id))).toEqual(["azurite"]);
     expect(groupTemplates(catalog, "postgres cache")).toEqual([]);
+  });
+});
+
+describe("the Templates page's filters", () => {
+  const catalog: Catalog = {
+    arch: "amd64",
+    categories: [
+      { id: "databases", name: "Databases" },
+      { id: "messaging", name: "Messaging" },
+      { id: "stacks", name: "Stacks" },
+    ],
+    templates: [
+      template({}),
+      template({ id: "valkey", name: "Valkey", size: 22_220_655 }),
+      template({ id: "sqlserver", name: "SQL Server", size: 477_580_600, accept: true }),
+      template({ id: "kafka", name: "Apache Kafka", category: "messaging", auth: false, size: null }),
+      template({ id: "rabbitmq", name: "RabbitMQ", category: "messaging", web: true, size: 94_988_591 }),
+      template({ id: "pgadmin", name: "PostgreSQL with pgAdmin", category: "stacks", kind: "stack", web: true, size: 288_861_539 }),
+      template({ id: "kafka-ui", name: "Kafka with a UI", category: "stacks", kind: "stack", web: true, auth: false, size: 456_928_101 }),
+    ],
+  };
+  const filters = (over: Partial<TemplateFilters> = {}): TemplateFilters => ({ query: "", kind: "all", category: null, traits: [], sort: "category", ...over });
+  const ids = (f: Partial<TemplateFilters>, launched: string[] = []) => viewTemplates(catalog, filters(f), new Set(launched)).shown.map((t) => t.id);
+  const counts = (f: Partial<TemplateFilters>, launched: string[] = []) => viewTemplates(catalog, filters(f), new Set(launched)).counts;
+
+  it("narrows by kind, category and each filter, together with the text", () => {
+    expect(ids({ kind: "stack" })).toEqual(["pgadmin", "kafka-ui"]);
+    expect(ids({ kind: "container", category: "messaging" })).toEqual(["kafka", "rabbitmq"]);
+    expect(ids({ traits: ["web", "no-license"], kind: "stack" })).toEqual(["pgadmin", "kafka-ui"]);
+    expect(ids({ traits: ["no-sign-in"] })).toEqual(["kafka", "kafka-ui"]);
+    expect(ids({ traits: ["no-license"], category: "databases" })).toEqual(["postgres", "valkey"]);
+    expect(ids({ traits: ["launched"] }, ["valkey", "kafka-ui"])).toEqual(["valkey", "kafka-ui"]);
+    expect(ids({ query: "kafka", traits: ["web"] })).toEqual(["kafka-ui"]);
+    expect(ids({ kind: "stack", category: "databases" })).toEqual([]);
+  });
+
+  it("counts each choice with the other filters as they are, down to 0", () => {
+    const stacks = counts({ kind: "stack" });
+    // The categories ignore the category picked, and follow the kind.
+    expect(stacks.categories).toEqual({ databases: 0, messaging: 0, stacks: 2 });
+    expect(stacks.everyCategory).toBe(2);
+    // The kinds ignore the kind picked, and follow the rest.
+    expect(stacks.kinds).toEqual({ all: 7, container: 5, stack: 2 });
+    expect(stacks.traits).toEqual({ "runs-here": 2, web: 2, "no-sign-in": 1, "no-license": 2, launched: 0 });
+    // A filter that's on counts what's shown; one that's off, what turning it on would leave.
+    const web = counts({ traits: ["web"] });
+    expect(web.traits.web).toBe(3);
+    expect(web.traits["no-sign-in"]).toBe(1);
+    expect(web.categories).toEqual({ databases: 0, messaging: 1, stacks: 2 });
+    expect(counts({ query: "kafka" }).kinds).toEqual({ all: 2, container: 1, stack: 1 });
+  });
+
+  it("sorts by name, or by download size with the unknown sizes last, as one list", () => {
+    const byName = viewTemplates(catalog, filters({ sort: "name" }), new Set());
+    expect(byName.groups).toBeNull();
+    expect(byName.shown.map((t) => t.name)).toEqual(["Apache Kafka", "Kafka with a UI", "PostgreSQL", "PostgreSQL with pgAdmin", "RabbitMQ", "SQL Server", "Valkey"]);
+    expect(ids({ sort: "size" })).toEqual(["valkey", "rabbitmq", "postgres", "pgadmin", "kafka-ui", "sqlserver", "kafka"]);
+    const byCategory = viewTemplates(catalog, filters({ traits: ["web"] }), new Set());
+    expect(byCategory.groups?.map((g) => [g.name, g.templates.map((t) => t.id)])).toEqual([
+      ["Messaging", ["rabbitmq"]],
+      ["Stacks", ["pgadmin", "kafka-ui"]],
+    ]);
+  });
+
+  it("reads the URL, taking what it doesn't know as the default", () => {
+    expect(readFilters(new URLSearchParams("kind=stack&category=databases&has=web,no-license&sort=size&q=pg"), catalog)).toEqual({
+      query: "pg",
+      kind: "stack",
+      category: "databases",
+      traits: ["web", "no-license"],
+      sort: "size",
+    });
+    expect(readFilters(new URLSearchParams("kind=vm&category=games&has=web,shiny&sort=stars"), catalog)).toEqual(filters({ traits: ["web"] }));
+    expect(readFilters(new URLSearchParams(""), catalog)).toEqual(filters());
+  });
+
+  it("starts with Runs on This Computer on when anything can't run here, until the URL says otherwise", () => {
+    const arm: Catalog = { ...catalog, templates: catalog.templates.map((t) => (t.id === "sqlserver" ? ({ ...t, support: "unsupported", reason: "x64 only" } as Template) : t)) };
+    expect(readFilters(new URLSearchParams(""), arm).traits).toEqual(["runs-here"]);
+    expect(viewTemplates(arm, readFilters(new URLSearchParams(""), arm), new Set()).shown.map((t) => t.id)).not.toContain("sqlserver");
+    expect(readFilters(new URLSearchParams("has="), arm).traits).toEqual([]);
+    const off = new URLSearchParams("");
+    writeFilters(off, { traits: [] }, arm);
+    expect(off.toString()).toBe("has=");
+    writeFilters(off, { traits: ["runs-here"] }, arm);
+    expect(off.toString()).toBe("");
+  });
+
+  it("writes only what isn't the default, and reads back what it wrote", () => {
+    const params = new URLSearchParams("q=pg&launch=postgres");
+    writeFilters(params, { kind: "stack", category: "stacks", traits: ["no-license", "web"], sort: "size" }, catalog);
+    expect(Object.fromEntries(params)).toEqual({ q: "pg", launch: "postgres", kind: "stack", category: "stacks", has: "web,no-license", sort: "size" });
+    expect(readFilters(params, catalog)).toEqual({ query: "pg", kind: "stack", category: "stacks", traits: ["web", "no-license"], sort: "size" });
+    writeFilters(params, { kind: "all", category: null, traits: [], sort: "category" }, catalog);
+    expect(params.toString()).toBe("q=pg&launch=postgres");
   });
 });
 

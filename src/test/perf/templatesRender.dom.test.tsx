@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+/**
+ * The Templates page's render budget (docs/testing.md, "Rendering") with a 500-template catalog: a
+ * keystroke in the filter box commits the page at most three times and a filter change at most
+ * twice, and rows that stay on screen don't render again.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Profiler } from "react";
+import { MemoryRouter, useNavigate } from "react-router";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { handlers } from "../../../demo/fixtures/handlers";
+import { installMocks } from "../../../demo/fixtures/mock";
+import { ActivityProvider } from "../../lib/activity";
+import { EngineProvider, useEngine } from "../../lib/engine";
+import { PreferencesProvider } from "../../lib/preferences";
+import { readFilters, viewTemplates, type Catalog } from "../../lib/templates";
+import { TemplatesPage } from "../../pages/Templates";
+
+// A row writes its download size each time it renders, and nothing else on the page does.
+const rows = vi.hoisted(() => ({ rendered: 0 }));
+vi.mock("../../lib/format", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../lib/format")>();
+  return {
+    ...real,
+    formatBytes: (bytes: number | null | undefined) => {
+      rows.rendered++;
+      return real.formatBytes(bytes);
+    },
+  };
+});
+
+const SIZE = 500;
+const original = { ...handlers };
+let catalog: Catalog;
+let go: (to: string) => void = () => {};
+
+beforeAll(() => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  Element.prototype.scrollIntoView = () => {};
+  installMocks();
+  // The real catalog over and over, each copy its own template.
+  const real = original.templates_catalog({ engine: "wslc" }) as Catalog;
+  catalog = {
+    ...real,
+    templates: Array.from({ length: SIZE }, (_, i) => {
+      const t = real.templates[i % real.templates.length];
+      return { ...t, id: `${t.id}-${i}`, name: `${t.name} ${i}`, size: (t.size ?? 1_000_000) + i };
+    }),
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  Object.assign(handlers, original);
+});
+
+function Connected() {
+  const { phase, active } = useEngine();
+  return phase === "ready" && active ? <TemplatesPage /> : null;
+}
+
+function Navigator() {
+  const navigate = useNavigate();
+  go = (to) => navigate(to, { replace: true });
+  return null;
+}
+
+const settle = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
+const shown = () => document.querySelectorAll(".tpl-row").length;
+
+describe("the Templates page's render budget", () => {
+  it("filters 500 templates in well under a millisecond", () => {
+    const launched = new Set<string>();
+    const urls = ["", "q=postgres", "kind=stack", "category=databases&has=web", "has=no-license,runs-here&sort=size", "q=a&sort=name"];
+    const times: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      for (const url of urls) {
+        const start = performance.now();
+        viewTemplates(catalog, readFilters(new URLSearchParams(url), catalog), launched);
+        times.push(performance.now() - start);
+      }
+    }
+    times.sort((a, b) => a - b);
+    const median = times[Math.floor(times.length / 2)];
+    // About 0.05 ms here; the median holds steady while other tests run beside it.
+    expect(median, `median ${median.toFixed(3)} ms to filter ${SIZE} templates`).toBeLessThan(2);
+  });
+
+  it("commits the page a few times per change, and renders only the rows that come", async () => {
+    handlers.templates_catalog = () => catalog;
+    let commits = 0;
+    render(
+      <PreferencesProvider>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter initialEntries={["/templates"]}>
+            <Navigator />
+            <ActivityProvider>
+              <EngineProvider onDisconnect={() => {}}>
+                <main id="main">
+                  <Profiler id="templates" onRender={() => void commits++}>
+                    <Connected />
+                  </Profiler>
+                </main>
+              </EngineProvider>
+            </ActivityProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </PreferencesProvider>,
+    );
+    await waitFor(() => expect(shown()).toBe(SIZE), { timeout: 30_000 });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("searchbox", { name: "Filter templates" }));
+    await settle(100);
+
+    // Each keystroke: the field, React Aria's state for it, then the URL catching up. Narrowing
+    // takes rows away and renders none of the rest.
+    for (const key of "postgres") {
+      const [from, before] = [commits, shown()];
+      rows.rendered = 0;
+      await user.keyboard(key);
+      await settle(30);
+      expect(commits - from, `commits for "${key}"`).toBeLessThanOrEqual(3);
+      expect(shown()).toBeLessThanOrEqual(before);
+      expect(rows.rendered, `rows rendered for "${key}"`).toBe(0);
+    }
+
+    // Each filter change, as the controls write it to the URL. Rows that stay don't render again;
+    // rows that come do, and so do all of them when the list changes between sections and one list.
+    const step = async (change: () => Promise<void>, label: string, expected: "none" | "added" | "all", most: number) => {
+      const [from, before] = [commits, shown()];
+      rows.rendered = 0;
+      await change();
+      await settle(50);
+      const after = shown();
+      expect(commits - from, `commits for ${label}`).toBeLessThanOrEqual(most);
+      expect(commits - from, `the page should show ${label}`).toBeGreaterThanOrEqual(1);
+      expect(rows.rendered, `rows rendered for ${label}, going from ${before} rows to ${after}`).toBe(expected === "none" ? 0 : expected === "added" ? after - before : after);
+    };
+    const url = (to: string, expected: "none" | "added" | "all") => step(() => act(async () => go(to)), to, expected, 2);
+    await url("?q=postgres&kind=container", "none");
+    // Emptying the box is a keystroke too.
+    await step(() => user.clear(screen.getByRole("searchbox", { name: "Filter templates" })), "clearing the text", "added", 3);
+    await url("?kind=container&category=databases", "none");
+    await url("?kind=container&category=databases&has=no-license", "none");
+    await url("?kind=container&has=no-license", "added");
+    await url("?has=no-license", "added");
+    await url("?has=no-license&sort=size", "all");
+    await url("?has=no-license&sort=name", "none");
+    expect(shown()).toBe(catalog.templates.filter((t) => !t.accept).length);
+  }, 90_000);
+});

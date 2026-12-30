@@ -10,6 +10,20 @@ Templates start the services an app talks to while you build it: databases, mess
 
 Each row says which processors its images run on and whether it runs on the active engine. A template that can't run here says why, and its **Launch…** stays off. The size is what it downloads on this computer. Nothing downloads until you launch one.
 
+## Find a template
+
+Beside the filter box, **All**, **Containers** and **Apps** pick a kind of template. An app is a template that's a Compose file: its row has an App tag, and it launches on the [Apps](/docs/apps) page. The **All Categories** menu narrows the list to one category. **Filters** narrows it to templates that run on this computer, have a web page, need no sign-in, have no license to accept or that you've launched on the active engine, and you can tick any number of them. Each choice in these menus says how many templates it would show with the other filters as they are, so one that would show none says 0.
+
+::shot templates-filters | The Filters menu open with Has a Web Page and No License to Accept ticked, and their chips under the toolbar
+
+Each filter that's on shows as a chip under the toolbar. A chip's remove button turns its filter off, and **Clear Filters** turns them all off. When some templates can't run on this computer, such as SQL Server on a PC with an Arm processor, **Runs on This Computer** starts on. Remove its chip to see those templates and the reason each one can't run.
+
+**By Category**, at the right of the toolbar, lists the templates in sections. **By Name** and **By Download Size**, smallest first, put them in one list, with each template's category before its summary.
+
+::shot templates-filters-size | Templates that need no sign-in, by download size, in one list
+
+The filters and the sort are part of the page's address, so **Back** returns to the page as you left it. When the text and the filters match nothing, the page says which filters are on, and its **Clear Filters** clears the text too.
+
 ## Launch a template
 
 **Launch…** opens a dialog with what Quayside is about to do. It suggests a **Name** nothing else uses, such as `postgres` and then `postgres-2`, for the container, or for the app and its containers when the template is a Compose file. **Ports** start as the template's usual ports when they're free on this computer; when one is in use, Quayside picks the next free port and says which one was taken. You can type others from 1024 up, or clear one for Quayside to pick.

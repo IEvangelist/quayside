@@ -1,7 +1,7 @@
 [
   {
     "id": "templates",
-    "alt": "The Templates page. Under Launched, three rows: postgres from PostgreSQL on localhost:5432, Healthy; aspire-dashboard from the Aspire dashboard on ports 18888, 4317 and 4318, Running; and kafka-ui from Kafka with a UI, Healthy. Each has Connect, and the two with a web page have Open. Below, a filter box and the Databases section: PostgreSQL, tagged 1 launched, MySQL and MariaDB, each with its image, x64 and Arm, Runs on WSL Containers, its download size and Launch.",
+    "alt": "The Templates page. Under Launched, three rows: postgres from PostgreSQL on localhost:5432, Healthy; aspire-dashboard from the Aspire dashboard on ports 18888, 4317 and 4318, Running; and kafka-ui from Kafka with a UI, Healthy. Each has Connect, and the two with a web page have Open. Below, the filter box with All, Containers and Apps, All Categories, Filters and By Category, then the Databases section: PostgreSQL, tagged 1 launched, MySQL and MariaDB, each with its image, x64 and Arm, Runs on WSL Containers, its download size and Launch.",
     "route": "?scenario=w1-templates-launched#/templates",
     "steps": [{ "wait": 900 }],
     "settle": 700
