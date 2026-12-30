@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handlers, type Handler } from "../../demo/fixtures/handlers";
 import { installMocks } from "../../demo/fixtures/mock";
 import { containerId } from "../../demo/fixtures/world";
-import { ActivityPanel } from "../components/Activity";
+import { ActivityPanel } from "../components/ActivityPanel";
 import { RunDoctorButton } from "../components/DoctorButton";
 import { ContainerNetworkPanel } from "../components/NetDiag";
 import NetworkDoctorPanel from "../components/NetworkDoctor";

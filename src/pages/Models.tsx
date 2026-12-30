@@ -11,7 +11,7 @@ import { BrainCircuit, Copy, Cpu, Download, FlaskConical, Globe, MoreHorizontal,
 import { useEffect, useMemo, useState } from "react";
 import { Cell, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
-import { LayerBlocks } from "../components/Activity";
+import { LayerBlocks } from "../components/ActivityPanel";
 import { CopyButton } from "../components/DetailLayout";
 import { PageHeading } from "../components/PageHeading";
 import { Section } from "../components/Section";

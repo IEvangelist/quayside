@@ -62,7 +62,8 @@ export const flows = [
       { click: switcher },
       { click: remoteCard("build-box") },
       { expectIpc: { command: "remote_engine_select", args: { id: BUILD_BOX } } },
-      { expect: { role: "alertdialog" }, count: 0 },
+      // By name: the engine update toast is an alertdialog too, and may still be up.
+      { expect: { role: "alertdialog", name: "Switch to build-box?" }, count: 0 },
       { expect: { css: ".statusbar .remote-status", text: "dev@build-box" } },
     ],
   },

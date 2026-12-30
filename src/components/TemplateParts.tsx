@@ -33,7 +33,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { LayerBlocks } from "./Activity";
+import { LayerBlocks } from "./ActivityPanel";
 import { Lamp, type LampSpec } from "./status";
 import { Button, IconButton } from "./ui";
 import { useActivity, type Job } from "../lib/activity";

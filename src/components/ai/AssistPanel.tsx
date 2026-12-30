@@ -11,7 +11,7 @@ import { recordExplanation } from "../../lib/aiHistory";
 import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sentSummary, splitOffer, transcript, usageLine, type Approval, type TimelineItem, type Turn } from "../../lib/assistSession";
 import { T, useT } from "../../lib/i18n";
 import { useUi } from "../../lib/ui";
-import { HostAccess } from "../McpConfirm";
+import { HostAccess } from "../McpConfirmDialog";
 import { Button, IconButton } from "../ui";
 import { Composer } from "./Composer";
 import { DiffView, FileDiffs } from "./DiffView";

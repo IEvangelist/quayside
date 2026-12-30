@@ -107,7 +107,8 @@ describe("the Settings page", () => {
     await user.clear(search);
     await user.paste("zzzz-no-such-setting");
     expect(sectionModules.filter((m) => sectionEl(m.id))).toEqual([]);
-    expect(screen.getByRole("button", { name: "Clear Search" })).toBeTruthy();
+    // The no-results yard loads after startup, so the first empty search waits for it.
+    expect(await screen.findByRole("button", { name: "Clear Search" })).toBeTruthy();
   }, 60_000);
 
   it("keeps a deep-linked section in place while sections above it grow, until the user scrolls", async () => {

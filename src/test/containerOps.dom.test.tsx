@@ -49,7 +49,7 @@ vi.mock("../lib/queries", () => ({
 
 const { default: ContainerOpsDialogs } = await import("../components/ContainerOpsDialogs");
 const { ContainerOpsHost, containerOpsMenu } = await import("../components/ContainerOps");
-const { TransferTrack } = await import("../components/Activity");
+const { TransferTrack } = await import("../components/ActivityPanel");
 const { closeContainerOp, openContainerOp } = await import("../lib/containerOps");
 
 const docker: EngineInfo = { kind: "docker", displayName: "Docker Engine", state: { kind: "ready", version: "28.5.1" }, executable: "docker", capabilities: [] };

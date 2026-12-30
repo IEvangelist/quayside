@@ -7,7 +7,7 @@ import { callFacts, callIssue, formatDuration, operationKey, operationStats, ope
 import { balancedSlots } from "../components/DetailLayout";
 import type { PullProgress } from "../lib/api";
 import { describeAccess } from "../lib/fileTypes";
-import { quipFor } from "../components/NoResults";
+import { quipFor } from "../components/NoResultsArt";
 import { barycenterOrder, depthColumns } from "../lib/graph";
 import { allRunning, appContainers, appLamp, layoutAppGraph, serviceLamp } from "../lib/apps";
 import type { AppContainer, AppModel } from "../lib/api";
