@@ -53,6 +53,16 @@ Anything you can drag also works with clicks or keys:
 
 **Text size** goes from 90% to 200%, with 100% the default. It scales text, spacing and controls together, so layouts keep their proportions, and every page is checked at 200% in a 1920 by 1080 window without anything cut off or overlapping. **Density** switches between **Comfortable** and **Compact**, which fits more rows on screen and hides secondary details in each row. Your **Interface font**, **Code font** and **Reading font** can each be any font installed on your PC.
 
+## Small windows
+
+Quayside's window can be as small as 960 by 640. Below 760 pixels tall, the room goes to what you're using:
+
+- The sidebar's rows get shorter, so more pages fit, and every group keeps its heading and first two pages in view. **More** holds the pages that still don't fit: 3 of the 16 at 960 by 640, with no [Labs](/docs/labs) pages on.
+- Detail pages fold their facts into one line under the header, which opens them, so the tabs start higher and a container's log shows its newest lines without scrolling (see [Container details](/docs/container-details#the-header-and-facts)).
+- Focus mode, <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd>, gives a tab the whole page, and each tab remembers it.
+
+::shot small-window-more | The sidebar in a 960 by 640 window, with More holding the 3 pages that didn't fit
+
 ## Motion
 
 **Motion** set to **System** follows your OS's reduce-motion setting (**Animation effects** in Windows). **Reduce** turns motion off in Quayside whatever the OS says. Either way, under reduced motion page transitions, spinners, glowing lamps, a terminal's blinking cursor and other animations stop, and changes happen at once. An open terminal follows a change to either setting straight away.
@@ -80,7 +90,7 @@ Every page and action is meant to be reachable from the keyboard, and the [comma
 | <kbd>Tab</kbd> past the title bar | Reaches **Skip to content**, which moves focus past the sidebar to the page |
 | <kbd>?</kbd> or <kbd>Ctrl</kbd> <kbd>/</kbd> | Lists the shortcuts, including the ones for the page you're on |
 | <kbd>Shift</kbd> <kbd>F10</kbd> | Opens the context menu for the focused row, item or text field |
-| <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> | Focus mode on a detail page. The header folds away and leaves the tab order, so <kbd>Tab</kbd> reaches the content sooner. <kbd>Esc</kbd> brings it back |
+| <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> | Focus mode on a detail page. The header folds away and leaves the tab order, so <kbd>Tab</kbd> reaches the content sooner. <kbd>Esc</kbd> brings it back. Each tab remembers it |
 | <kbd>F6</kbd> | Moves focus out of a container's terminal |
 | <kbd>Ctrl</kbd> <kbd>B</kbd> | Collapses or expands the sidebar |
 

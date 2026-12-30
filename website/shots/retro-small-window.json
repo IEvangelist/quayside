@@ -1,0 +1,19 @@
+[
+  {
+    "id": "small-window-container",
+    "alt": "The shop-api-1 container in a 960 by 640 window. Under the header, one line reads its facts, the image shop-api:latest, the endpoint localhost:3000 to 3000/tcp and the start of its command, with a chevron at the end that opens them. The tabs start under it, and the Logs tab shows the newest lines with Follow on. The sidebar lists 13 pages in shorter rows, and More holds the other 3.",
+    "route": "#/containers/shop-api-1?tab=logs",
+    "width": 960,
+    "height": 640,
+    "settle": 1200
+  },
+  {
+    "id": "small-window-more",
+    "alt": "The sidebar in a 960 by 640 window with More open. The Engine group shows Containers through Ports and the Workflows group Explore through Tests, each under its heading, and More lists the 3 pages that didn't fit: Engines, Security and Storage.",
+    "route": "#/containers",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "More, 3 pages" } }, { "wait": 400 }],
+    "width": 960,
+    "height": 640,
+    "settle": 600
+  }
+]

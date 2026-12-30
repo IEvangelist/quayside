@@ -19,7 +19,7 @@ Under the header is a row of facts from the image's configuration and its OCI la
 | Based on | The base image, from the `org.opencontainers.image.base.name` label |
 | Version, Source, License | From the OCI labels. Source, and a license given as a link, open in your browser |
 
-<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> folds the header away so the current tab fills the window, and <kbd>Esc</kbd> brings it back.
+<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> folds the header away so the current tab fills the window, and <kbd>Esc</kbd> brings it back; each tab remembers it. In a window shorter than 760 pixels the facts fold into one line under the header, which opens them, as a [container's](/docs/container-details#the-header-and-facts) do.
 
 ## Readiness
 

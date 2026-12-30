@@ -4,7 +4,7 @@ description: The tabs of an app's page, with its dependency graph, merged logs, 
 share: An app's graph, logs and checks on one page
 ---
 
-Open an app from the [Apps](/docs/apps) list to see its page. The header shows the app's lamp, its **Start**, **Stop**, **Restart** and **Apply Changes** buttons, how it runs on each engine, and facts about its compose file, services, networks and volumes. If Quayside can't read the compose file, or skips settings in it, a banner above the tabs says so. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> to fold the header away so the current tab fills the window.
+Open an app from the [Apps](/docs/apps) list to see its page. The header shows the app's lamp, its **Start**, **Stop**, **Restart** and **Apply Changes** buttons, how it runs on each engine, and facts about its compose file, services, networks and volumes. In a window shorter than 760 pixels the facts fold into one line, which opens them, as a [container's](/docs/container-details#the-header-and-facts) do. If Quayside can't read the compose file, or skips settings in it, a banner above the tabs says so. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> to fold the header away so the current tab fills the window; each tab remembers it.
 
 ## Graph
 

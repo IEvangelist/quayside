@@ -25,8 +25,12 @@ Under the header is a row of facts about the container:
 | GPUs | For a container with GPUs, which ones and what they give it, such as *Every GPU · CUDA and DirectX 12*, with an edit button. See [GPUs](/docs/gpus) |
 | Compose | The app and service it belongs to, if any |
 
+In a window shorter than 760 pixels, the facts fold into one line under the header, so the tabs start higher and the Logs tab shows its newest lines without scrolling. The line reads each fact's name and value, as far as it fits. Click anywhere on it, or its chevron, to open the facts, and again to fold them.
+
+::shot small-window-container | shop-api-1 in a 960 by 640 window, its facts folded into one line above the tabs
+
 > [!TIP]
-> Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> to fold the header away so the current tab fills the window, and <kbd>Esc</kbd> to bring it back.
+> Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> to fold the header away so the current tab fills the window, and <kbd>Esc</kbd> to bring it back. Each tab remembers it: leave a container's Logs tab in focus mode and every container's Logs opens that way, while its other tabs don't, until you bring the header back. In a 960 by 640 window, focus mode shows 15 lines of a log.
 
 ### Editing a container
 

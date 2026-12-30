@@ -4,6 +4,12 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Small windows
+
+In a window shorter than 760 pixels, such as the smallest, 960 by 640, detail pages fold their facts into one line under the header, which opens them. A container's tabs start about 240 pixels down instead of at the bottom of the window, and its Logs tab shows the newest lines without scrolling. The sidebar's rows are shorter, so it shows 13 of its 16 pages instead of 8, and every group keeps its heading and first two pages in view, even with every Labs page on.
+
+Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs in focus mode and every container's Logs opens that way, while its Inspect tab doesn't. In the smallest window it shows 15 lines of a log, up from 13.
+
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
