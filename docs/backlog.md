@@ -4,7 +4,7 @@ Ideas and committed-but-not-started work, grouped by theme. Each item says what 
 
 ## Strategic backlog
 
-From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Desktop 1.25, OrbStack 2.3.2 and smaller tools in December 2026, covering adoption blockers, parity gaps and things no desktop container tool does well yet. Each item has a spec in [specs/](specs/) with its evidence, design, tests, performance budget and docs, and [specs/README.md](specs/README.md) has the definition of done they all meet. Items with a flag ship off and are turned on in **Settings** > **Labs**.
+From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Desktop 1.25, OrbStack 2.3.2 and smaller tools in December 2026, covering adoption blockers, parity gaps and things no desktop container tool does well yet. Each item has a spec in [specs/](specs/) with its evidence, design, tests, performance budget and docs, and [specs/README.md](specs/README.md) has the definition of done they all meet. Items with a flag ship off and are turned on in **Settings** > **Labs**. The Retrospective items come from [the 0.12 retrospective](retrospectives/0.12.md).
 
 | Wave | Item | Flag | Status |
 |---|---|---|---|
@@ -66,18 +66,37 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Gaps | [Portability for remote engines and single containers](specs/portability-remote.md) |  | Done |
 | Gaps | [A remote engine's ports on this computer](specs/remote-ports.md) |  | Done |
 | Gaps | [Docker clients: their trace context and every pipe address](specs/docker-clients.md) |  | Done |
-| Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
+| Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Done |
 | Finishing | [The command line for every feature](specs/w5-cli-sweep.md) |  | Done |
 | Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Done |
-| Finishing | [Accessibility gaps from the conformance report](specs/a11y-gaps.md) |  | Planned |
+| Finishing | [Accessibility gaps from the conformance report](specs/a11y-gaps.md) |  | Done |
 | Finishing | [Startup without what the first paint doesn't use](specs/startup-diet.md) |  | Done |
 | Finishing | [The final docs pass](specs/w5-docs-polish.md) |  | Done |
 | Finishing | [Dialogs that fit their content and the window](specs/dialogs.md) |  | Done |
-| Finishing | [Networks and volumes that say where they came from, and live tests that leave nothing behind](specs/leftovers.md) |  | Planned |
-| Finishing | [Filters for the Templates page](specs/templates-filters.md) |  | Planned |
-| Finishing | [A cluster Quayside can't reach says why, and gets back](specs/kube-recovery.md) |  | Planned |
-| Finishing | [Real pull counts in the extension Marketplace](specs/marketplace-pulls.md) |  | Planned |
+| Finishing | [Networks and volumes that say where they came from, and live tests that leave nothing behind](specs/leftovers.md) |  | Done |
+| Finishing | [Filters for the Templates page](specs/templates-filters.md) |  | Done |
+| Finishing | [A cluster Quayside can't reach says why, and gets back](specs/kube-recovery.md) |  | Done |
+| Finishing | [Real pull counts in the extension Marketplace](specs/marketplace-pulls.md) |  | Done |
 | After 0.12.1 | [The website in the Preview languages](specs/website-i18n.md) |  | Planned |
+| Retrospective | [Image Update and Roll Back keep every setting and volume](specs/retro-0.12.md#retro-image-updates) |  | In progress |
+| Retrospective | [Following a log costs a few milliseconds a line](specs/retro-0.12.md#retro-logs) |  | In progress |
+| Retrospective | [The cluster's status without wsl.exe or needless polling](specs/retro-0.12.md#retro-kube) |  | In progress |
+| Retrospective | [One container list per poll, and a startup that waits only for the saved engine](specs/retro-0.12.md#retro-engine-calls) |  | In progress |
+| Retrospective | [Fewer process starts on Windows and remote hosts](specs/retro-0.12.md#retro-process-spawns) |  | In progress |
+| Retrospective | [Diagnostics that don't crash or poll unseen, and metrics export within budget](specs/retro-0.12.md#retro-diagnostics) |  | In progress |
+| Retrospective | [Stable test ports, timed-out commands and smaller backend fixes](specs/retro-0.12.md#retro-backend-fixes) |  | In progress |
+| Retrospective | [The portability bench and microVM memory](specs/retro-0.12.md#retro-perf-misses) |  | In progress |
+| Retrospective | [Cleanups that say what they remove and what they freed](specs/retro-0.12.md#retro-cleanups) |  | In progress |
+| Retrospective | [Job progress without re-rendering the window](specs/retro-0.12.md#retro-activity) |  | In progress |
+| Retrospective | [Tables that render only what changed and what shows](specs/retro-0.12.md#retro-tables) |  | In progress |
+| Retrospective | [A Settings page that opens fast and keeps your place](specs/retro-0.12.md#retro-settings) |  | In progress |
+| Retrospective | [Keyboard focus that shows and stays put](specs/retro-0.12.md#retro-keyboard-focus) |  | In progress |
+| Retrospective | [Dates, lists and headings in every language, and demo fixes](specs/retro-0.12.md#retro-text-and-demo) |  | In progress |
+| Retrospective | [Consistent toolbars, tabs, toasts and disabled actions](specs/retro-0.12.md#retro-layout) |  | In progress |
+| Retrospective | [Detail pages and the sidebar in a small window](specs/retro-0.12.md#retro-small-window) |  | In progress |
+| Retrospective | [Run a container from Containers, and a palette for everyday tasks](specs/retro-0.12.md#retro-everyday) |  | In progress |
+| Retrospective | [Faster CI, steadier releases and changelog fragments](specs/retro-0.12.md#retro-ci-release) |  | In progress |
+| Retrospective | [Startup without lazy pages' code](specs/retro-0.12.md#retro-startup-bundle) |  | Planned |
 
 These need the maintainer rather than code: a SignPath (or Azure Trusted Signing) account and certificate (#14); an Apple Developer ID and notarization credentials (#54); `WINGET_TOKEN` and the first winget-pkgs review; a Chocolatey API key, a Homebrew tap and a Scoop bucket; the Flathub submission; publishing the extension SDK to npm; a live-suite run on an Apple silicon Mac (#52); and asking Microsoft to list Quayside among WSL containers community tools and Aspire to mention it in its Compose deployment docs.
 
