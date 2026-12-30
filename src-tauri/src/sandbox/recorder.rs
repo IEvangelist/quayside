@@ -73,6 +73,9 @@ const SERVER_SAMPLE_EVERY: Duration = Duration::from_secs(120);
 /// How long after a call an MCP server's recorder reads its gateway's log: time for the call's
 /// requests to be logged, and for a burst of calls to make one read.
 const USED_SETTLE: Duration = Duration::from_secs(2);
+/// While calls keep coming, the gateway's log is read at most this often, and once after they stop.
+/// On WSL Containers each read is a `logs` process.
+const READ_EVERY: Duration = Duration::from_secs(10);
 /// The most one read of a gateway's log may take.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long an Allow Once lasts when the sandbox doesn't try again.
@@ -565,10 +568,42 @@ async fn sample_once(backend: &Backend, s: &Sandbox, tx: &UnboundedSender<Heard>
 
 // ───────────── MCP servers' sandboxes ─────────────
 
-/// Wakes the recorder of an MCP server's sandbox, by sandbox.
-static USED: LazyLock<Mutex<HashMap<String, std::sync::Arc<tokio::sync::Notify>>>> = LazyLock::new(Default::default);
+/// Wakes the recorder of an MCP server's sandbox, and says when its server was last used.
+#[derive(Default)]
+struct Used {
+    wake: tokio::sync::Notify,
+    /// When the server last started or answered a call, in milliseconds since `SINCE`.
+    last_ms: AtomicU64,
+}
 
-fn used_signal(id: &str) -> std::sync::Arc<tokio::sync::Notify> {
+impl Used {
+    /// The server was used now: its recorder wakes, and knows when.
+    fn mark(&self) {
+        self.last_ms.store(u64::try_from(SINCE.elapsed().as_millis()).unwrap_or(u64::MAX), Ordering::SeqCst);
+        self.wake.notify_one();
+    }
+
+    fn last(&self) -> Instant {
+        *SINCE + Duration::from_millis(self.last_ms.load(Ordering::SeqCst))
+    }
+
+    /// Drops a wake-up left by calls that the read about to be decided on already covers.
+    async fn clear(&self) {
+        tokio::select! {
+            biased;
+            () = self.wake.notified() => {}
+            () = std::future::ready(()) => {}
+        }
+    }
+}
+
+/// What `Used::last_ms` counts from.
+static SINCE: LazyLock<Instant> = LazyLock::new(Instant::now);
+
+/// Each MCP server's sandbox's `Used`, by sandbox.
+static USED: LazyLock<Mutex<HashMap<String, std::sync::Arc<Used>>>> = LazyLock::new(Default::default);
+
+fn used_signal(id: &str) -> std::sync::Arc<Used> {
     USED.lock_safe().entry(id.to_string()).or_default().clone()
 }
 
@@ -576,7 +611,7 @@ fn used_signal(id: &str) -> std::sync::Arc<tokio::sync::Notify> {
 /// gateway logged since it last looked, and takes a sample when one is due. One that isn't
 /// recording yet reads as soon as it starts.
 pub fn used(id: &str) {
-    used_signal(id).notify_one();
+    used_signal(id).mark();
 }
 
 /// The way to the engine's API an MCP server's reads take: one where a connection starts no
@@ -704,27 +739,74 @@ impl Reader {
     }
 }
 
+/// How an MCP server's recorder paces its reads of the gateway's log.
+#[derive(Clone, Copy, Debug)]
+struct Pace {
+    /// After a call, how long it waits to read, so a burst's calls are read together.
+    settle: Duration,
+    /// The least time from one read to the next while calls keep coming.
+    every: Duration,
+}
+
+const PACE: Pace = Pace { settle: USED_SETTLE, every: READ_EVERY };
+
+/// When an MCP server's recorder reads next: `settle` after the server's last call, at most every
+/// `every` while calls keep coming, and once after they stop.
+struct Paced {
+    pace: Pace,
+    /// When the last read began.
+    last: Option<Instant>,
+    /// A read is still owed to a call made too close to the last read, or after it began.
+    owed: bool,
+}
+
+impl Paced {
+    fn new(pace: Pace) -> Self {
+        Paced { pace, last: None, owed: false }
+    }
+
+    /// Waits until the next read is due: after a call, or at once when the recording stops.
+    async fn next(&mut self, used: &Used, token: &CancellationToken) {
+        let stopping = if self.owed {
+            token.is_cancelled()
+        } else {
+            tokio::select! {
+                _ = token.cancelled() => true,
+                _ = used.wake.notified() => false,
+            }
+        };
+        if !stopping {
+            let call = used.last();
+            let due = (call + self.pace.settle).max(self.last.map_or(call, |at| at + self.pace.every));
+            tokio::select! {
+                _ = token.cancelled() => {}
+                _ = tokio::time::sleep_until(due.into()) => {}
+            }
+        }
+        self.last = Some(Instant::now());
+    }
+
+    /// After a read: calls made `settle` before it began are in it, and a later one is owed another.
+    async fn read(&mut self, used: &Used) {
+        used.clear().await;
+        self.owed = self.last.is_some_and(|began| used.last() + self.pace.settle > began);
+    }
+}
+
 /// An MCP server's sandbox, recorded without a follower: the gateway sees each call and tells the
-/// recorder (`used`), which reads what the egress gateway logged a moment later, once for a burst
-/// of calls, and samples at most every 2 minutes. When the server stops, it reads once more. An
-/// idle server costs nothing, where a follower and samples would cost a connection or a process
-/// each, the whole time it runs.
+/// recorder (`used`), which reads what the egress gateway logged a moment later: once for a burst
+/// of calls, at most every 10 seconds while they keep coming and once after they stop. It samples
+/// at most every 2 minutes. When the server stops, it reads once more. An idle server costs
+/// nothing, where a follower and samples would cost a connection or a process each, the whole time
+/// it runs.
 async fn record_when_used(backend: Backend, s: Sandbox, since_ms: u64, way: Option<api::Way>, tx: UnboundedSender<Heard>, token: CancellationToken) {
-    let signal = used_signal(&s.id);
+    let used = used_signal(&s.id);
     let mut reader = Reader::new(way);
     let mut since = since_ms;
     let mut sampled: Option<Instant> = None;
+    let mut paced = Paced::new(PACE);
     loop {
-        let last = tokio::select! {
-            _ = token.cancelled() => true,
-            _ = signal.notified() => false,
-        };
-        if !last {
-            tokio::select! {
-                _ = token.cancelled() => {}
-                _ = tokio::time::sleep(USED_SETTLE) => {}
-            }
-        }
+        paced.next(&used, &token).await;
         if matches!(s.network, Network::Allow { .. }) {
             since = reader.read_gateway(&backend, &s, since, &tx).await;
         }
@@ -735,6 +817,7 @@ async fn record_when_used(backend: Backend, s: Sandbox, since_ms: u64, way: Opti
             sampled = Some(Instant::now());
             reader.sample(&backend, &s, &tx).await;
         }
+        paced.read(&used).await;
     }
 }
 
@@ -1276,5 +1359,50 @@ mod tests {
         assert_eq!(heard.iter().filter(|h| matches!(h, Heard::Access(_))).count(), 1, "and hears each request once");
         forget(&s.id);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// E9: an agent calling tools without a break has the gateway's log read at most every `every`
+    /// and once after the calls stop, rather than a moment after each call. The reads here only
+    /// note when they began, so the schedule is what's measured, not how long a read took.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_burst_of_calls_reads_the_gateways_log_at_most_every_ten_seconds() {
+        // The app's pace, 30 times faster: a read 50 ms after a call, and at most one in 300 ms.
+        let pace = Pace { settle: Duration::from_millis(50), every: Duration::from_millis(300) };
+        let used = std::sync::Arc::new(Used::default());
+        let token = CancellationToken::new();
+        let began = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let recorder = {
+            let (used, token, began) = (used.clone(), token.clone(), began.clone());
+            tokio::spawn(async move {
+                let mut paced = Paced::new(pace);
+                loop {
+                    paced.next(&used, &token).await;
+                    if token.is_cancelled() {
+                        return;
+                    }
+                    began.lock_safe().extend(paced.last);
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    paced.read(&used).await;
+                }
+            })
+        };
+
+        // A call every 20 ms for 1.5 seconds: 75 calls.
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_millis(1_500) {
+            used.mark();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let last_call = used.last();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        token.cancel();
+        recorder.await.unwrap();
+
+        let reads = began.lock_safe().clone();
+        let gaps: Vec<Duration> = reads.windows(2).map(|w| w[1] - w[0]).collect();
+        assert!(gaps.iter().all(|gap| *gap >= pace.every), "at most one read in each 300 ms: {gaps:?}");
+        assert!((2..=7).contains(&reads.len()), "{} reads for 75 calls over 1.5 s", reads.len());
+        let after = reads.iter().filter(|at| **at >= last_call + pace.settle).count();
+        assert_eq!(after, 1, "one read after the calls stop, with time for the last call's requests to be logged: {gaps:?}");
     }
 }
