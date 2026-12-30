@@ -8,6 +8,7 @@ import type { Checkout, Stack } from "./stacks";
 
 export type EngineKind = "wslc" | "docker" | "podman" | "apple" | "windows";
 
+// i18n-ignore: each engine's product name, the same in every language
 export const engineNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers", windows: "Windows Containers" };
 
 /** The engine's own CLI, for hints like `"docker run`". Apple's containers answer the docker CLI through Quayside, and Windows containers are Docker's Windows engine. */

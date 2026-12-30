@@ -2,12 +2,17 @@ import type { EngineKind, IsolationKind } from "./api";
 import { t } from "./i18n";
 
 export const isolationLabels: Record<IsolationKind, string> = {
+  // i18n-ignore-start: products' names, the same in every language
   gvisor: "gVisor",
   kata: "Kata Containers",
   krun: "libkrun microVM",
-  appleVm: "Apple container VM",
+  // i18n-ignore-end
+  // Words around a name: read in the language shown now.
+  get appleVm() {
+    return t("isolation.appleVm", "Apple container VM");
+  },
+  // i18n-ignore: a product's name
   microVm: "OpenVMM microVM",
-  // Words, not a product's name: read in the language shown now.
   get plain() {
     return t("isolation.plain", "Shared kernel");
   },
@@ -30,9 +35,12 @@ export function isolationOfRuntime(name: string | null | undefined): IsolationKi
 
 /** Whose kernel a container runs on, from its runtime, as container details say it. */
 export function kernelText(engine: EngineKind, runtime: string | null): string {
-  if (engine === "apple") return "Its own VM's (every Apple container has one)";
+  if (engine === "apple") return t("isolation.kernel.apple", "Its own VM's (every Apple container has one)");
   const kind = isolationOfRuntime(runtime);
-  return kind ? `Its own, through ${runtimeLabel(kind, runtime)}` : `Shared with ${engine === "wslc" ? "the WSL VM" : "the engine"}${runtime ? ` (${runtime})` : ""}`;
+  if (kind) return t("isolation.kernel.own", "Its own, through {{runtime}}", { runtime: runtimeLabel(kind, runtime) });
+  return runtime
+    ? t("isolation.kernel.sharedRuntime", { wslc: "Shared with the WSL VM ({{runtime}})", other: "Shared with the engine ({{runtime}})" }, { select: engine, runtime })
+    : t("isolation.kernel.shared", { wslc: "Shared with the WSL VM", other: "Shared with the engine" }, { select: engine });
 }
 
 /** The isolation dropdown in the Run dialog sends this name; keep it when recreating only if it isolates. */
