@@ -12,8 +12,8 @@
   - otherwise, packs it into <Output>\Quayside_<version>_<arch>.msix with MakeAppx from the
     Windows SDK. The Store signs what it accepts, so the package isn't signed here.
 
-  The Store gives -Name, -Publisher and -PublisherDisplayName when the name is reserved in Partner
-  Center (Product identity). The defaults are local stand-ins.
+  -Name, -Publisher and -PublisherDisplayName default to the Store's identity for Quayside
+  (Partner Center > Quayside > Product identity), which the Store checks on upload.
 
 .EXAMPLE
   pnpm tauri build --no-bundle
@@ -26,8 +26,8 @@ param(
     [string]$Relay,
     [ValidateSet('x64', 'arm64')][string]$Arch = 'x64',
     [string]$Version,
-    [string]$Name = 'IEvangelist.Quayside.Local',
-    [string]$Publisher = 'CN=Quayside Local',
+    [string]$Name = 'DavidPine.Quayside',
+    [string]$Publisher = 'CN=D978F92C-A5CA-45B8-8FC2-B8AB05824218',
     [string]$PublisherDisplayName = 'David Pine',
     [string]$Output = 'target/msix',
     [switch]$Register

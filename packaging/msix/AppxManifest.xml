@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Quayside's MSIX package, for the Microsoft Store. scripts/msix.ps1 fills in the {{...}} values.
-  The Store gives the identity (Name, Publisher, PublisherDisplayName) when the name is reserved in
-  Partner Center; until then the script uses local stand-ins that only a developer-mode PC accepts.
+  Quayside's MSIX package, for the Microsoft Store. scripts/msix.ps1 fills in the {{...}} values,
+  with the identity from Partner Center (Quayside > Product identity) by default.
 
   Writes to AppData and HKCU aren't virtualized, so the data folder, the PATH and the registry are
   the same ones the NSIS and MSI installs use, and other programs (terminals, agents) see them.

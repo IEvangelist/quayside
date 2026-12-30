@@ -447,7 +447,7 @@ Submitting every Stable release is optional, since installed copies update thems
 
 ## Microsoft Store
 
-Quayside isn't in the Microsoft Store yet. The package is ready to try locally; the Partner Center listing and a release job aren't set up.
+Quayside isn't in the Microsoft Store yet. The name is reserved in Partner Center as `DavidPine.Quayside` (Store ID `9NGZ6NBPP5SG`, <https://apps.microsoft.com/detail/9NGZ6NBPP5SG>, under David Pine's individual developer account). No package has been submitted, and no release job builds one.
 
 The Store copy is an MSIX package, built from the same `quayside.exe` as the installers by [`scripts/msix.ps1`](../scripts/msix.ps1) with [`packaging/msix/AppxManifest.xml`](../packaging/msix/AppxManifest.xml). The Store signs the package when it accepts it, so it needs no SignPath certificate, and the Store installs its updates. Differences from an installer's copy, all in [`src-tauri/src/msix.rs`](../src-tauri/src/msix.rs) and the manifest:
 
@@ -470,14 +470,13 @@ pnpm tauri build --no-bundle
 pwsh -File scripts\msix.ps1 -Exe src-tauri\target\release\quayside.exe -Register
 ```
 
-Quit any other Quayside first, or single-instance hands every launch to it. Start the package from Start, as Quayside. `Get-AppxPackage IEvangelist.Quayside.Local | Remove-AppxPackage` removes it. Without `-Register`, the script packs `target\msix\Quayside_<version>_<arch>.msix` with MakeAppx from the Windows SDK. Pass `-Relay` with the WSL relay to include Docker in WSL distros.
+Quit any other Quayside first, or single-instance hands every launch to it. Start the package from Start, as Quayside. `Get-AppxPackage DavidPine.Quayside | Remove-AppxPackage` removes it. Without `-Register`, the script packs `target\msix\Quayside_<version>_<arch>.msix` with MakeAppx from the Windows SDK. Pass `-Relay` with the WSL relay to include Docker in WSL distros. The identity defaults to the one Partner Center gives Quayside (**Product management** > **Product identity**), which the Store checks on upload.
 
 ### Still to do
 
-1. Reserve the name in [Partner Center](https://partner.microsoft.com/dashboard/apps-and-games/overview) (an individual developer account is free) and pass its Product identity values to the script as `-Name`, `-Publisher` and `-PublisherDisplayName`.
-2. Build an x64 and an ARM64 package in `release.yml` and upload both as an `.msixupload`, by hand at first, then with the Store's submission API.
-3. Check the elevated actions (WSL doctor, usbipd) and the WSL relay's bridge, which starts `quayside.exe` by its path from inside a distro, in a Store install.
-4. Add the Store to [Install](../website/content/docs/install.md) and the README once the listing is live.
+1. Build an x64 and an ARM64 package in `release.yml` and upload both as an `.msixupload`, by hand at first, then with the Store's submission API.
+2. Check the elevated actions (WSL doctor, usbipd) and the WSL relay's bridge, which starts `quayside.exe` by its path from inside a distro, in a Store install.
+3. Add the Store to [Install](../website/content/docs/install.md) and the README once the listing is live.
 
 ## Testing an update locally
 
