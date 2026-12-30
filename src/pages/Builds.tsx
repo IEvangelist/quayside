@@ -56,7 +56,7 @@ import { buildFailureRequest } from "../lib/ai";
 import { DockerfileCode, FindingsList, useDockerfileCheck } from "../components/DockerfileChecks";
 import { findingCounts, forgetDockerfile, recentDockerfiles, workbenchHref, type RecentDockerfile } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
-import { bakeHref, bakeRuns, buildDuration, buildkitApi, folderOf, isBakeFile, rebakeRequest, sourceKey, useStartBake } from "../lib/buildkit";
+import { bakeHref, bakeRuns, baseName, buildDuration, buildkitApi, folderOf, isBakeFile, rebakeRequest, sourceKey, useStartBake } from "../lib/buildkit";
 import { BakeFiles } from "../components/BakeFiles";
 import { BuildkitHistory } from "../components/BuildkitHistory";
 
@@ -600,7 +600,7 @@ function DockerfileView({ record }: { record: BuildRecord }) {
           <span className="toolbar-spacer" />
           <CopyButton value={file.data.text} label={t("builds.dockerfileView.copyDockerfile", "Copy the Dockerfile")} />
         </div>
-        <div className="build-dockerfile-body">
+        <div className="build-dockerfile-body" tabIndex={0} role="region" aria-label={baseName(file.data.path)}>
           <CodeView text={file.data.text.replace(/\r?\n$/, "")} lang="docker" mark={mark} />
         </div>
       </div>
@@ -646,7 +646,7 @@ function DockerfileView({ record }: { record: BuildRecord }) {
           </div>
         </>
       ) : (
-        <div className="build-dockerfile-body">
+        <div className="build-dockerfile-body" tabIndex={0} role="region" aria-label={baseName(file.data.path)}>
           <CodeView text={file.data.text.replace(/\r?\n$/, "")} lang="docker" mark={mark} />
         </div>
       )}

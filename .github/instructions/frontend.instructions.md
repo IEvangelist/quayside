@@ -9,7 +9,7 @@ The release gate is WCAG 2.2 AA on every route, at every supported window size, 
 ## Accessibility
 
 - Keyboard: every action works without a mouse. Tab order follows the visual order. Focus moves into a dialog, popover or dock when it opens and back to its trigger when it closes. Esc closes it.
-- Focus: every focusable element shows a ring using `--focus-ring`. In forced colors the ring is an outline, because shadows are dropped. Focus is never hidden under a sticky header, toast or dock (WCAG 2.4.11).
+- Focus: every focusable element shows a ring using `--focus-ring`. In forced colors the ring is an outline, because shadows are dropped. Focus is never hidden under a sticky header, toast or dock (WCAG 2.4.11), and no parent that clips its overflow cuts the ring off: draw it inside the control there, or give the clipping box the tab stop.
 - Semantics: use React Aria components and native elements before adding ARIA. Every control has an accessible name that contains its visible text (WCAG 2.5.3). Icon-only buttons have a label and a tooltip.
 - Tooltips: a plain-text hint is a `title` attribute; `TooltipLayer` (`src/components/Tooltips.tsx`, mounted once in the app and the docs site) draws every one as Quayside's tooltip, so the browser's never shows. For markup, wrap the element in `<Tip content={…}>`. Don't build another tooltip.
 - Live regions: streaming content (logs, AI answers, traces) stays quiet and announces state changes through one polite status. Don't make a region that announces on every batch.

@@ -72,6 +72,10 @@ Before you take an update, the image's Updates tab lists the containers it recre
 - Settings opens faster. Each group builds only its own sections, the heading and the list on the left show before them, and new data in one section redraws only that section. Groups other than **Developer tools** no longer check Quayside's Kubernetes cluster every 30 seconds.
 - The list on the left of Settings keeps the group and section you're on in view as you scroll or follow a link, also with several groups expanded in the smallest window.
 - Windows containers, Resource saver, Linux machines, Local domains and Alert rules get their Settings sections once their feature is on in **Settings** > **Labs**. Until then the list leaves them out, and a link to one of them opens Labs at that feature's switch. Local domains still shows while it's off when a certificate authority it made is left to remove.
+- The sidebar's page links show their focus ring again. The box around each link cut off the ring drawn outside it, so a focused link showed only two dots at its corners, or nothing.
+- Deploy's commands, and the Dockerfile, Compose file, devcontainer.json and Containerize views, show a focus ring when you tab to them. The box that scrolls the code now takes focus, in place of the code inside it, whose ring that box cut off.
+- While you type in a terminal, shortcuts that use Ctrl or Alt go to the shell: Ctrl+K deletes to the end of the line instead of opening the command palette, Ctrl+B reaches tmux, and Ctrl+J or Ctrl+2 no longer leave the page and end the session. F6 moves focus out of the terminal, and the shortcuts work again.
+- Focus stays where you put it while something finishes loading. Tabbing to Cancel while a debug shell starts no longer sends your next Enter to the shell, and the same holds in Dive and Dredge, the AI assistant, Explore's search box and Diagnostics' call log.
 
 ## [0.13.0] - 2026-12-30
 

@@ -7,6 +7,7 @@ import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { api, type ExplorerKind, type ExploreTarget } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
+import { focusIsStill } from "../lib/focus";
 import { useT } from "../lib/i18n";
 import { ProgressBar } from "./LayerBrowser";
 import { terminalType, themeFrom } from "./Terminal";
@@ -58,6 +59,8 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
     const jobId = crypto.randomUUID();
     job.current = jobId;
     let disposed = false;
+    // The dialog has focus by now; once the tool opens, focus moves into it unless the person has moved it meanwhile.
+    const askedFrom = document.activeElement;
     api
       .explorerOpen(engine, explorer, target, jobId, sessionId, xterm.cols, xterm.rows, (event) => {
         if (disposed) return;
@@ -88,7 +91,7 @@ export default function ExplorerTerminal({ explorer, target, onClose }: { explor
         setState((s) => (s.kind === "preparing" ? { kind: "starting" } : s));
         f.fit();
         void api.terminalResize(sessionId, xterm.cols, xterm.rows).catch(() => undefined);
-        xterm.focus();
+        if (focusIsStill({ from: askedFrom, within: [el] })) xterm.focus();
       })
       .catch((e: { message: string; code?: string }) => {
         job.current = null;

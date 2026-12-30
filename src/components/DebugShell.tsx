@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogTrigger, Heading, Popover, Radio, RadioGroup } from "react-aria-components";
 import { engineNames, type EngineKind } from "../lib/api";
 import { debugApi, initialWay, STRATEGY_NAMES, TOOLBOXES, toolsOf, worksOnText, type DebugRequest, type DebugSession, type DebugStrategy, type DebugToolbox, type DebugWay } from "../lib/debugShell";
+import { focusIsStill } from "../lib/focus";
 import { formatBytes } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
 import { Banner, Button, Segmented, SkeletonRows } from "./ui";
@@ -56,11 +57,23 @@ export function DebugChooser({
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef(false);
+  /** Set while the panel shows and waits for the container's options: what had focus then. */
+  const waited = useRef<{ from: Element | null } | null>(null);
   // The panel replaces the terminal that had focus: it scrolls into view whole, and focus moves to
-  // the way that's chosen, or to the heading when no way works here.
+  // the way that's chosen, or to the heading when no way works here. After a wait for the options,
+  // someone who has moved focus meanwhile keeps their place.
   useEffect(() => {
-    if (!isVisible || focused.current || options.isPending) return;
+    if (focused.current) return;
+    if (!isVisible) {
+      waited.current = null;
+      return;
+    }
+    if (options.isPending) {
+      waited.current = { from: document.activeElement };
+      return;
+    }
     focused.current = true;
+    if (waited.current && !focusIsStill({ from: waited.current.from, within: [panel.current] })) return;
     const chosen = panel.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked');
     panel.current?.scrollIntoView?.({ block: "nearest" });
     (chosen ?? heading.current)?.focus({ preventScroll: true });

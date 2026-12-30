@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handlers, type Handler } from "../../demo/fixtures/handlers";
@@ -126,6 +126,23 @@ describe("the debug shell chooser", () => {
     expect(await screen.findByText("Couldn't check this container")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Try Again" }));
     expect(await screen.findByRole("radio", { name: /^Toolbox/ })).toBeTruthy();
+  });
+
+  it("leaves focus where the person moved it while the container was checked", async () => {
+    let reply: (value: DebugOptions) => void = () => {};
+    answer("container_debug_options", () => new Promise<DebugOptions>((resolve) => (reply = resolve)));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <button>Logs</button>
+        <DebugChooser engine="docker" containerId="f00dfeed" containerName="rates-api" noShell isVisible initial={null} onOpen={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const logs = screen.getByRole("button", { name: "Logs" });
+    act(() => logs.focus());
+    await act(async () => reply(options()));
+    expect(await screen.findByRole("radio", { name: /^Toolbox/ })).toBeTruthy();
+    expect(document.activeElement).toBe(logs);
   });
 });
 

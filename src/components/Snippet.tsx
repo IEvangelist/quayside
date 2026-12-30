@@ -27,10 +27,10 @@ export function Snippet({ text, label, lang, ariaLabel }: { text: string; label:
   return (
     <div className="net-snippet" data-copy-scope="">
       {html.data ? (
-        // Shiki escapes the code; the markup is its own spans.
-        <div className="net-snippet-code mono" translate="no" aria-label={ariaLabel} dangerouslySetInnerHTML={{ __html: html.data }} />
+        // Shiki escapes the code; the markup is its own spans. The scroller takes focus, so keys scroll a long line.
+        <div className="net-snippet-code mono" translate="no" tabIndex={0} aria-label={ariaLabel} dangerouslySetInnerHTML={{ __html: html.data }} />
       ) : (
-        <pre className="net-snippet-code mono" translate="no" aria-label={ariaLabel}>
+        <pre className="net-snippet-code mono" translate="no" tabIndex={0} aria-label={ariaLabel}>
           {text}
         </pre>
       )}

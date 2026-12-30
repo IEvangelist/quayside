@@ -7,6 +7,7 @@ import { api, type ContainerState, type TerminalEvent } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { debugApi, NO_SHELL, type DebugRequest, type DebugSession } from "../lib/debugShell";
 import { useActiveKind } from "../lib/engine";
+import { focusIsStill } from "../lib/focus";
 import { T, useT } from "../lib/i18n";
 import { shortcutText } from "../lib/platform";
 import { useReducedMotion } from "../lib/preferences";
@@ -92,6 +93,8 @@ export function ContainerTerminal({
   const sessionId = useRef<string | null>(null);
   /** The job getting a debug shell ready, until it's open, so Disconnect can stop it. */
   const preparing = useRef<string | null>(null);
+  /** What had focus when the person last asked for the shell (connecting, or showing the tab): a session that opens later takes focus only from there. */
+  const askedFrom = useRef<Element | null>(null);
   const [session, setSession] = useState<SessionState>({ kind: "idle" });
   const [attempt, setAttempt] = useState(0);
   // Debug shells reach containers on the active engine; a pod's terminal (`open`) has no debug shell.
@@ -196,6 +199,7 @@ export function ContainerTerminal({
     const jobId = `debug-${id}`;
     let disposed = false;
     sessionId.current = id;
+    askedFrom.current = document.activeElement;
     setSession({ kind: "connecting" });
     setPreparation(null);
     setDebugInfo(null);
@@ -234,7 +238,7 @@ export function ContainerTerminal({
         // Size changes during startup arrive before the session exists, so sync once it does.
         fit.current?.fit();
         void api.terminalResize(id, t.cols, t.rows).catch(() => undefined);
-        if (isVisible) t.focus();
+        if (isVisible && focusIsStill({ from: askedFrom.current, within: [host.current] })) t.focus();
       })
       .catch((e: { message: string; code?: string }) => {
         if (preparing.current === jobId) preparing.current = null;
@@ -256,8 +260,14 @@ export function ContainerTerminal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldConnect, engine, containerId, attempt, debugKey]);
 
+  // Showing the tab with a session open puts focus in the shell. A session that opens while the tab
+  // shows takes it only if nobody has moved focus since asking for it.
+  const shown = useRef(isVisible);
   useEffect(() => {
-    if (isVisible && session.kind === "open") term.current?.focus();
+    const picked = isVisible && !shown.current;
+    shown.current = isVisible;
+    if (picked) askedFrom.current = document.activeElement;
+    if (isVisible && session.kind === "open" && (picked || focusIsStill({ from: askedFrom.current, within: [host.current] }))) term.current?.focus();
   }, [isVisible, session.kind]);
 
   const reconnect = useCallback(() => setAttempt((n) => n + 1), []);

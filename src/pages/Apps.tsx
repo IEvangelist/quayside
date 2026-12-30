@@ -52,7 +52,7 @@ import { useWatchStatus, WatchPanel, WatchToggle } from "../components/Watch";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows, StopIcon } from "../components/ui";
 import { RefreshButton } from "../components/RefreshButton";
 import { api, type AppAction, type AppContainer, type AppModel, type ComposeProject, type Preflight } from "../lib/api";
-import { allRunning, appContainers, appLamp, appSubject, ROLE_LABEL, roleNote, runningOn, serviceLamp } from "../lib/apps";
+import { allRunning, appContainers, appLamp, appSubject, baseName, ROLE_LABEL, roleNote, runningOn, serviceLamp } from "../lib/apps";
 import { useActivity, useJobs } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -1369,7 +1369,7 @@ export function AppDetailPage() {
                   {t("apps.detail.showFolder", "Show in Folder")}
                 </Button>
               </div>
-              <div className="build-dockerfile-body">
+              <div className="build-dockerfile-body" tabIndex={0} role="region" aria-label={baseName(p.file)}>
                 <CodeView text={p.source.replace(/\r?\n$/, "")} lang="yaml" />
               </div>
             </div>

@@ -38,7 +38,7 @@ import { ContainerTerminal } from "../components/Terminal";
 import { Banner, Button, ButtonGroup, DialogBody, EmptyState, IconButton, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { engineNames, type AppContainer } from "../lib/api";
-import { appContainers } from "../lib/apps";
+import { appContainers, baseName } from "../lib/apps";
 import {
   busyLamp,
   devcontainersApi,
@@ -706,7 +706,7 @@ function ConfigFile({ dev }: { dev: DevContainerApp }) {
       ) : text.data == null ? (
         <SkeletonRows rows={6} label={t("devContainer.configFile.loadingDevcontainerJson", "Loading devcontainer.json")} />
       ) : (
-        <div className="build-dockerfile-body">
+        <div className="build-dockerfile-body" tabIndex={0} role="region" aria-label={baseName(info.configFile)}>
           <CodeView text={text.data.replace(/\r\n/g, "\n").replace(/\n$/, "")} lang="jsonc" mark={info.problem?.line ?? null} />
         </div>
       )}

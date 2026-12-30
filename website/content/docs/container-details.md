@@ -169,7 +169,7 @@ The Terminal tab opens a shell inside the container. It runs in a pseudo-console
 
 ::shot container-terminal | A shell in the api container
 
-Copy with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>C</kbd> and paste with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>V</kbd>. <kbd>F6</kbd> moves focus out of the terminal and back to the rest of the page. The cursor blinks unless **Motion** is **Reduce** in [Settings](/docs/settings#appearance) > Appearance or your OS asks for reduced motion, and an open terminal follows a change to either at once.
+Copy with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>C</kbd> and paste with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>V</kbd>. Quayside's shortcuts that use <kbd>Ctrl</kbd> or <kbd>Alt</kbd> go to the shell while you type in it, so <kbd>Ctrl</kbd> <kbd>K</kbd> deletes to the end of the line rather than opening the command palette. <kbd>F6</kbd> moves focus out of the terminal and back to the rest of the page, where they work again. The cursor blinks unless **Motion** is **Reduce** in [Settings](/docs/settings#appearance) > Appearance or your OS asks for reduced motion, and an open terminal follows a change to either at once.
 
 ::engines Interactive exec terminal
 

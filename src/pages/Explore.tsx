@@ -17,6 +17,7 @@ import { ActionMenu, Banner, Button, EmptyState, FormDialog, IconButton, SearchF
 import { api, type EngineErrorPayload, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useActiveKindOrNull } from "../lib/engine";
+import { focusIfStill } from "../lib/focus";
 import { formatBytes, formatCompact as compact, formatDate } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { registryRefusal, useAllowlist, useRefusal, type Refusal } from "../lib/org";
@@ -262,8 +263,12 @@ export function ExplorePage() {
   const notOwner = registry === "ghcr" && !!settled && !owner;
   const ghcr = useQuery({ queryKey: ["explore", "ghcr", owner], queryFn: () => api.ghcrBrowse(owner!), enabled: registry === "ghcr" && !!owner, staleTime: 60_000, retry: false });
   // The app moves focus to the page after navigating; on a search page, the search box should have it.
+  // Someone who has moved focus meanwhile, to another registry's tab say, keeps their place.
   useEffect(() => {
-    const timer = window.setTimeout(() => document.querySelector<HTMLInputElement>(".explore-search input")?.focus(), 60);
+    const timer = window.setTimeout(() => {
+      const field = document.querySelector<HTMLInputElement>(".explore-search input");
+      focusIfStill(field, { within: [field] });
+    }, 60);
     return () => window.clearTimeout(timer);
   }, [registry]);
   const results: SearchHit[] = registry === "ghcr" ? (ghcr.data?.packages ?? []) : (search.data ?? []);

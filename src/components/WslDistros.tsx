@@ -7,6 +7,7 @@ import { useNavigate } from "react-router";
 import { useActivity } from "../lib/activity";
 import { api, toEngineError } from "../lib/api";
 import { DOCS_URL } from "../lib/docs";
+import { focusIfStill } from "../lib/focus";
 import { T, useT, type Translate } from "../lib/i18n";
 import {
   DEFAULT_OPTIONS,
@@ -240,10 +241,8 @@ function Timeline({ report, running, onCancel, onClose, onUpdate }: { report: Ws
   // each into view; unless the person has moved on to something else meanwhile.
   useEffect(() => {
     const el = root.current;
-    const active = document.activeElement;
-    if (!el || (active && active !== document.body && !el.parentElement?.contains(active))) return;
     const target = running ? ".wsl-run-cancel" : done ? ".wsl-run-close" : null;
-    if (target) el.querySelector<HTMLElement>(target)?.focus();
+    if (el && target) focusIfStill(el.querySelector<HTMLElement>(target), { within: [el.parentElement] });
   }, [running, done]);
   return (
     <div className="trace-result wsl-timeline" ref={root}>

@@ -9,6 +9,7 @@ import { aiApi, visibleAnswer, type AgentStep, type AssistAnswer, type AssistEve
 import type { Refinement } from "../../lib/containerize";
 import { recordExplanation } from "../../lib/aiHistory";
 import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sentSummary, splitOffer, transcript, usageLine, type Approval, type TimelineItem, type Turn } from "../../lib/assistSession";
+import { focusIfStill } from "../../lib/focus";
 import { T, useT } from "../../lib/i18n";
 import { useUi } from "../../lib/ui";
 import { HostAccess } from "../McpConfirmDialog";
@@ -387,6 +388,8 @@ export function AssistPanel({
   const frame = useRef(0);
   const sendRef = useRef<HTMLDivElement>(null);
   const turnsRef = useRef<HTMLDivElement>(null);
+  /** What had focus when the request was asked for: its preview takes focus only from there. */
+  const askedFrom = useRef<Element | null>(null);
   const recorded = useRef(0);
   const [owner] = useState(() => answerOwner((c) => void aiApi.end(c).catch(() => undefined)));
   const { notify } = useActivity();
@@ -465,6 +468,7 @@ export function AssistPanel({
   const start = useCallback(() => {
     if (jobId.current) void api.cancelJob(jobId.current);
     jobId.current = null;
+    askedFrom.current = document.activeElement;
     owner.restart();
     endConversation();
     recorded.current = 0;
@@ -496,7 +500,7 @@ export function AssistPanel({
   }, []);
 
   useEffect(() => {
-    if (session.phase === "preview") sendRef.current?.querySelector<HTMLButtonElement>(".btn-primary")?.focus();
+    if (session.phase === "preview") focusIfStill(sendRef.current?.querySelector<HTMLButtonElement>(".btn-primary"), { from: askedFrom.current });
   }, [session.phase]);
 
   const turn = lastTurn(session);
@@ -541,11 +545,13 @@ export function AssistPanel({
 
   const decide = (approval: Approval, approve: boolean) => {
     if (!turn) return;
+    // The card goes once it's answered, so focus moves to the conversation, unless the person has moved it meanwhile.
+    const pressed = document.activeElement;
     dispatch({ type: "deciding", promptId: approval.prompt.id });
     aiApi
       .decide(turn.jobId, approval.prompt.id, approve)
       .catch(() => dispatch({ type: "event", event: { kind: "approvalClosed", promptId: approval.prompt.id } }))
-      .finally(() => turnsRef.current?.focus({ preventScroll: true }));
+      .finally(() => focusIfStill(turnsRef.current, { from: pressed }, { preventScroll: true }));
   };
 
   /** Asks a follow-up in this conversation; false when it can't be asked now (nothing open, or a turn is running). `sent` replaces what the model reads. */

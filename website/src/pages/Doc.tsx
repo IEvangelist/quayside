@@ -116,6 +116,11 @@ function ShortcutsDoc() {
           <strong>Single-key shortcuts</strong> in <Link to="/docs/settings#keyboard">Settings &gt; Keyboard</Link>, for speech input or keys pressed by accident. Then{" "}
           <Kbd keys={["Ctrl", "/"]} /> shows the shortcuts.
         </p>
+        <p>
+          While you type in a terminal, shortcuts that use Ctrl or Alt go to the shell: <Kbd keys={["Ctrl", "K"]} /> deletes to the end of the line there
+          instead of opening the command palette. <Kbd keys={["F6"]} /> moves focus out of the terminal, and the shortcuts work again. On macOS, shortcuts
+          with Command work in a terminal too.
+        </p>
         <ShortcutTable id="everywhere" title="Everywhere" items={shortcutList} />
         {groups.map((g) => (
           <ShortcutTable key={g.title} id={slug(g.title)} title={g.title} items={g.items} />
