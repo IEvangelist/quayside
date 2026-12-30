@@ -31,6 +31,7 @@ pub fn in_use(state: &AppState) -> EngineResult<(RemoteEngine, RemoteRef, Backen
     if forwards().engine().0.as_ref().map(|e| e.id.as_str()) != Some(place.id.as_str()) {
         forwards().set_engine(place.clone(), engine.forward_apps.clone());
     }
+    forwards().set_lister(super::lister_of(backend.clone()));
     Ok((engine, place, backend))
 }
 

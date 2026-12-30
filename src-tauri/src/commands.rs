@@ -264,11 +264,12 @@ pub async fn engine_install(
 #[crate::telemetry::command]
 pub async fn containers_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Container>> {
     let backend = state.backend_for(engine)?;
+    let forwards = crate::engine::remote::ports::forwards().mark();
     let list = backend.containers().await?;
     crate::timeline::saw(engine, &list);
     crate::energy::saw(&backend, &list);
     crate::domains::saw(engine, &list);
-    crate::engine::remote::ports::saw(&backend, &list);
+    crate::engine::remote::ports::saw(&backend, &list, forwards);
     Ok(list)
 }
 
