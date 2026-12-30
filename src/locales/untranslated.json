@@ -192,6 +192,7 @@
   "src/lib/assistSession.ts": 0,
   "src/lib/backgroundDiagnosis.ts": 0,
   "src/lib/buildkit.ts": 0,
+  "src/lib/callLog.ts": 0,
   "src/lib/cidr.ts": 0,
   "src/lib/cleanup.ts": 0,
   "src/lib/cleanupPlan.ts": 0,
