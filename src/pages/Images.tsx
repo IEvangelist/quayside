@@ -385,7 +385,10 @@ export function ImagesPage() {
           </EmptyState>
         ) : (
         <ListStates
-          noun="images"
+          what="images"
+          loading={t("images.list.loading", "Loading images")}
+          failed={(engine) => t("images.list.failed", { named: "Couldn't list images from {{engine}}", other: "Couldn't list images from the engine" }, { select: engine ? "named" : "other", engine: engine ?? "" })}
+          fact={list.query.trim() ? <T id="images.list.noResults.query" message="No images match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("images.list.noResults.filters", "No images match these filters.")}
           isPending={isPending}
           error={error}
           refetch={() => void refetch()}

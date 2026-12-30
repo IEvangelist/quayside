@@ -65,7 +65,7 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
           <SearchFilter label={t("shortcutsSheet.search.label", "Search shortcuts")} value={query} onChange={setQuery} placeholder={t("shortcutsSheet.search.placeholder", "Search shortcuts…")} />
           <div className="shortcuts-groups" tabIndex={0} role="region" aria-label={t("shortcutsSheet.groups", "Shortcuts")}>
             {groups.length === 0 ? (
-              <NoResults what="shortcuts" query={query} onClear={() => setQuery("")} clearLabel={t("shortcutsSheet.clearSearch", "Clear Search")} />
+              <NoResults what="shortcuts" fact={query.trim() ? <T id="shortcutsSheet.noResults.query" message="No shortcuts match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("shortcutsSheet.noResults.filters", "No shortcuts match these filters.")} query={query} onClear={() => setQuery("")} clearLabel={t("shortcutsSheet.clearSearch", "Clear Search")} />
             ) : (
               groups.map((g) => (
                 <section key={g.title} className="shortcuts-group" aria-labelledby={`kbd-${g.title}`}>

@@ -9,7 +9,7 @@ import { api, type ImagePackage, type SbomFormat } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatDateTime, formatRelative } from "../lib/format";
-import { useT } from "../lib/i18n";
+import { T, useT } from "../lib/i18n";
 import { countTypes, packageRows, packageType, type PackageRow } from "../lib/packages";
 import { useUi } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
@@ -289,7 +289,8 @@ export function ImagePackages({ reference, imageId }: { reference: string; image
           </div>
           {rows.length === 0 ? (
             <NoResults
-              what={t("imagePackages.noResults.what", "packages")}
+              what="packages"
+              fact={query.trim() ? <T id="imagePackages.noResults.query" message="No packages match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("imagePackages.noResults.filters", "No packages match these filters.")}
               query={query}
               onClear={() => {
                 setQuery("");

@@ -699,7 +699,13 @@ export function PortsPage() {
             </EmptyState>
           )
         ) : visible.length === 0 ? (
-          <NoResults what={t("ports.list.noResults", "ports")} query={list.query} onClear={list.clear} clearLabel={t("ports.list.clearFilters", "Clear Filters")} />
+          <NoResults
+            what="ports"
+            fact={list.query.trim() ? <T id="ports.list.noResults.query" message="No ports match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("ports.list.noResults.filters", "No ports match these filters.")}
+            query={list.query}
+            onClear={list.clear}
+            clearLabel={t("ports.list.clearFilters", "Clear Filters")}
+          />
         ) : (
           <TableFrame {...layout.containerProps}>
             <Table

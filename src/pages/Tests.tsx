@@ -377,7 +377,12 @@ export function TestsPage() {
           </Banner>
         ) : (
           <ListStates
-            noun={t("tests.page.list.noun", "test sessions")}
+            // i18n-ignore: the quip's seed, in English
+            what="test sessions"
+            loading={t("tests.page.list.loading", "Loading test sessions")}
+            // The banner above says when the sessions can't be read.
+            failed={null}
+            fact={list.query.trim() ? <T id="tests.page.list.noResults.query" message="No test sessions match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("tests.page.list.noResults.filters", "No test sessions match these filters.")}
             isPending={isPending}
             error={null}
             refetch={() => void refetch()}

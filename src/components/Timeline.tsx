@@ -369,7 +369,8 @@ function TimelineOn({ subject, label, file, live, diagnose }: TimelineProps) {
         ) : rows.length === 0 ? (
           <NoResults
             query={search}
-            what={t("timelinePanel.noResults.what", "entries")}
+            what="entries"
+            fact={search.trim() ? <T id="timelinePanel.noResults.query" message="No entries match “{{query}}”." values={{ query: <span className="no-results-query">{search.trim()}</span> }} /> : t("timelinePanel.noResults.filters", "No entries match these filters.")}
             onClear={() => {
               setSearch("");
               setFilter("all");

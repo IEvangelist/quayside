@@ -71,7 +71,7 @@ export function ContainerTerminal({
   /** The ask for a debug shell was seen, so it can be cleared. */
   onDebugSeen?: () => void;
   /** What the shell runs in, for the words while it isn't running: a Linux machine's is "machine". */
-  noun?: string;
+  noun?: "container" | "machine";
 }) {
   const t = useT();
   const engine = useActiveKind();
@@ -333,7 +333,7 @@ export function ContainerTerminal({
         {!running && (
           <div className="terminal-empty">
             <EmptyState
-              title={t("terminal.stopped.title", { container: "Start the container to open a shell", machine: "Start the machine to open a shell", other: "Start the {{noun}} to open a shell" }, { select: noun, noun })}
+              title={t("terminal.stopped.title", { machine: "Start the machine to open a shell", other: "Start the container to open a shell" }, { select: noun })}
               actions={
                 onStart && (
                   <Button variant="primary" icon={PlayIcon} onPress={onStart}>
@@ -342,7 +342,7 @@ export function ContainerTerminal({
                 )
               }
             >
-              {t("terminal.stopped.body", { container: "A shell runs inside the container itself, so it has to be running first.", machine: "A shell runs inside the machine itself, so it has to be running first.", other: "A shell runs inside the {{noun}} itself, so it has to be running first." }, { select: noun, noun })}
+              {t("terminal.stopped.body", { machine: "A shell runs inside the machine itself, so it has to be running first.", other: "A shell runs inside the container itself, so it has to be running first." }, { select: noun })}
             </EmptyState>
           </div>
         )}

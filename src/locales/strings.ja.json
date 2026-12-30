@@ -5501,8 +5501,7 @@
 				"resting": "休止中です。検索するには再開してください。",
 				"stopped": "{{why}} Quayside は検索のためにエンジンを開始しません。"
 			},
-			"summary": "{{containers}}、{{images}} ({{engines}})。",
-			"what": "コンテナーまたはイメージ"
+			"summary": "{{containers}}、{{images}} ({{engines}})。"
 		},
 		"switcher": {
 			"all": "すべてのエンジン"
@@ -9026,11 +9025,6 @@
 	},
 	"listStates": {
 		"clearFilters": "フィルターをクリア",
-		"error": {
-			"title": "{{engine}} から{{noun}}を一覧表示できませんでした",
-			"titleNoEngine": "エンジンから{{noun}}を一覧表示できませんでした"
-		},
-		"loading": "{{noun}}を読み込んでいます",
 		"retry": "再試行"
 	},
 	"localDomains": {
@@ -10067,8 +10061,7 @@
 					"terminal": "ターミナル"
 				},
 				"terminal": {
-					"cannot": "Quayside は {{name}} でターミナルを開けません",
-					"noun": "マシン"
+					"cannot": "Quayside は {{name}} でターミナルを開けません"
 				}
 			},
 			"filesFailed": "{{name}} のファイルを開けませんでした",
@@ -10098,8 +10091,7 @@
 				"filter": {
 					"clear": "フィルターをクリア",
 					"label": "マシンをフィルター",
-					"placeholder": "名前、Linux、ユーザーでフィルター…",
-					"what": "マシン"
+					"placeholder": "名前、Linux、ユーザーでフィルター…"
 				},
 				"finished": {
 					"open": "{{name}} を開く"
@@ -12477,7 +12469,6 @@
 					"start": "開始",
 					"stop": "停止"
 				},
-				"noun": "ポッド",
 				"row": {
 					"actions": "{{name}} の操作",
 					"more": "{{name}} のその他の操作",
@@ -12520,7 +12511,6 @@
 					"placeholder": "名前でフィルター…"
 				},
 				"new": "新しいシークレット…",
-				"noun": "シークレット",
 				"remove": {
 					"body": "Podman はその値を削除します。このシークレットを使用するコンテナーは、これがないと再び開始できない可能性があります。",
 					"confirm": "シークレットを削除",
@@ -12589,7 +12579,6 @@
 					"viewFile": "ユニット ファイルを表示…"
 				},
 				"new": "コンテナーから新しいユニットを作成…",
-				"noun": "ユニット",
 				"refresh": "最新の情報に更新",
 				"remove": {
 					"body": {
@@ -12835,8 +12824,7 @@
 				"title": "公開されたポートはありません"
 			},
 			"label": "公開されたポート",
-			"loading": "ポートを読み込んでいます",
-			"noResults": "ポート"
+			"loading": "ポートを読み込んでいます"
 		},
 		"localDomains": "ローカル ドメイン",
 		"menu": {
@@ -13666,7 +13654,6 @@
 				"copyName": "名前をコピー",
 				"remove": "削除…"
 			},
-			"nounPlural": "ネットワーク",
 			"prune": {
 				"body": "コンテナーが接続されていないカスタム ネットワークが削除されます。組み込みのネットワークは保持されます。",
 				"confirm": "未使用のネットワークを削除",
@@ -13759,7 +13746,6 @@
 				"delete": "削除…",
 				"takeSavePoint": "保存ポイントを作成…"
 			},
-			"nounPlural": "ボリューム",
 			"prune": {
 				"body": "どのコンテナーも使用していないボリュームが、すべてのデータとともに削除されます。この操作は元に戻せません。",
 				"confirm": "未使用のボリュームを削除",
@@ -14659,8 +14645,7 @@
 					"body": "イメージをプルまたはビルドしてから、ここで既知の脆弱性をスキャンしてください。",
 					"title": "スキャンするイメージがありません"
 				},
-				"label": "イメージとその脆弱性",
-				"noun": "イメージ"
+				"label": "イメージとその脆弱性"
 			},
 			"row": {
 				"actions": "{{image}} の操作",
@@ -16223,8 +16208,7 @@
 			},
 			"filter": {
 				"label": "テンプレートのフィルター",
-				"placeholder": "テンプレートをフィルター…",
-				"what": "テンプレート"
+				"placeholder": "テンプレートをフィルター…"
 			},
 			"flight": {
 				"cancelled": "キャンセル済み",
@@ -16555,7 +16539,6 @@
 				},
 				"label": "テスト セッション",
 				"lede": "Quayside の Docker API を経由した Testcontainers のすべての実行です。作成されたコンテナー、それぞれの準備にかかった時間、残されたものがあるかどうかを確認できます。",
-				"noun": "テスト セッション",
 				"row": {
 					"actions": "{{session}} の操作",
 					"containers": {

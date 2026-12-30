@@ -5501,8 +5501,7 @@
 				"resting": "Em repouso. Desperte-o para pesquisar nele.",
 				"stopped": "{{why}} O Quayside não inicia um mecanismo para pesquisar nele."
 			},
-			"summary": "{{containers}} e {{images}}, de {{engines}}.",
-			"what": "contêineres ou imagens"
+			"summary": "{{containers}} e {{images}}, de {{engines}}."
 		},
 		"switcher": {
 			"all": "Todos os mecanismos"
@@ -9026,11 +9025,6 @@
 	},
 	"listStates": {
 		"clearFilters": "Limpar filtros",
-		"error": {
-			"title": "Não foi possível listar {{noun}} do {{engine}}",
-			"titleNoEngine": "Não foi possível listar {{noun}} do mecanismo"
-		},
-		"loading": "Carregando {{noun}}",
 		"retry": "Tentar novamente"
 	},
 	"localDomains": {
@@ -10067,8 +10061,7 @@
 					"terminal": "Terminal"
 				},
 				"terminal": {
-					"cannot": "O Quayside não pode abrir um terminal em {{name}}",
-					"noun": "máquina"
+					"cannot": "O Quayside não pode abrir um terminal em {{name}}"
 				}
 			},
 			"filesFailed": "Não foi possível abrir os arquivos de {{name}}",
@@ -10098,8 +10091,7 @@
 				"filter": {
 					"clear": "Limpar filtro",
 					"label": "Filtrar máquinas",
-					"placeholder": "Filtrar por nome, Linux ou usuário…",
-					"what": "máquinas"
+					"placeholder": "Filtrar por nome, Linux ou usuário…"
 				},
 				"finished": {
 					"open": "Abrir {{name}}"
@@ -12477,7 +12469,6 @@
 					"start": "Iniciar",
 					"stop": "Parar"
 				},
-				"noun": "pods",
 				"row": {
 					"actions": "Ações de {{name}}",
 					"more": "Mais ações de {{name}}",
@@ -12520,7 +12511,6 @@
 					"placeholder": "Filtrar por nome…"
 				},
 				"new": "Novo segredo…",
-				"noun": "segredos",
 				"remove": {
 					"body": "O Podman exclui o valor dele. Os contêineres que o usam podem não iniciar de novo sem ele.",
 					"confirm": "Remover segredo",
@@ -12589,7 +12579,6 @@
 					"viewFile": "Ver arquivo de unidade…"
 				},
 				"new": "Nova unidade a partir de um contêiner…",
-				"noun": "unidades",
 				"refresh": "Atualizar",
 				"remove": {
 					"body": {
@@ -12835,8 +12824,7 @@
 				"title": "Nenhuma porta publicada"
 			},
 			"label": "Portas publicadas",
-			"loading": "Carregando portas",
-			"noResults": "portas"
+			"loading": "Carregando portas"
 		},
 		"localDomains": "Domínios locais",
 		"menu": {
@@ -13667,7 +13655,6 @@
 				"copyName": "Copiar nome",
 				"remove": "Remover…"
 			},
-			"nounPlural": "redes",
 			"prune": {
 				"body": "As redes personalizadas sem nenhum contêiner conectado serão removidas. As redes integradas serão mantidas.",
 				"confirm": "Remover redes não usadas",
@@ -13760,7 +13747,6 @@
 				"delete": "Excluir…",
 				"takeSavePoint": "Criar ponto de salvamento…"
 			},
-			"nounPlural": "volumes",
 			"prune": {
 				"body": "Os volumes que nenhum contêiner usa serão excluídos com todos os seus dados. Isso não pode ser desfeito.",
 				"confirm": "Excluir volumes não usados",
@@ -14660,8 +14646,7 @@
 					"body": "Efetue pull ou faça o build de uma imagem e depois verifique aqui se ela tem vulnerabilidades conhecidas.",
 					"title": "Nenhuma imagem para verificar"
 				},
-				"label": "Imagens e suas vulnerabilidades",
-				"noun": "imagens"
+				"label": "Imagens e suas vulnerabilidades"
 			},
 			"row": {
 				"actions": "Ações de {{image}}",
@@ -16224,8 +16209,7 @@
 			},
 			"filter": {
 				"label": "Filtrar modelos",
-				"placeholder": "Filtrar modelos…",
-				"what": "modelos"
+				"placeholder": "Filtrar modelos…"
 			},
 			"flight": {
 				"cancelled": "Cancelado",
@@ -16556,7 +16540,6 @@
 				},
 				"label": "Sessões de teste",
 				"lede": "Cada execução do Testcontainers pela API do Docker do Quayside: os contêineres que criou, quanto tempo cada um levou para ficar pronto e se algo ficou para trás.",
-				"noun": "sessões de teste",
 				"row": {
 					"actions": "Ações de {{session}}",
 					"containers": {
