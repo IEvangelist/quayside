@@ -32,6 +32,35 @@ const firstSection = (title) => ({
   },
 });
 
+/**
+ * The palette's list scrolls, but it isn't a tab stop: its search field moves through it by
+ * aria-activedescendant. End from the field reaches the last command and scrolls it into view.
+ */
+const endReachesLast = {
+  title: "End in the search field reaches the palette's last command and scrolls it into view",
+  run: async ({ page }) => {
+    await page.keyboard.press("End");
+    await page.waitForTimeout(300);
+    const at = await page.evaluate(() => {
+      const list = document.querySelector(".palette-list");
+      const items = [...list.querySelectorAll("[role=menuitem]")];
+      const id = document.activeElement?.getAttribute("aria-activedescendant");
+      const item = id ? document.getElementById(id) : null;
+      const box = list.getBoundingClientRect();
+      const row = item?.getBoundingClientRect();
+      return {
+        field: document.activeElement?.matches("input[type=search]") ? "search field" : (document.activeElement?.tagName ?? "nothing"),
+        last: !!item && item === items.at(-1),
+        scrolled: list.scrollTop > 0,
+        shown: !!row && row.top >= box.top - 1 && row.bottom <= box.bottom + 1,
+      };
+    });
+    if (at.field !== "search field") throw new Error(`Focus left the search field for ${at.field}.`);
+    if (!at.last) throw new Error("End didn't reach the palette's last command.");
+    if (!at.scrolled || !at.shown) throw new Error("The palette's last command isn't scrolled into view.");
+  },
+};
+
 /** Extra routes for e2e/a11y-demo.mjs. `--only everyday` runs them all. */
 export const a11y = [
   { id: "everyday-run-picker", route: CONTAINERS, steps: [{ wait: 600 }, { click: { role: "button", name: "Run…" } }, { wait: 600 }], probe: ".pull-picks" },
@@ -209,6 +238,7 @@ export const flows = [
       { expect: { role: "menuitem", name: /^Turn On/ }, count: 0 },
       { expect: { role: "menuitem", name: /^Launch / }, count: 0 },
       { shot: "empty" },
+      endReachesLast,
       { type: "prune", into: SEARCH },
       { expect: { role: "menuitem", name: "Remove Unused Images…" } },
       { shot: "prune" },

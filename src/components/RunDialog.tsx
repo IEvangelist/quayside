@@ -470,7 +470,7 @@ export function RunDialog({
               {pull && (
                 <p className="run-pull" role="status" data-state={pull}>
                   {pull === "pulling" ? (
-                    <LoaderCircle className="pull-spinner" size={14} aria-hidden="true" />
+                    <LoaderCircle className="run-pull-spinner" size={14} aria-hidden="true" />
                   ) : pull === "pulled" ? (
                     <Check size={14} aria-hidden="true" />
                   ) : (

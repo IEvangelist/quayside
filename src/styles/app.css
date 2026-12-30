@@ -23710,6 +23710,21 @@ button.flight-row-head[data-focus-visible] {
   margin-top: var(--s0);
 }
 
+.run-pull-spinner {
+  color: var(--accent);
+  animation: spin var(--loop-spin) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-pull-spinner {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .run-pull-spinner {
+  animation: none;
+}
+
 .run-pull[data-state="pulled"] > svg {
   color: var(--ok);
 }
