@@ -47,7 +47,7 @@ fn made_for(s: &Sandbox) {
 }
 
 async fn sh(b: &Backend, s: &Sandbox, script: &str) -> (bool, String) {
-    let (out, _) = exec(b, s, &["sh".into(), "-c".into(), script.into()], None, Duration::from_secs(60)).await.unwrap();
+    let (out, _) = exec(b, s, &["sh".into(), "-c".into(), script.into()], None, Duration::from_secs(60)).await.result.unwrap();
     (out.success, format!("{}{}", out.stdout, out.stderr).trim().to_string())
 }
 
