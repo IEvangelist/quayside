@@ -1,0 +1,38 @@
+# A cluster Quayside can't reach says why, and gets back
+
+Backlog id `kube-recovery`. See [README.md](README.md) for the definition of done every item meets.
+
+| | |
+|---|---|
+| Flag | None |
+| Depends on | None |
+| Touches | `src/pages/Kube.tsx`, `src/pages/KubeBrowser.tsx`, `src/components/KubeCluster.tsx`, `src-tauri/src/kube/cluster.rs` and `k3d.rs`, the cluster's CLI commands, demo fixtures for Kubernetes |
+
+Why: Quayside's cluster in a WSL distro (`quayside-k3s`) stops whenever WSL stops idle distros, and at every `wsl --shutdown` or restart. The Kubernetes page then shows kubectl's own words, "Unable to connect to the server: dial tcp 127.0.0.1:6443: connectex: No connection could be made because the target machine actively refused it", with nothing to do about it. A cluster in containers (k3d on Docker Engine or Podman) can also lose its network or volumes to a clean-up, and then it can't start at all.
+
+## Quayside's own cluster
+
+- When the current context is Quayside's cluster and kubectl can't reach it, the page reads `kube_cluster_status` and says what's wrong in place of its content:
+  - Stopped: "Quayside's cluster is stopped", with Start Cluster. The start's steps stream as setup's do, and the page loads when the API server answers.
+  - In containers, with its network gone: "Its network was removed, so it can't start", with Repair, which makes the network again as k3d made it (name and labels) and starts the cluster.
+  - In containers, with a container or volume gone: Reset Cluster, which makes it again, empty, after a confirmation that names what's lost.
+  - The WSL distro unregistered: Set Up Again.
+- Under Start Cluster, a checkbox "Start it when I open Kubernetes", off by default, kept with the Kubernetes settings. A persisted field gets a fixture under `fixtures/v0.12.1/` and a test that loads the shapes before and after.
+- The command palette gets Start Quayside's Cluster while it's stopped.
+- `quayside cluster start` repairs a missing network the same way, and `quayside cluster` says when the cluster can't start and why.
+
+## Other clusters
+
+- For a context Quayside didn't make, kubectl's error becomes what it means, with an action:
+  - connection refused: "Nothing answers at 127.0.0.1:6443. The cluster may be stopped, or this context points at an old address." with Try Again and Switch Context;
+  - a timeout, a certificate Quayside can't verify, an expired or refused credential, and a name that doesn't resolve each get their own sentence and action.
+- kubectl's own message stays under Details.
+
+## Checks and docs
+
+- Rust tests: the status of a cluster in containers with its network missing, and with a volume missing; Repair makes the network with k3d's labels; each kubectl error maps to its kind.
+- Live tests on Docker Engine and Podman (`live.yml`'s cluster input): stop the cluster, remove its network, Repair brings it back. Never stop, reset or remove the `quayside-k3s` distro on this PC: it's the maintainer's cluster. Its WSL path is covered by tests with a fake distro.
+- DOM tests for each state; a flow `e2e/flows/kube-recovery.mjs` over demo scenarios (a stopped WSL cluster, a cluster in containers without its network, another context refusing), in every audit mode.
+- Performance: the page asks for the cluster's status only when kubectl fails, and polls nothing new while it waits.
+- The Kubernetes docs page gets a section on a cluster that doesn't answer, with screenshots in light and dark.
+- One CHANGELOG entry under `## [Unreleased]`.

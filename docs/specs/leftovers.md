@@ -20,7 +20,9 @@ Why: on a developer's PC, the Networks page listed `quayside-containerize-live-w
 ## Where a network or volume came from
 
 - A network or volume Compose made shows its app under its name, the way `bridge` shows Built-in: "Network of the app shop" or "Volume of the app shop", the app's name linking to it. The engine's `com.docker.compose.project` label says which app; on an engine that doesn't keep labels, a name of the form `<app>_default` or `<app>_<volume>` matches an app Quayside knows.
-- When that app has no containers left, the row says so ("Its app has no containers"), and Remove Unused lists it.
+- The parts of Quayside's cluster in containers (k3d's network, volumes and containers) say "Part of Quayside's Kubernetes cluster", linking to the Kubernetes page.
+- When an app has no containers left, its row says so ("Its app has no containers"), and Remove Unused lists it.
+- Remove Unused leaves out the parts of Quayside's cluster, even while the cluster is stopped. Deleting one by hand warns in its confirmation: "Quayside's Kubernetes cluster uses this network. Without it, the cluster can't start." The Kubernetes page's Repair (`kube-recovery`) makes a removed network again.
 - An anonymous volume (a 64-character hex name) shows "Anonymous", with the container that made it while one exists. Its name shows as a short form with the whole name in a tooltip.
 - The detail pages show the same.
 - Tests: Rust tests for reading the app from labels and from names on each engine's shapes; DOM tests for the rows; a flow `e2e/flows/leftovers.mjs` over a demo scenario with an app's network, a leftover network whose app has no containers, and anonymous volumes, in every audit mode; live tests on WSL Containers, Docker and Podman showing the app comes back from each engine.
