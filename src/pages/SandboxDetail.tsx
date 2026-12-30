@@ -17,21 +17,22 @@ import { api, engineNames, type EngineErrorPayload, type Sandbox, type SandboxLi
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
-import { useT } from "../lib/i18n";
+import { T, t, useT } from "../lib/i18n";
 import { isMicrovm, machineSummary, MICROVM_DEFAULTS } from "../lib/microvm";
 import { applyStep, limitsProblem, limitsSummary, MICROVM_CPUS, microvmProblem, networkSummary, portProblem, runtimeLabel, sandboxApi, sandboxesKey, useEgressRequests, useSandboxes, type RunStep } from "../lib/sandboxes";
 import { useUi } from "../lib/ui";
 
 function statusLamp(s: Sandbox): LampSpec {
-  if (s.status === "otherEngine") return { tone: "idle", label: `On ${engineNames[s.engine]}`, icon: Unplug };
-  if (s.needsReview) return { tone: "warn", label: "Needs review", icon: CircleDashed };
-  if (s.status === "running") return { tone: "ok", label: "Running", icon: CircleCheck };
-  if (s.status === "stopped") return { tone: "idle", label: "Stopped", icon: CircleDashed };
-  return { tone: "idle", label: "Not started", icon: CircleDashed };
+  if (s.status === "otherEngine") return { tone: "idle", label: t("sandboxDetail.status.otherEngine", "On {{engine}}", { engine: engineNames[s.engine] }), icon: Unplug };
+  if (s.needsReview) return { tone: "warn", label: t("sandboxDetail.status.needsReview", "Needs review"), icon: CircleDashed };
+  if (s.status === "running") return { tone: "ok", label: t("sandboxDetail.status.running", "Running"), icon: CircleCheck };
+  if (s.status === "stopped") return { tone: "idle", label: t("sandboxDetail.status.stopped", "Stopped"), icon: CircleDashed };
+  return { tone: "idle", label: t("sandboxDetail.status.notStarted", "Not started"), icon: CircleDashed };
 }
 
 /** Its ports on 127.0.0.1: open, close and add one. */
 function PortsSection({ sandbox }: { sandbox: Sandbox }) {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const { notify } = useActivity();
@@ -47,11 +48,11 @@ function PortsSection({ sandbox }: { sandbox: Sandbox }) {
     setPending(true);
     try {
       update(await sandboxApi.expose(engine, sandbox.id, n, hostPort.trim() ? h : null));
-      notify({ tone: "ok", title: `Port ${n} of ${sandbox.name} answers at 127.0.0.1:${h}` }, "success");
+      notify({ tone: "ok", title: t("sandboxDetail.ports.opened", "Port {{port}} of {{name}} answers at 127.0.0.1:{{hostPort}}", { port: String(n), name: sandbox.name, hostPort: String(h) }) }, "success");
       setPort("");
       setHostPort("");
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't open port ${n}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxDetail.ports.openFailed", "Couldn't open port {{port}}", { port: String(n) }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setPending(false);
     }
@@ -60,53 +61,59 @@ function PortsSection({ sandbox }: { sandbox: Sandbox }) {
     try {
       update(await sandboxApi.unexpose(engine, sandbox.id, p));
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't close port ${p}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxDetail.ports.closeFailed", "Couldn't close port {{port}}", { port: String(p) }), description: (e as EngineErrorPayload).message }, "failure");
     }
   };
   if (sandbox.unsupported.ports) {
     return (
-      <Section title="Ports">
-        <Banner tone="info" icon={Plug} title="Ports aren't opened here">
+      <Section title={t("sandboxDetail.ports.title", "Ports")}>
+        <Banner tone="info" icon={Plug} title={t("sandboxDetail.ports.unsupported", "Ports aren't opened here")}>
           {sandbox.unsupported.ports}
         </Banner>
       </Section>
     );
   }
   return (
-    <Section title="Ports" count={sandbox.ports.length}>
+    <Section title={t("sandboxDetail.ports.title", "Ports")} count={sandbox.ports.length}>
       {sandbox.ports.length > 0 && (
-        <ul className="storage-rows" aria-label={`Ports of ${sandbox.name}`}>
+        <ul className="storage-rows" aria-label={t("sandboxDetail.ports.list", "Ports of {{name}}", { name: sandbox.name })}>
           {sandbox.ports.map((p) => (
             <li key={p.port} className="storage-row sandbox-port">
               <Endpoints ports={[{ hostIp: "127.0.0.1", hostPort: p.hostPort, containerPort: p.port, protocol: "tcp" }]} running={running && p.open} />
-              <Lamp spec={p.open ? { tone: "ok", label: "Open", icon: CircleCheck } : { tone: "idle", label: running ? "Closed" : "Opens when it starts", icon: CircleDashed }} />
-              <IconButton size="sm" icon={X} label={`Close port ${p.port}`} tooltip="Close port" onPress={() => void close(p.port)} />
+              <Lamp
+                spec={
+                  p.open
+                    ? { tone: "ok", label: t("sandboxDetail.ports.lamp.open", "Open"), icon: CircleCheck }
+                    : { tone: "idle", label: running ? t("sandboxDetail.ports.lamp.closed", "Closed") : t("sandboxDetail.ports.lamp.opensOnStart", "Opens when it starts"), icon: CircleDashed }
+                }
+              />
+              <IconButton size="sm" icon={X} label={t("sandboxDetail.ports.close", "Close port {{port}}", { port: String(p.port) })} tooltip={t("sandboxDetail.ports.closeTooltip", "Close port")} onPress={() => void close(p.port)} />
             </li>
           ))}
         </ul>
       )}
       <form
         className="sandbox-port-form"
-        aria-label="Open a port"
+        aria-label={t("sandboxDetail.ports.form", "Open a port")}
         onSubmit={(event) => {
           event.preventDefault();
           if (port.trim() && !problem) void open();
         }}
       >
         <TextField className="field" value={port} onChange={setPort} name="sandbox-port">
-          <Label className="field-label-sm">Port in the sandbox</Label>
+          <Label className="field-label-sm">{t("sandboxDetail.ports.port", "Port in the sandbox")}</Label>
           <Input className="input mono" inputMode="numeric" placeholder="5173" />
         </TextField>
         <TextField className="field" value={hostPort} onChange={setHostPort} name="sandbox-host-port">
-          <Label className="field-label-sm">At 127.0.0.1 on this computer</Label>
-          <Input className="input mono" inputMode="numeric" placeholder={port || "The same"} />
+          <Label className="field-label-sm">{t("sandboxDetail.ports.hostPort", "At 127.0.0.1 on this computer")}</Label>
+          <Input className="input mono" inputMode="numeric" placeholder={port || t("sandboxDetail.ports.hostPortSame", "The same")} />
         </TextField>
         <Button type="submit" icon={Plus} isPending={pending} isDisabled={!port.trim() || !!problem}>
-          Open Port
+          {t("sandboxDetail.ports.submit", "Open Port")}
         </Button>
       </form>
       {problem && <p className="field-error">{problem}</p>}
-      <p className="setting-hint">Only this computer reaches it, at 127.0.0.1. A server in the sandbox has to listen on 0.0.0.0, not 127.0.0.1, to be reached.</p>
+      <p className="setting-hint">{t("sandboxDetail.ports.hint", "Only this computer reaches it, at 127.0.0.1. A server in the sandbox has to listen on 0.0.0.0, not 127.0.0.1, to be reached.")}</p>
     </Section>
   );
 }
@@ -181,6 +188,7 @@ function MachineSection({ sandbox }: { sandbox: Sandbox }) {
 
 /** CPU, memory, swap and processes. */
 function LimitsSection({ sandbox }: { sandbox: Sandbox }) {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const { notify } = useActivity();
@@ -197,9 +205,9 @@ function LimitsSection({ sandbox }: { sandbox: Sandbox }) {
     try {
       const s = await sandboxApi.limits(engine, sandbox.id, limits);
       client.setQueryData<Sandbox[]>(sandboxesKey(engine), (list) => list?.map((x) => (x.id === s.id ? s : x)));
-      notify({ tone: "ok", title: `Changed ${sandbox.name}'s limits` }, "success");
+      notify({ tone: "ok", title: t("sandboxDetail.limits.changed", "Changed {{name}}'s limits", { name: sandbox.name }) }, "success");
     } catch (e) {
-      notify({ tone: "danger", title: "The limits didn't change", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxDetail.limits.unchanged", "The limits didn't change"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setPending(false);
     }
@@ -207,56 +215,64 @@ function LimitsSection({ sandbox }: { sandbox: Sandbox }) {
   const box = (label: string, value: string, set: (v: string) => void, hint: string, name: string) => (
     <TextField className="field" value={value} onChange={set} name={name}>
       <Label className="field-label-sm">{label}</Label>
-      <Input className="input mono" inputMode="decimal" placeholder="No limit" />
+      <Input className="input mono" inputMode="decimal" placeholder={t("sandboxDetail.limits.none", "No limit")} />
       <Text slot="description" className="field-description">
         {hint}
       </Text>
     </TextField>
   );
   return (
-    <Section title="Limits">
+    <Section title={t("sandboxDetail.limits.title", "Limits")}>
       <form
         className="sandbox-limits"
-        aria-label="Limits"
+        aria-label={t("sandboxDetail.limits.form", "Limits")}
         onSubmit={(event) => {
           event.preventDefault();
           if (!problem) void apply();
         }}
       >
-        {box("CPUs", cpus, setCpus, "Like 2 or 0.5", "sandbox-cpus")}
-        {box("Memory (MB)", memory, setMemory, "Like 4096", "sandbox-memory")}
-        {box("Swap (MB)", swap, setSwap, "On top of memory; 0 for none", "sandbox-swap")}
-        {box("Processes", pids, setPids, "The most at once", "sandbox-pids")}
+        {box(t("sandboxDetail.limits.cpus", "CPUs"), cpus, setCpus, t("sandboxDetail.limits.cpusHint", "Like 2 or 0.5"), "sandbox-cpus")}
+        {box(t("sandboxDetail.limits.memory", "Memory (MB)"), memory, setMemory, t("sandboxDetail.limits.memoryHint", "Like 4096"), "sandbox-memory")}
+        {box(t("sandboxDetail.limits.swap", "Swap (MB)"), swap, setSwap, t("sandboxDetail.limits.swapHint", "On top of memory; 0 for none"), "sandbox-swap")}
+        {box(t("sandboxDetail.limits.pids", "Processes"), pids, setPids, t("sandboxDetail.limits.pidsHint", "The most at once"), "sandbox-pids")}
         <Button type="submit" icon={Gauge} isPending={pending} isDisabled={!!problem}>
-          Apply Limits
+          {t("sandboxDetail.limits.apply", "Apply Limits")}
         </Button>
       </form>
       {problem && <p className="field-error">{problem}</p>}
       {sandbox.limitsPending && (
-        <Banner tone="info" icon={Gauge} title="It takes these limits when it next starts" quiet>
-          {`${sandbox.name}'s runtime couldn't change them while it runs. Stop and start it to apply them.`}
+        <Banner tone="info" icon={Gauge} title={t("sandboxDetail.limits.pendingTitle", "It takes these limits when it next starts")} quiet>
+          {t("sandboxDetail.limits.pending", "{{name}}'s runtime couldn't change them while it runs. Stop and start it to apply them.", { name: sandbox.name })}
         </Banner>
       )}
-      <p className="setting-hint">New values apply at once, or at its next start when its runtime can't change them while it runs. A box you empty keeps its old limit until the sandbox gets a new container, from a snapshot.</p>
+      <p className="setting-hint">
+        {t("sandboxDetail.limits.hint", "New values apply at once, or at its next start when its runtime can't change them while it runs. A box you empty keeps its old limit until the sandbox gets a new container, from a snapshot.")}
+      </p>
     </Section>
   );
 }
 
 function KeysSection({ sandbox }: { sandbox: Sandbox }) {
+  const t = useT();
   if (!sandbox.keys.length) return null;
   return (
-    <Section title="Keys" count={sandbox.keys.length}>
+    <Section title={t("sandboxDetail.keys.title", "Keys")} count={sandbox.keys.length}>
       {sandbox.unsupported.keys && (
-        <Banner tone="info" icon={KeyRound} title="Keys aren't passed here">
+        <Banner tone="info" icon={KeyRound} title={t("sandboxDetail.keys.unsupported", "Keys aren't passed here")}>
           {sandbox.unsupported.keys}
         </Banner>
       )}
-      <ul className="storage-rows key-rows" aria-label={`Keys ${sandbox.name} gets`}>
+      <ul className="storage-rows key-rows" aria-label={t("sandboxDetail.keys.list", "Keys {{name}} gets", { name: sandbox.name })}>
         {sandbox.keys.map((k) => (
           <KeyRow key={k.name} name={k.name} saved={k.saved} />
         ))}
       </ul>
-      <p className="setting-hint">The sandbox gets each saved key in its environment when its container is made, and its terminal gets the keys saved now each time it opens, so a key you replace reaches the agent there. Quayside never writes them to a file, an image or a log.</p>
+      <p className="setting-hint">
+        {t(
+          "sandboxDetail.keys.hint",
+          "The sandbox gets each saved key in its environment when its container is made, and its terminal gets the keys saved now each time it opens, so a key you replace reaches the agent there. Quayside never writes them to a file, an image or a log.",
+        )}
+      </p>
     </Section>
   );
 }
@@ -280,27 +296,27 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
     const text = note.trim();
     setTaking(false);
     setNote("");
-    runTask(engine, `Take a snapshot of ${sandbox.name}`, (id, _out, onTransfer) => sandboxApi.snapshotTake(engine, sandbox.id, text, id, (bytes) => onTransfer({ bytes, total: null })), {
-      title: `Took a snapshot of ${sandbox.name}`,
+    runTask(engine, t("sandboxDetail.snapshots.takeTask", "Take a snapshot of {{name}}", { name: sandbox.name }), (id, _out, onTransfer) => sandboxApi.snapshotTake(engine, sandbox.id, text, id, (bytes) => onTransfer({ bytes, total: null })), {
+      title: t("sandboxDetail.snapshots.took", "Took a snapshot of {{name}}", { name: sandbox.name }),
       invalidate: ["sandboxes"],
     });
     setActivityOpen(true);
   };
   const restore = async (id: string) => {
     const ok = await confirm({
-      title: `Restore ${sandbox.name} to snapshot ${id}?`,
+      title: t("sandboxDetail.snapshots.restoreTitle", "Restore {{name}} to snapshot {{id}}?", { name: sandbox.name, id }),
       body: vm
         ? t("sandboxDetail.snapshots.restoreVm", "Quayside puts its disk back as the snapshot has it, then starts it. Everything written to its disk since then is lost. Shared folders on this computer stay as they are.")
         : t("sandboxDetail.snapshots.restoreContainer", "Quayside makes its container again from the snapshot. Everything on its disk since then is lost. Shared folders on this computer stay as they are."),
-      confirmLabel: "Restore",
+      confirmLabel: t("sandboxDetail.snapshots.restoreConfirm", "Restore"),
     });
     if (!ok) return;
     setRestoring({ id, steps: [] });
     try {
       await sandboxApi.snapshotRestore(engine, sandbox.id, id, crypto.randomUUID(), (step) => setRestoring((r) => (r ? { ...r, steps: applyStep(r.steps, step, Date.now()) } : r)));
-      notify({ tone: "ok", title: `Restored ${sandbox.name} to snapshot ${id}` }, "success");
+      notify({ tone: "ok", title: t("sandboxDetail.snapshots.restored", "Restored {{name}} to snapshot {{id}}", { name: sandbox.name, id }) }, "success");
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't restore snapshot ${id}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxDetail.snapshots.restoreFailed", "Couldn't restore snapshot {{id}}", { id }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setRestoring(null);
       refresh();
@@ -316,14 +332,14 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
     try {
       await sandboxApi.snapshotDelete(engine, sandbox.id, id);
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't delete snapshot ${id}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxDetail.snapshots.deleteFailed", "Couldn't delete snapshot {{id}}", { id }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       refresh();
     }
   };
   if (sandbox.unsupported.snapshots) {
     return (
-      <Banner tone="info" icon={Camera} title="No snapshots here">
+      <Banner tone="info" icon={Camera} title={t("sandboxDetail.snapshots.unsupported", "No snapshots here")}>
         {sandbox.unsupported.snapshots}
       </Banner>
     );
@@ -332,7 +348,7 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
   return (
     <div className="sandbox-snapshots">
       <div className="toolbar">
-        <p className="muted toolbar-text">A snapshot keeps everything on the sandbox's own disk. Shared folders stay on this computer and aren't in it.</p>
+        <p className="muted toolbar-text">{t("sandboxDetail.snapshots.intro", "A snapshot keeps everything on the sandbox's own disk. Shared folders stay on this computer and aren't in it.")}</p>
         <span className="toolbar-spacer" />
         <Button variant="primary" icon={Camera} isDisabled={!canTake || !!restoring} onPress={() => setTaking(true)}>
           {t("sandboxDetail.snapshots.take", "Take Snapshot…")}
@@ -349,14 +365,16 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
           <p className="setting-hint">{t("sandboxDetail.snapshots.startFirst", "Start {{name}} to take a snapshot: it's read from inside.", { name: sandbox.name })}</p>
         ))}
       {restoring && (
-        <Banner tone="info" icon={RotateCcw} title={`Restoring snapshot ${restoring.id}…`} quiet>
-          {restoring.steps.at(-1)?.lines.at(-1) ?? "Making its container again."}
+        <Banner tone="info" icon={RotateCcw} title={t("sandboxDetail.snapshots.restoring", "Restoring snapshot {{id}}…", { id: restoring.id })} quiet>
+          {restoring.steps.at(-1)?.lines.at(-1) ?? t("sandboxDetail.snapshots.restoringStep", "Making its container again.")}
         </Banner>
       )}
       {list.length === 0 ? (
-        <EmptyState title="No snapshots yet">Take one before you let an agent loose, and you can put its disk back the way it was.</EmptyState>
+        <EmptyState title={t("sandboxDetail.snapshots.empty.title", "No snapshots yet")}>
+          {t("sandboxDetail.snapshots.empty.body", "Take one before you let an agent loose, and you can put its disk back the way it was.")}
+        </EmptyState>
       ) : (
-        <ul className="storage-rows" aria-label={`Snapshots of ${sandbox.name}`}>
+        <ul className="storage-rows" aria-label={t("sandboxDetail.snapshots.list", "Snapshots of {{name}}", { name: sandbox.name })}>
           {list.map((snap) => (
             <li key={snap.id} className="storage-row">
               <span className="fact-icon" aria-hidden="true">
@@ -364,19 +382,19 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
               </span>
               <span className="storage-row-text">
                 <span className="storage-row-title">
-                  Snapshot {snap.id}
-                  {sandbox.restored === snap.id && <span className="tag">Current</span>}
+                  {t("sandboxDetail.snapshots.row", "Snapshot {{id}}", { id: snap.id })}
+                  {sandbox.restored === snap.id && <span className="tag">{t("sandboxDetail.snapshots.current", "Current")}</span>}
                 </span>
                 <span className="subtle" title={formatDateTime(snap.createdMs / 1000)}>
                   {formatRelative(snap.createdMs / 1000)}
                   {snap.note ? <em> · {snap.note}</em> : null}
                 </span>
               </span>
-              <span className="storage-row-size">{snap.sizeBytes != null ? formatBytes(snap.sizeBytes) : "Size unknown"}</span>
+              <span className="storage-row-size">{snap.sizeBytes != null ? formatBytes(snap.sizeBytes) : t("sandboxDetail.snapshots.sizeUnknown", "Size unknown")}</span>
               <Button size="sm" icon={RotateCcw} isDisabled={!!restoring} onPress={() => void restore(snap.id)}>
-                Restore…
+                {t("sandboxDetail.snapshots.restoreButton", "Restore…")}
               </Button>
-              <IconButton size="sm" icon={Trash2} label={`Delete snapshot ${snap.id}`} tooltip="Delete snapshot" onPress={() => void remove(snap.id)} />
+              <IconButton size="sm" icon={Trash2} label={t("sandboxDetail.snapshots.deleteLabel", "Delete snapshot {{id}}", { id: snap.id })} tooltip={t("sandboxDetail.snapshots.deleteTooltip", "Delete snapshot")} onPress={() => void remove(snap.id)} />
             </li>
           ))}
         </ul>
@@ -384,8 +402,8 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
       <FormDialog
         isOpen={taking}
         onOpenChange={(open) => !open && setTaking(false)}
-        title={`Take a Snapshot of ${sandbox.name}`}
-        submitLabel="Take Snapshot"
+        title={t("sandboxDetail.snapshots.takeTitle", "Take a Snapshot of {{name}}", { name: sandbox.name })}
+        submitLabel={t("sandboxDetail.snapshots.takeSubmit", "Take Snapshot")}
         onSubmit={take}
       >
         <p className="muted" style={{ margin: 0 }}>
@@ -394,10 +412,10 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
             : t("sandboxDetail.snapshots.takeContainer", "Copies its disk into an image on {{engine}}. It keeps running while it's copied; its progress shows in Activity.", { engine: engineNames[sandbox.engine] })}
         </p>
         <TextField className="field" value={note} onChange={setNote} name="snapshot-note" autoFocus>
-          <Label className="field-label">Note</Label>
-          <Input className="input" placeholder="Before the refactor…" maxLength={120} />
+          <Label className="field-label">{t("sandboxDetail.snapshots.note", "Note")}</Label>
+          <Input className="input" placeholder={t("sandboxDetail.snapshots.notePlaceholder", "Before the refactor…")} maxLength={120} />
           <Text slot="description" className="field-description">
-            Optional. One line, to tell it apart later.
+            {t("sandboxDetail.snapshots.noteHint", "Optional. One line, to tell it apart later.")}
           </Text>
         </TextField>
       </FormDialog>
@@ -407,6 +425,7 @@ function SnapshotsTab({ sandbox }: { sandbox: Sandbox }) {
 
 /** A terminal in the sandbox: its shell, or its agent first. */
 function TerminalTab({ sandbox, visible, agentName, mode, onModeChange }: { sandbox: Sandbox; visible: boolean; agentName: string | null; mode: "shell" | "agent"; onModeChange: (mode: "shell" | "agent") => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const start = useStartSandbox();
   const agent = mode === "agent" && !!sandbox.command;
@@ -415,15 +434,23 @@ function TerminalTab({ sandbox, visible, agentName, mode, onModeChange }: { sand
       {sandbox.command && agentName && (
         <div className="toolbar">
           <Segmented<"shell" | "agent">
-            label="Open"
+            label={t("sandboxDetail.terminal.open", "Open")}
             value={mode}
             onChange={onModeChange}
             options={[
-              { id: "shell", label: "Shell" },
+              { id: "shell", label: t("sandboxDetail.terminal.shell", "Shell") },
               { id: "agent", label: agentName },
             ]}
           />
-          <p className="muted toolbar-text">{agent ? `Runs ${sandbox.command} in ${sandbox.workdir ?? "its folder"}, then a shell.` : `A shell in ${sandbox.workdir ?? "the sandbox"}.`}</p>
+          <p className="muted toolbar-text">
+            {agent
+              ? sandbox.workdir != null
+                ? t("sandboxDetail.terminal.agentIn", "Runs {{command}} in {{folder}}, then a shell.", { command: sandbox.command, folder: sandbox.workdir })
+                : t("sandboxDetail.terminal.agentInItsFolder", "Runs {{command}} in its folder, then a shell.", { command: sandbox.command })
+              : sandbox.workdir != null
+                ? t("sandboxDetail.terminal.shellIn", "A shell in {{folder}}.", { folder: sandbox.workdir })
+                : t("sandboxDetail.terminal.shellInSandbox", "A shell in the sandbox.")}
+          </p>
         </div>
       )}
       <ContainerTerminal
@@ -464,7 +491,7 @@ export function SandboxDetailPage() {
   if (sandboxes.isPending) {
     return (
       <div className="page">
-        <SkeletonRows rows={3} label="Loading sandbox" />
+        <SkeletonRows rows={3} label={t("sandboxDetail.loading", "Loading sandbox")} />
       </div>
     );
   }
@@ -473,14 +500,14 @@ export function SandboxDetailPage() {
       <div className="page">
         <EmptyState
           art={<ContainerArt />}
-          title="This sandbox no longer exists"
+          title={t("sandboxDetail.gone.title", "This sandbox no longer exists")}
           actions={
             <Button variant="primary" onPress={() => navigate("/sandboxes")}>
-              Back to Sandboxes
+              {t("sandboxDetail.gone.back", "Back to Sandboxes")}
             </Button>
           }
         >
-          It may have been deleted from another window or the command line.
+          {t("sandboxDetail.gone.body", "It may have been deleted from another window or the command line.")}
         </EmptyState>
       </div>
     );
@@ -499,11 +526,11 @@ export function SandboxDetailPage() {
   };
   const remove = async () => {
     const ok = await confirm({
-      title: `Delete ${sandbox.name}?`,
+      title: t("sandboxDetail.delete.title", "Delete {{name}}?", { name: sandbox.name }),
       body: isMicrovm(sandbox)
         ? t("sandboxes.delete.vm", "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.")
         : t("sandboxes.delete.container", "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."),
-      confirmLabel: "Delete Sandbox",
+      confirmLabel: t("sandboxDetail.delete.confirm", "Delete Sandbox"),
     });
     if (!ok) return;
     try {
@@ -511,16 +538,24 @@ export function SandboxDetailPage() {
       void client.invalidateQueries({ queryKey: sandboxesKey(engine) });
       navigate("/sandboxes");
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't delete ${sandbox.name}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxDetail.delete.failed", "Couldn't delete {{name}}", { name: sandbox.name }), description: (e as EngineErrorPayload).message }, "failure");
     }
   };
   const runInstall = () =>
     act(async () => {
       try {
         await sandboxApi.install(engine, sandbox.id, crypto.randomUUID(), () => undefined);
-        notify({ tone: "ok", title: agentName ? `Installed ${agentName} in ${sandbox.name}` : `Ran ${sandbox.name}'s install command` }, "success");
+        notify(
+          {
+            tone: "ok",
+            title: agentName
+              ? t("sandboxDetail.install.installed", "Installed {{agent}} in {{name}}", { agent: agentName, name: sandbox.name })
+              : t("sandboxDetail.install.ran", "Ran {{name}}'s install command", { name: sandbox.name }),
+          },
+          "success",
+        );
       } catch (e) {
-        notify({ tone: "danger", title: "The install command didn't finish", description: (e as EngineErrorPayload).message }, "failure");
+        notify({ tone: "danger", title: t("sandboxDetail.install.failed", "The install command didn't finish"), description: (e as EngineErrorPayload).message }, "failure");
       } finally {
         void client.invalidateQueries({ queryKey: sandboxesKey(engine) });
       }
@@ -532,7 +567,7 @@ export function SandboxDetailPage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/sandboxes">Sandboxes</Link>
+            <Link href="/sandboxes">{t("sandboxDetail.crumbs.sandboxes", "Sandboxes")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{sandbox.name}</Link>
@@ -546,14 +581,14 @@ export function SandboxDetailPage() {
             <>
               <Lamp spec={statusLamp(sandbox)} />
               {agentName && <span className="agent-chip">{agentName}</span>}
-              {sandbox.recording && <Lamp spec={{ tone: "ok", label: "Recording", icon: CircleDot }} />}
+              {sandbox.recording && <Lamp spec={{ tone: "ok", label: t("sandboxDetail.status.recording", "Recording"), icon: CircleDot }} />}
               <MetaItem>{runtimeLabel(sandbox.isolation, sandbox.runtime)}</MetaItem>
               {running && sandbox.vm?.bootMs != null && (
                 <MetaItem title={t("sandboxDetail.meta.bootedTitle", "From starting its VM to its guest agent answering")}>
                   {t("sandboxDetail.meta.booted", "Booted in {{seconds}} s", { seconds: (sandbox.vm.bootMs / 1000).toFixed(1) })}
                 </MetaItem>
               )}
-              <MetaItem title={formatDateTime(sandbox.createdMs / 1000)}>Made {formatRelative(sandbox.createdMs / 1000)}</MetaItem>
+              <MetaItem title={formatDateTime(sandbox.createdMs / 1000)}>{t("sandboxDetail.meta.made", "Made {{when}}", { when: formatRelative(sandbox.createdMs / 1000) })}</MetaItem>
             </>
           }
           actions={
@@ -566,27 +601,27 @@ export function SandboxDetailPage() {
             ) : (
               <>
                 <ActionMenu
-                  label={`${sandbox.name} actions`}
+                  label={t("sandboxDetail.actions.label", "{{name}} actions", { name: sandbox.name })}
                   actions={[
-                    { id: "review", label: "What It Can Reach", icon: ShieldCheck },
-                    { id: "snapshot", label: "Snapshots", icon: Camera },
-                    { id: "delete", label: "Delete Sandbox", icon: Trash2, danger: true, separatorBefore: true },
+                    { id: "review", label: t("sandboxDetail.actions.review", "What It Can Reach"), icon: ShieldCheck },
+                    { id: "snapshot", label: t("sandboxDetail.actions.snapshots", "Snapshots"), icon: Camera },
+                    { id: "delete", label: t("sandboxDetail.actions.delete", "Delete Sandbox"), icon: Trash2, danger: true, separatorBefore: true },
                   ]}
                   onAction={(a) => {
                     if (a === "review") setReviewing(true);
                     else if (a === "snapshot") setTab("snapshots");
                     else if (a === "delete") void remove();
                   }}
-                  trigger={<IconButton icon={MoreHorizontal} label={`More actions for ${sandbox.name}`} />}
+                  trigger={<IconButton icon={MoreHorizontal} label={t("sandboxDetail.actions.more", "More actions for {{name}}", { name: sandbox.name })} />}
                 />
                 {sandbox.needsReview ? (
                   <Button variant="primary" icon={ShieldCheck} onPress={() => setReviewing(true)}>
-                    Review and Start
+                    {t("sandboxDetail.actions.reviewAndStart", "Review and Start")}
                   </Button>
                 ) : running ? (
                   <>
                     <Button icon={StopIcon} isPending={busy} onPress={() => void act(() => stop(sandbox))}>
-                      Stop
+                      {t("sandboxDetail.actions.stop", "Stop")}
                     </Button>
                     {agentName && (
                       <Button
@@ -597,13 +632,13 @@ export function SandboxDetailPage() {
                           setTab("terminal");
                         }}
                       >
-                        {`Run ${agentName}`}
+                        {t("sandboxDetail.actions.runAgent", "Run {{agent}}", { agent: agentName })}
                       </Button>
                     )}
                   </>
                 ) : (
                   <Button variant="primary" icon={PlayIcon} isPending={busy} onPress={() => void act(() => start(sandbox))}>
-                    Start
+                    {t("sandboxDetail.actions.start", "Start")}
                   </Button>
                 )}
               </>
@@ -619,26 +654,30 @@ export function SandboxDetailPage() {
           </Banner>
         )}
         <EgressCards requests={requests} />
-        <Facts label={`About ${sandbox.name}`}>
-          <Fact icon={Box} label="Image">
+        <Facts label={t("sandboxDetail.facts.about", "About {{name}}", { name: sandbox.name })}>
+          <Fact icon={Box} label={t("sandboxDetail.facts.image", "Image")}>
             <span className="mono truncate fact-line" title={sandbox.image}>
               {sandbox.image}
             </span>
           </Fact>
-          <Fact icon={Cpu} label="Kernel">
+          <Fact icon={Cpu} label={t("sandboxDetail.facts.kernel", "Kernel")}>
             {sandbox.vm ? t("sandboxDetail.facts.kernelVm", "{{kernel}}, in its own microVM", { kernel: sandbox.vm.kernel }) : runtimeLabel(sandbox.isolation, sandbox.runtime)}
           </Fact>
-          <Fact icon={Globe} label="Network">
+          <Fact icon={Globe} label={t("sandboxDetail.facts.network", "Network")}>
             {networkSummary(sandbox.network)}
           </Fact>
-          <Fact icon={FolderOpen} label="Folders">
-            {sandbox.shares.length ? sandbox.shares.map((s) => `${s.target}${s.writable ? "" : " (read-only)"}`).join(", ") : <span className="subtle">None</span>}
+          <Fact icon={FolderOpen} label={t("sandboxDetail.facts.folders", "Folders")}>
+            {sandbox.shares.length ? (
+              sandbox.shares.map((s) => (s.writable ? s.target : t("sandboxDetail.facts.folderReadOnly", "{{folder}} (read-only)", { folder: s.target }))).join(", ")
+            ) : (
+              <span className="subtle">{t("sandboxDetail.facts.foldersNone", "None")}</span>
+            )}
           </Fact>
-          <Fact icon={Plug} label="Ports" wide={sandbox.ports.length > 0}>
+          <Fact icon={Plug} label={t("sandboxDetail.facts.ports", "Ports")} wide={sandbox.ports.length > 0}>
             {sandbox.ports.length ? (
               <Endpoints ports={sandbox.ports.map((p) => ({ hostIp: "127.0.0.1", hostPort: p.hostPort, containerPort: p.port, protocol: "tcp" }))} running={running} />
             ) : (
-              <span className="subtle">None open</span>
+              <span className="subtle">{t("sandboxDetail.facts.portsNone", "None open")}</span>
             )}
           </Fact>
           <Fact icon={Gauge} label={sandbox.vm ? t("sandboxDetail.facts.machine", "Machine") : t("sandboxDetail.facts.limits", "Limits")}>
@@ -654,12 +693,16 @@ export function SandboxDetailPage() {
             </Fact>
           )}
           {sandbox.keys.length > 0 && (
-            <Fact icon={KeyRound} label="Keys">
-              {sandbox.keys.map((k) => `${k.name}${k.saved ? "" : " (not saved)"}`).join(", ")}
+            <Fact icon={KeyRound} label={t("sandboxDetail.facts.keys", "Keys")}>
+              {sandbox.keys.map((k) => (k.saved ? k.name : t("sandboxDetail.facts.keyNotSaved", "{{key}} (not saved)", { key: k.name }))).join(", ")}
             </Fact>
           )}
-          <Fact icon={Bot} label="Agent">
-            {sandbox.agent ? `Handed over ${formatRelative(sandbox.agent.sinceMs / 1000)}` : <span className="subtle">Not handed over</span>}
+          <Fact icon={Bot} label={t("sandboxDetail.facts.agent", "Agent")}>
+            {sandbox.agent ? (
+              t("sandboxDetail.facts.handedOver", "Handed over {{when}}", { when: formatRelative(sandbox.agent.sinceMs / 1000) })
+            ) : (
+              <span className="subtle">{t("sandboxDetail.facts.notHandedOver", "Not handed over")}</span>
+            )}
           </Fact>
         </Facts>
       </Collapsible>
@@ -669,10 +712,10 @@ export function SandboxDetailPage() {
         <Banner
           tone="warn"
           icon={TriangleExclamationPoint}
-          title={agentName ? `${agentName} isn't installed yet` : "Its install command hasn't finished"}
+          title={agentName ? t("sandboxDetail.install.notInstalled", "{{agent}} isn't installed yet", { agent: agentName }) : t("sandboxDetail.install.notFinished", "Its install command hasn't finished")}
           actions={
             <Button size="sm" isPending={busy} onPress={() => void runInstall()}>
-              Run Install
+              {t("sandboxDetail.install.run", "Run Install")}
             </Button>
           }
         >
@@ -682,21 +725,21 @@ export function SandboxDetailPage() {
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setTab(String(k))}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="Sandbox views">
+          <TabList className="tab-list" aria-label={t("sandboxDetail.tabs.label", "Sandbox views")}>
             <Tab id="flight" className="tab">
-              Flight Recorder
+              {t("sandboxDetail.tabs.flight", "Flight Recorder")}
             </Tab>
             <Tab id="terminal" className="tab">
-              Terminal
+              {t("sandboxDetail.tabs.terminal", "Terminal")}
             </Tab>
             {!sandbox.server && (
               <Tab id="settings" className="tab">
-                Ports and Limits
+                {t("sandboxDetail.tabs.settings", "Ports and Limits")}
               </Tab>
             )}
             {!sandbox.server && (
               <Tab id="snapshots" className="tab">
-                Snapshots{sandbox.snapshots.length ? ` (${sandbox.snapshots.length})` : ""}
+                {t("sandboxDetail.tabs.snapshots", { "=0": "Snapshots", other: "Snapshots ({{count}})" }, { count: sandbox.snapshots.length })}
               </Tab>
             )}
           </TabList>
@@ -706,7 +749,11 @@ export function SandboxDetailPage() {
           <FlightRecorder sandbox={sandbox} />
         </TabPanel>
         <TabPanel id="terminal" className="tab-panel" shouldForceMount>
-          {here ? <TerminalTab sandbox={sandbox} visible={tab === "terminal"} agentName={agentName} mode={termMode} onModeChange={setTermMode} /> : <p className="setting-hint">Switch to {engineNames[sandbox.engine]} to open its terminal.</p>}
+          {here ? (
+            <TerminalTab sandbox={sandbox} visible={tab === "terminal"} agentName={agentName} mode={termMode} onModeChange={setTermMode} />
+          ) : (
+            <p className="setting-hint">{t("sandboxDetail.terminal.otherEngine", "Switch to {{engine}} to open its terminal.", { engine: engineNames[sandbox.engine] })}</p>
+          )}
         </TabPanel>
         <TabPanel id="settings" className="tab-panel">
           {!sandbox.server && (
@@ -716,8 +763,15 @@ export function SandboxDetailPage() {
               <KeysSection sandbox={sandbox} />
               {sandbox.devcontainer && (
                 <p className="setting-hint">
-                  Made from <span className="mono">{sandbox.devcontainer.file}</span>
-                  {sandbox.devcontainer.dockerfile ? `, built from ${sandbox.devcontainer.dockerfile}` : ""}.
+                  {sandbox.devcontainer.dockerfile ? (
+                    <T
+                      id="sandboxDetail.devcontainer.madeAndBuilt"
+                      message="Made from {{file}}, built from {{dockerfile}}."
+                      values={{ file: <span className="mono">{sandbox.devcontainer.file}</span>, dockerfile: sandbox.devcontainer.dockerfile }}
+                    />
+                  ) : (
+                    <T id="sandboxDetail.devcontainer.made" message="Made from {{file}}." values={{ file: <span className="mono">{sandbox.devcontainer.file}</span> }} />
+                  )}
                 </p>
               )}
             </div>
