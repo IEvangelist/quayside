@@ -2,7 +2,7 @@
  * Three installed extensions and a slice of Docker Hub's catalog. The extension's frame shows a
  * still page standing in for Disk Usage's UI, from a blob: URL so it shares the demo's origin.
  */
-import type { CatalogEntry, Extension, PreparedExtension } from "../../src/lib/extensions";
+import type { CatalogEntry, Extension, ExtensionListing, PreparedExtension } from "../../src/lib/extensions";
 
 const day = 86_400_000;
 const now = Date.now();
@@ -97,6 +97,49 @@ export const catalog: CatalogEntry[] = [
   entry("anchore/docker-desktop-extension", "Anchore", "Anchore", "Generate SBOMs and find vulnerabilities with Syft and Grype.", "7.4K", 57_927, false, "#2f7bf6", ["Security"]),
   entry("redis/redis-for-docker-extension", "Redis Insight", "Redis", "Browse keys, run commands and watch your Redis databases.", "10K+", null, true, "#d82c20", ["Databases"]),
 ];
+
+/** A screenshot standing in for Docker's copy of one. */
+function shot(label: string, color: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#f4f6fa"/><rect width="640" height="48" fill="${color}"/><rect x="32" y="88" width="360" height="20" rx="4" fill="#c9d1de"/><rect x="32" y="128" width="576" height="200" rx="8" fill="#e3e8f0"/><text x="320" y="238" font-family="Segoe UI,Arial" font-size="24" text-anchor="middle" fill="#3b4659">${label}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** What an extension's image labels say, for its Marketplace page (src-tauri/src/extensions/listing.rs). */
+export function listing(image: string): ExtensionListing {
+  const hit = catalog.find((c) => c.image === image);
+  const title = hit?.title ?? image;
+  const color = image.startsWith("docker/") ? "#1d63ed" : "#13bef9";
+  return {
+    tag: "latest",
+    title,
+    vendor: hit?.publisher ?? null,
+    summary: hit?.description ?? null,
+    details: [
+      { kind: "paragraph", text: hit?.description ?? "Adds a tool to Quayside." },
+      { kind: "heading", text: "Who might find it useful?" },
+      { kind: "item", text: "Anyone who wants to see what their containers and images are doing without leaving the app." },
+      { kind: "item", text: "Teams that want one place to clean up, scan or inspect what runs on their engine." },
+      { kind: "heading", text: "How it works" },
+      { kind: "paragraph", text: "It runs in its own frame and reaches the engine through Quayside's Docker API, as it would in Docker Desktop." },
+    ],
+    changelog: [
+      { kind: "item", text: "Faster first load." },
+      { kind: "item", text: "Fixed sorting by size." },
+    ],
+    screenshots: [
+      { url: shot(`${title}: overview`, color), alt: `${title} overview` },
+      { url: shot(`${title}: details`, color), alt: `${title} details` },
+    ],
+    links: [
+      { title: "Documentation", url: "https://docs.docker.com/extensions/" },
+      { title: "Support", url: "https://github.com/docker/extensions-sdk/issues" },
+    ],
+    publisherUrl: image.startsWith("docker/") ? "https://www.docker.com" : null,
+    source: `https://github.com/${image}`,
+    apiVersion: ">= 0.2.3",
+    categories: hit?.categories ?? [],
+  };
+}
 
 export function prepared(image: string): PreparedExtension {
   const repo = image.replace(/:[^:/]+$/, "");

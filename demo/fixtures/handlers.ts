@@ -68,7 +68,7 @@ import {
 } from "./more";
 import { openTerminal, terminals } from "./terminal";
 import { kubeApps, kubeCanI, kubeDescribe, kubeForwardStart, kubeForwardStop, kubeKinds, kubeLogLines, kubeNamespaces, kubeObjects, kubeObjectYaml, kubeRunning, kubeSelect, kubeStatus } from "./kube";
-import { catalog as extensionCatalog, frame as extensionFrame, icons as extensionIcons, installed as demoExtensions, prepared as preparedExtension } from "./extensions";
+import { catalog as extensionCatalog, frame as extensionFrame, icons as extensionIcons, installed as demoExtensions, listing as extensionListing, prepared as preparedExtension } from "./extensions";
 import { comparePackages, listPackages, packageReport, sbomTool } from "./packages";
 import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
@@ -1214,6 +1214,7 @@ export const handlers: Record<string, Handler> = {
   kube_select: (a) => (kubeSelect(a.context ?? null, a.namespace ?? null), null),
   extensions_list: () => installedExtensions,
   extensions_catalog: () => extensionCatalog,
+  extension_listing: (a) => extensionListing(a.image),
   extension_prepare: (a) => {
     const send = sender<string>(a.onOutput);
     return timeline(a.jobId, 250, lines(send, [`Pulling ${a.image}…`, "Reading metadata.json…", "Copying its UI…"]), () => {

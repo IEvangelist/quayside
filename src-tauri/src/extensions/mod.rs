@@ -12,6 +12,7 @@
 //!   `window.ddClient` that only talks to Quayside through `postMessage` (see `server`).
 
 pub mod calls;
+pub mod listing;
 #[cfg(all(test, windows))]
 mod live;
 pub mod pulls;
@@ -203,8 +204,12 @@ pub fn plain(html: &str) -> String {
             _ => {}
         }
     }
-    let out = out.replace("&nbsp;", " ").replace("&amp;", "&").replace("&rsquo;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"");
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    decode(&out).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The HTML entities extension labels use, as text.
+pub fn decode(text: &str) -> String {
+    text.replace("&nbsp;", " ").replace("&amp;", "&").replace("&rsquo;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
 }
 
 /// The extension a set of labels and a metadata.json describe, before its files are known.

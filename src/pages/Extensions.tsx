@@ -1,13 +1,14 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AppWindow, ArrowDownWideNarrow, BadgeCheck, CloudOff, Download, ExternalLink, LoaderCircle, Package, Plug, Puzzle, RotateCw, Trash, TriangleExclamationPoint } from "lucide-react";
+import { AppWindow, ArrowDownWideNarrow, BadgeCheck, Building2, CloudOff, Code, Download, ExternalLink, LoaderCircle, Package, Plug, Puzzle, RotateCw, Tags, Trash, TriangleExclamationPoint } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Breadcrumb, Breadcrumbs, Form, Input, Link, Tab, TabList, TabPanel, Tabs, TextField, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
+import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { PageHeading } from "../components/PageHeading";
 import { Lamp, type LampSpec } from "../components/status";
-import { Banner, Button, EmptyState, SearchFilter, Segmented } from "../components/ui";
+import { Banner, Button, EmptyState, SearchFilter, Segmented, SkeletonRows } from "../components/ui";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { DOCKER_API_KEY, useDockerApi } from "../lib/dockerApi";
@@ -25,9 +26,11 @@ import {
   type ExecCall,
   type ExecTarget,
   type Extension,
+  type ListingBlock,
   type RoundedPulls,
 } from "../lib/extensions";
-import { formatCount } from "../lib/format";
+import { formatBytes, formatCount } from "../lib/format";
+import { formatList } from "../lib/lists";
 import { matches } from "../lib/list";
 import { exactPulls, useExactPulls, useMarketplaceOrder, type MarketplaceSort, type PullsState } from "../lib/marketplacePulls";
 import { useUi } from "../lib/ui";
@@ -42,6 +45,12 @@ import { useReviewDialog } from "../components/extensions/Review";
 
 /** "12.4K", "2.5M", in the window's language. */
 const compact = (n: number) => new Intl.NumberFormat(formatLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
+
+/** An installed extension's image without its tag or digest, as the catalog names it. */
+const repositoryOf = (image: string) => image.replace(/:[^:/@]+$/, "").replace(/@.*$/, "");
+
+/** A Marketplace extension's details page. */
+const listingHref = (image: string) => `/extensions/marketplace/${image}`;
 
 function ExtensionIcon({ ext, size = 20 }: { ext: Extension; size?: number }) {
   const icon = useExtensionIcon(ext.id, !!ext.icon);
@@ -241,10 +250,12 @@ function CatalogCard({ entry, exact, installed, onInstall }: { entry: CatalogEnt
   const t = useT();
   const navigate = useNavigate();
   return (
-    <article className="repo-card extension-card" aria-label={entry.title}>
+    <article className="repo-card extension-card extension-card-linked" aria-label={entry.title}>
       <span className="repo-card-head">
         {entry.logo ? <img src={entry.logo} alt="" width={20} height={20} className="extension-icon" loading="lazy" /> : <Puzzle size={20} className="extension-icon" aria-hidden="true" />}
-        <span className="repo-card-name">{entry.title}</span>
+        <Link className="repo-card-name extension-card-link" href={listingHref(entry.image)}>
+          {entry.title}
+        </Link>
         {entry.reviewed && <BadgeCheck size={14} className="repo-official" aria-label={t("extensions.catalogCard.reviewedDocker", "Reviewed by Docker")} />}
       </span>
       {entry.publisher && <span className="subtle extension-vendor">{entry.publisher}</span>}
@@ -323,7 +334,7 @@ function Marketplace({ installed, onInstallImage, quayside }: { installed: Exten
   const pulls = useExactPulls(catalog.data);
   const { ordered, outOfOrder, sortAgain } = useMarketplaceOrder(catalog.data, sort, pulls);
   const shown = ordered.filter((e) => matches(query, e.title, e.image, e.publisher, e.description, ...e.categories));
-  const byRepo = useMemo(() => new Map(installed.map((x) => [x.image.replace(/:[^:/@]+$/, "").replace(/@.*$/, ""), x])), [installed]);
+  const byRepo = useMemo(() => new Map(installed.map((x) => [repositoryOf(x.image), x])), [installed]);
   return (
     <>
       <div className="explore-search" role="search">
@@ -452,6 +463,283 @@ export function ExtensionsPage() {
         </TabPanel>
       </Tabs>
       {reviewDialog}
+    </div>
+  );
+}
+
+// ───────────── One Marketplace extension ─────────────
+
+/** A label's text, with its list items gathered into lists. Headings sit under the page's sections. */
+function ListingText({ blocks }: { blocks: ListingBlock[] }) {
+  const groups: (ListingBlock | ListingBlock[])[] = [];
+  for (const block of blocks) {
+    const last = groups[groups.length - 1];
+    if (block.kind === "item" && Array.isArray(last)) last.push(block);
+    else groups.push(block.kind === "item" ? [block] : block);
+  }
+  return (
+    <>
+      {groups.map((group, i) =>
+        Array.isArray(group) ? (
+          <ul key={i}>
+            {group.map((item, j) => (
+              <li key={j}>{item.text}</li>
+            ))}
+          </ul>
+        ) : group.kind === "heading" ? (
+          <h3 key={i}>{group.text}</h3>
+        ) : (
+          <p key={i}>{group.text}</p>
+        ),
+      )}
+    </>
+  );
+}
+
+/** A screenshot from Docker's copy, left out when Docker has none. */
+function Screenshot({ url, alt }: { url: string; alt: string }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  return (
+    <li>
+      <img src={url} alt={alt} loading="lazy" onError={() => setBroken(true)} />
+    </li>
+  );
+}
+
+const isWeb = (url: string | null | undefined): url is string => !!url && /^https?:\/\//i.test(url);
+
+export function MarketplaceExtensionPage() {
+  const t = useT();
+  const navigate = useNavigate();
+  const { namespace = "", name = "" } = useParams();
+  const image = `${namespace}/${name}`;
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") ?? "overview";
+  const catalog = useExtensionCatalog();
+  const entry = catalog.data?.find((e) => e.image === image);
+  const listing = useQuery({ queryKey: ["extensions", "listing", image], queryFn: () => extApi.listing(image), staleTime: 30 * 60_000, retry: false });
+  const info = useQuery({ queryKey: ["explore", "info", image], queryFn: () => api.repositoryInfo(image), staleTime: 5 * 60_000, retry: false });
+  const tags = useQuery({ queryKey: ["explore", "tags", image], queryFn: () => api.imageTags(image), staleTime: 60_000, retry: false });
+  const installed = useExtensions().data?.find((x) => repositoryOf(x.image) === image);
+  const install = useInstall();
+  const l = listing.data;
+  const title = entry?.title ?? l?.title ?? image;
+  const publisher = entry?.publisher || l?.vendor;
+  const pulls = info.data?.pulls ?? entry?.pulls ?? null;
+  const version = tags.data?.find((tag) => tag.name !== "latest");
+  const categories = entry?.categories.length ? entry.categories : (l?.categories ?? []);
+  const summary = entry?.description || l?.summary;
+  const pullWords = (count: number) => t("extensions.listing.pulls", { "=1": "{{pulls}} pull", other: "{{pulls}} pulls" }, { pulls: compact(count), count });
+
+  return (
+    <div className="page page-detail extension-listing">
+      <div className="detail-crumbs">
+        <Breadcrumbs className="breadcrumbs">
+          <Breadcrumb>
+            <Link href="/extensions">{t("extensions.view.extensions", "Extensions")}</Link>
+          </Breadcrumb>
+          <Breadcrumb>
+            <Link href="/extensions?tab=marketplace">{t("extensions.listing.marketplace", "Marketplace")}</Link>
+          </Breadcrumb>
+          <Breadcrumb>
+            <Link aria-current="page">{title}</Link>
+          </Breadcrumb>
+        </Breadcrumbs>
+      </div>
+      <DetailHeader
+        subject={title}
+        title={
+          <span className="repo-title">
+            {entry?.logo ? <img src={entry.logo} alt="" width={28} height={28} className="extension-icon" /> : <Puzzle size={28} className="extension-icon" aria-hidden="true" />}
+            <span>{title}</span>
+            {entry?.reviewed && <BadgeCheck size={20} className="repo-official" aria-label={t("extensions.catalogCard.reviewedDocker", "Reviewed by Docker")} />}
+          </span>
+        }
+        status={
+          <>
+            {publisher && <span>{publisher}</span>}
+            {pulls != null ? (
+              <MetaItem title={t("extensions.listing.pullsExact", { "=1": "{{pulls}} pull", other: "{{pulls}} pulls" }, { pulls: formatCount(pulls), count: pulls })}>
+                <Download size={12} aria-hidden="true" /> {pullWords(pulls)}
+              </MetaItem>
+            ) : (
+              entry?.roundedPulls && (
+                <MetaItem>
+                  <Download size={12} aria-hidden="true" /> {t("extensions.listing.pullsRounded", { "=1": "{{pulls}} pull", other: "{{pulls}} pulls" }, { pulls: entry.roundedPulls.text, count: entry.roundedPulls.about })}
+                </MetaItem>
+              )
+            )}
+            {version && <MetaItem>{t("extensions.listing.version", "Version {{version}}", { version: version.name })}</MetaItem>}
+            {info.data?.updated && <MetaItem title={info.data.updated}>{t("extensions.listing.updated", "Updated {{date}}", { date: new Date(info.data.updated).toLocaleDateString(formatLocale()) })}</MetaItem>}
+          </>
+        }
+        actions={
+          <>
+            <Button variant="quiet" icon={ExternalLink} onPress={() => void openUrl(`https://hub.docker.com/extensions/${image}`)}>
+              {t("extensions.listing.viewOnHub", "View on Docker Hub")}
+            </Button>
+            {installed ? (
+              <Button variant="primary" onPress={() => navigate(installed.ui ? `/extensions/${installed.id}` : "/extensions")}>
+                {installed.ui ? t("extensions.catalogCard.open", "Open") : t("extensions.catalogCard.installed", "Installed")}
+              </Button>
+            ) : (
+              <Button variant="primary" icon={Download} onPress={() => install(image)}>
+                {t("extensions.catalogCard.install", "Install")}
+              </Button>
+            )}
+          </>
+        }
+      />
+      {summary && <p className="repo-lede">{summary}</p>}
+      <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams({ tab: String(k) }, { replace: true })}>
+        <div className="tabs-bar">
+          <TabList className="tab-list" aria-label={t("extensions.listing.views", "Extension views")}>
+            <Tab id="overview" className="tab">
+              {t("extensions.listing.overview", "Overview")}
+            </Tab>
+            <Tab id="changes" className="tab">
+              {t("extensions.listing.changes", "What's New")}
+            </Tab>
+            <Tab id="versions" className="tab">
+              {t("extensions.listing.versions", "Versions")}
+            </Tab>
+          </TabList>
+        </div>
+        <TabPanel id="overview" className="tab-panel extension-listing-panel">
+          <Facts label={t("extensions.listing.facts", "About this extension")}>
+            <Fact icon={Package} label={t("extensions.listing.image", "Image")} action={<CopyButton value={image} label={t("extensions.listing.copyImage", "Copy image name")} />}>
+              <span className="mono" translate="no">
+                {image}
+              </span>
+            </Fact>
+            {publisher && (
+              <Fact icon={Building2} label={t("extensions.listing.publisher", "Publisher")}>
+                {isWeb(l?.publisherUrl) ? (
+                  <Link className="cell-link" onPress={() => void openUrl(l.publisherUrl!)}>
+                    {publisher}
+                  </Link>
+                ) : (
+                  publisher
+                )}
+              </Fact>
+            )}
+            {categories.length > 0 && (
+              <Fact icon={Tags} label={t("extensions.listing.categories", "Categories")}>
+                {formatList(categories)}
+              </Fact>
+            )}
+            {l?.apiVersion && (
+              <Fact icon={Plug} label={t("extensions.listing.sdk", "Extensions SDK")}>
+                <span className="mono">{l.apiVersion}</span>
+              </Fact>
+            )}
+            {isWeb(l?.source) && (
+              <Fact icon={Code} label={t("extensions.listing.source", "Source")}>
+                <Link className="cell-link" onPress={() => void openUrl(l.source!)}>
+                  {l.source!.replace(/^https?:\/\//i, "")}
+                </Link>
+              </Fact>
+            )}
+          </Facts>
+          {listing.isPending ? (
+            <SkeletonRows rows={6} label={t("extensions.listing.loading", "Reading the extension's details")} />
+          ) : listing.error ? (
+            <Banner tone="warn" icon={TriangleExclamationPoint} title={t("extensions.listing.couldntRead", "Couldn't read this extension's details")}>
+              {(listing.error as unknown as EngineErrorPayload).message}
+            </Banner>
+          ) : (
+            l && (
+              <>
+                {l.screenshots.length > 0 && (
+                  <section aria-labelledby="extension-shots-title">
+                    <h2 id="extension-shots-title" className="extension-listing-heading">
+                      {t("extensions.listing.screenshots", "Screenshots")}
+                    </h2>
+                    <ul className="extension-shots">
+                      {l.screenshots.map((shot) => (
+                        <Screenshot key={shot.url} url={shot.url} alt={shot.alt} />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {l.details.length > 0 && (
+                  <section aria-labelledby="extension-about-title">
+                    <h2 id="extension-about-title" className="extension-listing-heading">
+                      {t("extensions.listing.about", "About")}
+                    </h2>
+                    <div className="repo-readme">
+                      <div className="preview-markdown">
+                        <ListingText blocks={l.details} />
+                      </div>
+                    </div>
+                  </section>
+                )}
+                {l.links.length > 0 && (
+                  <section aria-labelledby="extension-links-title">
+                    <h2 id="extension-links-title" className="extension-listing-heading">
+                      {t("extensions.listing.links", "Links")}
+                    </h2>
+                    <ul className="extension-links">
+                      {l.links.map((link) => (
+                        <li key={link.url}>
+                          <Button size="sm" variant="quiet" icon={ExternalLink} onPress={() => void openUrl(link.url)}>
+                            {link.title}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {l.screenshots.length === 0 && l.details.length === 0 && l.links.length === 0 && (
+                  <EmptyState title={t("extensions.listing.noDetails", "No more details")}>{t("extensions.listing.noDetailsBody", "Its publisher didn't add a long description, screenshots or links to the image.")}</EmptyState>
+                )}
+              </>
+            )
+          )}
+        </TabPanel>
+        <TabPanel id="changes" className="tab-panel extension-listing-panel">
+          {listing.isPending ? (
+            <SkeletonRows rows={4} label={t("extensions.listing.loading", "Reading the extension's details")} />
+          ) : l?.changelog.length ? (
+            <div className="repo-readme">
+              <div className="preview-markdown">
+                <p className="subtle">{t("extensions.listing.changesIn", "Changes in {{tag}}", { tag: l.tag })}</p>
+                <ListingText blocks={l.changelog} />
+              </div>
+            </div>
+          ) : (
+            <EmptyState title={t("extensions.listing.noChanges", "No changelog")}>{t("extensions.listing.noChangesBody", "Its publisher didn't add one to the image.")}</EmptyState>
+          )}
+        </TabPanel>
+        <TabPanel id="versions" className="tab-panel extension-listing-panel">
+          {tags.isPending ? (
+            <SkeletonRows rows={6} label={t("extensions.listing.loadingVersions", "Loading versions")} />
+          ) : tags.error ? (
+            <Banner tone="danger" icon={TriangleExclamationPoint} title={t("extensions.listing.couldntLoadVersions", "Couldn't load versions")}>
+              {(tags.error as unknown as EngineErrorPayload).message}
+            </Banner>
+          ) : !tags.data?.length ? (
+            <EmptyState title={t("extensions.listing.noVersions", "No versions to show")}>{t("extensions.listing.noVersionsBody", "Docker Hub didn't list any tags for this extension.")}</EmptyState>
+          ) : (
+            <ul className="extension-versions" aria-label={t("extensions.listing.versions", "Versions")}>
+              {tags.data.slice(0, 20).map((tag) => (
+                <li key={tag.name}>
+                  <span className="mono truncate" translate="no">
+                    {tag.name}
+                  </span>
+                  {tag.sizeBytes != null && <span className="subtle num">{formatBytes(tag.sizeBytes)}</span>}
+                  {tag.updated && (
+                    <span className="subtle num" title={tag.updated}>
+                      {new Date(tag.updated).toLocaleDateString(formatLocale())}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabPanel>
+      </Tabs>
     </div>
   );
 }

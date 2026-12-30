@@ -4,8 +4,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Extension details
+
+Selecting an extension in **Extensions** > **Marketplace** opens a page for it, with its publisher, exact pull count, newest version and last update, **Install** or **Open**, and **View on Docker Hub**. Its tabs show what the extension's image labels say, read from Docker Hub without pulling the image: screenshots, the publisher's long description, links, the Extensions SDK version, its source, the changelog and recent versions. The labels' HTML shows as plain text, and screenshots load from Docker's copies on `desktop.docker.com`.
+
 ### Other fixes
 
+- The Extensions page's title has the puzzle icon beside it, as other pages' titles have their sidebar icon.
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
 
 ## [0.13.0] - 2026-12-30

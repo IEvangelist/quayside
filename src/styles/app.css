@@ -20663,6 +20663,117 @@ tr[data-expanded] .compat-chevron {
   margin: 0 0 0 auto;
 }
 
+/* A Marketplace card opens its details from anywhere on the card; its buttons sit above the link. */
+.extension-card-linked {
+  position: relative;
+}
+
+.extension-card-link {
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+
+.extension-card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.extension-card-linked .extension-actions {
+  position: relative;
+  z-index: var(--z-raised);
+}
+
+.extension-card-linked:has(.extension-card-link[data-hovered]) {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+}
+
+.extension-card-link[data-focus-visible]::after {
+  box-shadow: var(--focus-ring);
+}
+
+@media (forced-colors: active) {
+  .extension-card-link[data-focus-visible]::after {
+    outline: var(--ring) solid Highlight;
+  }
+}
+
+/* A Marketplace extension's details page. */
+.extension-listing .repo-title .extension-icon {
+  align-self: center;
+}
+
+.extension-listing-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--s5);
+}
+
+.extension-listing-panel > section {
+  display: grid;
+  gap: var(--s2);
+}
+
+.extension-listing-heading {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.extension-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.extension-shots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  object-fit: contain;
+}
+
+.extension-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.extension-versions {
+  display: grid;
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  list-style: none;
+}
+
+.extension-versions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--s4);
+  align-items: center;
+  padding: var(--s2) var(--s3);
+}
+
+.extension-versions li + li {
+  border-top: var(--hairline) solid var(--line);
+}
+
 /* The Marketplace's sort, with a lamp beside it while exact counts are read or can't be. */
 .marketplace-bar {
   display: flex;
