@@ -6,7 +6,7 @@
  * limits and ports, where a microVM differs from a container.
  */
 import type { FeaturesView } from "../../../src/lib/features";
-import { MICROVM_DEFAULTS, type MicrovmSetup } from "../../../src/lib/microvm";
+import type { MicrovmSetup } from "../../../src/lib/microvm";
 import type { NewSandbox, SandboxLimits } from "../../../src/lib/api";
 import type { SandboxStep } from "../../../src/lib/sandboxes";
 import { pace } from "../params";
@@ -294,7 +294,7 @@ export const wraps: Record<string, (base: Handler) => Handler> = {
     if (problem) return fail(problem, problem.includes("no swap") ? "unsupported" : "invalidInput");
     const pending = s.status === "running";
     const cpus = limits.cpus ?? 2;
-    const memory = limits.memoryMb ?? MICROVM_DEFAULTS.memoryMb;
+    const memory = limits.memoryMb ?? 1024;
     const next = updateSandbox(s.id, { limits, limitsPending: pending });
     const sentence = `Gave it ${cpus} CPU${cpus === 1 ? "" : "s"} and ${memory >= 1024 && memory % 1024 === 0 ? `${memory / 1024} GB` : `${memory} MB`} of memory.`;
     hooks.noted?.(s, "You", pending ? `${sentence} It takes them when it next starts.` : sentence);

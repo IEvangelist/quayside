@@ -49,7 +49,6 @@ Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs i
 
 - A microVM sandbox without an agent starts with 1 GB of memory instead of 2 GB, so an idle one holds about 82 MB of this computer's memory instead of about 102 MB. One made before this release whose memory you never set starts with 1 GB too. **Ports and Limits** still gives it more, and agents' sandboxes keep 4 GB.
 - A microVM's commands run through a small program of Quayside's own instead of a Perl script, which takes a few MB off an idle microVM of any size.
-- Portability checks an app against your remote engines faster. With two remote engines, a 200-service app takes about as long to check as with none.
 
 - While an agent calls an MCP gateway server's tools without a break, Quayside reads its sandbox's egress log at most every 10 seconds and once after the calls stop, instead of every 2 to 3 seconds. On WSL Containers each read is a process.
 ## [0.13.0] - 2026-12-30
