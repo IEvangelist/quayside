@@ -614,7 +614,10 @@ async fn a_snapshot_streams_through_zstd_and_back() {
     assert!(written < read / 2 + (1 << 20), "zstd took the zeros out: {written} of {read}");
     let mut fed = 0u64;
     let n = snapshots::import_zstd(&tar(), &s(&["-xf", "-", "-C", &to.display().to_string()]), &file, Some(&sha256), &token, &mut |b| fed = b).await.unwrap();
-    assert_eq!((n, fed), (read, read));
+    assert_eq!(n, fed, "progress says what was fed");
+    // GNU tar reads to the end. bsdtar (macOS) closes its input at the archive's end marker, so the
+    // last chunk, which holds the padding after it, can go unwritten and uncounted.
+    assert!(n <= read && read - n <= 1 << 20, "fed {n} of {read}");
     assert_eq!(std::fs::read(to.join("noise.bin")).unwrap(), std::fs::read(from.join("noise.bin")).unwrap());
     assert_eq!(std::fs::read_to_string(to.join("etc").join("os-release")).unwrap(), "PRETTY_NAME=\"Quayside Test\"\n");
     let _ = std::fs::remove_dir_all(&dir);
