@@ -42,6 +42,10 @@ Structured lines get parsed for you. JSON, logfmt, syslog and systemd output (fr
 
 Press <kbd>F8</kbd> to jump to the next error and <kbd>Shift</kbd> <kbd>F8</kbd> to go back to the previous one.
 
+When a container writes faster than the window can show, such as a health check logging in a loop, the Logs tab takes at most 5,000 lines every tenth of a second. It keeps the newest, and a row marks where it left lines out, such as **Skipped 12,345 lines to keep up**. That row shows under any query or level filter, since the lines it stands for could have matched, and the footer adds up how many were skipped. The engine still has every line: `quayside logs -f` prints them all.
+
+::shot logs-skipped | The api container's logs after its health check flooded them, with the health checks hidden: a row where 12,345 lines were skipped to keep up, between the requests before and after it
+
 ::engines Follow logs with timestamps
 
 ### Queries

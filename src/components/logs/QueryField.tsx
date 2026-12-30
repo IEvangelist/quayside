@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleHelp, Search, X } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { formatCount } from "../../lib/format";
 import { t, useT } from "../../lib/i18n";
@@ -79,9 +79,10 @@ function Highlight({ query, error }: { query: string; error: QueryError | null }
 /**
  * The Logs tab's query field. It reads as a search box: type words to find them, and fields,
  * levels and time ranges as the query language has them, with suggestions from the fields the
- * view's entries have. The query runs in the backend; this only edits it.
+ * view's entries have. The query runs in the backend; this only edits it. Memoized: lines arriving
+ * in the tab don't render it.
  */
-export function QueryField({
+export const QueryField = memo(function QueryField({
   label,
   value,
   onChange,
@@ -124,12 +125,14 @@ export function QueryField({
   const showing = open && suggestions.length > 0;
   const activeIndex = Math.min(active, suggestions.length - 1);
 
-  // The colored copy scrolls with the text when the query is longer than the field.
+  // The colored copy scrolls with the text when the query is longer than the field. It reads
+  // `scrollLeft`, a layout, so it runs when the text changes rather than after every render.
   const sync = () => {
     const el = input.current;
     if (el && layer.current) layer.current.style.transform = `translateX(${-el.scrollLeft}px)`;
   };
-  useLayoutEffect(sync);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(sync, [value]);
 
   useEffect(() => setActive(0), [ctx?.kind, ctx?.from]);
 
@@ -293,4 +296,4 @@ export function QueryField({
       )}
     </div>
   );
-}
+});

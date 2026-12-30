@@ -4,13 +4,20 @@
 
 use std::io;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use crate::craft::{context::ContextFacts, dockerfile, rules, scaffold};
 use crate::devcontainers;
-use crate::engine::logs::LogStream;
+use crate::engine::logs::{LogLine, LogStream};
 use crate::layers::index::{self, Compression};
-use crate::logquery::{eval, summary, views::View};
+use crate::locks::LockExt;
+use crate::logquery::{
+    eval,
+    outbox::{BATCH, Outbox, TICK},
+    summary,
+    views::{self, FeedSpec, View},
+};
 use crate::timeline::{self, Actor, Detail, Entry, Kind, Outcome};
 
 /// Indexes one layer blob, a plain tar or a gzipped one, the way reading an image's layers does,
@@ -245,6 +252,46 @@ pub fn log_summary(view: &LogView, query: &str, now: i64) -> usize {
     summary::summarize(&view.0, compiled.as_ref(), false, None, None).entries as usize
 }
 
+/// Lines a container logging in a tight loop writes in one tick, read as a follow reads them:
+/// `lines` (stream and raw line, engine timestamp first) through the log reader, `BATCH` at a time
+/// to the follow's outbox, which sends what the tick allows through the Logs tab's view and
+/// channel and holds the newest of the rest, then the next tick, which sends those after the
+/// marker for what it skipped. Returns the messages and the JSON bytes the channel carried.
+pub fn follow_flood(lines: &[(&'static str, String)]) -> (usize, usize) {
+    let carried = Arc::new(Mutex::new((0, 0)));
+    let sink = carried.clone();
+    let channel = tauri::ipc::Channel::<Vec<LogLine>>::new(move |body| {
+        if let tauri::ipc::InvokeResponseBody::Json(text) = body {
+            let mut carried = sink.lock_safe();
+            carried.0 += 1;
+            carried.1 += text.len();
+        }
+        Ok(())
+    });
+    let spec = FeedSpec { id: "bench-follow-flood".into(), source: "bench".into(), name: "api".into(), keep: 50_000 };
+    let feed = views::attach(&spec).ok();
+    let now = Instant::now();
+    {
+        let mut outbox = Outbox::new(feed.as_ref(), &channel);
+        let (mut stdout, mut stderr) = (LogStream::default(), LogStream::default());
+        let mut batch = Vec::with_capacity(BATCH);
+        for (stream, raw) in lines {
+            let follower = if *stream == "stdout" { &mut stdout } else { &mut stderr };
+            follower.push(stream, raw, &mut batch);
+            if batch.len() >= BATCH {
+                outbox.read(&mut batch, now);
+            }
+        }
+        stdout.finish(&mut batch);
+        stderr.finish(&mut batch);
+        outbox.read(&mut batch, now);
+        outbox.tick(now + TICK);
+    }
+    drop(feed);
+    views::close("bench-follow-flood");
+    *carried.lock_safe()
+}
+
 /// Reads a devcontainer.json's text as JSONC and summarizes it for the page, and returns how many
 /// features it adds, or `None` when the file has a mistake.
 pub fn devcontainer_config(text: &str) -> Option<usize> {
@@ -418,6 +465,15 @@ mod tests {
         assert_eq!(log_query(&mut view, "level>=warn OR Api.java", now), 2);
         assert_eq!(log_query(&mut view, "duration_ms>100", now), 1);
         assert_eq!(log_summary(&view, "", now), 3);
+    }
+
+    #[test]
+    fn a_flood_reaches_the_window_a_ticks_allowance_at_a_time() {
+        let lines: Vec<(&'static str, String)> = (0..12_000).map(|n| ("stdout", format!("2026-12-21T16:30:00.{n:06}000Z INFO request {n}"))).collect();
+        let (messages, bytes) = follow_flood(&lines);
+        // Ten batches of 500 before the tick's allowance runs out, then the newest 5,000 after their marker.
+        assert_eq!(messages, 11);
+        assert!(bytes > 5_000 * "INFO request".len());
     }
 
     #[test]

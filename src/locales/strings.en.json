@@ -10423,6 +10423,10 @@
 				"one": "{{count}} of {{total}} lines",
 				"other": "{{count}} of {{total}} lines"
 			},
+			"skipped": {
+				"one": "{{count}} skipped to keep up",
+				"other": "{{count}} skipped to keep up"
+			},
 			"took": "queried in {{time}}",
 			"tookTitle": "How long the query took over the lines held when it ran",
 			"trimmed": {
@@ -10469,7 +10473,11 @@
 				"one": "+{{count}} line",
 				"other": "+{{count}} lines"
 			},
-			"showDetails": "Show details"
+			"showDetails": "Show details",
+			"skipped": {
+				"one": "Skipped {{count}} line to keep up",
+				"other": "Skipped {{count}} lines to keep up"
+			}
 		},
 		"rules": {
 			"count": {

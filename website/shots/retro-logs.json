@@ -1,0 +1,14 @@
+[
+  {
+    "id": "logs-skipped",
+    "alt": "The shop-api-1 container's Logs tab after its health check wrote 22,345 lines at once, with the query -health hiding the health checks: requests and a slow query warning above a dashed row that reads Skipped 12,345 lines to keep up, the requests after it below, and a footer that says how many of the lines match and that 12,345 were skipped to keep up.",
+    "route": "?now=2026-12-21T16:30:00Z&scenario=retro-logs-flood#/containers/shop-api-1?tab=logs&expand=1",
+    "steps": [
+      { "waitFor": ".log-entry" },
+      { "wait": 2500 },
+      { "fill": { "role": "combobox", "name": "Query logs for shop-api-1", "value": "-health" } },
+      { "waitFor": ".log-gap" },
+      { "wait": 600 }
+    ]
+  }
+]

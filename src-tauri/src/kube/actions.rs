@@ -221,8 +221,6 @@ pub async fn can_i(k: &Kubectl, namespace: &str, checks: &[CanI]) -> EngineResul
 
 // ───────────── Logs ─────────────
 
-const LOG_BATCH: usize = 500;
-
 fn log_args(namespace: &str, pod: &str, container: &str, tail: u32, follow: bool) -> EngineResult<Vec<String>> {
     let mut rest = vec!["logs".to_string()];
     if follow {
@@ -279,6 +277,7 @@ pub async fn kube_logs_follow(
     let feed = view.as_ref().map(crate::logquery::views::attach).transpose()?;
     let token = state.start_job(&job_id)?;
     let mut batch: Vec<LogLine> = Vec::new();
+    let mut outbox = crate::logquery::Outbox::new(feed.as_ref(), &on_lines);
     let mut streams = [LogStream::default(), LogStream::default()];
     let mut stderr = Vec::new();
     let result = stream_lines(&k.exe, &k.argv(rest), token, |signal| match signal {
@@ -287,23 +286,22 @@ pub async fn kube_logs_follow(
                 stderr.push(text.clone());
             }
             streams[usize::from(is_err)].push(if is_err { "stderr" } else { "stdout" }, &text, &mut batch);
-            if batch.len() >= LOG_BATCH {
-                crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
+            if batch.len() >= crate::logquery::outbox::BATCH {
+                outbox.read(&mut batch, std::time::Instant::now());
             }
         }
         Signal::Tick => {
             streams.iter_mut().for_each(|s| s.tick(&mut batch));
-            if !batch.is_empty() {
-                crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
-            }
+            let now = std::time::Instant::now();
+            outbox.read(&mut batch, now);
+            outbox.tick(now);
         }
         Signal::Started => {}
     })
     .await;
     streams.iter_mut().for_each(|s| s.finish(&mut batch));
-    if !batch.is_empty() {
-        crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
-    }
+    outbox.read(&mut batch, std::time::Instant::now());
+    outbox.finish();
     state.finish_job(&job_id);
     match result {
         Err(EngineError::Cancelled) => Ok(()),

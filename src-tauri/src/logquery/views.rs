@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     eval::{Compiled, EntryRef, time_ms},
     lang::QueryError,
+    outbox::Allowance,
 };
 use crate::{
     engine::{
@@ -93,6 +94,8 @@ pub struct View {
     feeds: usize,
     /// Its tab closed while a follow still fed it; it goes when the last feed does.
     closing: bool,
+    /// What its follows may still send the window this tick, between them.
+    allowance: Allowance,
 }
 
 /// What a query found among the entries a view holds.
@@ -120,7 +123,8 @@ pub struct Matches {
 
 impl View {
     pub(crate) fn new(keep: usize) -> Self {
-        Self { keep, next: 1, sources: Vec::new(), len: 0, query: None, touched: Instant::now(), feeds: 0, closing: false }
+        let now = Instant::now();
+        Self { keep, next: 1, sources: Vec::new(), len: 0, query: None, touched: now, feeds: 0, closing: false, allowance: Allowance::new(now) }
     }
 
     pub(crate) fn source(&mut self, id: &str, name: &str) -> usize {
@@ -133,11 +137,14 @@ impl View {
     }
 
     /// Takes a batch on its way to the window: numbers each line, folds it in, and marks whether
-    /// its entry matches the query.
+    /// its entry matches the query. A marker for skipped lines passes through untouched.
     pub fn push(&mut self, source: usize, batch: &mut [LogLine]) {
         let View { next, sources, len, query, .. } = self;
         let src = &mut sources[source];
         for line in batch.iter_mut() {
+            if line.skipped.is_some() {
+                continue;
+            }
             let seq = *next;
             *next += 1;
             line.seq = Some(seq);
@@ -276,6 +283,11 @@ impl Feed {
         if !batch.is_empty() {
             self.view.lock_safe().push(self.source, batch);
         }
+    }
+
+    /// Takes up to `want` lines from what the view's follows may send the window this tick.
+    pub fn allow(&self, want: usize, now: Instant) -> usize {
+        self.view.lock_safe().allowance.take(want, now)
     }
 }
 

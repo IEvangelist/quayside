@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- Following a log takes a fraction of the time it did, so a container that logs once a second no longer keeps the window busy, and a Logs tab holding 50,000 lines takes a new line as quickly as one holding a thousand.
+- A container that logs faster than Quayside can show no longer floods the window. The Logs tab gets at most 5,000 lines every 100 ms and keeps the newest; a row such as "Skipped 12,345 lines to keep up" marks where lines were left out, and the footer counts them. This applies to a container's logs, an app's and a Kubernetes pod's.
+- While you read further up a log that holds as many lines as **Container log history** keeps, the lines you're reading stay where they are as the oldest are trimmed.
 
 ## [0.13.0] - 2026-12-30
 

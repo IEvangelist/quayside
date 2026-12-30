@@ -1,8 +1,8 @@
-//! Benches for the hot paths that run on a user's data: reading log lines and querying them,
-//! parsing a Compose file and making a git worktree's copy of one its own stack, indexing an image
-//! layer, checking a Dockerfile, reading a project folder to containerize it, recording and reading
-//! the change timeline, following a Bake run and reading its definition, and test sessions' hook on
-//! Docker API requests.
+//! Benches for the hot paths that run on a user's data: reading log lines, following a flood of
+//! them and querying them, parsing a Compose file and making a git worktree's copy of one its own
+//! stack, indexing an image layer, checking a Dockerfile, reading a project folder to containerize
+//! it, recording and reading the change timeline, following a Bake run and reading its definition,
+//! and test sessions' hook on Docker API requests.
 //! Inputs are generated, so every run measures the same work. `cargo bench --manifest-path
 //! src-tauri/Cargo.toml` runs them; docs/performance.md holds the baselines, and CI's perf job
 //! compares each change with main.
@@ -204,6 +204,11 @@ fn logs(c: &mut Criterion) {
             parsed + black_box(out).len()
         })
     });
+    // A container logging in a tight loop (E7): the same lines read within one tick, so the window
+    // gets 5,000 of them as they're read and the newest 5,000 after a marker at the next tick,
+    // through the view that numbers them and the channel that serializes them.
+    assert_eq!(bench::follow_flood(&lines).0, 11, "ten batches, then the tick's");
+    group.bench_function("follow_cap", |b| b.iter(|| bench::follow_flood(black_box(&lines))));
     group.finish();
 }
 
