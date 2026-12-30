@@ -575,3 +575,39 @@ fn an_update_and_its_roll_back_go_on_the_change_timeline_as_opposite_moves() {
     assert_eq!(title, "Rolled back to the previous nginx:1.29-alpine");
     assert_eq!(ways(&back), [("proxy".into(), ALPINE_AMD64.into(), OLD.into()), ("shop-web-1".into(), ALPINE_AMD64.into(), OLD.into())]);
 }
+
+#[test]
+fn an_anonymous_volume_keeps_its_name_through_an_update_and_its_roll_back() {
+    use crate::engine::{RunSpec, model::EngineKind, ops};
+    let fixture = |name: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(crate::live::fixture(&format!("container-ops/{name}"))).unwrap()).unwrap()
+    };
+    const ANONYMOUS: &str = "5adb88c49804216615e084003889e3d04d6a5c4d0170be78d80eea46ba4a2d0c";
+    let mounted = |spec: &RunSpec| spec.volumes.iter().find(|v| v.target == "/anon").map(|v| v.source.clone());
+    let (old, image) = (fixture("docker-29.10.2-inspect-everything.json"), fixture("docker-29.10.2-image-alpine.json"));
+    let old_id = image["Id"].as_str().unwrap().to_string();
+
+    // The update: the new container on the tag, and the old one to put back if the new one won't start.
+    let read = ops::read(&old, Some(&image), EngineKind::Docker, ops::Purpose::Recreate).unwrap();
+    let (next, previous) = apply::specs(&read, &old_id, "alpine:3.21");
+    assert_eq!((next.image.as_str(), mounted(&next).as_deref()), ("alpine:3.21", Some(ANONYMOUS)));
+    assert_eq!((previous.image.as_str(), mounted(&previous).as_deref()), (old_id.as_str(), Some(ANONYMOUS)));
+    assert_eq!(next.name.as_deref(), Some("qsops-probe-everything"), "recreating keeps the name");
+
+    // The container the update made mounts the volume by name; rolling it back reads it the same way.
+    let mut updated = old.clone();
+    updated["Id"] = json!("0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9");
+    updated["Image"] = json!(ALPINE_CONFIG);
+    let newer = json!({ "Id": ALPINE_CONFIG, "Config": image["Config"].clone() });
+    let read = ops::read(&updated, Some(&newer), EngineKind::Docker, ops::Purpose::Recreate).unwrap();
+    let (back, kept) = apply::specs(&read, ALPINE_CONFIG, "alpine:3.21");
+    assert_eq!(mounted(&back).as_deref(), Some(ANONYMOUS), "rolled back onto the same volume");
+    assert_eq!(mounted(&kept).as_deref(), Some(ANONYMOUS), "and put back on it if the roll back fails");
+    let volume = format!("{ANONYMOUS}:/anon");
+    for spec in [&next, &previous, &back, &kept] {
+        for kind in [EngineKind::Docker, EngineKind::Podman] {
+            let args = crate::engine::Backend { kind, exe: "engine".into(), prefix: Vec::new() }.args_spec(spec, true).unwrap();
+            assert!(args.windows(2).any(|w| w == ["--volume", volume.as_str()]), "{kind:?}: {args:?}");
+        }
+    }
+}

@@ -21,9 +21,10 @@ use super::{
 };
 use crate::{
     engine::{
-        Backend,
+        Backend, RunSpec,
         error::{EngineError, EngineResult},
-        model::EngineKind,
+        model::{Container, ContainerState, EngineKind},
+        ops::Omitted,
     },
     security::{ScanInput, Scanner, ScannerKind, Severity, Vulnerability},
     state::AppState,
@@ -132,6 +133,18 @@ pub struct Vulnerabilities {
     pub scanner: ScannerKind,
 }
 
+/// How Update and Recreate replaces a container on the current image.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Recreation {
+    /// Through its Compose app's Apply Changes, from the app's compose file.
+    App,
+    /// On its own, with everything it was created with but what `left_out` lists.
+    Alone,
+    /// Not at all: `problem` says why.
+    Refused,
+}
+
 /// A container on the current image, which Update and Recreate replaces.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -141,6 +154,11 @@ pub struct UsedBy {
     pub running: bool,
     pub app: Option<String>,
     pub service: Option<String>,
+    pub recreation: Recreation,
+    /// What the new container won't get, for one recreated on its own.
+    pub left_out: Vec<Omitted>,
+    /// Why it can't be recreated.
+    pub problem: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -390,6 +408,25 @@ async fn scan_both(
 
 // ───────────── The preview ─────────────
 
+/// What Update and Recreate does with `c`, which runs `image`: recreates it through its app's Apply
+/// Changes, on its own without what the list names, or not at all, with why. Nothing changes: the
+/// engine arguments a recreate would use are only checked.
+async fn recreation(backend: &Backend, c: &Container, image: &str) -> (Recreation, Vec<Omitted>, Option<String>) {
+    if c.compose_project.is_some() && c.compose_service.is_some() && super::apply::compose_file(c).is_some() {
+        return (Recreation::App, Vec::new(), None);
+    }
+    match backend.recreate_source(&c.id, image).await {
+        Ok((_, read)) => {
+            let spec = RunSpec { name: Some(read.name.clone()), ..read.spec };
+            match backend.args_spec(&spec, c.state == ContainerState::Running) {
+                Ok(_) => (Recreation::Alone, read.omitted, None),
+                Err(e) => (Recreation::Refused, read.omitted, Some(e.to_string())),
+            }
+        }
+        Err(e) => (Recreation::Refused, Vec::new(), Some(e.to_string())),
+    }
+}
+
 /// Compares the engine's `reference` with the image its tag points at now (`latest`, else what
 /// the last check read, else the registry now). `emit` gets each part as it's ready.
 pub async fn preview(
@@ -434,11 +471,29 @@ pub async fn preview(
 
     let platform = local.platform.as_deref();
     // The registry reads are boxed, so a preview stays small wherever it's held: an agent's tool
-    // call keeps it in a future beside every other tool's.
-    let (now, next, current_signed, latest_signed) = Box::pin(async {
+    // call keeps it in a future beside every other tool's. The containers on the image are read
+    // meanwhile, for what recreating each one keeps.
+    let registry = Box::pin(async {
         tokio::join!(from_registry(image, &current, platform), from_registry(image, &latest, platform), signed(image, &current), signed(image, &latest))
-    })
-    .await;
+    });
+    let containers = Box::pin(async {
+        let mut used = Vec::new();
+        for c in backend.containers().await?.into_iter().filter(|c| runs(&c.image, &tag, &found.id)) {
+            let (recreation, left_out, problem) = recreation(backend, &c, &found.id).await;
+            used.push(UsedBy {
+                running: c.state == ContainerState::Running,
+                app: c.compose_project.clone(),
+                service: c.compose_service.clone(),
+                id: c.id,
+                name: c.name,
+                recreation,
+                left_out,
+                problem,
+            });
+        }
+        EngineResult::Ok(used)
+    });
+    let ((now, next, current_signed, latest_signed), containers) = tokio::join!(registry, containers);
     let mut now = match now {
         Ok(read) => read,
         Err(_) => from_engine(&current, &inspect, &local),
@@ -447,19 +502,7 @@ pub async fn preview(
     now.side.signed = current_signed;
     next.side.signed = latest_signed;
 
-    let containers = backend
-        .containers()
-        .await?
-        .into_iter()
-        .filter(|c| runs(&c.image, &tag, &found.id))
-        .map(|c| UsedBy {
-            running: c.state == crate::engine::model::ContainerState::Running,
-            app: c.compose_project.clone(),
-            service: c.compose_service.clone(),
-            id: c.id,
-            name: c.name,
-        })
-        .collect();
+    let containers = containers?;
     let same_platform = now.side.platform_digest.is_some() && now.side.platform_digest == next.side.platform_digest;
     let mut result = Preview {
         reference: reference.to_string(),

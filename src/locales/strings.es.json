@@ -8377,10 +8377,6 @@
 		},
 		"updateConfirm": {
 			"action": "Actualizar y volver a crear",
-			"body": {
-				"other": "Quayside extrae la nueva imagen y luego reemplaza {{names}} por contenedores nuevos con ella, que conservan su configuración, redes y volúmenes. Se pierde todo lo que hayan escrito fuera de un volumen. La imagen anterior se conserva 7 días para que puedas revertir.",
-				"saves": "Quayside extrae la nueva imagen y luego reemplaza {{names}} por contenedores nuevos con ella, que conservan su configuración, redes y volúmenes. Se pierde todo lo que hayan escrito fuera de un volumen. Antes de quitar cada uno, Quayside crea un punto de guardado de los volúmenes que monta, para que al revertir también se puedan restaurar los datos. La imagen anterior se conserva 7 días para que puedas revertir."
-			},
 			"title": {
 				"one": "¿Actualizar {{reference}} y volver a crear {{count}} contenedor?",
 				"other": "¿Actualizar {{reference}} y volver a crear {{count}} contenedores?"

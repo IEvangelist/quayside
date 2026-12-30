@@ -18,6 +18,7 @@ import type {
   UpdateOutcome,
   UpdatePreview,
   UpdateSide,
+  UsedBy,
 } from "../../../src/lib/imageUpdates";
 import { extraImages, images, imageDigest, type BuiltImage } from "../images";
 import { job, sender, type Handler } from "../plumbing";
@@ -32,6 +33,8 @@ export const scenarios = {
   [`${id}-no-cosign`]: "The same updates, without cosign on this computer, so signatures wait for Get cosign.",
   [`${id}-problems`]: "Checks that couldn't finish: a registry that wants a sign-in, a tag that's gone and a registry that didn't answer.",
   [`${id}-mismatch`]: "You expect Contoso's workflow to sign cgr.dev/chainguard/nginx, so Chainguard's own signature doesn't verify.",
+  [`${id}-recreate`]:
+    "The same updates, with four containers on postgres:17-alpine: shop-db-1 goes through shop's Apply Changes, pg-reports keeps everything, pg-scratch leaves its limit of 5 restarts and its random ports behind, and agent-db, a sandbox, stays on the current image.",
 };
 
 const is = (name?: string) => scenario === (name ? `${id}-${name}` : id);
@@ -197,6 +200,41 @@ const STORIES: Record<string, Story> = {
   },
 };
 
+/** A Compose app's container on an image goes through the app's Apply Changes. */
+const usedBy = (name: string): UsedBy => {
+  const app = name.startsWith("shop-");
+  return {
+    id: containerId(name),
+    name,
+    running: true,
+    app: app ? "shop" : null,
+    service: app ? name.replace(/^shop-|-1$/g, "") : null,
+    recreation: app ? "app" : "alone",
+    leftOut: [],
+    problem: null,
+  };
+};
+
+/** postgres:17-alpine's containers in the recreate scenario, as the preview reads them. */
+const RECREATING: UsedBy[] = [
+  usedBy("shop-db-1"),
+  usedBy("pg-reports"),
+  {
+    ...usedBy("pg-scratch"),
+    running: false,
+    leftOut: [
+      { key: "restartLimit", value: "5", detail: null },
+      { key: "publishAll", value: "", detail: null },
+    ],
+  },
+  {
+    ...usedBy("agent-db"),
+    recreation: "refused",
+    problem: "This container is a sandbox. Quayside keeps a sandbox to what you reviewed, so it doesn't recreate one on another image.",
+  },
+];
+const containersOf = (reference: string, story: Story) => (is("recreate") && reference === "postgres:17-alpine" ? RECREATING : story.containers.map(usedBy));
+
 function preview(args: Record<string, unknown>) {
   const reference = String(args.reference);
   const image = images.find((i) => i.reference === reference);
@@ -226,7 +264,7 @@ function preview(args: Record<string, unknown>) {
     packagesNote: null,
     vulnerabilities: null,
     vulnerabilitiesNote: null,
-    containers: story.containers.map((name) => ({ id: containerId(name), name, running: true, app: name.startsWith("shop-") ? "shop" : null, service: name.startsWith("shop-") ? name.replace(/^shop-|-1$/g, "") : null })),
+    containers: containersOf(reference, story),
   };
   const added = story.packages.filter((p) => p.a === null).length;
   const removed = story.packages.filter((p) => p.b === null).length;
@@ -417,7 +455,9 @@ function update(args: Record<string, unknown>) {
   const image = images.find((i) => i.reference === reference);
   if (!image) return Promise.reject({ code: "invalidInput", message: `${reference} isn't on this engine.`, detail: null });
   const story = STORIES[reference];
-  const containers = args.recreate ? (story?.containers ?? []) : [];
+  const on = args.recreate && story ? containersOf(reference, story) : [];
+  const containers = on.filter((c) => c.recreation !== "refused").map((c) => c.name);
+  const failed = on.filter((c) => c.recreation === "refused").map((c) => ({ name: c.name, message: c.problem ?? "" }));
   const digest = latestOf(image);
   const now = Date.now();
   const saves = containers.flatMap((name) => (MOUNTS[name] ?? []).map((volume) => ({ name, volume })));
@@ -426,12 +466,13 @@ function update(args: Record<string, unknown>) {
     `Tagged it as ${reference}`,
     `Keeping the previous image until ${new Date(now + 7 * DAY * 1000).toLocaleDateString()} so you can roll back`,
     ...saves.map((s) => `${s.name}: save point of ${s.volume} taken: ${savePointOf(s.volume, now)}`),
+    ...on.filter((c) => c.leftOut.length).map((c) => `${c.name}: left out: ${c.leftOut.map((o) => o.key).join(", ")}`),
     ...containers.map((name) => `Recreated ${name}`),
   ];
   return pullThen(args, lines, [2_310_118, 31_204_660, 6_802_004, story?.layers.download ? Math.max(1, story.layers.download - 40_316_782) : 1_000_000], () => {
     const entry = record(image, containers, now);
     const savePoint = saves.length === 1 ? `Save point of ${saves[0].volume} taken (${savePointOf(saves[0].volume, now)}).` : saves.length ? `Save points taken of ${saves.map((s) => s.volume).join(", ")}.` : null;
-    return { reference, digest, imageId: image.id, previousId: entry.previousId, keptUntilMs: entry.untilMs, recreated: containers, failed: [], savePoint, restored: [] };
+    return { reference, digest, imageId: image.id, previousId: entry.previousId, keptUntilMs: entry.untilMs, recreated: containers, failed, savePoint, restored: [] };
   });
 }
 

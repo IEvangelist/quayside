@@ -5,11 +5,13 @@ import { useActiveKind, useEngine } from "./engine";
 import { t } from "./i18n";
 import { whenIdle } from "./idle";
 import { imageUpdatesApi, runCheck, updatesKey, type ImageUpdates } from "./imageUpdates";
+import { liveUpdatesPaused, onLiveUpdatesResume } from "./liveUpdates";
 import { usePreferences, type ImageUpdateChecks } from "./preferences";
 
 /**
  * Automatic image update checks (Settings > Images): once a day or a week, when the window is idle,
  * as an Activity job. App.tsx mounts this only while the setting is on, so Off makes no calls.
+ * While live updates are paused it reads nothing; a check that came due meanwhile runs once they resume.
  */
 export const EVERY: Record<Exclude<ImageUpdateChecks, "off">, number> = { daily: 24 * 3_600_000, weekly: 7 * 24 * 3_600_000 };
 /** Startup settles before the first look. */
@@ -55,9 +57,19 @@ export function useUpdatesRunner() {
     if (!every || !ready) return;
     let stopped = false;
     let cancelIdle = () => {};
+    /** A look came while live updates were paused, so Resume looks again. */
+    let held = false;
     const look = () => {
       cancelIdle();
+      if (liveUpdatesPaused()) {
+        held = true;
+        return;
+      }
       cancelIdle = whenIdle(() => {
+        if (liveUpdatesPaused()) {
+          held = true;
+          return;
+        }
         void (async () => {
           const before = await queryClient.fetchQuery({ queryKey: updatesKey(engine), queryFn: () => imageUpdatesApi.cached(engine), staleTime: 60_000 }).catch(() => null);
           if (stopped || !before || !due(before.checkedMs, every)) return;
@@ -73,9 +85,15 @@ export function useUpdatesRunner() {
     };
     const first = window.setTimeout(look, FIRST_LOOK_MS);
     const timer = window.setInterval(look, LOOK_EVERY_MS);
+    const stopResume = onLiveUpdatesResume(() => {
+      if (!held) return;
+      held = false;
+      look();
+    });
     return () => {
       stopped = true;
       cancelIdle();
+      stopResume();
       window.clearTimeout(first);
       window.clearInterval(timer);
     };

@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 
 use super::{
     CommitSpec, commit_error, commit_reference, container_name,
-    duplicate::{self, MountKind, claimed, free_name, merge_wslc, plan_ports, shown_path, volume_name},
+    created::{self, MountKind, Purpose, merge_wslc, shown_path},
+    duplicate::{self, claimed, free_name, plan_ports, volume_name},
     export::{export_path, partial_of},
     image_id,
 };
@@ -182,7 +183,7 @@ fn a_terminal_and_open_input_reach_the_engine() {
 fn a_duplicate_copies_what_the_original_was_created_with_on_docker() {
     let c = fixture("docker-29.10.2-inspect.json");
     let image = fixture("docker-29.10.2-image-alpine.json");
-    let s = duplicate::source(&c, Some(&image), EngineKind::Docker).unwrap();
+    let s = created::source(&c, Some(&image), EngineKind::Docker).unwrap();
     assert_eq!(s.name, "qsops-probe-full");
     assert!(s.running);
     assert_eq!(s.app, None);
@@ -265,7 +266,7 @@ fn a_duplicate_on_wslc_takes_ports_and_folders_from_wslc_and_the_rest_from_its_d
     let daemon = fixture("wslc-3.1.0-daemon-inspect.json");
     let image = json!({"Config": {"Env": ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"], "Cmd": ["/bin/sh"], "WorkingDir": "/"}});
     let merged = merge_wslc(&own, daemon);
-    let s = duplicate::source(&merged, Some(&image), EngineKind::Wslc).unwrap();
+    let s = created::source(&merged, Some(&image), EngineKind::Wslc).unwrap();
     let spec = &s.spec;
     assert!(spec.tty && spec.interactive, "wslc's own inspect doesn't say; its daemon does");
     assert_eq!(spec.hostname.as_deref(), Some("probehost"));
@@ -284,7 +285,7 @@ fn a_duplicate_on_wslc_takes_ports_and_folders_from_wslc_and_the_rest_from_its_d
     backend(EngineKind::Wslc).args_spec(&RunSpec { name: Some("copy".into()), ..spec.clone() }, false).unwrap();
 
     // Without the daemon (an older WSL), wslc's own inspect still gives a working copy.
-    let alone = duplicate::source(&own, Some(&image), EngineKind::Wslc).unwrap();
+    let alone = created::source(&own, Some(&image), EngineKind::Wslc).unwrap();
     assert_eq!(alone.spec.ports.len(), 1);
     assert_eq!(alone.spec.tmpfs, strings(&["/scratch"]));
     assert!(!alone.spec.tty);
@@ -320,7 +321,7 @@ fn a_duplicate_reads_podmans_inspect() {
         "NetworkSettings": { "Networks": {} }
     });
     let image = json!({ "Id": "812d47f806db497c53f9b47e76bdab38bcf5d724c69d3986df5ee4336c210559", "Config": { "Env": ["PATH=/usr/bin"], "Cmd": ["nginx", "-g", "daemon off;"], "Entrypoint": ["/docker-entrypoint.sh"] } });
-    let s = duplicate::source(&c, Some(&image), EngineKind::Podman).unwrap();
+    let s = created::source(&c, Some(&image), EngineKind::Podman).unwrap();
     assert_eq!(s.name, "web");
     assert!(!s.running);
     let spec = &s.spec;
@@ -339,7 +340,7 @@ fn a_duplicate_reads_podmans_inspect() {
 
     // When the tag now names another image, the copy runs the original's by ID.
     let moved = json!({ "Id": "0000000000000000000000000000000000000000000000000000000000000000", "Config": image["Config"].clone() });
-    assert_eq!(duplicate::source(&c, Some(&moved), EngineKind::Podman).unwrap().spec.image, "812d47f806db497c53f9b47e76bdab38bcf5d724c69d3986df5ee4336c210559");
+    assert_eq!(created::source(&c, Some(&moved), EngineKind::Podman).unwrap().spec.image, "812d47f806db497c53f9b47e76bdab38bcf5d724c69d3986df5ee4336c210559");
 }
 
 #[test]
@@ -357,7 +358,7 @@ fn an_apps_container_is_copied_as_one_of_its_own() {
         "Mounts": [{ "Type": "volume", "Name": "shop_pgdata", "Destination": "/var/lib/postgresql/data", "RW": true }],
         "NetworkSettings": { "Networks": { "shop_backend": { "Aliases": ["shop-db-1", "db"] }, "shop_frontend": { "Aliases": ["db"] } } }
     });
-    let s = duplicate::source(&c, None, EngineKind::Docker).unwrap();
+    let s = created::source(&c, None, EngineKind::Docker).unwrap();
     assert_eq!(s.app.as_deref(), Some("shop"));
     assert_eq!(s.spec.labels.iter().map(|l| l.key.as_str()).collect::<Vec<_>>(), ["team"], "Compose's and Quayside's markers stay with the original");
     assert_eq!(s.spec.extra_hosts, [("api.local".to_string(), "10.0.0.5".to_string())], "Quayside's hosts label becomes the setting it stands for");
@@ -368,14 +369,14 @@ fn an_apps_container_is_copied_as_one_of_its_own() {
     assert_eq!(s.spec.image, "sha256:14ade0acda6a", "a reference the engine can't inspect any more falls back to the image's ID");
 
     let sandbox = json!({ "Name": "/sb", "Image": "sha256:1", "Config": { "Image": "alpine", "Labels": { "dev.quayside.sandbox": "abc" } } });
-    assert!(matches!(duplicate::source(&sandbox, None, EngineKind::Docker), Err(EngineError::Unsupported(_))));
+    assert!(matches!(created::source(&sandbox, None, EngineKind::Docker), Err(EngineError::Unsupported(_))));
 }
 
 #[test]
 fn a_copy_gets_the_originals_gpus_without_their_devices_twice() {
     let with = |host: Value| json!({ "Name": "/ml", "Image": "sha256:1", "Config": { "Image": "ml" }, "HostConfig": host });
     let requested =
-        duplicate::source(&with(json!({ "DeviceRequests": [{ "Driver": "", "Count": -1, "Capabilities": [["gpu"]] }] })), None, EngineKind::Docker).unwrap();
+        created::source(&with(json!({ "DeviceRequests": [{ "Driver": "", "Count": -1, "Capabilities": [["gpu"]] }] })), None, EngineKind::Docker).unwrap();
     assert_eq!((&requested.spec.gpus, requested.spec.gpu_driver), (&Gpus::All, Some(GpuDriver::Nvidia)));
     assert!(requested.kept.iter().any(|k| k.key == "gpus" && k.value == "all"), "{:?}", requested.kept);
 
@@ -383,13 +384,13 @@ fn a_copy_gets_the_originals_gpus_without_their_devices_twice() {
         { "PathOnHost": "/dev/dxg", "PathInContainer": "/dev/dxg", "CgroupPermissions": "rwm" },
         { "PathOnHost": "/dev/fuse", "PathInContainer": "/dev/fuse", "CgroupPermissions": "rwm" }
     ] });
-    let directx = duplicate::source(&with(devices.clone()), None, EngineKind::Docker).unwrap();
+    let directx = created::source(&with(devices.clone()), None, EngineKind::Docker).unwrap();
     assert_eq!((&directx.spec.gpus, directx.spec.gpu_driver), (&Gpus::All, Some(GpuDriver::Directx)));
     assert_eq!(directx.spec.devices, ["/dev/fuse"], "the GPU flags bring /dev/dxg back");
-    let wslc = duplicate::source(&with(devices), None, EngineKind::Wslc).unwrap();
+    let wslc = created::source(&with(devices), None, EngineKind::Wslc).unwrap();
     assert!(!wslc.spec.gpus.any() && wslc.spec.devices == ["/dev/fuse"], "WSL Containers' list says whether it has GPUs: {:?}", wslc.spec.devices);
 
-    let plain = duplicate::source(&with(json!({})), None, EngineKind::Docker).unwrap();
+    let plain = created::source(&with(json!({})), None, EngineKind::Docker).unwrap();
     assert!(!plain.spec.gpus.any() && !plain.kept.iter().any(|k| k.key == "gpus"));
 }
 
@@ -460,7 +461,7 @@ fn folders_read_as_this_pc_names_them() {
 
 #[test]
 fn a_copy_gets_the_changes_a_portability_finding_asks_for() {
-    let source = duplicate::source(&first(fixture("docker-29.10.2-inspect.json")), None, EngineKind::Docker).unwrap();
+    let source = created::source(&first(fixture("docker-29.10.2-inspect.json")), None, EngineKind::Docker).unwrap();
     let mut spec = source.spec.clone();
     assert!(spec.init && !spec.security_opt.is_empty() && !spec.sysctls.is_empty(), "the fixture sets what the changes take out");
     let changes = duplicate::Changes { loopback: true, drop: vec!["init".into(), "securityOpt".into(), "sysctls".into()], restart: Some("no".into()) };
@@ -479,4 +480,202 @@ fn a_copy_gets_the_changes_a_portability_finding_asks_for() {
     }
     let request: duplicate::DuplicateRequest = serde_json::from_value(json!({ "name": "web-copy" })).unwrap();
     assert_eq!(request.changes, duplicate::Changes::default(), "a request without changes copies as it is");
+}
+
+// ───────────── What a recreate keeps ─────────────
+
+const ANONYMOUS: &str = "5adb88c49804216615e084003889e3d04d6a5c4d0170be78d80eea46ba4a2d0c";
+
+/// A container created with every setting a recreate carries over, and some none holds, read to
+/// recreate it on another image.
+fn recreated() -> created::Source {
+    let image = fixture("docker-29.10.2-image-alpine.json");
+    created::read(&fixture("docker-29.10.2-inspect-everything.json"), Some(&image), EngineKind::Docker, Purpose::Recreate).unwrap()
+}
+
+/// One test for each setting a recreate carries over, from the container with every one set.
+macro_rules! carried {
+    ($($field:ident: |$s:ident| $actual:expr => $expected:expr;)*) => {
+        mod carried {
+            use super::*;
+            $(
+                #[test]
+                fn $field() {
+                    let $s = recreated();
+                    assert_eq!($actual, $expected);
+                }
+            )*
+        }
+    };
+}
+
+carried! {
+    hostname: |s| s.spec.hostname.as_deref() => Some("probehost");
+    domain_name: |s| s.spec.domainname.as_deref() => Some("corp.example");
+    network: |s| s.spec.network.as_deref() => Some("qsops-probe-net");
+    network_aliases: |s| s.spec.network_aliases.clone() => strings(&["probe-alias"]);
+    aliases_on_networks_it_joins_after: |s| (s.networks.clone(), s.aliases.get("qsops-probe-back").cloned()) => (strings(&["qsops-probe-back"]), Some(strings(&["probe-back"])));
+    gpus: |s| (s.spec.gpus.clone(), s.spec.gpu_driver) => (Gpus::All, Some(GpuDriver::Nvidia));
+    devices: |s| s.spec.devices.clone() => strings(&["/dev/fuse"]);
+    privileged: |s| s.spec.privileged => true;
+    capabilities: |s| (s.spec.cap_add.clone(), s.spec.cap_drop.clone()) => (strings(&["CAP_NET_ADMIN"]), strings(&["CAP_MKNOD"]));
+    shm_size: |s| s.spec.shm_size.as_deref() => Some("134217728");
+    extra_hosts: |s| s.spec.extra_hosts.clone() => vec![("api.local".to_string(), "10.0.0.5".to_string()), ("db.local".to_string(), "10.9.8.7".to_string())];
+    dns: |s| (s.spec.dns.clone(), s.spec.dns_search.clone(), s.spec.dns_options.clone()) => (strings(&["1.1.1.1"]), strings(&["corp.example"]), strings(&["ndots:2"]));
+    sysctls: |s| s.spec.sysctls.clone() => vec![("net.ipv4.ip_unprivileged_port_start".to_string(), "0".to_string())];
+    ulimits: |s| s.spec.ulimits.clone() => vec![("nofile".to_string(), 1024, 2048)];
+    init: |s| s.spec.init => true;
+    tty: |s| (s.spec.tty, s.spec.interactive) => (true, true);
+    runtime: |s| s.spec.runtime.as_deref() => Some("runsc");
+    process_limit: |s| s.spec.pids_limit => Some(512);
+    swap: |s| (s.spec.memory_bytes, s.spec.memory_swap_bytes) => (Some(64 << 20), Some(64 << 20));
+    cpus: |s| s.spec.cpus => Some(0.5);
+    anonymous_volume_by_name: |s| s.spec.volumes.iter().find(|v| v.target == "/anon").map(|v| v.source.as_str()) => Some(ANONYMOUS);
+    named_volume_and_folder: |s| s.spec.volumes.iter().filter(|v| v.target != "/anon").map(|v| (v.source.as_str(), v.read_only)).collect::<Vec<_>>() => [("qsops-probe-vol", false), ("/run/desktop/mnt/host/c/quayside-builds/w1-container-ops/probe-bind", true)];
+    memory_mount: |s| s.spec.tmpfs.clone() => strings(&["/scratch:size=16m"]);
+    labels_of_its_app_and_quayside: |s| s.spec.labels.iter().map(|l| l.key.as_str()).collect::<Vec<_>>() => ["com.docker.compose.project", "com.docker.compose.service", "dev.quayside.domain", "probe"];
+    ports: |s| s.spec.ports.iter().map(|p| (p.container_port, p.host_port)).collect::<Vec<_>>() => [(53, Some(18779)), (80, Some(18778)), (8080, None)];
+    restart_policy: |s| s.spec.restart.as_deref() => Some("on-failure");
+    health_check: |s| s.spec.health.as_ref().and_then(|h| h.command.clone()) => Some("wget -qO- http://localhost/ || exit 1".to_string());
+    stop_signal_and_timeout: |s| (s.spec.stop_signal.as_deref(), s.spec.stop_timeout) => (Some("SIGINT"), Some(5));
+    user_and_working_folder: |s| (s.spec.user.as_deref(), s.spec.workdir.as_deref()) => (Some("1000:1000"), Some("/data"));
+    environment: |s| s.spec.env.iter().map(|e| e.key.as_str()).collect::<Vec<_>>() => ["FOO", "SPACED"];
+    entrypoint_and_command: |s| (s.spec.entrypoint.clone(), s.spec.args.clone()) => (Some("/bin/sh".to_string()), Some(strings(&["-c", "sleep 3600"])));
+    security_options: |s| s.spec.security_opt.clone() => strings(&["no-new-privileges"]);
+}
+
+#[test]
+fn a_recreate_names_what_no_setting_of_quaysides_holds() {
+    let s = recreated();
+    let omitted: Vec<(&str, &str, Option<&str>)> = s.omitted.iter().map(|o| (o.key, o.value.as_str(), o.detail.as_deref())).collect();
+    assert_eq!(
+        omitted,
+        [
+            ("restartLimit", "3", None),
+            ("address", "172.19.0.9", Some("qsops-probe-back")),
+            ("publishAll", "", None),
+            ("pidHost", "host", None),
+            ("groups", "999", None),
+            ("links", "qsops-db", None),
+            ("userns", "host", None),
+            ("tuning", "--cpuset-cpus 0-1, --memory-reservation 33554432", None),
+        ],
+        "aliases and Compose's labels come along, so they aren't listed"
+    );
+    assert_eq!(s.left_out.len(), omitted.len());
+    assert_eq!(s.left_out[0], "The limit of 3 restarts: it restarts on failure as often as it fails.");
+    assert!(s.kept.iter().any(|k| k.key == "gpus"), "{:?}", s.kept);
+}
+
+#[test]
+fn a_copy_of_the_same_container_starts_afresh_beside_it() {
+    let image = fixture("docker-29.10.2-image-alpine.json");
+    let s = created::read(&fixture("docker-29.10.2-inspect-everything.json"), Some(&image), EngineKind::Docker, Purpose::Copy).unwrap();
+    assert_eq!(s.spec.volumes.iter().find(|v| v.target == "/anon").map(|v| v.source.as_str()), Some(""), "a fresh anonymous volume");
+    assert!(s.spec.network_aliases.is_empty() && s.aliases.is_empty());
+    assert_eq!(s.spec.labels.iter().map(|l| l.key.as_str()).collect::<Vec<_>>(), ["probe"], "outside the app, without Quayside's markers");
+    let keys: Vec<&str> = s.omitted.iter().map(|o| o.key).collect();
+    assert!(keys.contains(&"aliases") && keys.contains(&"compose") && keys.contains(&"publishAll"), "{keys:?}");
+    let aliases = s.omitted.iter().find(|o| o.key == "aliases").map(|o| o.value.clone()).unwrap_or_default();
+    assert!(aliases.contains("probe-alias") && aliases.contains("probe-back") && !aliases.contains("f2ee0a3bd9d9"), "{aliases}");
+    assert!(s.left_out.iter().any(|l| l.starts_with("Network aliases (") && l.contains("stay with qsops-probe-everything")), "{:?}", s.left_out);
+    assert_eq!(s.spec.pids_limit, Some(512), "the settings themselves come along");
+}
+
+#[test]
+fn a_recreate_puts_a_podman_container_back_in_its_pod() {
+    let pod = "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d";
+    let c = json!({
+        "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
+        "Name": "shop-web",
+        "Pod": pod,
+        "IsInfra": false,
+        "ImageName": "docker.io/library/nginx:1.29-alpine",
+        "Image": "812d47f806db497c53f9b47e76bdab38bcf5d724c69d3986df5ee4336c210559",
+        "State": { "Running": true },
+        "Config": { "Hostname": "shop", "Image": "docker.io/library/nginx:1.29-alpine", "Labels": { "team": "web" } },
+        "HostConfig": {
+            "NetworkMode": "container:9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0",
+            "PortBindings": { "80/tcp": [{ "HostIp": "", "HostPort": "8080" }] },
+            "Dns": ["10.0.0.53"],
+            "ExtraHosts": ["db:10.0.0.7"],
+            "IpcMode": "container:9f8e7d6c5b4a",
+            "PidsLimit": 2048
+        },
+        "Mounts": [],
+        "NetworkSettings": { "Networks": { "shop-net": { "Aliases": ["web"], "IPAMConfig": { "IPv4Address": "10.89.0.9" } } } }
+    });
+    let image = json!({ "Id": "812d47f806db497c53f9b47e76bdab38bcf5d724c69d3986df5ee4336c210559", "Config": {} });
+    let s = created::read(&c, Some(&image), EngineKind::Podman, Purpose::Recreate).unwrap();
+    assert_eq!(s.spec.pod.as_deref(), Some(pod));
+    assert!(s.spec.ports.is_empty() && s.spec.network.is_none() && s.spec.hostname.is_none(), "its pod's: {:?}", s.spec);
+    assert!(s.spec.dns.is_empty() && s.spec.extra_hosts.is_empty() && s.networks.is_empty() && s.spec.network_aliases.is_empty());
+    assert!(s.omitted.is_empty(), "the pod brings back its address too: {:?}", s.omitted);
+    assert_eq!(s.spec.pids_limit, None, "Podman's own default stays its own");
+    let args = backend(EngineKind::Podman).args_spec(&RunSpec { name: Some("shop-web".into()), ..s.spec.clone() }, true).unwrap();
+    assert!(args.windows(2).any(|w| w == ["--pod", pod]), "{args:?}");
+    assert!(!args.iter().any(|a| matches!(a.as_str(), "--network" | "--publish" | "--hostname" | "--dns" | "--add-host")), "{args:?}");
+    // A copy is a container of its own, beside the pod.
+    assert_eq!(created::source(&c, Some(&image), EngineKind::Podman).unwrap().spec.pod, None);
+}
+
+#[test]
+fn a_recreate_leaves_sandboxes_and_pod_infra_containers_alone() {
+    let sandbox = json!({ "Name": "/sb", "Image": "sha256:1", "Config": { "Image": "alpine", "Labels": { "dev.quayside.sandbox": "abc" } } });
+    let Err(EngineError::Unsupported(why)) = created::read(&sandbox, None, EngineKind::Docker, Purpose::Recreate) else { panic!("a sandbox stays as reviewed") };
+    assert!(why.contains("doesn't recreate one on another image"), "{why}");
+    let infra = json!({ "Name": "abc-infra", "IsInfra": true, "Image": "sha256:1", "Config": { "Image": "localhost/podman-pause:5.8.9" } });
+    assert!(matches!(created::read(&infra, None, EngineKind::Podman, Purpose::Recreate), Err(EngineError::Unsupported(_))));
+    assert!(created::read(&infra, None, EngineKind::Podman, Purpose::Copy).is_ok());
+}
+
+#[test]
+fn each_engine_gets_what_a_recreate_keeps_as_arguments() {
+    let s = recreated();
+    let spec = RunSpec { name: Some("qsops-probe-everything".into()), ..s.spec.clone() };
+    let has = |args: &[String], pair: [&str; 2]| args.windows(2).any(|w| w == pair);
+    let anonymous = format!("{ANONYMOUS}:/anon");
+    for kind in [EngineKind::Docker, EngineKind::Podman] {
+        let args = backend(kind).args_spec(&spec, true).unwrap();
+        for pair in [
+            ["--network-alias", "probe-alias"],
+            ["--volume", anonymous.as_str()],
+            ["--pids-limit", "512"],
+            ["--memory-swap", "64m"],
+            ["--runtime", "runsc"],
+            ["--device", "/dev/fuse"],
+            ["--hostname", "probehost"],
+            ["--domainname", "corp.example"],
+            ["--dns-opt", "ndots:2"],
+            ["--add-host", "api.local:10.0.0.5"],
+        ] {
+            assert!(has(&args, pair), "{kind:?} {pair:?}: {args:?}");
+        }
+        assert!(args.contains(&"--privileged".to_string()) && args.contains(&"--init".to_string()), "{kind:?}: {args:?}");
+        assert!(!args.iter().any(|a| a.contains("com.microsoft.wsl.container.metadata") || a.contains("dev.quayside.extra-hosts")), "{kind:?}: {args:?}");
+    }
+    // WSL Containers: the aliases and the anonymous volume by name; swap and process limits it isn't asked for.
+    let wslc = RunSpec {
+        name: Some("web".into()),
+        image: "alpine:3.21".into(),
+        network: Some("shop-net".into()),
+        network_aliases: strings(&["api"]),
+        volumes: vec![crate::engine::VolumeSpec { source: ANONYMOUS.into(), target: "/data".into(), read_only: false }],
+        ..Default::default()
+    };
+    let args = backend(EngineKind::Wslc).args_spec(&wslc, true).unwrap();
+    let anonymous = format!("{ANONYMOUS}:/data");
+    assert!(has(&args, ["--network-alias", "api"]) && has(&args, ["--volume", anonymous.as_str()]), "{args:?}");
+    let daemon = fixture("wslc-3.1.0-daemon-inspect.json");
+    let read = created::read(&merge_wslc(&first(fixture("wslc-3.1.0-inspect.json")), daemon), None, EngineKind::Wslc, Purpose::Recreate).unwrap();
+    assert_eq!((read.spec.memory_swap_bytes, read.spec.pids_limit), (None, None), "WSL Containers reports no swap of its own to keep");
+    // The networks it joins after, with their aliases, on each engine.
+    for (kind, flag) in [(EngineKind::Docker, "--alias"), (EngineKind::Podman, "--alias"), (EngineKind::Wslc, "--network-alias")] {
+        assert_eq!(
+            crate::engine::networks::args_connect(kind, "back", "web", &["api", "web-2"]).unwrap(),
+            strings(&["network", "connect", flag, "api", flag, "web-2", "back", "web"]),
+            "{kind:?}"
+        );
+    }
+    assert!(crate::engine::networks::args_connect(EngineKind::Docker, "back", "web", &["no spaces"]).is_err());
 }

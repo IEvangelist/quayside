@@ -2,11 +2,13 @@
 //! was previewed and verified is what arrives, even if the tag moved again since), moves the tag to
 //! it, keeps the image it replaced for a week so the update can be rolled back (`pins::hold`), and
 //! recreates the containers that used it: Compose apps through Quayside's own Apply Changes, which
-//! recreates a service when its image changed, and other containers with the settings they were
-//! created with, the way editing a container recreates it. Roll Back is the same in reverse, and
-//! pulls the previous digest again if a cleanup outside Quayside removed it. With the change
-//! timeline on, each container recreated alone records its move from one image to the other, by
-//! whoever asked; Apply Changes records the Compose containers it recreates.
+//! recreates a service when its image changed and keeps its anonymous volumes, and other containers
+//! with everything they were created with, read the way Duplicate reads them
+//! (`engine::ops::created`): their anonymous volumes by name, network aliases, labels, devices,
+//! GPUs and the rest. Roll Back is the same in reverse, and pulls the previous digest again if a
+//! cleanup outside Quayside removed it. With the change timeline on, each container recreated alone
+//! records its move from one image to the other, by whoever asked; Apply Changes records the
+//! Compose containers it recreates.
 //!
 //! Before a container that mounts a named volume is replaced, it's stopped and its volumes get a
 //! save point (`savepoints::guarding`, `before_recreate`), so its data rests while it's copied, as
@@ -143,43 +145,52 @@ fn engine_name(backend: &Backend, tag: &Target, listed: &str) -> String {
     if backend.kind == EngineKind::Podman { tag.key.clone() } else { listed.to_string() }
 }
 
-/// Networks every engine makes for itself, which a recreated container joins on its own.
-fn builtin_network(name: &str) -> bool {
-    matches!(name, "bridge" | "default" | "podman" | "host" | "none") || name.starts_with("container:")
+/// The new container on `name`, and the old one on `from_id` to put back if the new one won't
+/// start: both with everything it was created with (`read`), so the one put back gets its anonymous
+/// volumes, aliases and the rest too.
+pub(super) fn specs(read: &crate::engine::ops::Source, from_id: &str, name: &str) -> (crate::engine::RunSpec, crate::engine::RunSpec) {
+    let spec = crate::engine::RunSpec { name: Some(read.name.clone()), ..read.spec.clone() };
+    (crate::engine::RunSpec { image: name.to_string(), ..spec.clone() }, crate::engine::RunSpec { image: from_id.to_string(), ..spec })
 }
 
 /// Recreates one container that isn't part of a Compose app from `name`, the tag it was on, with
-/// the settings it was created with. The image's own defaults come from the new image; anything the
-/// container set itself stays. If the new one won't start, the old one is put back. Inside an
-/// update, the named volumes it mounts get a save point first, with it stopped.
-async fn recreate_one(backend: &Backend, container: &Container, from_id: &str, name: &str, token: &CancellationToken) -> EngineResult<Taken> {
-    let inspect = backend.inspect(ObjectType::Container, &container.id).await?;
-    let image = backend.inspect(ObjectType::Image, from_id).await.unwrap_or(Value::Null);
-    let spec = crate::migrate::spec_from_inspect(&inspect, &image);
-    let previous = crate::engine::RunSpec { image: from_id.to_string(), ..spec.clone() };
-    let next = crate::engine::RunSpec { image: name.to_string(), ..spec.clone() };
+/// everything it was created with (`engine::ops::created`): the same anonymous volumes by name,
+/// its aliases on each network, its labels and its pod. The image's own defaults come from the new
+/// image; anything the container set itself stays. If the new one won't start, the old one is put
+/// back the same way. Inside an update, the named volumes it mounts get a save point first, with it
+/// stopped.
+async fn recreate_one(backend: &Backend, container: &Container, from_id: &str, name: &str, token: &CancellationToken, emit: &mut Emit<'_>) -> EngineResult<Taken> {
+    let (inspect, read) = backend.recreate_source(&container.id, from_id).await?;
+    for line in &read.left_out {
+        say(emit, format!("{}: left out: {line}", read.name));
+    }
+    let (next, previous) = specs(&read, from_id, name);
     let start = container.state == ContainerState::Running;
     let saved = crate::savepoints::before_recreate(backend, Some(&inspect), &container.id, token).await;
-    backend.recreate_container(&container.id, &next, &previous, start, |_| {}).await?;
-    let main = spec.network.as_deref();
-    let extra: Vec<String> = inspect["NetworkSettings"]["Networks"]
-        .as_object()
-        .map(|n| n.keys().filter(|k| !builtin_network(k) && Some(k.as_str()) != main).cloned().collect())
-        .unwrap_or_default();
-    for network in extra {
-        backend.network_connect(&network, &container.name, None).await?;
+    let made = backend.recreate_container(&container.id, &next, &previous, start, |_| {}).await;
+    // The new container, or the old one put back when it failed, joins its other networks.
+    let mut joined = Ok(());
+    for network in &read.networks {
+        let aliases: Vec<&str> = read.aliases.get(network).into_iter().flatten().map(String::as_str).collect();
+        let result = backend.network_connect_as(network, &read.name, &aliases).await;
+        joined = joined.and(result);
     }
+    if start {
+        crate::engine::hosts::write_soon(backend, &read.name);
+    }
+    made?;
+    joined?;
     Ok(saved)
 }
 
 /// What recreating the containers on an image did.
-struct Recreated {
+pub(super) struct Recreated {
     /// Every container recreated, by name.
-    names: Vec<String>,
-    failed: Vec<NotRecreated>,
+    pub(super) names: Vec<String>,
+    pub(super) failed: Vec<NotRecreated>,
     /// Those recreated one at a time. A Compose app's own recreate puts the ones it replaced on the
     /// change timeline itself.
-    alone: Vec<Container>,
+    pub(super) alone: Vec<Container>,
 }
 
 /// Which way an image moved.
@@ -219,10 +230,16 @@ fn on_timeline(engine: EngineKind, step: Step, alone: &[Container], reference: &
     }
 }
 
+/// The compose file of a container's app that's still on this computer, which Apply Changes
+/// recreates it from. Without one, it's recreated on its own, labels and all.
+pub(super) fn compose_file(c: &Container) -> Option<String> {
+    c.compose_file.as_deref().and_then(|f| f.split(',').map(str::trim).find(|f| Path::new(f).is_file())).map(str::to_string)
+}
+
 /// Recreates the containers that used `from_id` now that `name` names another image: Compose
 /// apps service by service through Apply Changes, the rest one at a time. Says which were recreated
 /// and which weren't, with why.
-async fn recreate(backend: &Backend, containers: &[Container], from_id: &str, name: &str, token: &CancellationToken, emit: &mut Emit<'_>) -> Recreated {
+pub(super) async fn recreate(backend: &Backend, containers: &[Container], from_id: &str, name: &str, token: &CancellationToken, emit: &mut Emit<'_>) -> Recreated {
     let (mut done, mut failed, mut recreated_alone) = (Vec::new(), Vec::new(), Vec::new());
     let actor = crate::timeline::scope().map(|s| s.actor).unwrap_or_default();
     let mut apps: BTreeMap<String, Vec<&Container>> = BTreeMap::new();
@@ -234,9 +251,7 @@ async fn recreate(backend: &Backend, containers: &[Container], from_id: &str, na
         }
     }
     for (app, members) in apps {
-        let file = members
-            .iter()
-            .find_map(|c| c.compose_file.as_deref().and_then(|f| f.split(',').map(str::trim).find(|f| Path::new(f).is_file())).map(str::to_string));
+        let file = members.iter().find_map(|c| compose_file(c));
         let project = file.as_deref().map(|f| crate::engine::compose::load(Path::new(f)));
         match project {
             Some(Ok(project)) => {
@@ -262,7 +277,7 @@ async fn recreate(backend: &Backend, containers: &[Container], from_id: &str, na
         // are this update's, including the stop before its save point.
         let acting =
             crate::timeline::acting(backend.kind, crate::timeline::Target::container(&c.id, Some(&c.name)), crate::timeline::Expect::Recreate, actor.clone());
-        let result = recreate_one(backend, c, from_id, name, token).await;
+        let result = recreate_one(backend, c, from_id, name, token, emit).await;
         drop(acting);
         match result {
             Ok(saved) => {

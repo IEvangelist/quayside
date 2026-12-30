@@ -12,6 +12,7 @@ import { jobs } from "../../demo/fixtures/plumbing";
 import { ActivityProvider } from "../lib/activity";
 import { EngineProvider, useEngine } from "../lib/engine";
 import type { AppliedUpdate, ImageUpdates, UpdateCheck } from "../lib/imageUpdates";
+import { pauseLiveUpdates, resumeLiveUpdates } from "../lib/liveUpdates";
 import { PreferencesProvider } from "../lib/preferences";
 import { UiProvider } from "../lib/ui";
 import UpdatesRunner from "../lib/updatesRunner";
@@ -283,4 +284,30 @@ describe("Automatic checks", () => {
     expect(cachedCall).not.toHaveBeenCalled();
     expect(check).not.toHaveBeenCalled();
   });
+
+  it("wait while live updates are paused, then check once when they resume", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    localStorage.setItem("quayside.preferences.v1", JSON.stringify({ imageUpdateChecks: "daily" }));
+    let checkedMs = Date.now() - 2 * 86_400_000;
+    answer("image_updates", () => ({ checks: [], checkedMs, undoable: [] }));
+    const check = answer("images_check_updates", () => {
+      checkedMs = Date.now();
+      return { checked: 0, available: 0, problems: 0, cached: 0, elapsedMs: 0 };
+    });
+    pauseLiveUpdates();
+    try {
+      runner();
+      // The first look, and the two after it, come while paused.
+      await run(31 * 60_000);
+      expect(check).not.toHaveBeenCalled();
+      act(() => resumeLiveUpdates());
+      await run(15_000);
+      expect(check).toHaveBeenCalledTimes(1);
+      // The next look finds it checked.
+      await run(15 * 60_000);
+      expect(check).toHaveBeenCalledTimes(1);
+    } finally {
+      resumeLiveUpdates();
+    }
+  }, 30_000);
 });

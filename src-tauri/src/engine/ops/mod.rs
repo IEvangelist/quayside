@@ -10,6 +10,7 @@
 //! rather than pausing it.
 
 pub mod commands;
+mod created;
 mod duplicate;
 mod export;
 #[cfg(test)]
@@ -22,7 +23,8 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
-pub use duplicate::{DuplicatePlan, DuplicateRequest, MountMode, PlannedMount, PlannedPort, Source, VolumeChoice, source};
+pub use created::{Omitted, PlannedMount, Purpose, Source, read, source};
+pub use duplicate::{DuplicatePlan, DuplicateRequest, MountMode, PlannedPort, VolumeChoice};
 pub use export::{ExportProgress, export_path};
 
 use super::{

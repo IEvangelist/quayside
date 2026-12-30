@@ -8377,10 +8377,6 @@
 		},
 		"updateConfirm": {
 			"action": "Aktualisieren und neu erstellen",
-			"body": {
-				"other": "Quayside pullt das neue Image und ersetzt dann {{names}} durch neue Container mit diesem Image; Einstellungen, Netzwerke und Volumes bleiben erhalten. Was die Container außerhalb eines Volumes geschrieben haben, geht verloren. Das vorherige Image wird 7 Tage lang aufbewahrt, damit Sie zurückrollen können.",
-				"saves": "Quayside pullt das neue Image und ersetzt dann {{names}} durch neue Container mit diesem Image; Einstellungen, Netzwerke und Volumes bleiben erhalten. Was die Container außerhalb eines Volumes geschrieben haben, geht verloren. Bevor ein Container ersetzt wird, erstellt Quayside einen Speicherpunkt der Volumes, die er einbindet, sodass ein Rollback auch die Daten wiederherstellen kann. Das vorherige Image wird 7 Tage lang aufbewahrt, damit Sie zurückrollen können."
-			},
 			"title": {
 				"one": "{{reference}} aktualisieren und {{count}} Container neu erstellen?",
 				"other": "{{reference}} aktualisieren und {{count}} Container neu erstellen?"

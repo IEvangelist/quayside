@@ -67,7 +67,7 @@ export const flows = [
       { axe: true },
       { click: { role: "button", name: "Update and Recreate 1 Container" } },
       { expect: { role: "alertdialog", name: "Update postgres:17-alpine and recreate 1 container?" } },
-      { expect: { text: "Quayside takes a save point of the volumes it mounts" } },
+      { expect: { text: "Quayside takes a save point of the named volumes it mounts" } },
       { click: { role: "button", name: "Update and Recreate", exact: true } },
       { expectIpc: { cmd: "image_update", args: { reference: "postgres:17-alpine", recreate: true, digest: /^sha256:/ } } },
       { waitFor: { role: "button", name: "Roll Back" }, timeout: 12_000 },
