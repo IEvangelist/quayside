@@ -1213,7 +1213,14 @@
 			"lead": "Fragen Sie nach allem hier: warum etwas langsam ist, was Speicherplatz belegt, warum ein Container einen anderen nicht erreicht. Quayside untersucht es mit eigenen Tools und fragt nach, bevor etwas geändert wird.",
 			"suggestions": "Vorgeschlagene Fragen"
 		},
-		"title": "Quayside fragen"
+		"title": "Quayside fragen",
+		"width": {
+			"default": "Standardbreite",
+			"label": "Dockbreite",
+			"narrower": "Schmaler",
+			"tooltip": "Breite",
+			"wider": "Breiter"
+		}
 	},
 	"assistDialog": {
 		"label": "{{assist}}: {{subject}}"
@@ -7566,6 +7573,10 @@
 			},
 			"logs": "Protokolle anzeigen",
 			"mounts": "bindet {{volumes}} ein",
+			"networks": {
+				"one": "im Netzwerk {{networks}}",
+				"other": "in den Netzwerken {{networks}}"
+			},
 			"notCreated": "Nicht erstellt",
 			"notRunning": "Läuft nicht",
 			"onNetwork": "In {{network}}",
@@ -7593,6 +7604,14 @@
 			"fit": "An Ansicht anpassen",
 			"fitTooltip": "An Ansicht anpassen ({{key}})",
 			"label": "Ansicht: {{label}}",
+			"panDown": "Ansicht nach unten verschieben",
+			"panDownTooltip": "Ansicht nach unten verschieben ({{key}})",
+			"panLeft": "Ansicht nach links verschieben",
+			"panLeftTooltip": "Ansicht nach links verschieben ({{key}})",
+			"panRight": "Ansicht nach rechts verschieben",
+			"panRightTooltip": "Ansicht nach rechts verschieben ({{key}})",
+			"panUp": "Ansicht nach oben verschieben",
+			"panUpTooltip": "Ansicht nach oben verschieben ({{key}})",
 			"zoomIn": "Vergrößern",
 			"zoomInTooltip": "Vergrößern ({{key}})",
 			"zoomLabel": "Zoom {{percent}}. Auf Originalgröße zurücksetzen",
@@ -9335,6 +9354,8 @@
 		},
 		"line": {
 			"failed": "Er wurde beim Starten beendet.",
+			"network": "Sein Netzwerk {{network}} wurde entfernt. Starten erstellt es neu, so wie k3d es angelegt hat.",
+			"parts": "Ein Teil davon fehlt in der Engine, daher kann er nicht starten. Mit Zurücksetzen > Alles löschen wird er leer neu erstellt.",
 			"runningContainers": "Läuft in Containern auf {{engine}} unter {{address}}, {{nodes}}.",
 			"runningContainersTheEngine": "Läuft in Containern auf der Engine unter {{address}}, {{nodes}}.",
 			"runningDistro": "Läuft in seiner WSL-Distribution unter {{address}}.",
@@ -9342,7 +9363,8 @@
 			"settingUp": "Wird eingerichtet…",
 			"starting": "Wird gestartet…",
 			"stopped": "Beendet.",
-			"stoppedDisk": "Beendet, {{disk}} auf dem Datenträger."
+			"stoppedDisk": "Beendet, {{disk}} auf dem Datenträger.",
+			"unregistered": "Seine WSL-Distribution {{distro}} wurde außerhalb von Quayside entfernt. Richten Sie ihn erneut ein, um einen neuen Cluster zu erhalten."
 		},
 		"metrics": {
 			"hint": "CPU und Arbeitsspeicher von Knoten und Pods im Cluster-Browser und bei Kubernetes-Apps. metrics-server benötigt etwa 70 MB Arbeitsspeicher.",
@@ -9564,7 +9586,8 @@
 				"other": "Dieses Konto kann {{count}} Objekttypen in {{context}} nicht auflisten"
 			},
 			"failed": "Quayside kann Kubernetes-Apps in {{context}} nicht auflisten",
-			"failedHere": "Quayside kann Kubernetes-Apps in diesem Kontext nicht auflisten"
+			"failedHere": "Quayside kann Kubernetes-Apps in diesem Kontext nicht auflisten",
+			"open": "Kubernetes öffnen"
 		},
 		"picker": {
 			"hint": "Apps in einem kubectl-Kontext werden hier neben Compose-Apps angezeigt."
@@ -9574,6 +9597,125 @@
 		},
 		"trigger": {
 			"allNamespaces": "{{context}} · alle Namespaces"
+		}
+	},
+	"kubeRecovery": {
+		"autostart": {
+			"failed": "Die Einstellung konnte nicht gespeichert werden",
+			"label": "Beim Öffnen von Kubernetes starten"
+		},
+		"cancel": "Abbrechen",
+		"checkAgain": "Erneut prüfen",
+		"checking": "Quayside-Cluster wird geprüft",
+		"details": "Details",
+		"failed": {
+			"title": "Der Quayside-Cluster wurde beim Starten beendet"
+		},
+		"lamp": {
+			"failed": "Fehlgeschlagen",
+			"networkGone": "Netzwerk fehlt",
+			"partsGone": "Teile fehlen",
+			"removed": "Entfernt",
+			"running": "Läuft",
+			"starting": "Wird gestartet",
+			"stopped": "Beendet",
+			"unreachable": "Nicht erreichbar"
+		},
+		"network": {
+			"body": "k3d verbindet die Container des Clusters über ein Netzwerk namens {{network}}, und etwas hat es entfernt, etwa eine Bereinigung. Reparieren erstellt es neu, so wie k3d es angelegt hat, und startet den Cluster. Was der Cluster speichert, bleibt erhalten.",
+			"repair": "Reparieren",
+			"title": "Sein Netzwerk wurde entfernt, daher kann er nicht starten"
+		},
+		"openBrowser": "Cluster-Browser öffnen",
+		"parts": {
+			"body": "Etwas hat diese aus {{engine}} entfernt, etwa eine Bereinigung. Mit Cluster zurücksetzen wird der Cluster leer neu erstellt, so wie er eingerichtet wurde.",
+			"bodyTheEngine": "Etwas hat diese aus der Engine entfernt, etwa eine Bereinigung. Mit Cluster zurücksetzen wird der Cluster leer neu erstellt, so wie er eingerichtet wurde.",
+			"container": "Container",
+			"list": "Was fehlt",
+			"reset": "Cluster zurücksetzen…",
+			"title": "Ein Teil des Quayside-Clusters fehlt, daher kann er nicht starten",
+			"volume": "Volume"
+		},
+		"reach": {
+			"certificate": {
+				"body": "Wurde der Cluster neu erstellt, braucht seine kubeconfig die neue Zertifizierungsstelle. Rufen Sie eine neue kubeconfig von dem Tool ab, das den Cluster erstellt hat.",
+				"title": "{{address}} hat ein Zertifikat, dem dieser Kontext nicht vertraut",
+				"titleUnknown": "Der Cluster hat ein Zertifikat, dem {{context}} nicht vertraut"
+			},
+			"closed": {
+				"body": "Der Cluster startet möglicherweise gerade, oder ein vorgeschalteter Load Balancer kann sie an kein Ziel weiterleiten.",
+				"title": "Die Verbindung zu {{address}} wurde geschlossen",
+				"titleUnknown": "Die Verbindung zum Cluster von {{context}} wurde geschlossen"
+			},
+			"credentials": {
+				"body": "Sie sind möglicherweise abgelaufen. Melden Sie sich erneut mit dem Tool an, das diesen Kontext erstellt hat, etwa az, aws oder gcloud, und versuchen Sie es dann noch einmal.",
+				"title": "Der Cluster hat die Anmeldeinformationen von {{context}} abgelehnt"
+			},
+			"dns": {
+				"body": "Der Cluster existiert möglicherweise nicht mehr, oder er ist nur über ein anderes Netzwerk erreichbar, etwa ein VPN.",
+				"title": "{{host}} lässt sich nicht in eine Adresse auflösen",
+				"titleUnknown": "Der Clustername von {{context}} lässt sich nicht in eine Adresse auflösen"
+			},
+			"noRoute": {
+				"body": "Der Cluster befindet sich möglicherweise in einem Netzwerk, mit dem dieser Computer nicht verbunden ist, etwa einem VPN.",
+				"title": "Keine Route zu {{address}}",
+				"titleUnknown": "Keine Route zur Adresse von {{context}}"
+			},
+			"refused": {
+				"body": "Der Cluster ist möglicherweise beendet, oder dieser Kontext verweist auf eine alte Adresse.",
+				"title": "Unter {{address}} antwortet nichts",
+				"titleUnknown": "Unter der Adresse von {{context}} antwortet nichts"
+			},
+			"timeout": {
+				"body": "Der Cluster ist möglicherweise ausgelastet oder startet gerade, oder er ist aus diesem Netzwerk nicht erreichbar. Ein VPN oder eine Firewall kann im Weg stehen.",
+				"title": "{{address}} hat nicht rechtzeitig geantwortet",
+				"titleUnknown": "{{context}} hat nicht rechtzeitig geantwortet"
+			}
+		},
+		"reset": {
+			"confirm": "Cluster zurücksetzen",
+			"goneAlready": "Bereits entfernt:",
+			"lost": "Was der Cluster gespeichert hat, geht verloren: jeder Workload, jeder Service und jedes andere Objekt, persistente Volumes samt ihren Daten und alle hineingeladenen Images.",
+			"remake": "Quayside löscht, was davon auf {{engine}} noch übrig ist, und erstellt dann {{nodes}} auf k3s {{version}} neu.",
+			"remakeTheEngine": "Quayside löscht, was davon noch übrig ist, und erstellt dann {{nodes}} auf k3s {{version}} neu.",
+			"title": "Quayside-Cluster leer neu erstellen?"
+		},
+		"run": {
+			"cancelled": "Abgebrochen",
+			"failed": "Nicht abgeschlossen",
+			"loading": "Inhalt wird geladen…",
+			"remaking": "Quayside-Cluster wird neu erstellt",
+			"running": "Der Quayside-Cluster läuft",
+			"starting": "Quayside-Cluster wird gestartet",
+			"stopped": "Der Quayside-Cluster ist nicht gestartet"
+		},
+		"start": "Cluster starten",
+		"starting": {
+			"body": "Diese Seite wird geladen, sobald sein API-Server antwortet.",
+			"title": "Der Quayside-Cluster wird gestartet"
+		},
+		"stopped": {
+			"containers": "Mit Cluster starten werden seine Container auf {{engine}} gestartet, und diese Seite wird geladen, sobald sein API-Server antwortet.",
+			"containersTheEngine": "Mit Cluster starten werden seine Container gestartet, und diese Seite wird geladen, sobald sein API-Server antwortet.",
+			"distro": "Mit Cluster starten wird k3s in seiner WSL-Distribution gestartet, und diese Seite wird geladen, sobald sein API-Server antwortet.",
+			"title": "Der Quayside-Cluster ist beendet"
+		},
+		"switchContext": "Kontext wechseln",
+		"switchContextMenu": "Kontexte",
+		"task": {
+			"reset": "Quayside-Cluster neu erstellen",
+			"running": "Der Quayside-Cluster läuft",
+			"runningEmpty": "Der Quayside-Cluster läuft, leer",
+			"start": "Quayside-Cluster starten"
+		},
+		"tryAgain": "Erneut versuchen",
+		"unknownError": {
+			"title": "kubectl konnte diesen Cluster nicht lesen"
+		},
+		"unregistered": {
+			"body": "Seine Distribution {{distro}} ist nicht mehr in WSL registriert, und ihr Datenträger wurde mit ihr entfernt. Richten Sie ihn erneut ein, um einen neuen, leeren Cluster zu erhalten.",
+			"setUp": "Erneut einrichten…",
+			"title": "Der Quayside-Cluster wurde aus WSL entfernt"
 		}
 	},
 	"labs": {
@@ -9832,6 +9974,13 @@
 		}
 	},
 	"list": {
+		"columnMenu": {
+			"any": "Spalte",
+			"fit": "An Inhalt anpassen",
+			"label": "Spalte {{column}}",
+			"narrower": "Schmaler",
+			"wider": "Breiter"
+		},
 		"resizer": {
 			"any": "Spaltenbreite ändern",
 			"column": "Breite von {{column}} ändern"
@@ -13300,6 +13449,9 @@
 			"units": "Zu systemd-Units wechseln",
 			"volumes": "Zu Volumes wechseln"
 		},
+		"kubeCluster": {
+			"start": "Quayside-Cluster starten"
+		},
 		"labs": {
 			"off": "{{feature}} ist deaktiviert",
 			"on": "{{feature}} ist aktiviert",
@@ -15460,6 +15612,7 @@
 			"label": "Umgebungsvariablen",
 			"name": "Variablenname",
 			"namePlaceholder": "NAME…",
+			"remove": "Variable {{number}} entfernen",
 			"value": "Wert",
 			"valuePlaceholder": "Wert…"
 		},
@@ -15516,6 +15669,7 @@
 			"label": "Ports",
 			"listening": "{{program}} lauscht auf Port {{port}}, daher startet der Container möglicherweise nicht.",
 			"protocol": "Protokoll",
+			"remove": "Port {{number}} entfernen",
 			"reserved": "Windows hat die Ports {{range}} reserviert, daher kann kein Programm {{port}} verwenden. Wählen Sie einen Port außerhalb dieses Bereichs.",
 			"taken": "Port {{port}} wird bereits von {{owner}} veröffentlicht.",
 			"twice": "Port {{port}} wird doppelt verwendet."
@@ -15537,6 +15691,7 @@
 			"label": "Volumes",
 			"path": "Verwenden Sie einen absoluten Pfad im Container, z. B. /data.",
 			"readOnly": "Schreibgeschützt",
+			"remove": "Volume {{number}} entfernen",
 			"source": "Volume oder Ordner",
 			"sourceMissing": "Wählen Sie ein Volume oder einen Ordner auf diesem PC.",
 			"sourceMissingRemote": "Wählen Sie ein Volume oder einen Ordner auf dem Host der Engine.",
@@ -16549,11 +16704,13 @@
 			"placeholderNoQuery": "Schreiben Sie zuerst eine Abfrage"
 		},
 		"remove": "{{name}} entfernen",
+		"removed": "{{name}} entfernt",
 		"save": "Speichern",
 		"title": {
 			"app": "Gespeicherte Abfragen für die App {{name}}",
 			"container": "Gespeicherte Abfragen für {{name}}"
-		}
+		},
+		"undo": "Rückgängig machen"
 	},
 	"savepoints": {
 		"every": {
@@ -17064,6 +17221,11 @@
 			"metrics": {
 				"keywords": "metrics-server cpu arbeitsspeicher auslastung top kubernetes",
 				"label": "metrics-server ausführen"
+			},
+			"startOnOpen": {
+				"hint": "Findet die Seite Kubernetes den Cluster beendet vor, startet Quayside ihn, und die Seite wird geladen, sobald sein API-Server antwortet.",
+				"keywords": "kubernetes cluster starten öffnen seite beendet automatisch",
+				"label": "Cluster beim Öffnen von Kubernetes starten"
 			},
 			"version": {
 				"keywords": "kubernetes k3s version upgrade supportende support",

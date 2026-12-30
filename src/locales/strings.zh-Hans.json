@@ -1213,7 +1213,14 @@
 			"lead": "在这里可以询问任何问题：为什么某些内容很慢、是什么占用了空间、为什么一个容器无法访问另一个容器。Quayside 会使用自己的工具进行调查，并在进行任何更改前先征求你的同意。",
 			"suggestions": "建议的问题"
 		},
-		"title": "询问 Quayside"
+		"title": "询问 Quayside",
+		"width": {
+			"default": "默认宽度",
+			"label": "面板宽度",
+			"narrower": "调窄",
+			"tooltip": "宽度",
+			"wider": "调宽"
+		}
 	},
 	"assistDialog": {
 		"label": "{{assist}}：{{subject}}"
@@ -7566,6 +7573,10 @@
 			},
 			"logs": "查看日志",
 			"mounts": "挂载 {{volumes}}",
+			"networks": {
+				"one": "位于网络 {{networks}} 上",
+				"other": "位于网络 {{networks}} 上"
+			},
 			"notCreated": "未创建",
 			"notRunning": "未运行",
 			"onNetwork": "位于 {{network}} 上",
@@ -7593,6 +7604,14 @@
 			"fit": "适应视图",
 			"fitTooltip": "适应视图 ({{key}})",
 			"label": "{{label}}视图",
+			"panDown": "向下平移",
+			"panDownTooltip": "向下平移 ({{key}})",
+			"panLeft": "向左平移",
+			"panLeftTooltip": "向左平移 ({{key}})",
+			"panRight": "向右平移",
+			"panRightTooltip": "向右平移 ({{key}})",
+			"panUp": "向上平移",
+			"panUpTooltip": "向上平移 ({{key}})",
 			"zoomIn": "放大",
 			"zoomInTooltip": "放大 ({{key}})",
 			"zoomLabel": "缩放 {{percent}}。重置为实际大小",
@@ -9335,6 +9354,8 @@
 		},
 		"line": {
 			"failed": "它在启动时停止了。",
+			"network": "其网络 {{network}} 已被删除。启动时会按 k3d 原来的方式重新创建它。",
+			"parts": "它在引擎中的部分内容已不存在，因此无法启动。重置 > 全部删除会将其重新创建为空集群。",
 			"runningContainers": "正在 {{engine}} 上的容器中运行，地址为 {{address}}，{{nodes}}。",
 			"runningContainersTheEngine": "正在引擎上的容器中运行，地址为 {{address}}，{{nodes}}。",
 			"runningDistro": "正在其 WSL 发行版中运行，地址为 {{address}}。",
@@ -9342,7 +9363,8 @@
 			"settingUp": "正在设置…",
 			"starting": "正在启动…",
 			"stopped": "已停止。",
-			"stoppedDisk": "已停止，占用磁盘 {{disk}}。"
+			"stoppedDisk": "已停止，占用磁盘 {{disk}}。",
+			"unregistered": "其 WSL 发行版 {{distro}} 已在 Quayside 之外被删除。重新设置即可获得新集群。"
 		},
 		"metrics": {
 			"hint": "在集群浏览器和 Kubernetes 应用中显示节点和 Pod 的 CPU 与内存。metrics-server 需要约 70 MB 内存。",
@@ -9564,7 +9586,8 @@
 				"other": "此帐户无法列出 {{context}} 中的 {{count}} 种对象"
 			},
 			"failed": "Quayside 无法列出 {{context}} 中的 Kubernetes 应用",
-			"failedHere": "Quayside 无法列出此上下文中的 Kubernetes 应用"
+			"failedHere": "Quayside 无法列出此上下文中的 Kubernetes 应用",
+			"open": "打开 Kubernetes"
 		},
 		"picker": {
 			"hint": "kubectl 上下文中的应用会与 Compose 应用一起显示在这里。"
@@ -9574,6 +9597,125 @@
 		},
 		"trigger": {
 			"allNamespaces": "{{context}} · 所有命名空间"
+		}
+	},
+	"kubeRecovery": {
+		"autostart": {
+			"failed": "无法保存设置",
+			"label": "打开 Kubernetes 时启动它"
+		},
+		"cancel": "取消",
+		"checkAgain": "重新检查",
+		"checking": "正在检查 Quayside 的集群",
+		"details": "详细信息",
+		"failed": {
+			"title": "Quayside 的集群在启动时停止了"
+		},
+		"lamp": {
+			"failed": "失败",
+			"networkGone": "网络已不存在",
+			"partsGone": "部分已不存在",
+			"removed": "已删除",
+			"running": "正在运行",
+			"starting": "正在启动",
+			"stopped": "已停止",
+			"unreachable": "无法访问"
+		},
+		"network": {
+			"body": "k3d 通过名为 {{network}} 的网络连接集群的容器，而某个操作（例如清理）删除了该网络。修复会按 k3d 原来的方式重新创建它，并启动集群。集群存储的内容会保留。",
+			"repair": "修复",
+			"title": "其网络已被删除，因此无法启动"
+		},
+		"openBrowser": "打开集群浏览器",
+		"parts": {
+			"body": "某个操作（例如清理）从 {{engine}} 中删除了这些内容。重置集群会按原来的设置重新创建一个空集群。",
+			"bodyTheEngine": "某个操作（例如清理）从引擎中删除了这些内容。重置集群会按原来的设置重新创建一个空集群。",
+			"container": "容器",
+			"list": "已不存在的内容",
+			"reset": "重置集群…",
+			"title": "Quayside 集群的部分内容已不存在，因此无法启动",
+			"volume": "卷"
+		},
+		"reach": {
+			"certificate": {
+				"body": "如果集群已重新创建，其 kubeconfig 需要新的证书颁发机构。请从创建该集群的工具获取新的 kubeconfig。",
+				"title": "{{address}} 的证书不受此上下文信任",
+				"titleUnknown": "集群的证书不受 {{context}} 信任"
+			},
+			"closed": {
+				"body": "集群可能正在启动，或其前面的负载均衡器没有可转发的目标。",
+				"title": "与 {{address}} 的连接已关闭",
+				"titleUnknown": "与 {{context}} 集群的连接已关闭"
+			},
+			"credentials": {
+				"body": "凭据可能已过期。请使用创建此上下文的工具（例如 az、aws 或 gcloud）重新登录，然后重试。",
+				"title": "集群拒绝了 {{context}} 的凭据"
+			},
+			"dns": {
+				"body": "集群可能已不存在，或者只能在其他网络（例如 VPN）上访问。",
+				"title": "{{host}} 无法解析为地址",
+				"titleUnknown": "{{context}} 的集群名称无法解析为地址"
+			},
+			"noRoute": {
+				"body": "集群可能位于此电脑未连接的网络上，例如 VPN。",
+				"title": "没有到 {{address}} 的路由",
+				"titleUnknown": "没有到 {{context}} 地址的路由"
+			},
+			"refused": {
+				"body": "集群可能已停止，或者此上下文指向旧地址。",
+				"title": "{{address}} 上没有服务响应",
+				"titleUnknown": "{{context}} 的地址上没有服务响应"
+			},
+			"timeout": {
+				"body": "集群可能正忙或正在启动，或者此网络无法访问它。VPN 或防火墙可能会造成阻碍。",
+				"title": "{{address}} 未及时响应",
+				"titleUnknown": "{{context}} 未及时响应"
+			}
+		},
+		"reset": {
+			"confirm": "重置集群",
+			"goneAlready": "已不存在：",
+			"lost": "集群存储的内容将会丢失：每个工作负载、服务和其他对象、持久卷及其数据，以及加载到集群中的镜像。",
+			"remake": "Quayside 会删除它在 {{engine}} 上的剩余部分，然后在 k3s {{version}} 上重新创建 {{nodes}}。",
+			"remakeTheEngine": "Quayside 会删除它的剩余部分，然后在 k3s {{version}} 上重新创建 {{nodes}}。",
+			"title": "重新创建空的 Quayside 集群？"
+		},
+		"run": {
+			"cancelled": "已取消",
+			"failed": "未能完成",
+			"loading": "正在加载其中的内容…",
+			"remaking": "正在重新创建 Quayside 的集群",
+			"running": "Quayside 的集群正在运行",
+			"starting": "正在启动 Quayside 的集群",
+			"stopped": "Quayside 的集群未能启动"
+		},
+		"start": "启动集群",
+		"starting": {
+			"body": "其 API 服务器响应后，此页面就会加载。",
+			"title": "Quayside 的集群正在启动"
+		},
+		"stopped": {
+			"containers": "启动集群会启动它在 {{engine}} 上的容器，其 API 服务器响应后，此页面就会加载。",
+			"containersTheEngine": "启动集群会启动它的容器，其 API 服务器响应后，此页面就会加载。",
+			"distro": "启动集群会在它的 WSL 发行版中启动 k3s，其 API 服务器响应后，此页面就会加载。",
+			"title": "Quayside 的集群已停止"
+		},
+		"switchContext": "切换上下文",
+		"switchContextMenu": "上下文",
+		"task": {
+			"reset": "重新创建 Quayside 的集群",
+			"running": "Quayside 的集群正在运行",
+			"runningEmpty": "Quayside 的集群正在运行，且为空",
+			"start": "启动 Quayside 的集群"
+		},
+		"tryAgain": "重试",
+		"unknownError": {
+			"title": "kubectl 无法读取此集群"
+		},
+		"unregistered": {
+			"body": "它的发行版 {{distro}} 已不再在 WSL 中注册，磁盘也随之删除。重新设置即可获得新的空集群。",
+			"setUp": "重新设置…",
+			"title": "Quayside 的集群已从 WSL 中删除"
 		}
 	},
 	"labs": {
@@ -9832,6 +9974,13 @@
 		}
 	},
 	"list": {
+		"columnMenu": {
+			"any": "列",
+			"fit": "适应内容",
+			"label": "{{column}} 列",
+			"narrower": "调窄",
+			"wider": "调宽"
+		},
 		"resizer": {
 			"any": "调整列宽",
 			"column": "调整 {{column}} 列宽"
@@ -13300,6 +13449,9 @@
 			"units": "转到 systemd 单元",
 			"volumes": "转到卷"
 		},
+		"kubeCluster": {
+			"start": "启动 Quayside 的集群"
+		},
 		"labs": {
 			"off": "{{feature}} 已关闭",
 			"on": "{{feature}} 已打开",
@@ -15459,6 +15611,7 @@
 			"label": "环境变量",
 			"name": "变量名",
 			"namePlaceholder": "名称…",
+			"remove": "删除变量 {{number}}",
 			"value": "值",
 			"valuePlaceholder": "值…"
 		},
@@ -15515,6 +15668,7 @@
 			"label": "端口",
 			"listening": "{{program}} 正在端口 {{port}} 上侦听，因此容器可能无法启动。",
 			"protocol": "协议",
+			"remove": "删除端口 {{number}}",
 			"reserved": "Windows 保留了端口 {{range}}，因此任何程序都无法使用 {{port}}。请选择该范围以外的端口。",
 			"taken": "端口 {{port}} 已由 {{owner}} 发布。",
 			"twice": "端口 {{port}} 被使用了两次。"
@@ -15536,6 +15690,7 @@
 			"label": "卷",
 			"path": "请使用容器内的绝对路径，例如 /data。",
 			"readOnly": "只读",
+			"remove": "删除卷 {{number}}",
 			"source": "卷或文件夹",
 			"sourceMissing": "请选择卷或此电脑上的文件夹。",
 			"sourceMissingRemote": "请选择卷，或引擎主机上的文件夹。",
@@ -16548,11 +16703,13 @@
 			"placeholderNoQuery": "请先编写查询"
 		},
 		"remove": "删除 {{name}}",
+		"removed": "已删除 {{name}}",
 		"save": "保存",
 		"title": {
 			"app": "{{name}} 应用的已保存查询",
 			"container": "{{name}} 的已保存查询"
-		}
+		},
+		"undo": "撤消"
 	},
 	"savepoints": {
 		"every": {
@@ -17063,6 +17220,11 @@
 			"metrics": {
 				"keywords": "metrics-server cpu 内存 使用率 top kubernetes",
 				"label": "运行 metrics-server"
+			},
+			"startOnOpen": {
+				"hint": "当 Kubernetes 页面发现集群已停止时，Quayside 会启动它，并在其 API 服务器响应后加载该页面。",
+				"keywords": "kubernetes 集群 启动 打开 页面 已停止 自动",
+				"label": "打开 Kubernetes 时启动集群"
 			},
 			"version": {
 				"keywords": "kubernetes k3s 版本 升级 生命周期结束 支持",

@@ -1213,7 +1213,14 @@
 			"lead": "何かが遅い理由、容量を使っているもの、あるコンテナーから別のコンテナーに接続できない理由など、ここでは何でも質問できます。Quayside は独自のツールで調査し、何かを変更する前には確認を求めます。",
 			"suggestions": "質問の候補"
 		},
-		"title": "Quayside に質問"
+		"title": "Quayside に質問",
+		"width": {
+			"default": "既定の幅",
+			"label": "パネルの幅",
+			"narrower": "幅を狭める",
+			"tooltip": "幅",
+			"wider": "幅を広げる"
+		}
 	},
 	"assistDialog": {
 		"label": "{{assist}}: {{subject}}"
@@ -7566,6 +7573,10 @@
 			},
 			"logs": "ログを表示",
 			"mounts": "{{volumes}} をマウント",
+			"networks": {
+				"one": "ネットワーク {{networks}} に接続",
+				"other": "ネットワーク {{networks}} に接続"
+			},
 			"notCreated": "未作成",
 			"notRunning": "未実行",
 			"onNetwork": "{{network}} に接続",
@@ -7593,6 +7604,14 @@
 			"fit": "画面に合わせる",
 			"fitTooltip": "画面に合わせる ({{key}})",
 			"label": "{{label}} ビュー",
+			"panDown": "下へ移動",
+			"panDownTooltip": "下へ移動 ({{key}})",
+			"panLeft": "左へ移動",
+			"panLeftTooltip": "左へ移動 ({{key}})",
+			"panRight": "右へ移動",
+			"panRightTooltip": "右へ移動 ({{key}})",
+			"panUp": "上へ移動",
+			"panUpTooltip": "上へ移動 ({{key}})",
 			"zoomIn": "拡大",
 			"zoomInTooltip": "拡大 ({{key}})",
 			"zoomLabel": "ズーム {{percent}}。実際のサイズに戻す",
@@ -9335,6 +9354,8 @@
 		},
 		"line": {
 			"failed": "開始中に停止しました。",
+			"network": "ネットワーク {{network}} が削除されました。[開始] で、k3d が作成したときと同じ設定で作成し直します。",
+			"parts": "一部がエンジンから失われたため、開始できません。[リセット] > [すべて削除] で、空の状態で作成し直します。",
 			"runningContainers": "{{engine}} のコンテナーで実行中です ({{address}}、{{nodes}})。",
 			"runningContainersTheEngine": "エンジンのコンテナーで実行中です ({{address}}、{{nodes}})。",
 			"runningDistro": "専用の WSL ディストリビューションで実行中です ({{address}})。",
@@ -9342,7 +9363,8 @@
 			"settingUp": "セットアップしています…",
 			"starting": "開始しています…",
 			"stopped": "停止中です。",
-			"stoppedDisk": "停止中です (ディスク使用量 {{disk}})。"
+			"stoppedDisk": "停止中です (ディスク使用量 {{disk}})。",
+			"unregistered": "WSL ディストリビューション {{distro}} が Quayside の外部で削除されました。再セットアップすると、新しいクラスターを作成できます。"
 		},
 		"metrics": {
 			"hint": "クラスター ブラウザーと Kubernetes アプリで、ノードとポッドの CPU とメモリを表示します。metrics-server は約 70 MB のメモリを要求します。",
@@ -9564,7 +9586,8 @@
 				"other": "このアカウントでは、{{context}} の {{count}} 種類のオブジェクトを一覧表示できません"
 			},
 			"failed": "Quayside は {{context}} の Kubernetes アプリを一覧表示できません",
-			"failedHere": "Quayside はこのコンテキストの Kubernetes アプリを一覧表示できません"
+			"failedHere": "Quayside はこのコンテキストの Kubernetes アプリを一覧表示できません",
+			"open": "Kubernetes を開く"
 		},
 		"picker": {
 			"hint": "kubectl コンテキストのアプリは、Compose アプリと並んでここに表示されます。"
@@ -9574,6 +9597,125 @@
 		},
 		"trigger": {
 			"allNamespaces": "{{context}} · すべての名前空間"
+		}
+	},
+	"kubeRecovery": {
+		"autostart": {
+			"failed": "設定を保存できませんでした",
+			"label": "Kubernetes を開いたときに開始する"
+		},
+		"cancel": "キャンセル",
+		"checkAgain": "再確認",
+		"checking": "Quayside のクラスターを確認しています",
+		"details": "詳細",
+		"failed": {
+			"title": "Quayside のクラスターが開始中に停止しました"
+		},
+		"lamp": {
+			"failed": "失敗",
+			"networkGone": "ネットワーク消失",
+			"partsGone": "一部消失",
+			"removed": "削除済み",
+			"running": "実行中",
+			"starting": "開始中",
+			"stopped": "停止",
+			"unreachable": "到達不能"
+		},
+		"network": {
+			"body": "k3d は {{network}} という名前のネットワークでクラスターのコンテナーを接続していますが、一括削除などによってこのネットワークが削除されました。[修復] で、k3d が作成したときと同じ設定でネットワークを作成し直し、クラスターを開始します。クラスターに保存されているデータはそのまま残ります。",
+			"repair": "修復",
+			"title": "ネットワークが削除されたため、開始できません"
+		},
+		"openBrowser": "クラスター ブラウザーを開く",
+		"parts": {
+			"body": "一括削除などによって、これらが {{engine}} から削除されました。[クラスターをリセット] で、セットアップ時と同じ設定の空のクラスターを作成し直します。",
+			"bodyTheEngine": "一括削除などによって、これらがエンジンから削除されました。[クラスターをリセット] で、セットアップ時と同じ設定の空のクラスターを作成し直します。",
+			"container": "コンテナー",
+			"list": "失われたもの",
+			"reset": "クラスターをリセット…",
+			"title": "Quayside のクラスターの一部が失われたため、開始できません",
+			"volume": "ボリューム"
+		},
+		"reach": {
+			"certificate": {
+				"body": "クラスターが作成し直された場合は、kubeconfig に新しい証明機関が必要です。クラスターを作成したツールから、新しい kubeconfig を取得してください。",
+				"title": "このコンテキストは {{address}} の証明書を信頼していません",
+				"titleUnknown": "{{context}} はクラスターの証明書を信頼していません"
+			},
+			"closed": {
+				"body": "クラスターが開始中であるか、クラスターの前段にあるロード バランサーに転送先がない可能性があります。",
+				"title": "{{address}} への接続が閉じられました",
+				"titleUnknown": "{{context}} のクラスターへの接続が閉じられました"
+			},
+			"credentials": {
+				"body": "資格情報の有効期限が切れている可能性があります。az、aws、gcloud など、このコンテキストを作成したツールでもう一度サインインしてから、再試行してください。",
+				"title": "クラスターが {{context}} の資格情報を拒否しました"
+			},
+			"dns": {
+				"body": "クラスターが存在しないか、VPN などの別のネットワークからしか到達できない可能性があります。",
+				"title": "{{host}} をアドレスに解決できません",
+				"titleUnknown": "{{context}} のクラスター名をアドレスに解決できません"
+			},
+			"noRoute": {
+				"body": "クラスターが、VPN など、このコンピューターが接続していないネットワーク上にある可能性があります。",
+				"title": "{{address}} へのルートがありません",
+				"titleUnknown": "{{context}} のアドレスへのルートがありません"
+			},
+			"refused": {
+				"body": "クラスターが停止しているか、このコンテキストが古いアドレスを指している可能性があります。",
+				"title": "{{address}} から応答がありません",
+				"titleUnknown": "{{context}} のアドレスから応答がありません"
+			},
+			"timeout": {
+				"body": "クラスターがビジー状態または開始中であるか、このネットワークからクラスターに到達できない可能性があります。VPN やファイアウォールが妨げになっている場合があります。",
+				"title": "{{address}} から時間内に応答がありませんでした",
+				"titleUnknown": "{{context}} から時間内に応答がありませんでした"
+			}
+		},
+		"reset": {
+			"confirm": "クラスターをリセット",
+			"goneAlready": "既に失われたもの:",
+			"lost": "クラスターに保存されていたもの (すべてのワークロード、サービスなどのオブジェクト、永続ボリュームとそのデータ、クラスターに読み込まれたイメージ) は失われます。",
+			"remake": "Quayside は {{engine}} 上のクラスターの残りを削除してから、k3s {{version}} で{{nodes}}を作成し直します。",
+			"remakeTheEngine": "Quayside はクラスターの残りを削除してから、k3s {{version}} で{{nodes}}を作成し直します。",
+			"title": "Quayside のクラスターを空の状態で作成し直しますか?"
+		},
+		"run": {
+			"cancelled": "キャンセルされました",
+			"failed": "完了しませんでした",
+			"loading": "クラスターの内容を読み込んでいます…",
+			"remaking": "Quayside のクラスターを作成し直しています",
+			"running": "Quayside のクラスターが実行中です",
+			"starting": "Quayside のクラスターを開始しています",
+			"stopped": "Quayside のクラスターが開始されませんでした"
+		},
+		"start": "クラスターを開始",
+		"starting": {
+			"body": "API サーバーが応答すると、このページが読み込まれます。",
+			"title": "Quayside のクラスターは開始中です"
+		},
+		"stopped": {
+			"containers": "[クラスターを開始] で {{engine}} 上のクラスターのコンテナーが開始され、API サーバーが応答するとこのページが読み込まれます。",
+			"containersTheEngine": "[クラスターを開始] でクラスターのコンテナーが開始され、API サーバーが応答するとこのページが読み込まれます。",
+			"distro": "[クラスターを開始] で専用の WSL ディストリビューション内の k3s が開始され、API サーバーが応答するとこのページが読み込まれます。",
+			"title": "Quayside のクラスターは停止しています"
+		},
+		"switchContext": "コンテキストを切り替え",
+		"switchContextMenu": "コンテキスト",
+		"task": {
+			"reset": "Quayside のクラスターを作成し直す",
+			"running": "Quayside のクラスターが実行中です",
+			"runningEmpty": "Quayside のクラスターが空の状態で実行中です",
+			"start": "Quayside のクラスターを開始"
+		},
+		"tryAgain": "再試行",
+		"unknownError": {
+			"title": "kubectl でこのクラスターを読み取れませんでした"
+		},
+		"unregistered": {
+			"body": "ディストリビューション {{distro}} の WSL への登録が解除され、ディスクも一緒に削除されました。再セットアップすると、新しい空のクラスターを作成できます。",
+			"setUp": "再セットアップ…",
+			"title": "Quayside のクラスターが WSL から削除されました"
 		}
 	},
 	"labs": {
@@ -9832,6 +9974,13 @@
 		}
 	},
 	"list": {
+		"columnMenu": {
+			"any": "列",
+			"fit": "内容に合わせる",
+			"label": "{{column}} 列",
+			"narrower": "幅を狭める",
+			"wider": "幅を広げる"
+		},
 		"resizer": {
 			"any": "列のサイズを変更",
 			"column": "{{column}} 列のサイズを変更"
@@ -13300,6 +13449,9 @@
 			"units": "systemd ユニットに移動",
 			"volumes": "ボリュームに移動"
 		},
+		"kubeCluster": {
+			"start": "Quayside のクラスターを開始"
+		},
 		"labs": {
 			"off": "{{feature}} はオフです",
 			"on": "{{feature}} はオンです",
@@ -15459,6 +15611,7 @@
 			"label": "環境変数",
 			"name": "変数名",
 			"namePlaceholder": "名前…",
+			"remove": "変数 {{number}} を削除",
 			"value": "値",
 			"valuePlaceholder": "値…"
 		},
@@ -15515,6 +15668,7 @@
 			"label": "ポート",
 			"listening": "{{program}} がポート {{port}} でリッスンしているため、コンテナーを開始できない可能性があります。",
 			"protocol": "プロトコル",
+			"remove": "ポート {{number}} を削除",
 			"reserved": "Windows がポート {{range}} を予約しているため、どのプログラムも {{port}} を使用できません。この範囲外のポートを選択してください。",
 			"taken": "ポート {{port}} は既に {{owner}} によって公開されています。",
 			"twice": "ポート {{port}} が重複して使用されています。"
@@ -15536,6 +15690,7 @@
 			"label": "ボリューム",
 			"path": "/data のような、コンテナー内の絶対パスを使用してください。",
 			"readOnly": "読み取り専用",
+			"remove": "ボリューム {{number}} を削除",
 			"source": "ボリュームまたはフォルダー",
 			"sourceMissing": "ボリュームか、この PC 上のフォルダーを選択してください。",
 			"sourceMissingRemote": "ボリュームか、エンジンのホスト上のフォルダーを選択してください。",
@@ -16548,11 +16703,13 @@
 			"placeholderNoQuery": "先にクエリを入力してください"
 		},
 		"remove": "{{name}} を削除",
+		"removed": "{{name}} を削除しました",
 		"save": "保存",
 		"title": {
 			"app": "{{name}} アプリの保存済みクエリ",
 			"container": "{{name}} の保存済みクエリ"
-		}
+		},
+		"undo": "元に戻す"
 	},
 	"savepoints": {
 		"every": {
@@ -17063,6 +17220,11 @@
 			"metrics": {
 				"keywords": "metrics-server cpu メモリ 使用量 top kubernetes",
 				"label": "metrics-server を実行する"
+			},
+			"startOnOpen": {
+				"hint": "Kubernetes ページを開いたときにクラスターが停止していれば、Quayside がクラスターを開始し、API サーバーが応答するとページが読み込まれます。",
+				"keywords": "kubernetes クラスター 開始 開く ページ 停止 自動",
+				"label": "Kubernetes を開いたときにクラスターを開始する"
 			},
 			"version": {
 				"keywords": "kubernetes k3s バージョン アップグレード サポート終了 サポート",
