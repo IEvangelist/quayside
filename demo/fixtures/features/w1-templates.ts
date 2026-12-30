@@ -6,7 +6,7 @@
  * Containers list and the sidebar count follow it.
  */
 import { engineNames, type EngineErrorPayload, type EngineKind, type Health, type PullProgress } from "../../../src/lib/api";
-import type { Catalog, Launch, LaunchEvent, LaunchPlan, LaunchRequest, Revealed, Template, TemplateIcon, TemplateValue } from "../../../src/lib/templates";
+import type { Catalog, Launch, LaunchEvent, LaunchPlan, LaunchRequest, NewerTag, NewerTags, Revealed, Template, TemplateIcon, TemplateValue } from "../../../src/lib/templates";
 import catalogJson from "../../../templates/catalog.json";
 import { findImage } from "../images";
 import { job, sender, type Handler } from "../plumbing";
@@ -18,6 +18,7 @@ export const scenarios = {
   "w1-templates-arm": "A Windows PC with an Arm processor, where SQL Server and the Service Bus emulator can't run.",
   "w1-templates-fail": "Every launch fails while waiting for it to be ready: the container stops with exit code 1.",
   "w1-templates-slow": "Downloads stop part of the way, so a launch stays in progress until it's cancelled.",
+  "w1-templates-offline": "No registry can be reached, so a check for newer versions finds nothing.",
 };
 
 // ───────────── The catalog, as the backend shapes it ─────────────
@@ -309,6 +310,39 @@ function nameProblem(name: string) {
 
 const invalid = (message: string): EngineErrorPayload => ({ code: "invalidInput", message, detail: null });
 
+// ───────────── Newer tags ─────────────
+
+/** What a check for newer versions finds: a new major version of PostgreSQL and a fix for RabbitMQ. */
+const NEWER: Record<string, string> = { postgres: "19.0-alpine", rabbitmq: "4.4.10-management-alpine" };
+
+/** `docker.io/library/postgres:18.7-alpine@sha256:…` as its repository and tag. */
+function splitReference(reference: string): [string, string] {
+  const unpinned = reference.split("@")[0];
+  const colon = unpinned.lastIndexOf(":");
+  return [unpinned.slice(0, colon), unpinned.slice(colon + 1)];
+}
+
+function newerTags(): NewerTags {
+  const singles = RAW.templates.filter((t) => t.image);
+  if (is("offline")) return { checkedMs: Date.now(), templates: [], failed: singles.map((t) => t.id) };
+  const templates = singles.flatMap((t): NewerTag[] => {
+    const newer = NEWER[t.id];
+    if (!newer) return [];
+    const [repository, current] = splitReference(t.image!);
+    return [{ template: t.id, current, newer, image: displayImage(`${repository}:${newer}`), major: current.split(".")[0] !== newer.split(".")[0] }];
+  });
+  return { checkedMs: Date.now(), templates, failed: [] };
+}
+
+/** The image a launch runs: the pinned one, or the newer tag a check found. */
+function launchImages(t: RawTemplate, tag: string | undefined): string[] | EngineErrorPayload {
+  if (!tag) return imagesOf(t);
+  if (!t.image) return invalid(`${t.name} runs as an app, so it launches with the versions Quayside tested.`);
+  const [repository, current] = splitReference(t.image);
+  if (NEWER[t.id] !== tag) return invalid(`${t.name} launches with ${current} or a newer tag like it, not “${tag}”.`);
+  return [`${repository}:${tag}`];
+}
+
 // ───────────── Launching ─────────────
 
 /** Layer sizes for an image of `total` bytes. */
@@ -342,11 +376,12 @@ function launch(a: Record<string, unknown>) {
   const now = taken(engine);
   if (now.names.has(request.name)) return Promise.reject(invalid(`${request.name} is already a container or app here. Choose another name.`));
   for (const v of t.values ?? []) if (v.input && !request.inputs?.[v.id]?.trim()) return Promise.reject(invalid(`${t.name} needs your ${v.label.toLowerCase()}.`));
+  const images = launchImages(t, request.tag);
+  if (!Array.isArray(images)) return Promise.reject(images);
   const ports = { ...pickPorts(t, now.ports), ...request.ports };
   const bind = request.expose ? "0.0.0.0" : "127.0.0.1";
   const s = build(t, engine, request.name, ports, { bind, keepData: request.keepData, inputs: request.inputs ?? {}, createdMs: Date.now() });
-  const images = imagesOf(t);
-  const missing = new Set(downloads(t));
+  const missing = new Set(request.tag ? images.filter((i) => !pulled.has(i)) : downloads(t));
   const on = engineNames[engine];
 
   const steps = t.stack
@@ -470,6 +505,8 @@ if (is("launched")) {
 
 export const handlers: Record<string, Handler> = {
   templates_catalog: (a): Catalog => ({ arch, categories: RAW.categories, templates: RAW.templates.map((t) => view(t, a.engine as EngineKind)) }),
+  // Registries take a moment to answer.
+  templates_newer_tags: (): Promise<NewerTags> => new Promise((resolve) => window.setTimeout(() => resolve(newerTags()), 600)),
   templates_plan: (a): LaunchPlan | Promise<never> => {
     const engine = a.engine as EngineKind;
     const t = find(a.template);

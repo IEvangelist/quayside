@@ -16,6 +16,9 @@ A sandbox's flight recorder can now go back to any moment of a run, while the sa
 - From the keyboard, the lanes are a slider: the arrow keys move by event, Shift with them by a step of time, Home and End go to either end, Enter starts and ends a stretch, and Esc lets go. A screen reader reads the time and the event at the playhead.
 - Pointing at the lanes shows the time under the pointer and the CPU and memory then.
 - **Settings** > **Developer tools** > **Sandboxes** sets how large each record may grow (4 MB unless you change it, up to 1,024 MB), how many events the tab loads (2,000, up to 50,000) and how far Shift and an arrow move the playhead (30 seconds). An organization can set or lock them as `flightRecordMb`, `flightEventsShown` and `flightStepSeconds`.
+### Newer template versions
+
+**Check for Newer Versions** on the Templates page finds templates whose image has a newer tag of the same kind, such as PostgreSQL `19.0-alpine` after `18.7-alpine`, and marks them on their rows. The Launch dialog then lets you pick the newer tag instead of the one Quayside tested, and warns when it's a new major version. With automatic update checks on under **Settings** > **Images**, the page checks as it opens; with them off, it asks no registry until you press the button.
 
 ### Other fixes
 

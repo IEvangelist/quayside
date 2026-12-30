@@ -767,6 +767,7 @@ pub fn run() {
             sandbox::microvm::microvm_remove_runtime,
             sandbox::microvm::microvm_enable_hypervisor,
             templates::templates_catalog,
+            templates::templates_newer_tags,
             templates::templates_plan,
             templates::templates_launch,
             templates::templates_launches,

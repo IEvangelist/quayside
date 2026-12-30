@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowDownUp, Ban, Check, CircleCheck, Cpu, ExternalLink, ListFilter, MoreHorizontal, Play, Plug, Trash2, TriangleExclamationPoint, X } from "lucide-react";
+import { ArrowDownUp, Ban, Check, CircleArrowUp, CircleCheck, Cpu, ExternalLink, ListFilter, MoreHorizontal, Play, Plug, Trash2, TriangleExclamationPoint, X } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
@@ -18,6 +18,7 @@ import { formatAge, formatBytes } from "../lib/format";
 import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { credentialStore } from "../lib/platform";
 import { useContainers } from "../lib/queries";
+import { formatList } from "../lib/lists";
 import { useParamWriter } from "../lib/searchParams";
 import {
   flightStore,
@@ -28,6 +29,7 @@ import {
   TRAITS,
   useFlights,
   useLaunches,
+  useNewerTags,
   useTemplateCatalog,
   viewTemplates,
   writeFilters,
@@ -35,6 +37,8 @@ import {
   type Flight,
   type KindFilter,
   type Launch,
+  type NewerTag,
+  type NewerTags,
   type Template,
   type TemplateFilters,
   type TemplateSort,
@@ -67,6 +71,7 @@ const TemplateRow = memo(function TemplateRow({
   engine,
   launched,
   category,
+  newer,
   onLaunch,
 }: {
   template: Template;
@@ -75,6 +80,8 @@ const TemplateRow = memo(function TemplateRow({
   launched: number;
   /** Its category's name, in a list without sections. */
   category?: string;
+  /** A newer tag of its image, once a check found one. */
+  newer?: NewerTag;
   onLaunch: (id: string) => void;
 }) {
   const t = useT();
@@ -87,6 +94,15 @@ const TemplateRow = memo(function TemplateRow({
           {template.name}
           {template.kind === "stack" && <span className="tag">{t("templates.page.row.app", "App")}</span>}
           {launched > 0 && <span className="tag">{t("templates.page.row.launched", "{{count}} launched", { count: launched })}</span>}
+          {newer && (
+            <span
+              className="tag tpl-row-newer"
+              title={t("templates.page.row.newerHint", "Quayside tested {{current}}. Choose {{newer}} when you launch it.", { current: newer.current, newer: newer.newer })}
+            >
+              <CircleArrowUp size={12} aria-hidden="true" />
+              <span translate="no">{t("templates.page.row.newer", "{{tag}} available", { tag: newer.newer })}</span>
+            </span>
+          )}
         </span>
         <span>{category ? `${category} · ${template.summary}` : template.summary}</span>
         <span className="tpl-row-images mono truncate" translate="no" title={template.images.join("\n")}>
@@ -281,6 +297,37 @@ function RemoveDialog({ launch, onClose }: { launch: Launch | null; onClose: () 
   );
 }
 
+/** What the last check for newer versions found, said once in a polite status line. */
+function NewerStatus({ data, error, checking, catalog }: { data: NewerTags | undefined; error: EngineErrorPayload | null; checking: boolean; catalog: Catalog | undefined }) {
+  const t = useT();
+  const nameOf = (id: string) => catalog?.templates.find((x) => x.id === id)?.name ?? id;
+  let text: string | null = null;
+  if (!checking && error) text = t("templates.page.newer.error", "Quayside couldn't check for newer versions: {{message}}", { message: error.message });
+  else if (!checking && data) {
+    const found = data.templates.length;
+    const everyFailed = data.failed.length > 0 && !!catalog && data.failed.length >= catalog.templates.filter((x) => x.kind === "container").length;
+    const lead =
+      found > 0
+        ? t("templates.page.newer.found", { one: "{{count}} template has a newer version.", other: "{{count}} templates have a newer version." }, { count: found })
+        : everyFailed
+          ? null
+          : t("templates.page.newer.none", "Every template uses its newest version.");
+    const failed = everyFailed
+      ? t("templates.page.newer.offline", "Quayside couldn't reach the registries. Check this computer's connection, then try again.")
+      : data.failed.length
+        ? t("templates.page.newer.failed", "Quayside couldn't reach the registry for {{templates}}.", { templates: formatList(data.failed.map(nameOf)) })
+        : null;
+    text = [lead, failed].filter(Boolean).join(" ") || null;
+  }
+  // The region stays in the page, so the line is announced when it appears. Empty, it's taken out
+  // of the page's flow, so it adds no gap.
+  return (
+    <p className="muted tpl-newer-status" role="status">
+      {text}
+    </p>
+  );
+}
+
 /** The Category menu's All Categories, which no category's id can be. */
 const EVERY_CATEGORY = "*";
 const KINDS = ["all", "container", "stack"] as const;
@@ -325,6 +372,7 @@ export function TemplatesPage() {
   const engine = useActiveKind();
   const catalog = useTemplateCatalog();
   const launches = useLaunches();
+  const newer = useNewerTags();
   const flights = useFlights();
   const [params] = useSearchParams();
   // Typing, picking, clearing and following a link write to the URL one after another, each on top of the last.
@@ -431,6 +479,13 @@ export function TemplatesPage() {
           <PageHeading>{t("templates.page.title", "Templates")}</PageHeading>
           {catalog.data && <span className="page-meta">{t("templates.page.count", { one: "{{count}} template", other: "{{count}} templates" }, { count: total })}</span>}
         </div>
+        {catalog.data && (
+          <div className="header-actions">
+            <Button icon={CircleArrowUp} isPending={newer.checking} onPress={() => newer.check.mutate()}>
+              {newer.checking ? t("templates.page.newer.checking", "Checking…") : t("templates.page.newer.check", "Check for Newer Versions")}
+            </Button>
+          </div>
+        )}
       </header>
       <p className="muted page-lede">
         {t(
@@ -438,6 +493,7 @@ export function TemplatesPage() {
           "Databases, message brokers, cloud emulators and dashboards, each pinned to an image Quayside has tested. Launch one and Quayside downloads it, makes its passwords and hands you the connection string once it's ready.",
         )}
       </p>
+      <NewerStatus data={newer.data} error={newer.error} checking={newer.checking} catalog={catalog.data} />
 
       {(list.length > 0 || mine.length > 0) && catalog.data && (
         // The id keeps the folded state the same in every language.
@@ -551,7 +607,7 @@ export function TemplatesPage() {
           <Section key={g.id} id={`category-${g.id}`} title={g.name} count={g.templates.length}>
             <ul className="storage-rows tpl-rows" aria-label={g.name}>
               {g.templates.map((template) => (
-                <TemplateRow key={template.id} template={template} arch={catalog.data!.arch} engine={engine} launched={launchedCount.get(template.id) ?? 0} onLaunch={launchTemplate} />
+                <TemplateRow key={template.id} template={template} arch={catalog.data!.arch} engine={engine} launched={launchedCount.get(template.id) ?? 0} newer={newer.byTemplate.get(template.id)} onLaunch={launchTemplate} />
               ))}
             </ul>
           </Section>
@@ -569,6 +625,7 @@ export function TemplatesPage() {
               engine={engine}
               launched={launchedCount.get(template.id) ?? 0}
               category={categoryName(template.category)}
+              newer={newer.byTemplate.get(template.id)}
               onLaunch={launchTemplate}
             />
           ))}
@@ -578,6 +635,7 @@ export function TemplatesPage() {
       {dialog && dialogTemplate && (
         <LaunchDialog
           template={dialogTemplate}
+          newer={newer.byTemplate.get(dialogTemplate.id)}
           flightKey={dialog.flight}
           onFlight={(flight) => setDialog({ ...dialog, flight: flight || null })}
           onClose={() => {

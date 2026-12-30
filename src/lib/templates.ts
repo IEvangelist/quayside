@@ -4,11 +4,12 @@
  * The catalog comes from the backend when the page opens; it isn't part of any bundle.
  */
 import { Channel } from "@tauri-apps/api/core";
-import { useQuery } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useSyncExternalStore } from "react";
 import { call, type Container, type EngineErrorPayload, type EngineKind, type PullProgress } from "./api";
 import { useActiveKind } from "./engine";
 import { t } from "./i18n";
+import { usePreferences } from "./preferences";
 
 export type TemplateIcon =
   | "database"
@@ -120,6 +121,27 @@ export interface LaunchRequest {
   expose: boolean;
   acceptLicenses: boolean;
   inputs: Record<string, string>;
+  /** A newer tag of the same kind than the tested one, for a container template. */
+  tag?: string;
+}
+
+/** A template whose image has a newer tag of the same kind than the one Quayside tested. */
+export interface NewerTag {
+  template: string;
+  current: string;
+  newer: string;
+  /** The newer image as people read it: `postgres:19.0-alpine`. */
+  image: string;
+  /** A new major version: its first number differs. */
+  major: boolean;
+}
+
+export interface NewerTags {
+  checkedMs: number;
+  /** Only the templates with a newer tag. */
+  templates: NewerTag[];
+  /** Templates whose registry couldn't be read. */
+  failed: string[];
 }
 
 export type StepStatus = "running" | "done" | "warn" | "failed" | "skipped";
@@ -161,6 +183,8 @@ export interface Revealed {
 
 export const templatesApi = {
   catalog: (engine: EngineKind) => call<Catalog>("templates_catalog", { engine }),
+  /** Reads registries unless an answer from the last six hours stands; `force` asks again anyway. */
+  newerTags: (force: boolean) => call<NewerTags>("templates_newer_tags", { force }),
   plan: (engine: EngineKind, template: string) => call<LaunchPlan>("templates_plan", { engine, template }),
   /** Launches as job `jobId` (job_cancel stops it), reporting each step. */
   launch: (engine: EngineKind, request: LaunchRequest, jobId: string, onEvent: (event: LaunchEvent) => void) => {
@@ -186,6 +210,33 @@ export function useTemplateCatalog() {
 export function useLaunches() {
   const engine = useActiveKind();
   return useQuery({ queryKey: launchesKey(engine), queryFn: () => templatesApi.launches(engine), staleTime: 30_000 });
+}
+
+export const newerKey = ["templates-newer"];
+
+/**
+ * Newer tags for the catalog's images. Like image update checks (docs: privacy), it reads registries
+ * on its own only when Settings > Images checks automatically, once as the page opens, and the
+ * backend answers from its six-hour cache. Otherwise nothing is read until `check` runs.
+ */
+export function useNewerTags() {
+  const automatic = usePreferences().preferences.imageUpdateChecks !== "off";
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: newerKey,
+    queryFn: () => templatesApi.newerTags(false),
+    enabled: automatic,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+  const check = useMutation<NewerTags, EngineErrorPayload>({
+    mutationFn: () => templatesApi.newerTags(true),
+    onSuccess: (data) => client.setQueryData(newerKey, data),
+  });
+  const byTemplate = useMemo(() => new Map((query.data?.templates ?? []).map((n) => [n.template, n])), [query.data]);
+  return { data: query.data, byTemplate, check, checking: check.isPending || query.isFetching, error: (check.error ?? query.error) as EngineErrorPayload | null };
 }
 
 // ───────────── Names and volumes ─────────────

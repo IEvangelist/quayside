@@ -5,7 +5,7 @@ use tauri::{State, ipc::Channel};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    catalog, launch, plan,
+    catalog, launch, newer, plan,
     records::{self, Secrets},
     views::{self, LaunchView, Revealed},
 };
@@ -18,6 +18,14 @@ use crate::{
 #[crate::telemetry::command]
 pub fn templates_catalog(engine: EngineKind) -> EngineResult<catalog::CatalogView> {
     catalog::view(engine)
+}
+
+/// Templates whose image has a newer tag of the same kind than the one Quayside tested. Answers
+/// stand for six hours unless `force`. It reads registries, so the window calls it only when someone
+/// asks or Settings > Images checks for updates on its own.
+#[crate::telemetry::command]
+pub async fn templates_newer_tags(force: bool) -> EngineResult<newer::NewerTags> {
+    newer::check(force).await
 }
 
 /// What the Launch dialog starts from: a free name, free ports and what would download.

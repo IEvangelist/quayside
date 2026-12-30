@@ -1,12 +1,16 @@
 // Templates (docs/specs/w1-templates.md): flows over the demo, and the states the accessibility audit
 // visits. Scenarios come from demo/fixtures/features/w1-templates.ts: `launched` has PostgreSQL, the
 // Aspire dashboard and Kafka with a UI running; `arm` is a Windows PC with an Arm processor; `fail`
-// stops every launch while it waits to be ready; `slow` holds downloads part of the way.
+// stops every launch while it waits to be ready; `slow` holds downloads part of the way; `offline`
+// reaches no registry when checking for newer versions.
 
 const PAGE = "#/templates";
 const at = (scenario, route = PAGE) => `?scenario=w1-templates${scenario ? `-${scenario}` : ""}${route}`;
 const launchButton = (name) => ({ click: { role: "button", name: `Launch ${name}…` } });
 const launch = { click: { role: "button", name: "Launch", exact: true, within: { role: "dialog" } } };
+const checkNewer = { click: { role: "button", name: "Check for Newer Versions" } };
+/** The Launch dialog's newer tag, picked by its card as a pointer would. */
+const pickNewer = { click: "[role=dialog] .tpl-versions label:nth-of-type(2)" };
 
 /** Lets the page write to and read from the clipboard, as the app's webview does. */
 const allowClipboard = {
@@ -34,6 +38,13 @@ export const a11y = [
   { id: "templates-arm", route: at("arm") },
   { id: "templates-progress", route: at("slow", `${PAGE}?template=postgres`), steps: [{ wait: 600 }, launch, { wait: 900 }], probe: "[role=dialog]" },
   { id: "templates-failed", route: at("fail", `${PAGE}?template=valkey`), steps: [{ wait: 600 }, launch, { wait: 2800 }], probe: "[role=dialog]" },
+  { id: "templates-newer", route: PAGE, steps: [{ wait: 600 }, checkNewer, { wait: 1200 }], probe: ".tpl-row-newer" },
+  {
+    id: "templates-newer-dialog",
+    route: PAGE,
+    steps: [{ wait: 600 }, checkNewer, { wait: 1200 }, launchButton("PostgreSQL"), { wait: 600 }, pickNewer],
+    probe: "[role=dialog] .tpl-versions",
+  },
 ];
 
 export const flows = [
@@ -277,6 +288,62 @@ export const flows = [
       { expectUrl: "#/templates" },
       { waitFor: { role: "heading", name: "Launch Valkey" } },
       { expect: { role: "textbox", name: "Name" }, value: "valkey" },
+    ],
+  },
+  {
+    id: "templates-newer-check",
+    title: "Check for newer versions, see them on the cards, and launch PostgreSQL's new major version",
+    route: PAGE,
+    steps: [
+      { waitFor: { role: "list", name: "Databases" } },
+      // Automatic checks are off, so the page reads no registry until asked.
+      { expectIpc: { cmd: "templates_newer_tags", count: 0 } },
+      checkNewer,
+      { expectIpc: { cmd: "templates_newer_tags", args: { force: true } } },
+      { waitFor: { role: "status", text: "2 templates have a newer version." } },
+      { expect: { role: "listitem", hasText: "Relational database", within: { role: "list", name: "Databases" } }, text: "19.0-alpine available" },
+      { expect: { text: "4.4.10-management-alpine available" } },
+      { shot: "newer" },
+      launchButton("PostgreSQL"),
+      { expect: { role: "radio", name: /^18\.7-alpine/, state: "checked" } },
+      { expect: { css: "[role=dialog] .tpl-facts", text: "postgres:18.7-alpine" } },
+      pickNewer,
+      { expect: { text: "A new major version can change the ports, settings or data PostgreSQL expects. Quayside tested 18.7-alpine." } },
+      { expect: { css: "[role=dialog] .tpl-facts", text: "postgres:19.0-alpine" } },
+      { shot: "newer-dialog" },
+      { axe: { include: "[role=dialog]" } },
+      launch,
+      { expectIpc: { cmd: "templates_launch", args: { request: { template: "postgres", tag: "19.0-alpine" } } } },
+      { waitFor: { role: "status", text: "Download postgres:19.0-alpine…" } },
+      { waitFor: { role: "heading", name: "postgres is launched" }, timeout: 10_000 },
+    ],
+  },
+  {
+    id: "templates-newer-automatic",
+    title: "With automatic update checks on, the page looks for newer versions as it opens",
+    route: PAGE,
+    policy: { settings: { imageUpdateChecks: { value: "daily", locked: true } } },
+    steps: [
+      { expectIpc: { cmd: "templates_newer_tags", args: { force: false } } },
+      { waitFor: { text: "4.4.10-management-alpine available" } },
+      launchButton("RabbitMQ"),
+      { expect: { text: "A newer version, which Quayside hasn't tested with this template." } },
+      { expect: { text: /A new major version can change/, count: 0 } },
+    ],
+  },
+  {
+    id: "templates-newer-offline",
+    title: "A check that reaches no registry says so and marks no template",
+    route: PAGE,
+    scenario: "w1-templates-offline",
+    steps: [
+      { waitFor: { role: "list", name: "Databases" } },
+      checkNewer,
+      { waitFor: { role: "status", text: "Quayside couldn't reach the registries. Check this computer's connection, then try again." } },
+      { expect: { css: ".tpl-row-newer", count: 0 } },
+      launchButton("PostgreSQL"),
+      { expect: { role: "textbox", name: "Name" }, value: "postgres" },
+      { expect: { role: "radiogroup", name: "Version", count: 0 } },
     ],
   },
   {

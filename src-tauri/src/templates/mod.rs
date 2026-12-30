@@ -11,6 +11,7 @@ mod commands;
 pub mod launch;
 #[cfg(test)]
 mod live;
+pub mod newer;
 pub mod plan;
 pub mod records;
 pub mod views;

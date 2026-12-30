@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Check, CircleCheck, CircleX, Globe, Info, Lock, Play, TriangleExclamationPoint } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
+import { Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Radio, RadioGroup, Text, TextField } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { TemplateIconWell, ConnectionPanel, LaunchSteps } from "./TemplateParts";
 import { Banner, Button, DialogBody, SwitchControl } from "./ui";
@@ -23,6 +23,7 @@ import {
   volumeNames,
   type LaunchPlan,
   type LaunchRequest,
+  type NewerTag,
   type Template,
 } from "../lib/templates";
 
@@ -79,6 +80,8 @@ interface Form {
   expose: boolean;
   accept: boolean;
   inputs: Record<string, string>;
+  /** The tested tag, or the newer one a check found. */
+  version: "tested" | "newer";
 }
 
 function initialForm(tpl: Template, plan: LaunchPlan): Form {
@@ -89,6 +92,7 @@ function initialForm(tpl: Template, plan: LaunchPlan): Form {
     expose: false,
     accept: plan.acceptedMs != null,
     inputs: Object.fromEntries(tpl.values.filter((v) => v.kind === "input").map((v) => [v.id, ""])),
+    version: "tested",
   };
 }
 
@@ -110,7 +114,20 @@ function formProblems(tpl: Template, plan: LaunchPlan, form: Form, t: Translate)
 }
 
 /** Says what launching does, asks for a name, and starts it. Then shows how it goes and how to connect. */
-export function LaunchDialog({ template: tpl, flightKey, onFlight, onClose }: { template: Template; flightKey: string | null; onFlight: (key: string) => void; onClose: () => void }) {
+export function LaunchDialog({
+  template: tpl,
+  newer,
+  flightKey,
+  onFlight,
+  onClose,
+}: {
+  template: Template;
+  /** A newer tag of its image than the tested one, which the form offers. */
+  newer?: NewerTag;
+  flightKey: string | null;
+  onFlight: (key: string) => void;
+  onClose: () => void;
+}) {
   const t = useT();
   const engine = useActiveKind();
   const flight = useFlight(flightKey);
@@ -128,7 +145,7 @@ export function LaunchDialog({ template: tpl, flightKey, onFlight, onClose }: { 
           {flight ? (
             <LaunchProgress template={tpl} flight={flight} engine={engine} onRetry={() => onFlight("")} onClose={onClose} />
           ) : (
-            <LaunchForm template={tpl} form={form} setForm={setForm} onStarted={onFlight} onClose={onClose} />
+            <LaunchForm template={tpl} newer={newer} form={form} setForm={setForm} onStarted={onFlight} onClose={onClose} />
           )}
         </Dialog>
       </Modal>
@@ -136,14 +153,59 @@ export function LaunchDialog({ template: tpl, flightKey, onFlight, onClose }: { 
   );
 }
 
+/** The tested tag or the newer one a check found. A new major version says what it can change. */
+function VersionPicker({ template: tpl, newer, value, onChange }: { template: Template; newer: NewerTag; value: Form["version"]; onChange: (v: Form["version"]) => void }) {
+  const t = useT();
+  return (
+    <RadioGroup className="choice-list tpl-versions" value={value} onChange={(v) => onChange(v as Form["version"])} aria-labelledby="tpl-version-label">
+      <span id="tpl-version-label" className="field-label">
+        {t("templateLaunch.version.label", "Version")}
+      </span>
+      <Radio value="tested" className="choice">
+        <span className="choice-mark" aria-hidden="true" />
+        <span className="choice-text">
+          <span className="choice-title mono" translate="no">
+            {newer.current}
+          </span>
+          <span className="subtle">{t("templateLaunch.version.tested", "The version Quayside tested with this template.")}</span>
+        </span>
+      </Radio>
+      <Radio value="newer" className="choice">
+        <span className="choice-mark" aria-hidden="true" />
+        <span className="choice-text">
+          <span className="choice-title mono" translate="no">
+            {newer.newer}
+          </span>
+          <span className="subtle">
+            {newer.major
+              ? t("templateLaunch.version.newerMajor", "A newer major version, which Quayside hasn't tested with this template.")
+              : t("templateLaunch.version.newer", "A newer version, which Quayside hasn't tested with this template.")}
+          </span>
+          {newer.major && (
+            <span className="choice-why">
+              <TriangleExclamationPoint size={14} aria-hidden="true" />
+              {t("templateLaunch.version.majorWarning", "A new major version can change the ports, settings or data {{name}} expects. Quayside tested {{tested}}.", {
+                name: tpl.name,
+                tested: newer.current,
+              })}
+            </span>
+          )}
+        </span>
+      </Radio>
+    </RadioGroup>
+  );
+}
+
 function LaunchForm({
   template: tpl,
+  newer,
   form,
   setForm,
   onStarted,
   onClose,
 }: {
   template: Template;
+  newer?: NewerTag;
   form: Form | null;
   setForm: (form: Form) => void;
   onStarted: (key: string) => void;
@@ -206,6 +268,7 @@ function LaunchForm({
   const set = (patch: Partial<Form>) => setForm({ ...form, ...patch });
   const volumes = volumeNames(tpl, form.name.trim() || p.name);
   const downloading = p.downloads.length > 0;
+  const useNewer = !!newer && form.version === "newer";
   const submit = () => {
     setSubmitted(true);
     if (problems.any) return;
@@ -221,6 +284,7 @@ function LaunchForm({
       expose: form.expose,
       acceptLicenses: form.accept,
       inputs: Object.fromEntries(Object.entries(form.inputs).map(([id, v]) => [id, v.trim()])),
+      ...(useNewer ? { tag: newer.newer } : {}),
     };
     onStarted(start(tpl, request));
   };
@@ -245,10 +309,19 @@ function LaunchForm({
       <p className="tpl-facts">
         <span>{t("templateLaunch.facts.engine", "On {{engine}}", { engine: engineNames[engine] })}</span>
         <span className="mono" translate="no">
-          {tpl.images.join(", ")}
+          {useNewer ? newer.image : tpl.images.join(", ")}
         </span>
-        <span>{downloading ? (tpl.size ? t("templateLaunch.facts.downloadSize", "Downloads about {{size}}", { size: formatBytes(tpl.size) }) : t("templateLaunch.facts.download", "Downloads its images")) : t("templateLaunch.facts.downloaded", "Its images are already here")}</span>
+        <span>
+          {useNewer
+            ? t("templateLaunch.facts.downloadNewer", "Downloads it unless {{engine}} has it", { engine: engineNames[engine] })
+            : downloading
+              ? tpl.size
+                ? t("templateLaunch.facts.downloadSize", "Downloads about {{size}}", { size: formatBytes(tpl.size) })
+                : t("templateLaunch.facts.download", "Downloads its images")
+              : t("templateLaunch.facts.downloaded", "Its images are already here")}
+        </span>
       </p>
+      {newer && <VersionPicker template={tpl} newer={newer} value={form.version} onChange={(version) => set({ version })} />}
       <TextField className="field" value={form.name} onChange={(name) => set({ name })} name="template-name" autoFocus isInvalid={!!show(problems.name, form.name !== p.name)}>
         <Label className="field-label">{t("templateLaunch.name.label", "Name")}</Label>
         <Input className="input mono" spellCheck={false} autoComplete="off" />

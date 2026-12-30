@@ -25040,6 +25040,25 @@ button.flight-row-head[data-focus-visible] {
   font-size: var(--text-xs);
 }
 
+/* A long tag, such as 4.4.10-management-alpine, wraps inside its chip rather than widening the row. */
+.tpl-row-newer {
+  gap: var(--s1);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* What a check for newer versions found. The live region stays mounted; empty, it leaves the page's flow so it adds no gap. */
+.tpl-newer-status {
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.tpl-newer-status:empty {
+  position: absolute;
+}
+
 .tpl-row[data-unsupported] .tpl-row-title {
   color: var(--ink-2);
 }

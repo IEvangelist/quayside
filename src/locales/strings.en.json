@@ -18495,6 +18495,7 @@
 		},
 		"facts": {
 			"download": "Downloads its images",
+			"downloadNewer": "Downloads it unless {{engine}} has it",
 			"downloadSize": "Downloads about {{size}}",
 			"downloaded": "Its images are already here",
 			"engine": "On {{engine}}"
@@ -18562,7 +18563,14 @@
 			"slowStart": "Some images take longer on their first start. Its logs say how it's getting on.",
 			"where": "{{template}} on {{engine}}"
 		},
-		"tryAgain": "Try Again"
+		"tryAgain": "Try Again",
+		"version": {
+			"label": "Version",
+			"majorWarning": "A new major version can change the ports, settings or data {{name}} expects. Quayside tested {{tested}}.",
+			"newer": "A newer version, which Quayside hasn't tested with this template.",
+			"newerMajor": "A newer major version, which Quayside hasn't tested with this template.",
+			"tested": "The version Quayside tested with this template."
+		}
 	},
 	"templateParts": {
 		"connection": {
@@ -18712,6 +18720,18 @@
 					"other": "{{label}}, {{count}} templates"
 				}
 			},
+			"newer": {
+				"check": "Check for Newer Versions",
+				"checking": "Checking…",
+				"error": "Quayside couldn't check for newer versions: {{message}}",
+				"failed": "Quayside couldn't reach the registry for {{templates}}.",
+				"found": {
+					"one": "{{count}} template has a newer version.",
+					"other": "{{count}} templates have a newer version."
+				},
+				"none": "Every template uses its newest version.",
+				"offline": "Quayside couldn't reach the registries. Check this computer's connection, then try again."
+			},
 			"noResults": {
 				"filters": "No templates match these filters: {{filters}}.",
 				"query": "No templates match “{{query}}”.",
@@ -18737,6 +18757,8 @@
 				"launch": "Launch…",
 				"launchLabel": "Launch {{name}}…",
 				"launched": "{{count}} launched",
+				"newer": "{{tag}} available",
+				"newerHint": "Quayside tested {{current}}. Choose {{newer}} when you launch it.",
 				"sizeHint": "What it downloads on this computer, before anything it already has"
 			},
 			"sort": {
