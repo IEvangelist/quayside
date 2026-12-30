@@ -14,6 +14,7 @@ From left to right, the status bar shows:
 
 - The Quayside version, which opens Settings > About.
 - The engine's lamp, name, version and state, such as Ready, Reconnecting… or Not responding. Hover over it to see why the engine can't be reached.
+- While [live updates are paused](/docs/accessibility#live-updates), **Live updates paused** with **Resume**.
 - While an update downloads, its version, and once it's ready, **Restart to update**.
 - A sparkle that opens the [AI page](/docs/ai), shown only while AI or the MCP server is on. Its tooltip says where each one stands.
 - The recent log and the keyboard shortcuts button.
@@ -35,11 +36,13 @@ The **Activity** tab lists jobs, newest first.
 
 A running job shows how long it has been going and a cancel button (an X). When it ends, the row shows when it finished and what happened: "3 layers pulled.", "Built in 12 steps (9 cached).", "Cancelled.", or the error. A failed job offers **Explain This Failure** when AI is on. **Clear Finished** removes everything that isn't still running.
 
-The **Notifications** tab keeps the last 100 notifications, newest first, until you select **Clear Notifications**.
+The **Notifications** tab keeps the last 100 notifications, newest first, until you select **Clear Notifications**. Each keeps its notification's button, such as **View Images**, for as long as the button does what it says. A button that stops working gives way to a line saying why: **Tag…**, for one, opens a dialog on the image's page, so once you leave that page the tab says to tag the image from Images.
+
+::shot a11y-gaps-1-notifications | The Notifications tab keeping a notification's Tag… button
 
 ## Notifications in the app
 
-When something finishes or fails, a notification appears in the corner of the window. Successes and other messages close after 6 seconds, and errors stay until you dismiss them. Many carry a next step, such as **View Images** after a pull, **View Build** after a failed build, or **Sign In…** when a registry turns a pull down. Up to 3 show at once, and every one is also kept on the Notifications tab.
+When something finishes or fails, a notification appears in the corner of the window. Successes and other messages close after 6 seconds, and errors stay until you dismiss them. Many carry a next step, such as **View Images** after a pull, **View Build** after a failed build, or **Sign In…** when a registry turns a pull down. Up to 3 show at once, and every one is also kept on the Notifications tab, with its next step.
 
 ## System notifications
 

@@ -1,7 +1,7 @@
 import { CircleCheck, CircleX, Info, TriangleExclamationPoint, X } from "lucide-react";
 import { Button as AriaButton, Text, UNSTABLE_Toast as Toast, UNSTABLE_ToastContent as ToastContent, UNSTABLE_ToastRegion as ToastRegion } from "react-aria-components";
 import { useNavigate } from "react-router";
-import { toastQueue, type ToastContent as Content } from "../lib/activity";
+import { actionApplies, toastQueue, type ToastContent as Content } from "../lib/activity";
 import { useT } from "../lib/i18n";
 import { Button } from "./ui";
 
@@ -34,7 +34,7 @@ export function Toasts() {
                   {content.description}
                 </Text>
               )}
-              {content.action && (
+              {content.action && actionApplies(content.action) && (
                 <div className="toast-actions">
                   <Button
                     size="sm"

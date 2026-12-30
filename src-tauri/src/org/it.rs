@@ -93,7 +93,8 @@ fn setting_field(name: &str) -> Option<&'static Field> {
         | "logWrap"
         | "sidebarCollapsed"
         | "closeToTray"
-        | "nativeTitleBar" => &BOOL,
+        | "nativeTitleBar"
+        | "singleKeyShortcuts" => &BOOL,
         "logMaxLines" => &LINES,
         "diagnosticsDays" => &DAYS,
         "diagnosticsMaxMb" => &MB,

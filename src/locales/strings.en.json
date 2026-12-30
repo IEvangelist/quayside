@@ -101,6 +101,9 @@
 		"layers": {
 			"bytes": "{{current}} of {{total}}"
 		},
+		"notice": {
+			"gone": "{{action}} no longer applies."
+		},
 		"panel": {
 			"clearFinished": "Clear Finished",
 			"clearNotifications": "Clear Notifications",
@@ -7597,6 +7600,7 @@
 			"networks": "Networks"
 		},
 		"toolbar": {
+			"actual": "Actual size",
 			"actualTooltip": "Actual size ({{key}})",
 			"export": "Export",
 			"exportLabel": "Export {{label}}",
@@ -7984,6 +7988,7 @@
 			"submit": "Add Tag",
 			"title": "Tag an Image"
 		},
+		"tagGone": "Tag… works only on the page that showed this. Tag {{reference}} from Images.",
 		"tagged": "Tagged as {{reference}}",
 		"viewImages": "View Images"
 	},
@@ -9905,7 +9910,9 @@
 		"tree": {
 			"failed": "Couldn't show these files",
 			"history": "History (H)",
-			"keys": "Press H for the history of the selected path."
+			"historyAlt": "History ({{key}})",
+			"keys": "Press H for the history of the selected path.",
+			"keysAlt": "Press {{key}} for the history of the selected path."
 		}
 	},
 	"layerRead": {
@@ -10038,6 +10045,19 @@
 	"listStates": {
 		"clearFilters": "Clear Filters",
 		"retry": "Try Again"
+	},
+	"liveUpdates": {
+		"enginesPaused": "Paused at {{time}}. Quayside reads no engine on its own until you resume.",
+		"pause": "Pause Live Updates",
+		"paused": "Live updates paused",
+		"pausedSaid": "Live updates paused. Lists and charts stay as they are until you resume.",
+		"pausedSince": "Paused at {{time}}. Lists and charts stay as they were until you resume.",
+		"resume": "Resume Live Updates",
+		"resumeShort": "Resume",
+		"resumed": "Live updates resumed.",
+		"statsPaused": "Paused at {{time}}. The charts show what was sampled until then.",
+		"statsPausedBody": "Resume them to see live CPU, memory and network usage.",
+		"statsPausedTitle": "Live updates are paused"
 	},
 	"localDomains": {
 		"authorityStep": {
@@ -13489,6 +13509,7 @@
 			"networks": "Go to Networks",
 			"pods": "Go to Pods",
 			"ports": "Go to Ports",
+			"sandboxes": "Go to Sandboxes",
 			"secrets": "Go to Secrets",
 			"security": "Go to Security",
 			"settings": "Open Settings",
@@ -13496,7 +13517,8 @@
 			"templates": "Go to Templates",
 			"tests": "Go to Tests",
 			"units": "Go to systemd Units",
-			"volumes": "Go to Volumes"
+			"volumes": "Go to Volumes",
+			"windowsContainers": "Go to Windows Containers"
 		},
 		"kubeCluster": {
 			"start": "Start Quayside's Cluster"
@@ -13510,6 +13532,10 @@
 		},
 		"list": {
 			"label": "Commands"
+		},
+		"liveUpdates": {
+			"pause": "Pause Live Updates",
+			"resume": "Resume Live Updates"
 		},
 		"noResults": {
 			"filters": "No commands match these filters.",
@@ -14433,7 +14459,8 @@
 			"failed": "Couldn't undo the change",
 			"hint": "Undo puts {{file}} back as it was, unless something else changed it since.",
 			"label": "Undo"
-		}
+		},
+		"undoGone": "This change can't be undone here any more: it was undone, or Quayside changed the file again since."
 	},
 	"portabilityView": {
 		"counts": {
@@ -17046,8 +17073,8 @@
 			},
 			"motion": {
 				"hint": {
-					"other": "Reduce turns off transitions and spinners. System follows {{os}}'s reduce motion setting.",
-					"windows": "Reduce turns off transitions and spinners. System follows {{os}}'s animation effects setting."
+					"other": "Reduce turns off transitions, spinners and a terminal's blinking cursor. System follows {{os}}'s reduce motion setting.",
+					"windows": "Reduce turns off transitions, spinners and a terminal's blinking cursor. System follows {{os}}'s animation effects setting."
 				},
 				"keywords": "animation reduce accessibility",
 				"label": "Motion",
@@ -17238,6 +17265,11 @@
 		"keyboard": {
 			"shortcut": {
 				"keywords": "shortcut hotkey"
+			},
+			"singleKeys": {
+				"hint": "Keys that act without Ctrl or Alt: ? shows the shortcuts, [ and ] move between files, H shows a path's history in an image's layers, and +, -, 0 and 1 zoom a graph. Turn them off if you use speech input or press keys by accident. {{help}} still shows the shortcuts, and {{history}} a path's history.",
+				"keywords": "character speech voice dictation accident",
+				"label": "Single-key shortcuts"
 			},
 			"title": "Keyboard"
 		},
@@ -18056,7 +18088,8 @@
 			"goTo": "Go to"
 		},
 		"groups": "Shortcuts",
-		"hint": "Press {{key}} anywhere to open this.",
+		"hintOff": "Press {{key}} anywhere to open this. Single-key shortcuts are off in {{#settings}}Settings > Keyboard{{/settings}}.",
+		"hintOn": "Press {{key}} anywhere to open this. Turn off single-key shortcuts in {{#settings}}Settings > Keyboard{{/settings}}.",
 		"noResults": {
 			"filters": "No shortcuts match these filters.",
 			"query": "No shortcuts match “{{query}}”."
@@ -19002,6 +19035,18 @@
 			"openFailed": "Couldn't open the trace"
 		}
 	},
+	"timeLimit": {
+		"added": "Added 2 minutes. It counts as Deny at {{time}}.",
+		"hint": "More Time gives you 2 more minutes to decide.",
+		"last": "It already had all the extra time it can get.",
+		"left": {
+			"one": "{{count}} second left before this counts as Deny",
+			"other": "{{count}} seconds left before this counts as Deny"
+		},
+		"moreTime": "More Time",
+		"spoken": "Less than {{seconds}} seconds left before this counts as Deny. More Time gives it 2 more minutes.",
+		"spokenLast": "Less than {{seconds}} seconds left before this counts as Deny. It can't be given more time."
+	},
 	"timeline": {
 		"actorHint": {
 			"agent": "{{agent}} did this through Quayside's MCP server, after you allowed it.",
@@ -19305,6 +19350,31 @@
 			"minimize": "Minimize",
 			"restore": "Restore"
 		}
+	},
+	"titles": {
+		"app": "App",
+		"bake": "Bake",
+		"build": "Build",
+		"compatibility": "Engine Compatibility",
+		"composeToKube": "Preview for Kubernetes",
+		"container": "Container",
+		"containerize": "Containerize",
+		"devContainer": "Dev Container",
+		"dockerfile": "Dockerfile",
+		"extension": "Extension",
+		"image": "Image",
+		"imageFiles": "Image Files",
+		"kubeApp": "Kubernetes App",
+		"machine": "Machine",
+		"manifest": "Manifest",
+		"mcpServer": "MCP Server",
+		"move": "Move to Another Engine",
+		"network": "Network",
+		"pod": "Pod",
+		"repository": "Repository",
+		"sandbox": "Sandbox",
+		"testSession": "Test Session",
+		"volume": "Volume"
 	},
 	"toasts": {
 		"dismiss": "Dismiss notification"
@@ -19890,6 +19960,7 @@
 		},
 		"saved": {
 			"body": "It applies after WSL restarts.",
+			"restartGone": "Restart WSL… works only on the page you saved .wslconfig from. Open it again to restart WSL.",
 			"title": "Saved .wslconfig"
 		}
 	},

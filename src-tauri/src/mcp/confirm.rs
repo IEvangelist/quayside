@@ -18,6 +18,11 @@ use crate::{engine::model::EngineKind, locks::LockExt};
 
 /// How long a prompt waits for an answer before it counts as denied.
 pub const CONFIRM_TIMEOUT: Duration = Duration::from_secs(120);
+/// What More Time adds to a prompt's deadline (WCAG 2.2.1).
+pub const MORE_TIME: Duration = Duration::from_secs(120);
+/// How many times one prompt can be given more time: the ten WCAG 2.2.1 asks for, so an agent's
+/// call still can't wait on the user for ever.
+pub const MORE_TIME_LIMIT: u32 = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +50,8 @@ pub struct Prompt {
     pub engine: EngineKind,
     /// Unix milliseconds after which the prompt counts as denied.
     pub expires_ms: u64,
+    /// How many more times More Time can move `expires_ms` later.
+    pub more_time_left: u32,
     /// For a file edit, the change exactly as it will be written.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diff: Option<Vec<crate::ai::fix::DiffLine>>,
@@ -166,6 +173,16 @@ pub enum RespondError {
     Expired,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum MoreTimeError {
+    /// Already answered, withdrawn, or never asked.
+    Unknown,
+    /// Asked after the deadline; it was already denied.
+    Expired,
+    /// It already had more time `MORE_TIME_LIMIT` times.
+    Limit,
+}
+
 struct Entry {
     prompt: Prompt,
     session: u64,
@@ -184,9 +201,31 @@ impl Book {
     pub fn open(&self, session: u64, mut prompt: Prompt, now_ms: u64) -> (Prompt, oneshot::Receiver<Decision>) {
         prompt.id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         prompt.expires_ms = now_ms + CONFIRM_TIMEOUT.as_millis() as u64;
+        prompt.more_time_left = MORE_TIME_LIMIT;
         let (reply, answer) = oneshot::channel();
         self.pending.lock_safe().insert(prompt.id, Entry { prompt: prompt.clone(), session, reply });
         (prompt, answer)
+    }
+
+    /// More Time: moves a prompt's deadline `MORE_TIME` later, up to `MORE_TIME_LIMIT` times. The
+    /// action waiting on it reads the new deadline when the old one comes (`expires`).
+    pub fn more_time(&self, id: u64, now_ms: u64) -> Result<Prompt, MoreTimeError> {
+        let mut pending = self.pending.lock_safe();
+        let entry = pending.get_mut(&id).ok_or(MoreTimeError::Unknown)?;
+        if now_ms > entry.prompt.expires_ms {
+            return Err(MoreTimeError::Expired);
+        }
+        if entry.prompt.more_time_left == 0 {
+            return Err(MoreTimeError::Limit);
+        }
+        entry.prompt.more_time_left -= 1;
+        entry.prompt.expires_ms += MORE_TIME.as_millis() as u64;
+        Ok(entry.prompt.clone())
+    }
+
+    /// When a prompt still waiting counts as denied now, or None once it's answered or withdrawn.
+    pub fn expires(&self, id: u64) -> Option<u64> {
+        self.pending.lock_safe().get(&id).map(|e| e.prompt.expires_ms)
     }
 
     /// Delivers the user's answer. A late answer is refused: the agent was already told "denied".
@@ -241,11 +280,65 @@ mod tests {
             destructive,
             engine: EngineKind::Wslc,
             expires_ms: 0,
+            more_time_left: 0,
             diff: None,
             files: Vec::new(),
             host: Vec::new(),
             server: None,
         }
+    }
+
+    const MINUTES_2: u64 = CONFIRM_TIMEOUT.as_millis() as u64;
+    const MORE: u64 = MORE_TIME.as_millis() as u64;
+
+    #[test]
+    fn more_time_moves_the_deadline_and_a_later_answer_counts() {
+        let book = Book::default();
+        let (p, mut answer) = book.open(1, prompt(false), 0);
+        assert_eq!(p.more_time_left, MORE_TIME_LIMIT, "a new prompt can be given more time");
+        // With 20 seconds left, More Time adds 2 minutes.
+        let moved = book.more_time(p.id, MINUTES_2 - 20_000).unwrap();
+        assert_eq!(moved.expires_ms, MINUTES_2 + MORE);
+        assert_eq!(moved.more_time_left, MORE_TIME_LIMIT - 1);
+        assert_eq!(book.expires(p.id), Some(MINUTES_2 + MORE), "the waiting action reads the new deadline");
+        assert_eq!(
+            book.open_prompts(MINUTES_2 + 1).iter().map(|p| p.expires_ms).collect::<Vec<_>>(),
+            vec![MINUTES_2 + MORE],
+            "a reloaded window shows it with its new deadline"
+        );
+        // An answer after the first 2 minutes, before the new deadline, reaches the action.
+        assert_eq!(book.respond(p.id, Decision::Allow, MINUTES_2 + 30_000), Ok(()));
+        assert_eq!(answer.try_recv(), Ok(Decision::Allow));
+        assert_eq!(book.expires(p.id), None, "answered");
+        assert_eq!(book.more_time(p.id, MINUTES_2 + 30_000), Err(MoreTimeError::Unknown), "nothing left to give time to");
+    }
+
+    #[test]
+    fn more_time_works_ten_times_then_stops() {
+        let book = Book::default();
+        let (p, _answer) = book.open(1, prompt(true), 0);
+        let mut now = 0;
+        for left in (0..MORE_TIME_LIMIT).rev() {
+            now = book.expires(p.id).unwrap() - 20_000;
+            let moved = book.more_time(p.id, now).unwrap();
+            assert_eq!(moved.more_time_left, left);
+        }
+        let last = book.expires(p.id).unwrap();
+        assert_eq!(last, MINUTES_2 + MORE * u64::from(MORE_TIME_LIMIT));
+        assert_eq!(book.more_time(p.id, now), Err(MoreTimeError::Limit));
+        assert_eq!(book.expires(p.id), Some(last), "the deadline stays where it was");
+        assert_eq!(book.respond(p.id, Decision::Deny, last + 1), Err(RespondError::Expired), "and still runs out");
+    }
+
+    #[test]
+    fn more_time_after_the_deadline_is_refused() {
+        let book = Book::default();
+        let (p, mut answer) = book.open(1, prompt(false), 0);
+        assert_eq!(book.more_time(p.id, MINUTES_2 + 1), Err(MoreTimeError::Expired));
+        assert_eq!(book.expires(p.id), Some(MINUTES_2), "nothing moved");
+        assert_eq!(book.respond(p.id, Decision::Allow, MINUTES_2 + 1), Err(RespondError::Expired));
+        assert!(answer.try_recv().is_err(), "nothing allowed it");
+        assert_eq!(book.more_time(404, 0), Err(MoreTimeError::Unknown));
     }
 
     #[test]

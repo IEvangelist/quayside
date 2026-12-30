@@ -5,6 +5,7 @@ import { api, type McpPrompt } from "../lib/api";
 import { bindListener } from "../lib/listen";
 import { mcpPromptNotice } from "../lib/mcp";
 import { usePreferences } from "../lib/preferences";
+import type { TimeLimit } from "../lib/timeLimits";
 import { afterStartup } from "./afterStartup";
 
 /** The dialog that asks (McpConfirmDialog.tsx) loads once Quayside is idle, or as soon as a request arrives before then. */
@@ -19,7 +20,7 @@ export function McpConfirm() {
   const { preferences } = usePreferences();
   const notifyRef = useRef(preferences.desktopNotifications);
   notifyRef.current = preferences.desktopNotifications;
-  const [queue, setQueue] = useState<McpPrompt[]>([]);
+  const [queue, setQueue] = useState<(McpPrompt & TimeLimit)[]>([]);
   const Dialog = dialog.useLoaded(queue.length > 0);
   const current = queue[0];
   useEffect(() => {
@@ -50,13 +51,19 @@ export function McpConfirm() {
   }, []);
 
   const id = current?.id;
+  // Past the deadline the agent has already been told no; the prompt goes away on its own. More Time moves the deadline.
+  const expiresMs = current?.expiresMs;
   useEffect(() => {
     if (id === undefined) return;
-    // Past the deadline the agent has already been told no; the prompt goes away on its own.
-    const expire = window.setTimeout(() => setQueue((q) => q.filter((p) => p.id !== id)), Math.max(0, (current?.expiresMs ?? 0) - Date.now()));
+    const expire = window.setTimeout(() => setQueue((q) => q.filter((p) => p.id !== id)), Math.max(0, (expiresMs ?? 0) - Date.now()));
     return () => window.clearTimeout(expire);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, expiresMs]);
 
-  return Dialog ? <Dialog queue={queue} onDone={(done) => setQueue((q) => q.filter((p) => p.id !== done))} /> : null;
+  return Dialog ? (
+    <Dialog
+      queue={queue}
+      onDone={(done) => setQueue((q) => q.filter((p) => p.id !== done))}
+      onMoreTime={(asked, next) => setQueue((q) => q.map((p) => (p.id === asked ? { ...p, expiresMs: next.expiresMs, moreTimeLeft: next.moreTimeLeft } : p)))}
+    />
+  ) : null;
 }

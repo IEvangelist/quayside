@@ -35,7 +35,7 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use self::{
-    confirm::{Decision, Prompt, RespondError},
+    confirm::{Decision, MoreTimeError, Prompt, RespondError},
     tools::{AppStage, JobEvent},
 };
 use crate::{
@@ -422,6 +422,10 @@ impl tools::Host for AppHost {
         opened
     }
 
+    fn expires(&self, id: u64) -> Option<u64> {
+        self.app.state::<Mcp>().book.expires(id)
+    }
+
     fn withdraw(&self, id: u64) {
         if self.app.state::<Mcp>().book.withdraw(id) {
             let _ = self.app.emit(EVENT_CONFIRM_CLOSED, id);
@@ -560,9 +564,28 @@ pub fn mcp_respond(app: AppHandle, mcp: tauri::State<'_, Mcp>, id: u64, decision
     let result = mcp.book.respond(id, decision, now_ms());
     let _ = app.emit(EVENT_CONFIRM_CLOSED, id);
     result.map_err(|e| match e {
-        RespondError::Expired => EngineError::InvalidInput("That request waited more than 2 minutes, so it was already denied.".into()),
+        RespondError::Expired => EngineError::InvalidInput("That request's time ran out, so it was already denied.".into()),
         RespondError::Unknown => EngineError::InvalidInput("That request was already answered, or the agent gave up on it.".into()),
     })
+}
+
+/// More Time on a prompt: 2 more minutes before it counts as denied. The agent's call waits for
+/// the new deadline. Returns the prompt as it is now.
+#[crate::telemetry::command]
+pub fn mcp_more_time(mcp: tauri::State<'_, Mcp>, id: u64) -> EngineResult<Prompt> {
+    mcp.book.more_time(id, now_ms()).map_err(more_time_error)
+}
+
+/// Why More Time didn't move a prompt or an approval card, in words the window shows.
+pub(crate) fn more_time_error(e: MoreTimeError) -> EngineError {
+    EngineError::InvalidInput(
+        match e {
+            MoreTimeError::Unknown => "That request was already answered, or withdrawn.",
+            MoreTimeError::Expired => "That request's time ran out, so it was already denied.",
+            MoreTimeError::Limit => "That request already had all the extra time it can get.",
+        }
+        .into(),
+    )
 }
 
 #[cfg(test)]

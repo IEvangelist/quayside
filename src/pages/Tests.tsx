@@ -767,6 +767,7 @@ function TestSession({ id }: { id: string }) {
         </Breadcrumbs>
       </div>
       <DetailHeader
+        subject={title}
         title={
           <span className="tests-title">
             <LangMark lang={s.lang} />

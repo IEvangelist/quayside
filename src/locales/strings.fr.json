@@ -18012,7 +18012,6 @@
 			"goTo": "Aller à"
 		},
 		"groups": "Raccourcis",
-		"hint": "Appuyez sur {{key}} n'importe où pour l'ouvrir.",
 		"noResults": {
 			"filters": "Aucun raccourci ne correspond à ces filtres.",
 			"query": "Aucun raccourci ne correspond à « {{query}} »."

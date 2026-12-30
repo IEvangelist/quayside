@@ -36,6 +36,8 @@ import { useFeature } from "../lib/features";
 import { useExtensionTabs } from "../lib/quaysideExtensions";
 import { ExtensionTabLabel, ExtensionTabPanel, extensionTabName } from "../components/extensions/Tabs";
 import { useT } from "../lib/i18n";
+import { useLiveUpdatesPausedAt } from "../lib/liveUpdates";
+import { LiveUpdatesButton, pausedTime } from "../components/LiveUpdatesControls";
 
 // Loaded on first open, so the startup bundle pays nothing for the change timeline.
 const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
@@ -60,6 +62,7 @@ function StatsPanel({ container }: { container: Container }) {
   const running = container.state === "running";
   const stats = useStats(running);
   const history = useStatsHistory(container.id);
+  const pausedAt = useLiveUpdatesPausedAt();
   const engine = useEngine().active?.kind;
   const energy = useFeature("energy");
   const slow = useAssist({
@@ -77,6 +80,13 @@ function StatsPanel({ container }: { container: Container }) {
   }
   const current = stats.find(container.id);
   if (!current) {
+    // Opened while live updates are paused: nothing was sampled, and nothing will be until Resume.
+    if (pausedAt !== null)
+      return (
+        <EmptyState title={t("liveUpdates.statsPausedTitle", "Live updates are paused")} actions={<LiveUpdatesButton />}>
+          {t("liveUpdates.statsPausedBody", "Resume them to see live CPU, memory and network usage.")}
+        </EmptyState>
+      );
     return stats.isError ? (
       <Banner tone="warn" icon={TriangleExclamationPoint} title={t("containerDetail.statsPanel.liveUsageUnavailable", "Live usage is unavailable")}>
         {stats.error?.message}
@@ -107,10 +117,19 @@ function StatsPanel({ container }: { container: Container }) {
           <EnergyStats engine={engine} history={history} cpuPercent={current.cpuPercent} />
         </Suspense>
       )}
-      <p className="subtle" style={{ fontSize: "var(--text-xs)" }}>
-        {t("containerDetail.statsPanel.sampled", "Sampled every {{seconds}} seconds while Quayside is visible.", { seconds: STATS_INTERVAL / 1000 })}{" "}
-        {t("containerDetail.statsPanel.processes", { one: "{{count}} process running.", other: "{{count}} processes running." }, { count: current.pids })}
-      </p>
+      <div className="stats-live">
+        <p className="subtle" style={{ fontSize: "var(--text-xs)" }}>
+          {pausedAt !== null ? (
+            t("liveUpdates.statsPaused", "Paused at {{time}}. The charts show what was sampled until then.", { time: pausedTime(pausedAt) })
+          ) : (
+            <>
+              {t("containerDetail.statsPanel.sampled", "Sampled every {{seconds}} seconds while Quayside is visible.", { seconds: STATS_INTERVAL / 1000 })}{" "}
+              {t("containerDetail.statsPanel.processes", { one: "{{count}} process running.", other: "{{count}} processes running." }, { count: current.pids })}
+            </>
+          )}
+        </p>
+        <LiveUpdatesButton />
+      </div>
       {slow.button && <div className="stats-assist">{slow.button}</div>}
       {slow.panel}
     </div>

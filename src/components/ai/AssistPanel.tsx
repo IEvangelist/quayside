@@ -12,6 +12,8 @@ import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sent
 import { T, useT } from "../../lib/i18n";
 import { useUi } from "../../lib/ui";
 import { HostAccess } from "../McpConfirmDialog";
+import { TimeLimitWarning } from "../TimeLimit";
+import { timeLimitsApi, type TimeLimit } from "../../lib/timeLimits";
 import { Button, IconButton } from "../ui";
 import { Composer } from "./Composer";
 import { DiffView, FileDiffs } from "./DiffView";
@@ -120,12 +122,19 @@ function StepRow({ step, waiting }: { step: AgentStep; waiting: boolean }) {
 }
 
 /** Asks before the assistant changes anything: exactly what will happen, then Approve or Deny. */
-function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (approval: Approval, approve: boolean) => void }) {
+function ApprovalCard({ approval, jobId, onDecide }: { approval: Approval; jobId: string; onDecide: (approval: Approval, approve: boolean) => void }) {
   const t = useT();
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [armed, setArmed] = useState(false);
   const { prompt } = approval;
+  // More Time moves the card's deadline here, where its step waits for it.
+  const [limit, setLimit] = useState<TimeLimit>(() => ({ expiresMs: prompt.expiresMs, moreTimeLeft: (prompt as TimeLimit).moreTimeLeft }));
+  const moreTime = async () => {
+    const next = await timeLimitsApi.approval(jobId, prompt.id);
+    setLimit(next);
+    return next;
+  };
   // An edit shows exactly what it changes, so it reads as a normal change, not a deletion.
   const danger = prompt.destructive && !prompt.diff?.length && !prompt.files?.length;
   useEffect(() => {
@@ -146,6 +155,7 @@ function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (a
       {prompt.files && prompt.files.length > 0 && <FileDiffs files={prompt.files} />}
       {prompt.host && prompt.host.length > 0 && <HostAccess items={prompt.host} />}
       <p className="assist-disclaimer">{t("assistPanel.approval.disclaimer", "Nothing changes unless you approve. Left unanswered for 2 minutes, it counts as no.")}</p>
+      <TimeLimitWarning limit={limit} onMoreTime={moreTime} />
       <div className="assist-actions">
         <Button size="sm" isDisabled={approval.deciding} onPress={() => onDecide(approval, false)}>
           {t("assistPanel.approval.deny", "Deny")}
@@ -166,7 +176,7 @@ function Timeline({ turn, facts, onDecide }: { turn: Turn; facts?: ReactNode; on
   const loose = turn.approvals.filter((a) => !steps.has(a.step));
   const card = (a: Approval) => (
     <li key={`a${a.prompt.id}`} className="assist-step-card">
-      <ApprovalCard approval={a} onDecide={onDecide} />
+      <ApprovalCard approval={a} jobId={turn.jobId} onDecide={onDecide} />
     </li>
   );
   const row = (item: TimelineItem, i: number) => {

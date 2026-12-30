@@ -5,7 +5,7 @@ import { Download, FileArchive, FolderInput, ShipWheel, Tag, TriangleExclamation
 import { useEffect, useState } from "react";
 import { FieldError, Input, Label, Text, TextField } from "react-aria-components";
 import { api, type EngineErrorPayload } from "../lib/api";
-import { useActivity } from "../lib/activity";
+import { useActivity, useStillShown } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { T, t, useT } from "../lib/i18n";
 import { kubeApi, useKubeCluster } from "../lib/kube";
@@ -36,6 +36,7 @@ export function useImageActions() {
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { push, runTask, notify } = useActivity();
+  const stillShown = useStillShown();
   const { setActivityOpen } = useUi();
   const cluster = useKubeCluster();
   const [tagging, setTagging] = useState<string | null>(null);
@@ -50,7 +51,12 @@ export function useImageActions() {
             tone: "warn",
             title: t("imageActions.push.needsTagTitle", "Tag {{reference}} before pushing it", { reference }),
             description: t("imageActions.push.needsTag", "Docker Hub only accepts images under your own account, like {{example}}. Tag it with that name, then push the new tag.", { example: "you/app:1.0" }),
-            action: { label: t("imageActions.tag", "Tag…"), run: () => setTagging(reference) },
+            action: {
+              label: t("imageActions.tag", "Tag…"),
+              run: () => setTagging(reference),
+              applies: stillShown,
+              gone: t("imageActions.tagGone", "Tag… works only on the page that showed this. Tag {{reference}} from Images.", { reference }),
+            },
           },
           "info",
         );

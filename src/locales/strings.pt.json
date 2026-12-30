@@ -18008,7 +18008,6 @@
 			"goTo": "Ir para"
 		},
 		"groups": "Atalhos",
-		"hint": "Pressione {{key}} em qualquer lugar para abrir esta lista.",
 		"noResults": {
 			"filters": "Nenhum atalho corresponde a estes filtros.",
 			"query": "Nenhum atalho corresponde a “{{query}}”."

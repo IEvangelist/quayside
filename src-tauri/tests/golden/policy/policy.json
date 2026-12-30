@@ -126,6 +126,10 @@
     "imageUpdateChecks": {
       "value": "off",
       "locked": false
+    },
+    "singleKeyShortcuts": {
+      "value": false,
+      "locked": false
     }
   },
   "updates": {

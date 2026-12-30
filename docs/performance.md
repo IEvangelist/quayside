@@ -212,6 +212,7 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Idle CLI/min besides stats samples, any page, window visible | 16 | 4 to 16, checked per page in CI by the polling budget test |
 | Stats samples while a page shows CPU or memory | One per 3 s, so at most 20 a minute | 20 from an engine that answers at once; about 11 on WSL Containers, whose `stats` takes longer |
 | Idle CLI/min, window hidden or in the tray | 2 | 0, checked per page in CI by the polling budget test |
+| Reads a minute, any page, with live updates paused | 0 | 0, checked per page in CI by the polling budget test: no engine call, stats sample, glance, GPU or energy sample, model scan, machine list or USB read ([Live updates](../website/content/docs/accessibility.md#live-updates)) |
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
 | Launch to the MCP server answering, on GitHub's runners | 30 s | 0.5 to 13.6 s, the high end a fresh Windows runner's first start; checked for every installer by `install.yml` ([Installing and starting](#installing-and-starting)) |
@@ -791,3 +792,11 @@ A program in Quayside's `tools` or `ai` folder runs without being hashed while t
 | The first run of a program in a folder that isn't protected | None; off the async workers, once a run | trivy.exe, 181 MB: 123 ms (153 ms the first time); grype, 94 MB: 70 ms; syft, 90 MB: 77 ms. 1.2 to 1.5 GB/s from the file cache, 2 GB/s in memory. The docker CLI and its plugins, about 170 MB, hash side by side, and callers that arrive together, as the engine's first commands do, share one hash |
 | Closing up a folder that was there already, on the first start after the upgrade | None; in the background, once | Every program recorded in it, at the speeds above. Until that pass ends, a program's first run hashes it, as in a folder that isn't protected |
 | A later check of the same program in the same run, in a folder that isn't protected | No hashing | Its size and time, about 40 µs |
+
+## Live updates, time limits and window titles
+
+[Pause Live Updates](../website/content/docs/accessibility.md#live-updates) stops every poll on every page: TanStack Query's timers wait as they do while the window is hidden, the engine's events are held and their refreshes run once on Resume, and the AI page's agent poll skips its turns. The polling budget test runs a paused minute on every route and fails on any read ([Budgets](#budgets)). More Time adds no timer: a request's wait reads its deadline from the backend each time it wakes, so a request given more time sleeps once more, to the new deadline.
+
+| Measure | Budget | Now |
+|---|---|---|
+| Startup JavaScript | 900 KB, and no more than its base | 884 KB, 904,708 bytes against its base's 905,892 (`scripts/check-bundle.mjs`). Startup keeps the paused store and the status bar's live region (1 KB together), the single-key setting and the notification buttons' checks. The page-title list (2.3 KB) and the paused chip with the pages' buttons (0.9 KB) load when first needed, the time-limit warning with the MCP confirmation and the assistant's panel, and the shortcuts sheet (3.8 KB) left startup to load with Pull, Build and Sign In when the app is idle |

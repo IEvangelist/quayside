@@ -27,6 +27,7 @@ import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
 import { T, useT } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { shortcutText } from "../lib/platform";
+import { useSingleKeys } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
 import { FilePreview } from "./FilePreview";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows } from "./ui";
@@ -146,6 +147,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   const { confirm } = useUi();
+  const singleKeys = useSingleKeys();
   const [params, setParams] = useSearchParams();
   const [busy, setBusy] = useState<string | null>(null);
   const path = params.get("path") || "/";
@@ -386,7 +388,8 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
 
   const onKeyDown = (e: globalThis.KeyboardEvent) => {
     // Ours when focus is in the explorer, or nowhere in particular; never inside menus or dialogs.
-    if (e.defaultPrevented || !(e.target === document.body || frameRef.current?.contains(e.target as Node))) return;
+    const inside = !!frameRef.current?.contains(e.target as Node);
+    if (e.defaultPrevented || !(e.target === document.body || inside)) return;
     const typing = isTyping(e.target);
     if (e.altKey && e.key === "ArrowLeft") (e.preventDefault(), back());
     else if (e.altKey && e.key === "ArrowRight") (e.preventDefault(), forward());
@@ -395,6 +398,8 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
     else if (typing) return;
     else if (e.key === "Backspace") (e.preventDefault(), up());
     else if (selected && e.key === "Escape") (e.preventDefault(), closeFile());
+    // One-key shortcuts act only with focus in the explorer, and not at all while they're off (WCAG 2.1.4).
+    else if (!inside || !singleKeys || e.ctrlKey || e.altKey || e.metaKey) return;
     else if (selected && e.key === "[") (e.preventDefault(), flip(prevFile));
     else if (selected && e.key === "]") (e.preventDefault(), flip(nextFile));
   };
@@ -574,7 +579,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                     size="sm"
                     icon={ChevronLeft}
                     label={t("files.pager.previous", "Previous file")}
-                    tooltip={prevFile ? `${prevFile.name} ([)` : t("files.pager.previousTooltip", "Previous file ({{key}})", { key: "[" })}
+                    tooltip={prevFile ? (singleKeys ? `${prevFile.name} ([)` : prevFile.name) : singleKeys ? t("files.pager.previousTooltip", "Previous file ({{key}})", { key: "[" }) : undefined}
                     isDisabled={!prevFile}
                     onPress={() => flip(prevFile)}
                   />
@@ -589,7 +594,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                     size="sm"
                     icon={ChevronRight}
                     label={t("files.pager.next", "Next file")}
-                    tooltip={nextFile ? `${nextFile.name} (])` : t("files.pager.nextTooltip", "Next file ({{key}})", { key: "]" })}
+                    tooltip={nextFile ? (singleKeys ? `${nextFile.name} (])` : nextFile.name) : singleKeys ? t("files.pager.nextTooltip", "Next file ({{key}})", { key: "]" }) : undefined}
                     isDisabled={!nextFile}
                     onPress={() => flip(nextFile)}
                   />

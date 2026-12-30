@@ -121,6 +121,11 @@ pub trait Host: Send + Sync + 'static {
     fn job(&self, event: JobEvent);
     /// Shows a confirmation in Quayside; the answer arrives on the receiver.
     fn ask(&self, session: u64, prompt: Prompt) -> (Prompt, oneshot::Receiver<Decision>);
+    /// When a confirmation still waiting counts as denied, which More Time moves later. None once
+    /// it's closed, or where nothing can move it.
+    fn expires(&self, _id: u64) -> Option<u64> {
+        None
+    }
     /// Closes a confirmation nobody will answer.
     fn withdraw(&self, id: u64);
     /// The user's saved policy for agents on a grant scope. Quayside's own assistant keeps asking.
@@ -1632,7 +1637,7 @@ impl Consent {
             Consent::AllowedForSession => "Allowed for this session",
             Consent::Remembered => "Allowed earlier this session",
             Consent::Denied => "Denied by you",
-            Consent::TimedOut => "Not answered in 2 minutes",
+            Consent::TimedOut => "Not answered in time",
             Consent::Policy => "Allowed by your policy",
             Consent::ReadOnly => "Refused by your policy",
         }
@@ -1678,7 +1683,7 @@ impl Stop {
             }
             Stop::Engine(e) => redact::line(&e.to_string()),
             Stop::Refused(Consent::TimedOut) => {
-                "Nobody answered in Quayside within 2 minutes, so nothing was done. Ask the user to look at Quayside, then try again.".into()
+                "Nobody answered in Quayside before the request timed out, so nothing was done. Ask the user to look at Quayside, then try again.".into()
             }
             Stop::Refused(_) => "The user declined this in Quayside, so nothing was done. Don't try again unless they ask you to.".into(),
         }
@@ -3237,7 +3242,8 @@ struct Asking {
 }
 
 /// Asks the user in Quayside, unless they already allowed this tool on this scope for the session,
-/// and waits up to 2 minutes for the answer. Whatever policy applies has been checked already.
+/// and waits for the answer: 2 minutes, plus whatever More Time adds. Whatever policy applies has
+/// been checked already.
 async fn confirm_with_user(ctx: &Ctx, asking: Asking, consent: &mut Option<Consent>) -> Result<(), Stop> {
     let Asking { tool, destructive, engine, scope, title, detail, diff, files, host, server } = asking;
     // Deleting, and anything that reaches this computer, asks every time.
@@ -3268,6 +3274,7 @@ async fn confirm_with_user(ctx: &Ctx, asking: Asking, consent: &mut Option<Conse
         destructive,
         engine,
         expires_ms: 0,
+        more_time_left: 0,
         diff,
         files,
         host: host.iter().map(|h| visible(h)).collect(),
@@ -3276,11 +3283,11 @@ async fn confirm_with_user(ctx: &Ctx, asking: Asking, consent: &mut Option<Conse
     let (prompt, answer) = ctx.host.ask(ctx.session, prompt);
     let pending = Pending { host: ctx.host.clone(), id: prompt.id };
     (ctx.progress)(format!("Waiting for the user to allow this in Quayside: {}", prompt.title)).await;
-    let decision = match tokio::time::timeout(CONFIRM_TIMEOUT, answer).await {
-        Ok(Ok(decision)) => confirm::effective(decision, always),
+    let decision = match answer_in_time(ctx.host.as_ref(), &prompt, answer).await {
+        Some(Ok(decision)) => confirm::effective(decision, always),
         // Withdrawn: the server was turned off while asking.
-        Ok(Err(_)) => Decision::Deny,
-        Err(_) => {
+        Some(Err(_)) => Decision::Deny,
+        None => {
             *consent = Some(Consent::TimedOut);
             return Err(Stop::Refused(Consent::TimedOut));
         }
@@ -3294,6 +3301,27 @@ async fn confirm_with_user(ctx: &Ctx, asking: Asking, consent: &mut Option<Conse
     };
     *consent = Some(given);
     if given == Consent::Denied { Err(Stop::Refused(given)) } else { Ok(()) }
+}
+
+/// Waits for the answer to `prompt` until its deadline, which More Time may move later while the
+/// call waits (`Host::expires`). None when the time runs out; the receiver's error when the prompt
+/// was withdrawn. It sleeps for durations rather than to clock times, so a paused clock runs it in tests.
+async fn answer_in_time(host: &dyn Host, prompt: &Prompt, mut answer: oneshot::Receiver<Decision>) -> Option<Result<Decision, oneshot::error::RecvError>> {
+    let mut deadline = prompt.expires_ms;
+    let mut wait = CONFIRM_TIMEOUT;
+    loop {
+        match tokio::time::timeout(wait, &mut answer).await {
+            Ok(result) => return Some(result),
+            Err(_) => match host.expires(prompt.id) {
+                Some(later) if later > deadline => {
+                    wait = Duration::from_millis(later - deadline);
+                    deadline = later;
+                }
+                // An answer that came in as the time ran out still counts.
+                _ => return answer.try_recv().ok().map(Ok),
+            },
+        }
+    }
 }
 
 /// The backend after asking: the user may have switched engines while the prompt was open.
@@ -5925,5 +5953,110 @@ mod run_tests {
         assert!(!cut && !text.contains("ghp_0123") && text.ends_with("ok"));
         let (long, cut) = exec_output(&"x".repeat(MAX_EXEC_OUTPUT * 2));
         assert!(cut && long.len() == MAX_EXEC_OUTPUT);
+    }
+
+    /// The app, minus the window: prompts wait in a book until the test answers them. Deadlines
+    /// count from 0, the moment the call asks.
+    #[derive(Default)]
+    struct WaitingHost {
+        book: confirm::Book,
+    }
+
+    impl Host for WaitingHost {
+        fn active(&self) -> Option<EngineKind> {
+            Some(EngineKind::Wslc)
+        }
+        fn backend(&self) -> EngineResult<Backend> {
+            Err(EngineError::NoEngine)
+        }
+        fn data_dir(&self) -> PathBuf {
+            std::env::temp_dir()
+        }
+        fn start_job(&self, _id: &str) -> EngineResult<CancellationToken> {
+            Ok(CancellationToken::new())
+        }
+        fn finish_job(&self, _id: &str) {}
+        fn job_live(&self, _id: &str) -> bool {
+            false
+        }
+        fn job(&self, _event: JobEvent) {}
+        fn ask(&self, session: u64, prompt: Prompt) -> (Prompt, oneshot::Receiver<Decision>) {
+            self.book.open(session, prompt, 0)
+        }
+        fn expires(&self, id: u64) -> Option<u64> {
+            self.book.expires(id)
+        }
+        fn withdraw(&self, id: u64) {
+            self.book.withdraw(id);
+        }
+        fn app_action(&self, _engine: EngineKind, _op: &AppOp, _stage: AppStage) {}
+    }
+
+    /// Starts a call that asks to restart web-1, returning whether it went ahead and how.
+    fn ask_to_restart(host: &Arc<WaitingHost>) -> tokio::task::JoinHandle<(bool, Option<Consent>)> {
+        let ctx = Ctx {
+            host: host.clone(),
+            session: 1,
+            client: "Test Agent".into(),
+            grants: Arc::default(),
+            progress: Arc::new(|_| Box::pin(async {})),
+            bound: None,
+        };
+        let asking = Asking {
+            tool: "restart_container".into(),
+            destructive: false,
+            engine: EngineKind::Wslc,
+            scope: confirm::engine_scope(EngineKind::Wslc),
+            title: "Restart web-1?".into(),
+            detail: "Stops and starts web-1.".into(),
+            diff: None,
+            files: Vec::new(),
+            host: Vec::new(),
+            server: None,
+        };
+        tokio::spawn(async move {
+            let mut consent = None;
+            let went = confirm_with_user(&ctx, asking, &mut consent).await.is_ok();
+            (went, consent)
+        })
+    }
+
+    async fn asked(host: &WaitingHost) -> u64 {
+        for _ in 0..100 {
+            if let Some(p) = host.book.open_prompts(0).first() {
+                return p.id;
+            }
+            tokio::task::yield_now().await;
+        }
+        panic!("the call never asked");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn more_time_keeps_an_agents_call_waiting_for_the_new_deadline() {
+        let host = Arc::new(WaitingHost::default());
+        let call = ask_to_restart(&host);
+        let id = asked(&host).await;
+        // With 20 seconds left, the user asks for more time.
+        tokio::time::sleep(Duration::from_secs(100)).await;
+        let moved = host.book.more_time(id, 100_000).unwrap();
+        assert_eq!(moved.expires_ms, 240_000);
+        // Past the first 2 minutes, the call still waits.
+        tokio::time::sleep(Duration::from_secs(40)).await;
+        assert!(!call.is_finished(), "still waiting for the user at 2:20");
+        host.book.respond(id, Decision::Allow, 140_000).unwrap();
+        assert_eq!(call.await.unwrap(), (true, Some(Consent::Allowed)), "the answer after the first 2 minutes reaches the call");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_agents_call_stops_at_its_deadline_without_more_time() {
+        let host = Arc::new(WaitingHost::default());
+        let call = ask_to_restart(&host);
+        let id = asked(&host).await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        host.book.more_time(id, 60_000).unwrap();
+        // The new deadline is 4 minutes after asking; nobody answers.
+        tokio::time::sleep(Duration::from_secs(181)).await;
+        assert_eq!(call.await.unwrap(), (false, Some(Consent::TimedOut)));
+        assert_eq!(host.book.expires(id), None, "the prompt is withdrawn");
     }
 }

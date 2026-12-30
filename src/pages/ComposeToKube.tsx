@@ -282,6 +282,7 @@ export function ComposeToKubePage() {
 
       <DetailHeader
         title={t("composeToKube.kubernetes", "{{name}} for Kubernetes", { name })}
+        subject={name}
         status={
           <>
             <span role="status" className="c2k-lamp">

@@ -15,10 +15,11 @@ import preferences from "./fixtures/v0.12.0/preferences.json";
 import preferencesLanguage from "./fixtures/v0.12.0/preferences-language.json";
 import compactWhenIdle from "./fixtures/v0.12.0/wsl-compact-when-idle.json";
 import sidebarLayout from "./fixtures/v0.12.0/sidebar-layout.json";
+import preferencesSingleKeys from "./fixtures/v0.12.1/preferences-single-keys.json";
 import { sanitizeSidebarLayout } from "../lib/sidebarLayout";
 import { RECENT_DOCKERFILES_KEY, recentDockerfiles as savedDockerfiles } from "../lib/craft";
 import { BROWSER_PORTS_KEY, chosenWebPort, reloadBrowserPorts, savedBrowserPorts } from "../lib/endpoints";
-import { sanitizePreferences } from "../lib/preferences";
+import { defaultPreferences, sanitizePreferences } from "../lib/preferences";
 import { dueNow, readSchedule, reloadSchedule, SCHEDULE_KEY } from "../lib/wsldoctor";
 
 /**
@@ -101,6 +102,14 @@ describe("state saved by earlier versions", () => {
   it("keeps the language 0.12.0 picked, and leaves out one it doesn't know", () => {
     expect(sanitizePreferences(preferencesLanguage)).toEqual(preferencesLanguage);
     expect(sanitizePreferences({ ...preferencesLanguage, language: "tlh" })).not.toHaveProperty("language");
+  });
+
+  it("keeps single-key shortcuts on for preferences saved before the setting, and off once turned off", () => {
+    const before = { ...defaultPreferences, ...sanitizePreferences(preferences) };
+    expect(before.singleKeyShortcuts).toBe(true);
+    expect(sanitizePreferences(preferencesSingleKeys)).toEqual(preferencesSingleKeys);
+    expect({ ...defaultPreferences, ...sanitizePreferences(preferencesSingleKeys) }.singleKeyShortcuts).toBe(false);
+    expect(sanitizePreferences({ ...preferencesSingleKeys, singleKeyShortcuts: "off" })).not.toHaveProperty("singleKeyShortcuts");
   });
 
   it("keeps the disks 0.12.0 was waiting to compact when their engine is next idle", () => {

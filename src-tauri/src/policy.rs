@@ -84,6 +84,7 @@ pub const SETTINGS: &[&str] = &[
     "updateMode",
     "updateChannel",
     "imageUpdateChecks",
+    "singleKeyShortcuts",
 ];
 
 /// The AI providers a policy can allow, by the names `ai.json` uses.

@@ -26,7 +26,7 @@ use crate::{
     engine::{Backend, error::EngineResult, model::EngineKind},
     locks::LockExt,
     mcp::{
-        confirm::{Book, Decision, Grants, Prompt, RespondError},
+        confirm::{Book, Decision, Grants, MoreTimeError, Prompt, RespondError},
         tools::{self, AppStage, Consent, Ctx, Effect, Host, JobEvent},
     },
     telemetry::{self, Call, CallKind, Outcome},
@@ -103,6 +103,11 @@ impl Approvals {
         result
     }
 
+    /// More Time on a card: its step waits 2 more minutes for Approve or Deny.
+    pub fn more_time(&self, prompt: u64) -> Result<Prompt, MoreTimeError> {
+        self.book.more_time(prompt, now_ms())
+    }
+
     /// Closes every open card: the turn ended, was stopped, or the panel closed. The calls waiting
     /// on them are told no, so nothing runs without an answer.
     pub fn withdraw_all(&self) {
@@ -164,6 +169,10 @@ impl Host for AgentHost {
         let (prompt, answer) = self.approvals.book.open(session, prompt, now_ms());
         self.approvals.send(AssistEvent::Approval { step: session, prompt: prompt.clone() });
         (prompt, answer)
+    }
+
+    fn expires(&self, id: u64) -> Option<u64> {
+        self.approvals.book.expires(id)
     }
 
     fn withdraw(&self, id: u64) {
@@ -943,6 +952,7 @@ mod tests {
             destructive: false,
             engine: EngineKind::Wslc,
             expires_ms: u64::MAX,
+            more_time_left: 0,
             diff: None,
             files: Vec::new(),
             host: Vec::new(),

@@ -269,6 +269,10 @@ The AI provider, its model and the MCP server are on the AI page, and **Open AI*
 
 Keyboard lists the global shortcuts. See [Keyboard shortcuts](/docs/keyboard-shortcuts).
 
+**Single-key shortcuts** covers the shortcuts that are one key without <kbd>Ctrl</kbd> or <kbd>Alt</kbd>: <kbd>?</kbd> for the shortcuts, <kbd>[</kbd> and <kbd>]</kbd> between a container's files, <kbd>H</kbd> for a path's history in an image's layers, and <kbd>+</kbd>, <kbd>-</kbd>, <kbd>0</kbd> and <kbd>1</kbd> on a graph. It's on unless you turn it off. Off, those keys do nothing, which helps if you use speech input or press keys by accident; <kbd>Ctrl</kbd> <kbd>/</kbd> still shows the shortcuts and <kbd>Alt</kbd> <kbd>H</kbd> a path's history. An organization can set it with `singleKeyShortcuts` in [managed settings](/docs/managed-settings#settings-a-policy-can-set).
+
+::shot settings-keyboard | Keyboard settings: the Single-key shortcuts switch above the list of shortcuts
+
 ## Backup
 
 **Copy Settings** puts your settings on the clipboard as JSON. **Import from Clipboard** reads that JSON back and replaces your current settings, keeping the default for any value it doesn't recognize.

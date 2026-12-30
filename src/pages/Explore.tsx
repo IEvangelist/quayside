@@ -832,6 +832,7 @@ export function ExploreRepoPage() {
 
       <Collapsible collapsed={focus.expanded}>
         <DetailHeader
+          subject={shortName}
           title={
             <span className="repo-title">
               <span translate="no">{shortName}</span>

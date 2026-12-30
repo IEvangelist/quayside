@@ -8,6 +8,8 @@ import { EngineGlyph } from "../components/art";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { NoResults } from "../components/NoResults";
 import { PageHeading } from "../components/PageHeading";
+import { LiveUpdatesButton, pausedTime } from "../components/LiveUpdatesControls";
+import { useLiveUpdatesPausedAt } from "../lib/liveUpdates";
 import { AddRemoteButton, LatencyLamp, RemoteChip, remoteStateLamp, useRemoteCheck, useUseRemote } from "../components/RemoteEngines";
 import { Sparkline } from "../components/Sparkline";
 import { containerLamp, engineLamp, Lamp, type LampSpec } from "../components/status";
@@ -677,6 +679,7 @@ export function EnginesPage() {
   const [since] = useState(() => Date.now());
   const trends = useTrends(glances, since);
   const [checking, setChecking] = useState(false);
+  const pausedAt = useLiveUpdatesPausedAt();
   const inUse = rows.find((r) => r.inUse);
 
   const onMove = useCallback(
@@ -765,14 +768,19 @@ export function EnginesPage() {
           </ul>
         </section>
       )}
-      <p className="engines-foot subtle">
-        {slowest != null
-          ? t("engines.overview.foot", "Quayside reads each running engine every {{seconds}} seconds while this page is open, and starts none. The slowest read took {{ms}} ms.", {
-              seconds: GLANCE_INTERVAL / 1000,
-              ms: slowest,
-            })
-          : t("engines.overview.footIdle", "Quayside reads each running engine every {{seconds}} seconds while this page is open, and starts none.", { seconds: GLANCE_INTERVAL / 1000 })}
-      </p>
+      <div className="stats-live">
+        <p className="engines-foot subtle">
+          {pausedAt !== null
+            ? t("liveUpdates.enginesPaused", "Paused at {{time}}. Quayside reads no engine on its own until you resume.", { time: pausedTime(pausedAt) })
+            : slowest != null
+              ? t("engines.overview.foot", "Quayside reads each running engine every {{seconds}} seconds while this page is open, and starts none. The slowest read took {{ms}} ms.", {
+                  seconds: GLANCE_INTERVAL / 1000,
+                  ms: slowest,
+                })
+              : t("engines.overview.footIdle", "Quayside reads each running engine every {{seconds}} seconds while this page is open, and starts none.", { seconds: GLANCE_INTERVAL / 1000 })}
+        </p>
+        <LiveUpdatesButton />
+      </div>
       {drag && <DragGhost drag={drag} />}
     </div>
   );

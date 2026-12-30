@@ -1,14 +1,17 @@
 import { useEffect, useRef } from "react";
 import { t } from "./i18n";
+import { usePreference } from "./preferences";
 
 export interface Shortcut {
   id: string;
   label: string;
   keys: string[];
+  /** For a shortcut of one key without Ctrl or Alt: the keys that still work while those are off. */
+  withModifier?: string[];
 }
 
 /** A shortcut whose label is read in the window's language each time. */
-const shortcut = (id: string, keys: string[], label: () => string): Shortcut => ({ id, keys, get label() { return label(); } });
+const shortcut = (id: string, keys: string[], label: () => string, withModifier?: string[]): Shortcut => ({ id, keys, withModifier, get label() { return label(); } });
 
 // i18n-ignore-start: key names, which platform.ts shows in the window's language
 export const shortcutList: Shortcut[] = [
@@ -29,9 +32,25 @@ export const shortcutList: Shortcut[] = [
   shortcut("activity", ["Ctrl", "Shift", "A"], () => t("shortcuts.global.activity", "Show activity")),
   shortcut("search", ["Ctrl", "F"], () => t("shortcuts.global.search", "Filter the current list")),
   shortcut("refresh", ["F5"], () => t("shortcuts.global.refresh", "Refresh")),
-  shortcut("help", ["?"], () => t("shortcuts.global.help", "Show keyboard shortcuts")),
+  shortcut("help", ["?"], () => t("shortcuts.global.help", "Show keyboard shortcuts"), ["Ctrl", "/"]),
 ];
 // i18n-ignore-end
+
+/** Whether shortcuts of one key without Ctrl or Alt work (Settings > Keyboard; WCAG 2.1.4). */
+export function useSingleKeys(): boolean {
+  return usePreference("singleKeyShortcuts");
+}
+
+/** The keys that do `s` now: a one-key shortcut's other keys while one-key shortcuts are off. */
+export function shortcutKeys(s: Shortcut, singleKeys: boolean): string[] {
+  return !singleKeys && s.withModifier ? s.withModifier : s.keys;
+}
+
+/** The keys that show the shortcuts sheet now: ?, or Ctrl+/ while one-key shortcuts are off. */
+export function helpKeys(singleKeys: boolean): string[] {
+  const help = shortcutList.find((s) => s.id === "help");
+  return help ? shortcutKeys(help, singleKeys) : [];
+}
 
 export interface ShortcutGroup {
   /** What the group is in words no language changes, to key it on. */
@@ -42,9 +61,9 @@ export interface ShortcutGroup {
 
 /**
  * Shortcuts that only apply where you are, for the shortcuts sheet. Global ones come from
- * `shortcutList`.
+ * `shortcutList`. One-key shortcuts drop out while they're off.
  */
-export function contextShortcuts(pathname: string, search: string): ShortcutGroup[] {
+export function contextShortcuts(pathname: string, search: string, singleKeys = true): ShortcutGroup[] {
   const tab = new URLSearchParams(search).get("tab");
   const [section, id] = pathname.split("/").filter(Boolean);
   // i18n-ignore-start: key names, which platform.ts shows in the window's language
@@ -106,7 +125,7 @@ export function contextShortcuts(pathname: string, search: string): ShortcutGrou
         { label: t("shortcuts.context.files.back", "Back"), keys: ["Alt", "←"] },
         { label: t("shortcuts.context.files.forward", "Forward"), keys: ["Alt", "→"] },
         { label: t("shortcuts.context.files.typePath", "Type a path"), keys: ["Ctrl", "L"] },
-        { label: t("shortcuts.context.files.previousNext", "Previous or next file"), keys: ["[", "]"] },
+        ...(singleKeys ? [{ label: t("shortcuts.context.files.previousNext", "Previous or next file"), keys: ["[", "]"] }] : []),
         { label: t("shortcuts.context.files.close", "Close the file"), keys: ["Esc"] },
       ],
     });
@@ -135,11 +154,11 @@ function isTyping(target: EventTarget | null) {
 
 export type ShortcutId = (typeof shortcutList)[number]["id"];
 
-function matchShortcut(event: KeyboardEvent): ShortcutId | null {
+function matchShortcut(event: KeyboardEvent, singleKeys: boolean): ShortcutId | null {
   const ctrl = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();
   if (event.key === "F5" && !ctrl) return "refresh";
-  if (event.key === "?" && !ctrl && !event.altKey && !isTyping(event.target)) return "help";
+  if (singleKeys && event.key === "?" && !ctrl && !event.altKey && !isTyping(event.target)) return "help";
   if (event.altKey && !ctrl && !event.shiftKey && event.key === "ArrowLeft") return "back";
   if (event.altKey && !ctrl && !event.shiftKey && event.key === "ArrowRight") return "forward";
   if (!ctrl || event.altKey) return null;
@@ -183,9 +202,11 @@ function matchShortcut(event: KeyboardEvent): ShortcutId | null {
 export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) {
   const ref = useRef(handlers);
   ref.current = handlers;
+  const singleKeys = useRef(true);
+  singleKeys.current = useSingleKeys();
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const id = matchShortcut(event);
+      const id = matchShortcut(event, singleKeys.current);
       const blockReload = ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r") || event.key === "F5";
       if (!id) {
         if (blockReload) event.preventDefault();

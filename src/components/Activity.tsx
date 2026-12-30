@@ -8,6 +8,7 @@ import { formatBytes } from "../lib/format";
 import { T, t, useT } from "../lib/i18n";
 import { engineLamp, Lamp } from "./status";
 import { RemoteStatus } from "./RemoteEngines";
+import { LiveUpdatesStatus } from "./LiveUpdates";
 import { Kbd } from "./ui";
 import { RecentLog } from "./RecentLog";
 import { useUpdates } from "../lib/updates";
@@ -16,6 +17,7 @@ import { aiStateLine, useAi } from "../lib/ai";
 import { mcpStateLine, useMcpStatus } from "../lib/mcp";
 import { saverLamp, timeText, useSaverActive } from "../lib/resourceSaver";
 import { useFeature } from "../lib/features";
+import { helpKeys, useSingleKeys } from "../lib/shortcuts";
 import { afterStartup } from "./afterStartup";
 
 /** Energy estimates' note, loaded only while its Labs flag is on. */
@@ -113,6 +115,7 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
   const { activeInfo, connected, disconnectReason } = useEngine();
   const { jobs, runningCount } = useActivity();
   const { setShortcutsOpen } = useUi();
+  const singleKeys = useSingleKeys();
   const updates = useUpdates();
   const appVersion = useAppVersion();
   const saver = useSaverActive(activeInfo?.kind);
@@ -149,6 +152,7 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
         </span>
       </span>
       <RemoteStatus />
+      <LiveUpdatesStatus />
       {energy && (
         <Suspense fallback={null}>
           <EnergyStatus />
@@ -165,12 +169,12 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
       <AiIndicator />
       <RecentLog />
       <TooltipTrigger delay={500}>
-        <AriaButton className="statusbar-button statusbar-icon" aria-label={t("activity.statusBar.shortcuts", "Keyboard shortcuts")} aria-keyshortcuts="Shift+? Control+/" onPress={() => setShortcutsOpen(true)}>
+        <AriaButton className="statusbar-button statusbar-icon" aria-label={t("activity.statusBar.shortcuts", "Keyboard shortcuts")} aria-keyshortcuts={singleKeys ? "Shift+? Control+/" : "Control+/"} onPress={() => setShortcutsOpen(true)}>
           <Keyboard size={14} aria-hidden="true" />
         </AriaButton>
         <Tooltip className="tooltip" offset={6}>
           <span className="tooltip-keys">
-            <T id="activity.statusBar.shortcutsTip" message="Keyboard shortcuts {{key}}" values={{ key: <Kbd keys={["?"]} /> }} />
+            <T id="activity.statusBar.shortcutsTip" message="Keyboard shortcuts {{key}}" values={{ key: <Kbd keys={helpKeys(singleKeys)} /> }} />
           </span>
         </Tooltip>
       </TooltipTrigger>

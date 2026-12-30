@@ -438,6 +438,7 @@ export function BakePage() {
       <Collapsible collapsed={focus.expanded}>
         <DetailHeader
           title={title}
+          subject={baseName(folder)}
           status={
             <>
               {running ? (

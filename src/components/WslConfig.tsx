@@ -3,7 +3,7 @@ import { Power } from "lucide-react";
 import { useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { toEngineError } from "../lib/api";
-import { useActivity } from "../lib/activity";
+import { useActivity, useStillShown } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { T, useT } from "../lib/i18n";
 import { BREAKDOWN_KEY, CONFIG_KEY, changeOf, draftOf, listText, memoryText, onWindows, useWslConfig, wsl, type ConfigChange, type ConfigDraft, type Reclaim, type WslConfig } from "../lib/wsldoctor";
@@ -24,6 +24,7 @@ export function useWslConfigRows(): { rows: SettingRow[]; message: string | null
   const config = useWslConfig();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
+  const stillShown = useStillShown();
   const [draft, setDraft] = useState<ConfigDraft | null>(null);
   const [review, setReview] = useState<ConfigChange | null>(null);
   const [restart, setRestart] = useState(false);
@@ -133,7 +134,12 @@ export function useWslConfigRows(): { rows: SettingRow[]; message: string | null
                     tone: "ok",
                     title: t("wslConfig.saved.title", "Saved .wslconfig"),
                     description: t("wslConfig.saved.body", "It applies after WSL restarts."),
-                    action: { label: t("wslConfig.file.restart", "Restart WSL…"), run: () => setRestart(true) },
+                    action: {
+                      label: t("wslConfig.file.restart", "Restart WSL…"),
+                      run: () => setRestart(true),
+                      applies: stillShown,
+                      gone: t("wslConfig.saved.restartGone", "Restart WSL… works only on the page you saved .wslconfig from. Open it again to restart WSL."),
+                    },
                   },
                   "success",
                 );

@@ -9,6 +9,7 @@ import { debugApi, NO_SHELL, type DebugRequest, type DebugSession } from "../lib
 import { useActiveKind } from "../lib/engine";
 import { T, useT } from "../lib/i18n";
 import { shortcutText } from "../lib/platform";
+import { useReducedMotion } from "../lib/preferences";
 import { DebugChip, DebugChooser, DebugTools, DebugWhere } from "./DebugShell";
 import { Button, EmptyState, PlayIcon } from "./ui";
 
@@ -80,6 +81,10 @@ export function ContainerTerminal({
   notifyRef.current = notify;
   const tRef = useRef(t);
   tRef.current = t;
+  // The cursor blinks unless Motion is Reduce here or in the OS (WCAG 2.2.2), and follows a change at once.
+  const reduced = useReducedMotion();
+  const reducedRef = useRef(reduced);
+  reducedRef.current = reduced;
   const host = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm | null>(null);
@@ -110,7 +115,7 @@ export function ContainerTerminal({
     const xterm = new XTerm({
       fontFamily: getComputedStyle(el).getPropertyValue("--font-mono"),
       ...terminalType(el),
-      cursorBlink: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+      cursorBlink: !reducedRef.current,
       scrollback: 5000,
       screenReaderMode: true,
       allowProposedApi: false,
@@ -162,6 +167,11 @@ export function ContainerTerminal({
       term.current = null;
     };
   }, []);
+
+  // Motion changed in Settings or the OS: the open terminal's cursor follows.
+  useEffect(() => {
+    if (term.current) term.current.options.cursorBlink = !reduced;
+  }, [reduced]);
 
   // Keep the pseudo-console the same size as the visible grid.
   useEffect(() => {

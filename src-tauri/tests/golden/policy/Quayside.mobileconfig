@@ -233,6 +233,13 @@
           <key>locked</key>
           <false/>
         </dict>
+        <key>singleKeyShortcuts</key>
+        <dict>
+          <key>value</key>
+          <false/>
+          <key>locked</key>
+          <false/>
+        </dict>
       </dict>
       <key>updates</key>
       <dict>

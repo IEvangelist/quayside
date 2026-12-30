@@ -247,7 +247,7 @@ Type in **Engines** > **Find on every engine**, or type in the command palette a
 
 ### Reading every 10 seconds
 
-While the page is open, Quayside reads each running engine every 10 seconds, with one container list and, when containers run, one `stats` reading. The trend lines come from those reads, so they cost nothing more. A remote engine is read over SSH, as the engine switcher checks it. The disk an engine takes is measured in the background at most every 5 minutes, so a new tile says **Measuring…** at first. Leaving the page stops the reads, a resting engine isn't read until it wakes, and the foot of the page says how long the slowest read took.
+While the page is open, Quayside reads each running engine every 10 seconds, with one container list and, when containers run, one `stats` reading. The trend lines come from those reads, so they cost nothing more. A remote engine is read over SSH, as the engine switcher checks it. The disk an engine takes is measured in the background at most every 5 minutes, so a new tile says **Measuring…** at first. Leaving the page stops the reads, a resting engine isn't read until it wakes, and the foot of the page says how long the slowest read took. **Pause Live Updates** at the foot stops the reads, and the tiles and trend lines hold still, until **Resume Live Updates** (see [Live updates](/docs/accessibility#live-updates)).
 
 Agents get the same view with `glance_engines` and `find_on_engines` in the [MCP server](/docs/mcp-server)'s `overview` toolset.
 

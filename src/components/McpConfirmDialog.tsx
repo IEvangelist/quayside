@@ -3,6 +3,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { api, engineNames, type McpDecision, type McpPrompt, type McpPromptServer } from "../lib/api";
 import { T, useT } from "../lib/i18n";
+import { timeLimitsApi, type TimeLimit } from "../lib/timeLimits";
+import { TimeLimitWarning } from "./TimeLimit";
 import { Button } from "./ui";
 /** Only file edits show a diff, so it loads when one does. */
 const DiffView = lazy(() => import("./ai/DiffView").then((m) => ({ default: m.DiffView })));
@@ -70,7 +72,16 @@ function McpConfirmServer({ server, tool }: { server: McpPromptServer; tool: str
  * this computer past the containers, never offer "Allow for This Session". McpConfirm loads this
  * after startup, so the first paint carries only its listener.
  */
-export function McpConfirmDialog({ queue, onDone }: { queue: McpPrompt[]; onDone: (id: number) => void }) {
+export function McpConfirmDialog({
+  queue,
+  onDone,
+  onMoreTime,
+}: {
+  queue: (McpPrompt & TimeLimit)[];
+  onDone: (id: number) => void;
+  /** More Time moved `id`'s deadline to `next`; McpConfirm keeps the queue and its deadlines. */
+  onMoreTime: (id: number, next: TimeLimit) => void;
+}) {
   const t = useT();
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -84,6 +95,13 @@ export function McpConfirmDialog({ queue, onDone }: { queue: McpPrompt[]; onDone
     const arm = window.setTimeout(() => setArmed(true), ARMING_MS);
     return () => window.clearTimeout(arm);
   }, [id]);
+
+  const moreTime = async () => {
+    const asked = current!.id;
+    const next = await timeLimitsApi.mcp(asked);
+    onMoreTime(asked, next);
+    return next;
+  };
 
   const answer = async (decision: McpDecision) => {
     if (!current || busy) return;
@@ -142,6 +160,7 @@ export function McpConfirmDialog({ queue, onDone }: { queue: McpPrompt[]; onDone
                 {queue.length > 1 && (
                   <p className="mcp-confirm-note">{t("mcp.confirm.waiting", { one: "{{count}} more waiting after this one.", other: "{{count}} more waiting after this one." }, { count: queue.length - 1 })}</p>
                 )}
+                <TimeLimitWarning limit={current} onMoreTime={moreTime} />
               </div>
               <div className="dialog-actions">
                 <Button autoFocus isDisabled={busy} onPress={() => void answer("deny")}>

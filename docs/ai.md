@@ -243,7 +243,7 @@ Resources mirror the read tools: `quayside://engines`, `…/containers`, `…/im
 - An action opens a dialog in Quayside (the window shows if it was hidden or minimized, and flashes in the taskbar): the agent's name from its MCP handshake, the question, exactly what will happen, and the engine.
 - **Deny** has focus, and Escape denies. **Allow** and **Allow for This Session** stay disabled for a moment after the dialog appears, so a key press meant for something else can't answer it.
 - **Allow for This Session** covers that tool until the agent disconnects. It isn't offered for destructive actions (`remove_container`, `remove_app`, `edit_app_file`), which ask every time.
-- Unanswered requests are denied after 2 minutes, and the agent is told to ask you rather than retry. Agents that asked for progress hear that the call is waiting for you.
+- Unanswered requests are denied after 2 minutes, and the agent is told to ask you rather than retry. With 20 seconds left, the dialog offers **More Time**, which adds 2 minutes, up to 10 times (`MORE_TIME` and `MORE_TIME_LIMIT` in `src-tauri/src/mcp/confirm.rs`); the call waits for the new deadline. Agents that asked for progress hear that the call is waiting for you.
 - Allowed actions run as jobs in the Activity panel ("· asked by" the agent), can be cancelled there, and end with the usual notification.
 
 ### Adding Quayside to an agent

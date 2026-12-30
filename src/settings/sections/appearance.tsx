@@ -213,8 +213,8 @@ export function useSection(): SettingsSection {
         hint: t(
           "settings.appearance.motion.hint",
           {
-            windows: "Reduce turns off transitions and spinners. System follows {{os}}'s animation effects setting.",
-            other: "Reduce turns off transitions and spinners. System follows {{os}}'s reduce motion setting.",
+            windows: "Reduce turns off transitions, spinners and a terminal's blinking cursor. System follows {{os}}'s animation effects setting.",
+            other: "Reduce turns off transitions, spinners and a terminal's blinking cursor. System follows {{os}}'s reduce motion setting.",
           },
           { select: platform, os: osName },
         ),

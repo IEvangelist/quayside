@@ -680,6 +680,7 @@ function ManifestPage({ reference }: { reference: string }) {
       <Crumbs repository={repository} current={crumb} parent={index ? { label: shortId(index), href: manifestHref(repository, index) } : undefined} />
       <Collapsible collapsed={focus.expanded}>
         <DetailHeader
+          subject={tag ? `${shortName(repository)}:${tag}` : `${shortName(repository)}@${crumb}`}
           title={
             <span className="image-title">
               <span>{shortName(repository)}</span>
@@ -930,6 +931,7 @@ function BlobPage({ reference, digest, mediaType }: { reference: string; digest:
     <div className="page page-detail">
       <Crumbs repository={repository} parent={{ label: tag ?? shortId(parent ?? ""), href: `/explore/manifest?ref=${encodeURIComponent(reference)}` }} current={label} />
       <DetailHeader
+        subject={`${shortName(repository)}@${shortId(digest)}`}
         title={
           <span className="image-title">
             <span>{shortName(repository)}</span>

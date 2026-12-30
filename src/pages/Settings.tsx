@@ -233,6 +233,7 @@ export function SettingsPage() {
                       <Switch
                         key={row.id}
                         className="setting switch"
+                        data-span={row.wide ? "" : undefined}
                         isSelected={Boolean(preferences[row.isSwitch.key])}
                         isDisabled={!!lock}
                         data-locked={lock ? "" : undefined}

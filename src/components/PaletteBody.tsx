@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
-import { Info, RefreshCw, Bell, Blocks, Boxes, BrainCircuit, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Gauge, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Truck, Usb } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Box, Boxes, BrainCircuit, Bug, Container as ContainerIcon, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Gauge, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Pause, Play, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Truck, Usb } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -31,6 +31,7 @@ import { KUBE_CLUSTER_KEY, kubeApi } from "../lib/kube";
 import { canStart, useStartCluster } from "../lib/kubeRecovery";
 import { useAskBeforeSwitch } from "../lib/portability";
 import { commandsOf, pagesOf, runExtensionCommand, useQuaysideExtensions } from "../lib/quaysideExtensions";
+import { setLiveUpdatesPaused, useLiveUpdatesPaused } from "../lib/liveUpdates";
 
 type Command = PaletteCommand<IconType>;
 type Section = PaletteSection<Command>;
@@ -85,6 +86,7 @@ export function PaletteBody({ close }: { close: () => void }) {
   // Quayside's cluster, read when the palette opens and at most twice a minute; nothing polls it here.
   const cluster = useQuery({ queryKey: KUBE_CLUSTER_KEY, queryFn: kubeApi.clusterStatus, staleTime: 30_000 }).data;
   const startCluster = useStartCluster();
+  const liveUpdatesPaused = useLiveUpdatesPaused();
 
   const sections = useMemo((): Section[] => {
     const go: Command[] = [
@@ -98,6 +100,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-deploy", label: t("palette.go.deploy", "Deploy with Aspire"), icon: Rocket, run: () => navigate("/deploy") },
       { id: "go-security", label: t("palette.go.security", "Go to Security"), icon: ShieldCheck, run: () => navigate("/security") },
       { id: "go-kubernetes", label: t("palette.go.kubernetes", "Browse Kubernetes"), icon: ShipWheel, run: () => navigate("/kubernetes") },
+      { id: "go-sandboxes", label: t("palette.go.sandboxes", "Go to Sandboxes"), icon: Box, run: () => navigate("/sandboxes") },
       { id: "go-extensions", label: t("palette.go.extensions", "Go to Extensions"), icon: Puzzle, run: () => navigate("/extensions") },
       { id: "go-builds", label: t("palette.go.builds", "Go to Builds"), icon: Hammer, run: () => navigate("/builds") },
       { id: "go-volumes", label: t("palette.go.volumes", "Go to Volumes"), icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
@@ -115,6 +118,8 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-storage", label: t("palette.go.storage", "Go to Storage"), icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
       { id: "go-engines", label: t("palette.go.engines", "Go to Engines"), icon: Gauge, run: () => navigate("/engines") },
       ...(isOn(features, "linux-machines") ? [{ id: "go-machines", label: t("palette.go.machines", "Go to Machines"), icon: Server, run: () => navigate("/machines") }] : []),
+      // Windows containers' setup page, while its Labs flag is on.
+      ...(isOn(features, "windows-containers") ? [{ id: "go-windows-containers", label: t("palette.go.windowsContainers", "Go to Windows Containers"), icon: ContainerIcon, run: () => navigate("/windows-containers") }] : []),
       { id: "go-ai", label: t("palette.go.ai", "Go to AI"), icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
       { id: "go-diagnostics", label: t("palette.go.diagnostics", "Open Diagnostics"), icon: Stethoscope, run: () => navigate("/diagnostics") },
       { id: "go-compatibility", label: t("palette.go.compatibility", "Open Engine Compatibility"), icon: ListChecks, run: () => navigate("/compatibility") },
@@ -170,6 +175,12 @@ export function PaletteBody({ close }: { close: () => void }) {
           ]
         : []),
       { id: "activity", label: t("palette.actions.activity", "Show Activity"), icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
+      {
+        id: "live-updates",
+        label: liveUpdatesPaused ? t("palette.liveUpdates.resume", "Resume Live Updates") : t("palette.liveUpdates.pause", "Pause Live Updates"),
+        icon: liveUpdatesPaused ? Play : Pause,
+        run: () => setLiveUpdatesPaused(!liveUpdatesPaused),
+      },
       ...(cluster && canStart(cluster) ? [{ id: "kube-cluster-start", label: t("palette.kubeCluster.start", "Start Quayside's Cluster"), icon: ShipWheel, run: startCluster }] : []),
       ...(isOn(features, "linux-machines") ? [{ id: "new-machine", label: t("palette.actions.newMachine", "New Linux Machine…"), icon: Server, run: () => navigate("/machines?create=1") }] : []),
       { id: "sidebar", label: sidebarRail ? t("palette.actions.expandSidebar", "Expand Sidebar") : t("palette.actions.collapseSidebar", "Collapse Sidebar"), icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
@@ -324,7 +335,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(templateCommands.length ? [{ id: "templates", title: t("palette.sections.templates", "Templates"), items: templateCommands }] : []),
       ...(containerCommands.length ? [{ id: "containers", title: t("palette.sections.containers", "Containers"), items: containerCommands }] : []),
     ];
-  }, [active, aiOn, app, askBeforeSwitch, cluster, containers, engines, extensions, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, startCluster, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+  }, [active, aiOn, app, askBeforeSwitch, cluster, containers, engines, extensions, features, jobs, liveUpdatesPaused, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, startCluster, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.

@@ -18008,7 +18008,6 @@
 			"goTo": "Wechseln zu"
 		},
 		"groups": "Tastenkombinationen",
-		"hint": "Drücken Sie an beliebiger Stelle {{key}}, um diese Übersicht zu öffnen.",
 		"noResults": {
 			"filters": "Keine Tastenkombinationen entsprechen diesen Filtern.",
 			"query": "Keine Tastenkombinationen entsprechen „{{query}}“."

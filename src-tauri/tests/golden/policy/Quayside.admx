@@ -475,6 +475,14 @@
         <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
       </elements>
     </policy>
+    <policy name="settings_singleKeyShortcuts" class="Both" displayName="$(string.settings_singleKeyShortcuts)" explainText="$(string.settings_singleKeyShortcuts_Help)" presentation="$(presentation.settings_singleKeyShortcuts)" key="Software\Policies\Quayside\Settings\singleKeyShortcuts">
+      <parentCategory ref="Settings" />
+      <supportedOn ref="SUPPORTED_Quayside" />
+      <elements>
+        <boolean id="Value" valueName="Value"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+        <boolean id="Locked" valueName="Locked"><trueValue><decimal value="1" /></trueValue><falseValue><decimal value="0" /></falseValue></boolean>
+      </elements>
+    </policy>
     <policy name="updates_channel" class="Both" displayName="$(string.updates_channel)" explainText="$(string.updates_channel_Help)" presentation="$(presentation.updates_channel)" key="Software\Policies\Quayside\Updates">
       <parentCategory ref="Updates" />
       <supportedOn ref="SUPPORTED_Quayside" />

@@ -7,7 +7,6 @@ import { t } from "./i18n";
 import { whenIdle } from "./idle";
 import type { BuildSpec } from "./api";
 import { usePreferences } from "./preferences";
-import { ShortcutsSheet } from "../components/ShortcutsSheet";
 
 /** Actions and settings that rarely change, so reading them doesn't re-render on every dialog toggle. */
 interface UiContextValue {
@@ -31,18 +30,25 @@ interface UiFlags {
   shortcutsOpen: boolean;
 }
 
-// Pull, Build and Sign In load after startup, keeping first paint small, and are mounted long before anyone opens them.
+// Pull, Build, Sign In and the shortcuts sheet load after startup, keeping first paint small, and are mounted long before anyone opens them.
 type Dialogs = {
   Pull: typeof import("../components/PullDialog").PullDialog;
   Build: typeof import("../components/BuildDialog").BuildDialog;
   SignIn: typeof import("../components/Registries").SignInDialog;
+  Shortcuts: typeof import("../components/ShortcutsSheet").ShortcutsSheet;
 };
 let dialogs: Promise<Dialogs> | null = null;
 function loadDialogs() {
-  dialogs ??= Promise.all([import("../components/PullDialog"), import("../components/BuildDialog"), import("../components/Registries")]).then(([p, b, r]) => ({
+  dialogs ??= Promise.all([
+    import("../components/PullDialog"),
+    import("../components/BuildDialog"),
+    import("../components/Registries"),
+    import("../components/ShortcutsSheet"),
+  ]).then(([p, b, r, s]) => ({
     Pull: p.PullDialog,
     Build: b.BuildDialog,
     SignIn: r.SignInDialog,
+    Shortcuts: s.ShortcutsSheet,
   }));
   return dialogs;
 }
@@ -108,7 +114,14 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [buildOpen, setBuildOpen] = useState(false);
   const [Dialogs, setDialogs] = useState<Dialogs | null>(null);
   const showDialogs = useCallback(() => void loadDialogs().then(setDialogs), []);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsFlag] = useState(false);
+  const setShortcutsOpen = useCallback(
+    (open: boolean) => {
+      setShortcutsFlag(open);
+      if (open) showDialogs();
+    },
+    [showDialogs],
+  );
   const [buildInitial, setBuildInitial] = useState<{ spec?: BuildSpec; onStarted?: (id: string) => void }>({});
   const openBuild = useCallback((spec?: BuildSpec, onStarted?: (id: string) => void) => {
     setBuildInitial({ spec, onStarted });
@@ -155,7 +168,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({ openPull, setPaletteOpen, setActivityOpen, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen }),
-    [openPull, confirm, toggleSidebar, openSignIn, openBuild],
+    [openPull, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen],
   );
   const flags = useMemo(() => ({ sidebarRail, paletteOpen, activityOpen, shortcutsOpen }), [sidebarRail, paletteOpen, activityOpen, shortcutsOpen]);
 
@@ -174,7 +187,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
         />
       )}
       {active && Dialogs && <Dialogs.Build isOpen={buildOpen} initial={buildInitial.spec} onStarted={buildInitial.onStarted} onClose={() => setBuildOpen(false)} />}
-      <ShortcutsSheet isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {Dialogs && <Dialogs.Shortcuts isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
       {active && Dialogs && <Dialogs.SignIn isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}
       <ConfirmDialog
         isOpen={confirmState !== null}

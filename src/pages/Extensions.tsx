@@ -33,6 +33,7 @@ import { exactPulls, useExactPulls, useMarketplaceOrder, type MarketplaceSort, t
 import { useUi } from "../lib/ui";
 import { useQuaysideExtensions } from "../lib/quaysideExtensions";
 import { T, t, useT } from "../lib/i18n";
+import { useTitleSubject } from "../lib/titles";
 import { formatLocale } from "../lib/locale";
 import { FolderButton, QuaysideCard, useQuaysideActions, useQuaysideInstall } from "../components/extensions/Installed";
 import { useReviewDialog } from "../components/extensions/Review";
@@ -552,6 +553,7 @@ export function ExtensionViewPage() {
   const { id = "" } = useParams();
   const extensions = useExtensions();
   const ext = extensions.data?.find((e) => e.id === id);
+  useTitleSubject(ext?.title);
   const [src, setSrc] = useState<string | null | undefined>(undefined);
   const [failure, setFailure] = useState<string | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);

@@ -18008,7 +18008,6 @@
 			"goTo": "Ir a"
 		},
 		"groups": "Métodos abreviados",
-		"hint": "Presiona {{key}} en cualquier lugar para abrir esto.",
 		"noResults": {
 			"filters": "Ningún método abreviado coincide con estos filtros.",
 			"query": "Ningún método abreviado coincide con “{{query}}”."

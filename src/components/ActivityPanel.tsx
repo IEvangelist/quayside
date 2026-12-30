@@ -1,7 +1,8 @@
 import { CircleCheck, CircleX, Download, Hammer, LoaderCircle, Route, Upload, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Dialog, Heading, Link, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
-import { layerFill, pullFraction, transferFraction, transferSummary, useActivity, type Job } from "../lib/activity";
+import { useNavigate } from "react-router";
+import { actionApplies, layerFill, pullFraction, transferFraction, transferSummary, useActivity, type Job, type ToastAction } from "../lib/activity";
 import { doctorHref, imageTarget, isNetworkError, transferReference } from "../lib/doctorLinks";
 import { formatBytes, formatRelative } from "../lib/format";
 import { useT } from "../lib/i18n";
@@ -268,6 +269,25 @@ function JobRow({ job, now }: { job: Job; now: number }) {
   );
 }
 
+/**
+ * A notification's button, as its toast had it, while it still does what it says. Once it doesn't,
+ * the reason takes its place (WCAG 2.2.1), so nothing in the list silently stops working.
+ */
+function NoticeAction({ action }: { action: ToastAction }) {
+  const t = useT();
+  const navigate = useNavigate();
+  if (!actionApplies(action)) {
+    return <span className="job-detail notice-gone">{action.gone ?? t("activity.notice.gone", "{{action}} no longer applies.", { action: action.label })}</span>;
+  }
+  return (
+    <div className="job-assist">
+      <Button size="sm" onPress={() => ("href" in action ? navigate(action.href) : action.run())}>
+        {action.label}
+      </Button>
+    </div>
+  );
+}
+
 export function ActivityPanel() {
   const t = useT();
   const { jobs, notices, clearFinished, clearNotices } = useActivity();
@@ -326,6 +346,7 @@ export function ActivityPanel() {
                       {formatRelative(Math.round(n.time / 1000), now)}
                     </span>
                     {n.description && <span className="job-detail">{n.description}</span>}
+                    {n.action && <NoticeAction action={n.action} />}
                   </li>
                 ))}
               </ul>

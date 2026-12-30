@@ -55,7 +55,21 @@ Anything you can drag also works with clicks or keys:
 
 ## Motion
 
-**Motion** set to **System** follows your OS's reduce-motion setting (**Animation effects** in Windows). **Reduce** turns motion off in Quayside whatever the OS says. Either way, under reduced motion page transitions, spinners, glowing lamps and other animations stop, and changes happen at once. A terminal's blinking cursor follows only your OS's setting.
+**Motion** set to **System** follows your OS's reduce-motion setting (**Animation effects** in Windows). **Reduce** turns motion off in Quayside whatever the OS says. Either way, under reduced motion page transitions, spinners, glowing lamps, a terminal's blinking cursor and other animations stop, and changes happen at once. An open terminal follows a change to either setting straight away.
+
+## Live updates
+
+Lists, lamps and charts update in place while their page is open: the Stats tab samples a container every 3 seconds, and the Engines page reads each running engine every 10. To hold them still while you read, choose **Pause Live Updates** in the [command palette](/docs/command-palette) or beside the Stats tab's charts or the Engines page's tiles. Nothing reads an engine on its own while they're paused, and the status bar says **Live updates paused** with **Resume** beside it. What you do in Quayside still updates what it changes, and a page you open still loads once. **Resume** catches up with what changed meanwhile.
+
+::shot a11y-gaps-1-paused | The Stats tab with live updates paused: the charts hold still, the foot says when they were paused, and the status bar offers Resume
+
+## Requests that wait for you
+
+An agent's request through the [MCP server](/docs/mcp-server#changes-ask-you-first) and the assistant's [approval cards](/docs/ai#inside-the-assistant) count as Deny when nobody answers for 2 minutes. With 20 seconds left, each says so, once, to a screen reader as well, and shows **More Time**, which adds 2 minutes. More Time works 10 times on one request, and the agent or the assistant waits for the new deadline.
+
+::shot a11y-gaps-1-more-time | An agent's request with seconds left: the warning counts down, with More Time beside it
+
+Toasts that close on their own stay 6 seconds and wait while the pointer or focus is on them. Each is kept in Activity's **Notifications** tab, with its button for as long as the button does what it says. A button that stops working, such as **Tag…** once you've left the image's page, gives way to a line saying why.
 
 ## Keyboard
 
@@ -72,13 +86,17 @@ Every page and action is meant to be reachable from the keyboard, and the [comma
 
 ::shot shortcuts-sheet | The Keyboard Shortcuts sheet, grouped by where each shortcut works
 
+A few shortcuts are one key without <kbd>Ctrl</kbd> or <kbd>Alt</kbd>: <kbd>?</kbd> anywhere outside a text field, and, while their part has focus, <kbd>[</kbd> and <kbd>]</kbd> in a container's files, <kbd>H</kbd> in an image's file tree, and <kbd>+</kbd>, <kbd>-</kbd>, <kbd>0</kbd> and <kbd>1</kbd> on a graph. If you use speech input, or press keys by accident, turn off **Single-key shortcuts** in [Settings](/docs/settings#keyboard) > Keyboard. Then those keys do nothing, <kbd>Ctrl</kbd> <kbd>/</kbd> still lists the shortcuts, <kbd>Alt</kbd> <kbd>H</kbd> still shows a path's history, and the buttons beside a file and a graph do the rest.
+
 See [Keyboard shortcuts](/docs/keyboard-shortcuts) for the full list.
+
+Every page sets the window's title, so a screen reader and Windows' task switcher name it: "Containers · Quayside" on a list, and the object first on a detail page, as "shop-api-1 · Container · Quayside".
 
 ## Screen readers
 
 Narrator support is a design goal. Controls, icon-only buttons, tables and dialogs have accessible names, and each lamp's word is read out with it. The status bar's recent log, for example, is named "Recent log, 2 new failures" when two calls have failed since you last opened it. Progress bars describe their state in words, such as how many layers of a pull are done, and output that updates while you wait, like an Aspire publish on the Deploy page, is announced as it arrives.
 
-A log is a tree grid: <kbd>↑</kbd> and <kbd>↓</kbd> move line by line, and each line is read as its level and message, with whether its details are open. <kbd>→</kbd> or <kbd>Enter</kbd> opens a line's details and <kbd>←</kbd> closes them; <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> jump between errors and say which one you're on. New lines streaming in aren't read out. A network trace announces each step as it finishes, then the verdict. An image's file tree is a tree, read with each item's change and size; <kbd>H</kbd> opens a file's history. AI answers stream in silently and are read once they're complete, with "the answer is ready". When the assistant asks before changing something, its approval card takes focus and reads what will happen, with Deny first.
+A log is a tree grid: <kbd>↑</kbd> and <kbd>↓</kbd> move line by line, and each line is read as its level and message, with whether its details are open. <kbd>→</kbd> or <kbd>Enter</kbd> opens a line's details and <kbd>←</kbd> closes them; <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> jump between errors and say which one you're on. New lines streaming in aren't read out. A network trace announces each step as it finishes, then the verdict. An image's file tree is a tree, read with each item's change and size; <kbd>H</kbd> or <kbd>Alt</kbd> <kbd>H</kbd> opens a file's history. AI answers stream in silently and are read once they're complete, with "the answer is ready". When the assistant asks before changing something, its approval card takes focus and reads what will happen, with Deny first.
 
 ## Reporting an accessibility bug
 

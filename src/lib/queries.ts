@@ -4,6 +4,7 @@ import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload
 import { useActivity } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
 import { t } from "./i18n";
+import { useLiveUpdatesPaused } from "./liveUpdates";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -54,6 +55,10 @@ export function useInspect(object: ObjectType, id: string | undefined) {
   });
 }
 
+/**
+ * Whether the page is on screen with live updates running: what every poller on a timer waits for.
+ * Pause Live Updates turns it false as hiding the window does (src/lib/liveUpdates.ts).
+ */
 export function usePageVisible() {
   const [visible, setVisible] = useState(() => document.visibilityState === "visible");
   useEffect(() => {
@@ -61,7 +66,8 @@ export function usePageVisible() {
     document.addEventListener("visibilitychange", onChange);
     return () => document.removeEventListener("visibilitychange", onChange);
   }, []);
-  return visible;
+  const paused = useLiveUpdatesPaused();
+  return visible && !paused;
 }
 
 /**

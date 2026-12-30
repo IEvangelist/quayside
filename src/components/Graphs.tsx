@@ -40,6 +40,7 @@ import { useFeature } from "../lib/features";
 import { barycenterOrder, curve, networkMarks } from "../lib/graph";
 import { fileStem, graphSvg, MERMAID_STATE_CLASSES, mermaidIds, mermaidLabel, svgToPng, type GraphDoc } from "../lib/graphExport";
 import { t, useLanguage, useT } from "../lib/i18n";
+import { useSingleKeys } from "../lib/shortcuts";
 import { appModelLamp, contextText, servedByText } from "../lib/models";
 import { useContainerAction, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
@@ -108,6 +109,7 @@ export function GraphFrame({
   const t = useT();
   const { locale } = useLanguage();
   const { notify } = useActivity();
+  const singleKeys = useSingleKeys();
   const root = useRef<HTMLDivElement | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -224,6 +226,8 @@ export function GraphFrame({
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest("input, textarea, [role=menu]")) return;
+    // +, -, 0 and 1 are one-key shortcuts, off with the rest in Settings > Keyboard (WCAG 2.1.4).
+    if (!singleKeys && e.key.length === 1) return;
     const handled = () => {
       e.preventDefault();
       e.stopPropagation();
@@ -355,7 +359,7 @@ export function GraphFrame({
           size="sm"
           icon={Minus}
           label={t("graphs.toolbar.zoomOut", "Zoom out")}
-          tooltip={t("graphs.toolbar.zoomOutTooltip", "Zoom out ({{key}})", { key: "−" })}
+          tooltip={singleKeys ? t("graphs.toolbar.zoomOutTooltip", "Zoom out ({{key}})", { key: "−" }) : undefined}
           isDisabled={view.z <= MIN_ZOOM}
           onPress={() => zoomAt(0.8, true)}
         />
@@ -364,18 +368,18 @@ export function GraphFrame({
             {zoom}
           </AriaButton>
           <Tooltip className="tooltip" offset={6}>
-            {t("graphs.toolbar.actualTooltip", "Actual size ({{key}})", { key: "1" })}
+            {singleKeys ? t("graphs.toolbar.actualTooltip", "Actual size ({{key}})", { key: "1" }) : t("graphs.toolbar.actual", "Actual size")}
           </Tooltip>
         </TooltipTrigger>
         <IconButton
           size="sm"
           icon={Plus}
           label={t("graphs.toolbar.zoomIn", "Zoom in")}
-          tooltip={t("graphs.toolbar.zoomInTooltip", "Zoom in ({{key}})", { key: "+" })}
+          tooltip={singleKeys ? t("graphs.toolbar.zoomInTooltip", "Zoom in ({{key}})", { key: "+" }) : undefined}
           isDisabled={view.z >= MAX_ZOOM}
           onPress={() => zoomAt(1.25, true)}
         />
-        <IconButton size="sm" icon={Scan} label={t("graphs.toolbar.fit", "Fit to view")} tooltip={t("graphs.toolbar.fitTooltip", "Fit to view ({{key}})", { key: "0" })} onPress={fit} />
+        <IconButton size="sm" icon={Scan} label={t("graphs.toolbar.fit", "Fit to view")} tooltip={singleKeys ? t("graphs.toolbar.fitTooltip", "Fit to view ({{key}})", { key: "0" }) : undefined} onPress={fit} />
         <span className="graph-toolbar-sep" aria-hidden="true" />
         {panButtons.map((b) => (
           <IconButton key={b.id} size="sm" icon={b.icon} label={b.label} tooltip={b.tooltip} onPress={() => pan(b.dx, b.dy)} />

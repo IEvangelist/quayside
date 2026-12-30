@@ -1259,6 +1259,7 @@ export function ComparePage() {
       </div>
       <DetailHeader
         title={t("compare.compareImages", "Compare Images")}
+        subject={null}
         status={meta}
         actions={
           <Button icon={ArrowLeftRight} isDisabled={!refA || !refB} onPress={swap}>

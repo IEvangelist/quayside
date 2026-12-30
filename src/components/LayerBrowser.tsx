@@ -12,6 +12,8 @@ import { useActiveKind } from "../lib/engine";
 import { fileType } from "../lib/fileTypes";
 import { formatBytes } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
+import { shortcutText } from "../lib/platform";
+import { useSingleKeys } from "../lib/shortcuts";
 import {
   asFileEntry,
   buildFileTree,
@@ -396,6 +398,7 @@ function TreeView({
 }) {
   const id = useId();
   const t = useT();
+  const singleKeys = useSingleKeys();
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => 32, overscan: 16 });
   const activeRow = Math.max(0, rows.indexOf(active));
@@ -413,6 +416,14 @@ function TreeView({
     if (i === undefined) return;
     const folder = isFolder(tree, i);
     const handled = () => e.preventDefault();
+    // H shows the path's history. Alt+H does too, and still works while one-key shortcuts are off (WCAG 2.1.4).
+    const history = e.key.toLowerCase() === "h" || (e.altKey && e.code === "KeyH");
+    if (history && !e.ctrlKey && !e.metaKey && (e.altKey || singleKeys)) {
+      handled();
+      const row = document.getElementById(`${id}-${i}`);
+      if (row) onHistory(i, row);
+      return;
+    }
     switch (e.key) {
       case "ArrowDown":
         return handled(), move(activeRow + 1);
@@ -444,14 +455,6 @@ function TreeView({
         if (folder) onToggle(i, !open(i));
         else onOpen(i);
         return;
-      case "h":
-      case "H": {
-        if (e.ctrlKey || e.altKey || e.metaKey) return;
-        handled();
-        const row = document.getElementById(`${id}-${i}`);
-        if (row) onHistory(i, row);
-        return;
-      }
     }
   };
 
@@ -462,13 +465,15 @@ function TreeView({
       role="tree"
       aria-label={label}
       aria-describedby={`${id}-keys`}
-      aria-keyshortcuts="H"
+      aria-keyshortcuts={singleKeys ? "H Alt+H" : "Alt+H"}
       tabIndex={0}
       aria-activedescendant={rows.length ? `${id}-${rows[activeRow]}` : undefined}
       onKeyDown={onKeyDown}
     >
       <span id={`${id}-keys`} hidden>
-        {t("layerBrowser.tree.keys", "Press H for the history of the selected path.")}
+        {singleKeys
+          ? t("layerBrowser.tree.keys", "Press H for the history of the selected path.")
+          : t("layerBrowser.tree.keysAlt", "Press {{key}} for the history of the selected path.", { key: shortcutText("Alt+H") })}
       </span>
       <div className="tree-canvas" style={{ blockSize: `${virtual.getTotalSize()}px` }}>
         {virtual.getVirtualItems().map((item) => {
@@ -523,7 +528,7 @@ function TreeView({
               <span
                 className="tree-history"
                 aria-hidden="true"
-                title={t("layerBrowser.tree.history", "History (H)")}
+                title={singleKeys ? t("layerBrowser.tree.history", "History (H)") : t("layerBrowser.tree.historyAlt", "History ({{key}})", { key: shortcutText("Alt+H") })}
                 onClick={(e) => {
                   e.stopPropagation();
                   onActive(i);

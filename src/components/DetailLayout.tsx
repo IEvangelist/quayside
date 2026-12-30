@@ -5,12 +5,17 @@ import { Button as AriaButton } from "react-aria-components";
 import type { PortBinding } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useT } from "../lib/i18n";
+import { useTitleSubject } from "../lib/titles";
 import { forwardedPort, portHost, portsAreRemote, useForwardedPorts } from "../lib/remoteEngines";
 import { openPort, portUrl } from "./status";
 import { IconButton } from "./ui";
 
-/** Title, one-line status and actions for a detail page. */
-export function DetailHeader({ title, status, actions }: { title: ReactNode; status?: ReactNode; actions?: ReactNode }) {
+/**
+ * Title, one-line status and actions for a detail page. A text title also leads the window's title
+ * (`subject` names the object when the title is markup or isn't its name; null leaves it out).
+ */
+export function DetailHeader({ title, status, actions, subject }: { title: ReactNode; status?: ReactNode; actions?: ReactNode; subject?: string | null }) {
+  useTitleSubject(subject === undefined ? (typeof title === "string" ? title : null) : subject);
   return (
     <header className="detail-hero">
       <div className="detail-hero-text">

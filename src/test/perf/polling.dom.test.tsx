@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The polling budget in docs/performance.md, held for every page: left open with nothing happening, a
- * page may cost at most 16 engine calls a minute while the window shows and 2 while it's hidden. The
+ * page may cost at most 16 engine calls a minute while the window shows and 2 while it's hidden, and
+ * none at all with live updates paused (Pause Live Updates). The
  * whole app renders over the demo's fixtures with fake timers, sits on each route for a simulated
  * minute, and counts the IPC calls that reach an engine or a cluster. A page or feature that polls
  * more fails here, naming the route and the commands. It runs in the w1-gpu-nvidia world, so GPU
@@ -324,6 +325,7 @@ describe("the polling budget", () => {
     await run(SETTLE_MS);
 
     const { STATS_INTERVAL } = await import("../../lib/queries");
+    const { pauseLiveUpdates, resumeLiveUpdates } = await import("../../lib/liveUpdates");
     const { GPU_SAMPLE_INTERVAL } = await import("../../lib/gpus");
     const { ENERGY_SAMPLE_INTERVAL } = await import("../../lib/energy");
     const { SCAN_INTERVAL } = await import("../../lib/models");
@@ -358,6 +360,8 @@ describe("the polling budget", () => {
       measured: number;
       showing: string;
       whileHidden: string;
+      paused: number;
+      whilePaused: string;
     }[] = [];
     for (const route of ROUTES) {
       const entered = last();
@@ -377,6 +381,14 @@ describe("the polling budget", () => {
       const hidden = engineCallsSince(from);
       const measured = calls().filter((c) => c.seq > entered && STORAGE_ONLY.has(c.cmd)).length;
       show("visible");
+
+      // Pause Live Updates (WCAG 2.2.2): with the page showing, nothing reads anything until Resume.
+      act(() => pauseLiveUpdates());
+      await run(SETTLE_MS);
+      from = last();
+      await run(60_000);
+      const held = engineCallsSince(from);
+      act(() => resumeLiveUpdates());
 
       results.push({
         route,
@@ -399,6 +411,8 @@ describe("the polling budget", () => {
         measured,
         showing: breakdown(visible.counts),
         whileHidden: breakdown(hidden.counts),
+        paused: held.all + held.glances + held.gpu + held.energy + held.scans + held.machines + held.usb,
+        whilePaused: breakdown(held.counts),
       });
     }
 
@@ -430,6 +444,7 @@ describe("the polling budget", () => {
       ...(r.glances > (r.route === GLANCE_ROUTE ? maxGlances : 0) ? [`${r.route}: ${r.glances} engine glances a minute; only the Engines page glances, at each running engine every ${GLANCE_INTERVAL / 1000} s, ${maxGlances} here`] : []),
       ...(r.hiddenGlances > 0 ? [`${r.route}: ${r.hiddenGlances} engine glances a minute while hidden`] : []),
       ...(r.route === GLANCE_ROUTE && r.glances === 0 ? [`${r.route}: no engine glances while showing`] : []),
+      ...(r.paused > 0 ? [`${r.route}: ${r.paused} reads a minute with live updates paused (${r.whilePaused || "samples and glances"}); paused, nothing reads`] : []),
     ]);
     expect(over).toEqual([]);
   }, 120_000);

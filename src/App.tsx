@@ -19,7 +19,8 @@ import { preloadNoResults } from "./components/NoResults";
 import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
 import { isOn, useFeatures } from "./lib/features";
-import { useT, type Translate } from "./lib/i18n";
+import { useT } from "./lib/i18n";
+import { useTitleSubjectName } from "./lib/titles";
 import { useAiOn } from "./lib/ai";
 import { toggleAsk, useAsk } from "./lib/ask";
 import { useActivity } from "./lib/activity";
@@ -237,38 +238,6 @@ function useShownLocation() {
   return shown;
 }
 
-// A title in the catalog is a function, so it's read in the window's language.
-const titles: [RegExp, string | ((t: Translate) => string)][] = [
-  [/^\/containers\/.+/, "Container"],
-  [/^\/containers/, "Containers"],
-  [/^\/images\/.+/, "Image"],
-  [/^\/images/, "Images"],
-  [/^\/volumes\/.+/, "Volume"],
-  [/^\/volumes/, "Volumes"],
-  [/^\/networks\/.+/, "Network"],
-  [/^\/networks/, "Networks"],
-  [/^\/ports/, "Ports"],
-  [/^\/devices/, (t) => t("nav.devices", "Devices")],
-  [/^\/pods\/.+/, "Pod"],
-  [/^\/pods/, "Pods"],
-  [/^\/machines\/.+/, "Machine"],
-  [/^\/machines/, "Machines"],
-  [/^\/storage/, "Storage"],
-  [/^\/sandboxes/, "Sandboxes"],
-  [/^\/templates/, "Templates"],
-  [/^\/models/, "Models"],
-  [/^\/tests\/.+/, "Test Session"],
-  [/^\/tests/, "Tests"],
-  [/^\/(?:extensions\/.+|ext\/)/, "Extension"],
-  [/^\/extensions/, "Extensions"],
-  [/^\/move/, "Move to Another Engine"],
-  [/^\/engines/, (t) => t("nav.engines", "Engines")],
-  [/^\/windows-containers/, "Windows containers"],
-  [/^\/ai/, "AI"],
-  [/^\/settings/, "Settings"],
-  [/^\/diagnostics/, "Diagnostics"],
-];
-
 /** A slim bar pinned above the page while the engine is unreachable or restarting. */
 function ConnectionBanner() {
   const t = useT();
@@ -359,11 +328,19 @@ function Workspace() {
   const shown = useShownLocation();
   const aiOn = useAiOn();
   const t = useT();
+  const subject = useTitleSubjectName();
 
   useEffect(() => {
-    const found = titles.find(([pattern]) => pattern.test(location.pathname))?.[1];
-    const title = typeof found === "function" ? found(t) : found;
-    document.title = title ? `${title} · Quayside` : "Quayside";
+    let current = true;
+    void import("./lib/pageTitles").then(({ windowTitle }) => {
+      if (current) document.title = windowTitle(location.pathname, subject, t);
+    });
+    return () => {
+      current = false;
+    };
+  }, [location.pathname, subject, t]);
+
+  useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
       return;

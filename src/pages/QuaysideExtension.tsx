@@ -10,6 +10,7 @@ import { Banner, Button, EmptyState } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDuration, useCalls, type Call } from "../lib/diagnostics";
 import { useT, type Translate } from "../lib/i18n";
+import { useTitleSubject } from "../lib/titles";
 import { pageHref, sourceText, stateOf, useQuaysideExtensions, type QuaysideExtension } from "../lib/quaysideExtensions";
 
 /** One Quayside extension's page (docs/extension-api.md), in a frame on its own origin, with what's wrong with its folder and its calls to Quayside. */
@@ -94,6 +95,7 @@ export function QuaysideExtensionPage() {
   const pages = ext?.manifest.contributes.pages ?? [];
   const current = pages.find((p) => p.id === page) ?? (page ? undefined : pages[0]);
   const title = current && current.title !== ext?.manifest.name ? `${ext?.manifest.name}: ${current.title}` : (ext?.manifest.name ?? t("quaysideExtension.title", "Extension"));
+  useTitleSubject(ext ? title : null);
 
   let body;
   if (!quayside.on) {

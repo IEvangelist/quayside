@@ -111,6 +111,11 @@ function ShortcutsDoc() {
           Press <Kbd keys={["?"]} /> anywhere in Quayside to see the shortcuts for where you are. This page is built from the same list the app uses, so it's always
           current. On macOS, Command (⌘) does what Ctrl does here, and Quayside shows its shortcuts with ⌘.
         </p>
+        <p>
+          Shortcuts that are one key without Ctrl or Alt, such as <Kbd keys={["?"]} />, <Kbd keys={["["]} /> and <Kbd keys={["]"]} />, turn off with{" "}
+          <strong>Single-key shortcuts</strong> in <Link to="/docs/settings#keyboard">Settings &gt; Keyboard</Link>, for speech input or keys pressed by accident. Then{" "}
+          <Kbd keys={["Ctrl", "/"]} /> shows the shortcuts.
+        </p>
         <ShortcutTable id="everywhere" title="Everywhere" items={shortcutList} />
         {groups.map((g) => (
           <ShortcutTable key={g.title} id={slug(g.title)} title={g.title} items={g.items} />

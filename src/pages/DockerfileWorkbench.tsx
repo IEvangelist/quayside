@@ -73,6 +73,7 @@ export function DockerfileWorkbenchPage() {
         </Breadcrumbs>
       </div>
       <DetailHeader
+        subject={name}
         title={
           <span className="df-title">
             <FileCode size={20} aria-hidden="true" />

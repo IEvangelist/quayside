@@ -115,7 +115,7 @@ codegen-units = 1
 [dev-dependencies]
 # Tauri's mock runtime, for tests that go through its IPC (telemetry::tests::ipc).
 tauri = { version = "2", features = ["tray-icon", "test"] }
-tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "test-util"] }
 http = "1"
 rmcp = { version = "3.16", default-features = false, features = ["server", "client"] }
 # Reads the managed-preferences fixture on every OS, so the macOS policy reader is tested everywhere.

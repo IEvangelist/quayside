@@ -27,11 +27,19 @@ import { isAuthError, registryOf, requestSignIn } from "./registry";
 
 export type Tone = "ok" | "danger" | "info" | "warn";
 
+/** A toast's button. Activity's Notifications tab keeps it while it still applies (WCAG 2.2.1). */
+export type ToastAction = ({ label: string; href: string } | { label: string; run: () => void }) & {
+  /** Whether the button still does what it says, for one that stops working, such as a page's dialog or an Undo. Without it, it always does. */
+  applies?: () => boolean;
+  /** What the Notifications tab says in place of the button once it doesn't apply. */
+  gone?: string;
+};
+
 export interface ToastContent {
   tone: Tone;
   title: string;
   description?: string;
-  action?: { label: string; href: string } | { label: string; run: () => void };
+  action?: ToastAction;
 }
 
 export const toastQueue = new ToastQueue<ToastContent>({
@@ -99,6 +107,8 @@ export interface Notice {
   title: string;
   description?: string;
   time: number;
+  /** The toast's button, while it applies. */
+  action?: ToastAction;
 }
 
 type NotifyCategory = "success" | "failure" | "disconnect" | "info";
@@ -161,6 +171,24 @@ export function capJobs(list: Job[], max = MAX_FINISHED_JOBS): Job[] {
   return list.filter((j) => j.status === "running" || keep.has(j));
 }
 
+/**
+ * Whether the calling component is still on screen, for a toast's button that works only while it
+ * is: one that opens the component's own dialog (`ToastAction.applies`).
+ */
+export function useStillShown(): () => boolean {
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  return useCallback(() => shown.current, []);
+}
+
+/** Whether a notification's button still does what it says. */
+export const actionApplies = (action: ToastAction) => action.applies?.() ?? true;
+
 /** Trace panels on screen, by key; a trace that finishes while its panel shows it needs no toast. */
 const watchedTraces = new Map<string, number>();
 
@@ -214,7 +242,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     recent.current.set(key, now);
 
     setNotices((list) =>
-      [{ id: crypto.randomUUID(), tone: content.tone, title: content.title, description: content.description, time: now }, ...list].slice(0, MAX_NOTICES),
+      [{ id: crypto.randomUUID(), tone: content.tone, title: content.title, description: content.description, time: now, action: content.action }, ...list].slice(0, MAX_NOTICES),
     );
     toastQueue.add(content, { timeout: content.tone === "danger" ? undefined : 6000 });
 

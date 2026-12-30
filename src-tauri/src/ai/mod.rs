@@ -1445,9 +1445,18 @@ async fn switch_model(ai: &Ai, conversation: &str, session: &Session, plan: Plan
 pub fn ai_agent_decide(ai: State<'_, Ai>, job_id: String, prompt_id: u64, approve: bool) -> EngineResult<()> {
     let approvals = ai.0.turns.lock_safe().get(&job_id).cloned().ok_or_else(|| EngineError::InvalidInput("That answer already finished, so nothing is waiting on this.".into()))?;
     approvals.decide(prompt_id, approve).map_err(|e| match e {
-        crate::mcp::confirm::RespondError::Expired => EngineError::InvalidInput("That waited more than 2 minutes, so it was already denied.".into()),
+        crate::mcp::confirm::RespondError::Expired => EngineError::InvalidInput("That card's time ran out, so it was already denied.".into()),
         crate::mcp::confirm::RespondError::Unknown => EngineError::InvalidInput("That was already answered, or withdrawn.".into()),
     })
+}
+
+/// More Time on an approval card: 2 more minutes before it counts as no. The step waits for the
+/// new deadline. Returns the card's prompt as it is now.
+#[crate::telemetry::command]
+pub fn ai_agent_more_time(ai: State<'_, Ai>, job_id: String, prompt_id: u64) -> EngineResult<crate::mcp::confirm::Prompt> {
+    let finished = || EngineError::InvalidInput("That answer already finished, so nothing is waiting on this.".into());
+    let approvals = ai.0.turns.lock_safe().get(&job_id).cloned().ok_or_else(finished)?;
+    approvals.more_time(prompt_id).map_err(crate::mcp::more_time_error)
 }
 
 /// Ends a conversation when its panel closes.

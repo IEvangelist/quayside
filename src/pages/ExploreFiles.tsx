@@ -88,6 +88,7 @@ export function ExploreFilesPage() {
       </div>
 
       <DetailHeader
+        subject={`${short}:${tag}`}
         title={
           <span className="image-title">
             <span>{short}</span>

@@ -46,6 +46,7 @@
     <Property Id="QUAYSIDE_SETTING_UPDATE_MODE" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_UPDATE_CHANNEL" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_IMAGE_UPDATE_CHECKS" Secure="yes" />
+    <Property Id="QUAYSIDE_SETTING_SINGLE_KEY_SHORTCUTS" Secure="yes" />
     <Property Id="QUAYSIDE_UPDATES_CHANNEL" Secure="yes" />
     <Property Id="QUAYSIDE_UPDATES_MODE" Secure="yes" />
     <Property Id="QUAYSIDE_AI_OFF" Secure="yes" />
@@ -246,6 +247,10 @@
         <Condition>QUAYSIDE_SETTING_IMAGE_UPDATE_CHECKS</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Settings" Name="imageUpdateChecks" Type="string" Value="[QUAYSIDE_SETTING_IMAGE_UPDATE_CHECKS]" KeyPath="yes" />
       </Component>
+      <Component Id="QuaysidePolicy_settings_singleKeyShortcuts" Guid="*">
+        <Condition>QUAYSIDE_SETTING_SINGLE_KEY_SHORTCUTS</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Settings" Name="singleKeyShortcuts" Type="integer" Value="[QUAYSIDE_SETTING_SINGLE_KEY_SHORTCUTS]" KeyPath="yes" />
+      </Component>
       <Component Id="QuaysidePolicy_updates_channel" Guid="*">
         <Condition>QUAYSIDE_UPDATES_CHANNEL</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Updates" Name="Channel" Type="string" Value="[QUAYSIDE_UPDATES_CHANNEL]" KeyPath="yes" />
@@ -384,6 +389,7 @@
       <ComponentRef Id="QuaysidePolicy_settings_updateMode" />
       <ComponentRef Id="QuaysidePolicy_settings_updateChannel" />
       <ComponentRef Id="QuaysidePolicy_settings_imageUpdateChecks" />
+      <ComponentRef Id="QuaysidePolicy_settings_singleKeyShortcuts" />
       <ComponentRef Id="QuaysidePolicy_updates_channel" />
       <ComponentRef Id="QuaysidePolicy_updates_mode" />
       <ComponentRef Id="QuaysidePolicy_ai_off" />

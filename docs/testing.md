@@ -218,7 +218,7 @@ The numbers come from [performance.md](performance.md), and each has a test that
 
 ### Polling
 
-`src/test/perf/polling.dom.test.tsx` renders the whole app over the demo's fixtures with fake timers, opens every page and the tabs that poll, and sits on each for a simulated minute with the window showing, then another with it hidden. It counts the IPC calls that reach an engine or a cluster: any command that takes an `engine` argument, every `kube_*` command, and `engines_detect`, except the few that read only Quayside's own records (listed in the test). The budget is 16 a minute while showing and 2 while hidden. Live stats are counted apart: a page showing CPU or memory takes one sample every 3 seconds, so up to 20 a minute.
+`src/test/perf/polling.dom.test.tsx` renders the whole app over the demo's fixtures with fake timers, opens every page and the tabs that poll, and sits on each for a simulated minute with the window showing, then another with it hidden, then a third with live updates paused, when it may read nothing at all. It counts the IPC calls that reach an engine or a cluster: any command that takes an `engine` argument, every `kube_*` command, and `engines_detect`, except the few that read only Quayside's own records (listed in the test). The budget is 16 a minute while showing and 2 while hidden. Live stats are counted apart: a page showing CPU or memory takes one sample every 3 seconds, so up to 20 a minute.
 
 A failure names the route and each command's count:
 

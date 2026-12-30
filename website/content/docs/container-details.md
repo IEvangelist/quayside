@@ -165,7 +165,7 @@ The Terminal tab opens a shell inside the container. It runs in a pseudo-console
 
 ::shot container-terminal | A shell in the api container
 
-Copy with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>C</kbd> and paste with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>V</kbd>. <kbd>F6</kbd> moves focus out of the terminal and back to the rest of the page.
+Copy with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>C</kbd> and paste with <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>V</kbd>. <kbd>F6</kbd> moves focus out of the terminal and back to the rest of the page. The cursor blinks unless **Motion** is **Reduce** in [Settings](/docs/settings#appearance) > Appearance or your OS asks for reduced motion, and an open terminal follows a change to either at once.
 
 ::engines Interactive exec terminal
 
@@ -201,7 +201,7 @@ From a terminal, [`quayside debug <container>`](/docs/command-line) opens the sa
 
 ## Files
 
-The Files tab lists the container's file system. Filter the current folder, type a path with <kbd>Ctrl</kbd> <kbd>L</kbd>, and go back and forward with <kbd>Alt</kbd> <kbd>←</kbd> and <kbd>Alt</kbd> <kbd>→</kbd>. Opening a file previews it, whether it's text, an image or a binary, and <kbd>[</kbd> and <kbd>]</kbd> step to the previous and next file in the folder.
+The Files tab lists the container's file system. Filter the current folder, type a path with <kbd>Ctrl</kbd> <kbd>L</kbd>, and go back and forward with <kbd>Alt</kbd> <kbd>←</kbd> and <kbd>Alt</kbd> <kbd>→</kbd>. Opening a file previews it, whether it's text, an image or a binary, and with focus in the tab, <kbd>[</kbd> and <kbd>]</kbd> step to the previous and next file in the folder, as the arrows beside the file do. They're [single-key shortcuts](/docs/settings#keyboard), which you can turn off.
 
 **Upload** copies files and folders into the container, and downloading copies them out to your machine. Deleting asks first and names exactly what it will remove.
 
@@ -228,9 +228,11 @@ The Storage tab lists every folder, volume and in-memory mount the container use
 
 ## Stats
 
-The Stats tab charts CPU, memory, network in and network out as they change, with the current value, the peak and the running totals. Quayside only polls for usage while the tab is on screen.
+The Stats tab charts CPU, memory, network in and network out as they change, with the current value, the peak and the running totals. Quayside only polls for usage while the tab is on screen. **Pause Live Updates** under the charts holds them still until **Resume Live Updates**, and the status bar says they're paused (see [Live updates](/docs/accessibility#live-updates)).
 
 ::shot container-stats | Live CPU, memory and network usage
+
+::shot a11y-gaps-1-paused | The same charts paused, with Resume in the status bar
 
 ::engines Live CPU, memory
 

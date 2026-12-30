@@ -1,0 +1,32 @@
+[
+  {
+    "id": "a11y-gaps-1-more-time",
+    "alt": "Visual Studio Code asks to restart shop-api-1 on WSL Containers, and with 13 seconds left the request says so in a warning with More Time beside it, above Deny, Allow for This Session and Allow.",
+    "route": "?scenario=a11y-gaps-1-more-time#/containers",
+    "steps": [{ "wait": 1200 }],
+    "settle": 800
+  },
+  {
+    "id": "a11y-gaps-1-paused",
+    "alt": "The Stats tab for shop-api-1 with live updates paused: the CPU, memory and network charts hold still, the foot says when they were paused beside Resume Live Updates, and the status bar says Live updates paused with Resume.",
+    "route": "#/containers/shop-api-1?tab=stats",
+    "settle": 12000,
+    "steps": [{ "click": { "role": "button", "name": "Pause Live Updates" } }, { "wait": 400 }]
+  },
+  {
+    "id": "a11y-gaps-1-notifications",
+    "alt": "Activity's Notifications tab over an image's page, with the notice Tag nginx:1.29-alpine before pushing it and its Tag… button, kept from the toast while the page that opens the dialog is open.",
+    "route": "#/images/nginx%3A1.29-alpine",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "More image actions" } },
+      { "wait": 300 },
+      { "click": { "role": "menuitem", "name": "/^Push/" } },
+      { "wait": 400 },
+      { "press": "Control+Shift+A" },
+      { "wait": 300 },
+      { "click": { "role": "tab", "name": "Notifications" } },
+      { "wait": 400 }
+    ]
+  }
+]

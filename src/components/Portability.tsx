@@ -492,7 +492,20 @@ export function PortabilityFixDialog({ file, fixes, onClose }: { file: string; f
     onSuccess: (done) => {
       const kept = { file, title: done.title, undo: done.undo };
       setLastFix(kept);
-      notify({ tone: "ok", title: done.title, action: { label: t("portability.undo.label", "Undo"), run: () => void undo(kept) } }, "info");
+      notify(
+        {
+          tone: "ok",
+          title: done.title,
+          action: {
+            label: t("portability.undo.label", "Undo"),
+            run: () => void undo(kept),
+            // Undo takes back only the latest change, and only once.
+            applies: () => lastFix?.undo === kept.undo,
+            gone: t("portability.undoGone", "This change can't be undone here any more: it was undone, or Quayside changed the file again since."),
+          },
+        },
+        "info",
+      );
     },
     onError: (e: { message: string }) => notify({ tone: "danger", title: t("portability.fix.failed", "Couldn't change the compose file"), description: e.message }, "failure"),
     onSettled: () => refresh(file),

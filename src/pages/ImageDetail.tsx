@@ -191,6 +191,7 @@ export function ImageDetailPage() {
 
       <Collapsible collapsed={focus.expanded}>
         <DetailHeader
+          subject={tagged ?? shortId(image.id)}
           title={
             <span className="image-title">
               <span>{image.repository ?? t("imageDetail.untaggedImage", "Untagged image")}</span>

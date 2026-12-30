@@ -5,6 +5,7 @@ import { api, engineNames, type ActiveEngine, type ConnectionChange, type Engine
 import { FEATURES_EVENT } from "./features";
 import { t } from "./i18n";
 import { bindListener } from "./listen";
+import { liveUpdatesPaused, onLiveUpdatesResume } from "./liveUpdates";
 import { remoteApi, setPortHost, useRemoteEngines, REMOTE_KEY, type RemoteRef, type RemoteView } from "./remoteEngines";
 
 type Phase = "loading" | "ready" | "error";
@@ -138,6 +139,8 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
     const pending = new Set<string>();
     let timer: number | undefined;
     const flush = () => {
+      // While live updates are paused, what engine events changed waits here for Resume.
+      if (liveUpdatesPaused()) return void (timer = undefined);
       const busy = invalidateIdle(queryClient, activeRef.current?.kind, pending);
       pending.clear();
       for (const key of busy) pending.add(key);
@@ -145,6 +148,11 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
     };
 
     const unlisteners = [
+      onLiveUpdatesResume(() => {
+        window.clearTimeout(timer);
+        timer = undefined;
+        if (pending.size) flush();
+      }),
       bindListener(
         listen<ActiveEngine>("engine://active", ({ payload }) => {
           setActive(payload);

@@ -177,11 +177,13 @@ Arguments complete as you type: container, app and image names, build ids and in
 
 ## Changes ask you first
 
-When an agent wants to change something, Quayside shows a dialog that names the agent and says exactly what will happen. **Deny** has focus, <kbd>Esc</kbd> denies, and a request nobody answers is denied after 2 minutes. If Quayside isn't the window you're in and desktop notifications are on, a notification says which agent is asking and what for; you answer in Quayside.
+When an agent wants to change something, Quayside shows a dialog that names the agent and says exactly what will happen. **Deny** has focus, <kbd>Esc</kbd> denies, and a request nobody answers is denied after 2 minutes. With 20 seconds left, the dialog says so, to a screen reader too, and offers **More Time**: it adds 2 minutes, up to 10 times, and the agent's call waits for the new deadline. If Quayside isn't the window you're in and desktop notifications are on, a notification says which agent is asking and what for; you answer in Quayside.
 
 ::diagram mcp-call | The path of one tool call, from the agent to an answer
 
 ::shot mcp-confirm | Visual Studio Code asking to restart shop-api-1, with Deny, Allow for This Session and Allow
+
+::shot a11y-gaps-1-more-time | The same request with seconds left, and More Time beside the warning
 
 | Asks first (you can allow it for the session) | Asks every time |
 |---|---|

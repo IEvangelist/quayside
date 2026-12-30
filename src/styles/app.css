@@ -14352,6 +14352,11 @@ a.graph-node[data-hovered] {
   font-weight: var(--weight-medium);
 }
 
+/* A switch among the shortcuts (Single-key shortcuts) spans the grid, its hint at full measure. */
+.settings-rows[data-layout="grid"] .setting[data-span] {
+  grid-column: 1 / -1;
+}
+
 /* Narrow panes: controls drop below their text. */
 @container (max-width: 34rem) {
   .setting:not(.switch) {
@@ -15772,6 +15777,31 @@ a.btn {
   font-weight: var(--weight-semibold);
 }
 
+/* Live updates paused (Pause Live Updates): what's on screen holds still until Resume. */
+.statusbar-paused {
+  gap: var(--s1-5);
+  color: var(--ink);
+}
+
+.statusbar-resume {
+  margin-inline-start: calc(-1 * var(--s1));
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+/* The Stats tab's foot: how it samples, or since when it's paused, with Pause Live Updates. */
+.stats-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+}
+
+:root[data-reach="vivid"] :is(.statusbar-paused, .statusbar-resume) {
+  color: var(--accent-ink);
+}
+
 :root[data-reach="vivid"] .statusbar-update {
   color: var(--accent-ink);
 }
@@ -15988,6 +16018,11 @@ a.btn {
 /* In a longer language the answers can outgrow one line at the smallest window; they wrap, still right-aligned. */
 .mcp-confirm .dialog-actions {
   flex-wrap: wrap;
+}
+
+/* A request's last 20 seconds (TimeLimitWarning): the warning joins its dialog's or card's grid, and its live region takes no space. */
+.time-limit {
+  display: contents;
 }
 
 /* What an agent's request would reach on this computer: one setting per line, in the warning tint. */

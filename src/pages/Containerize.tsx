@@ -166,6 +166,7 @@ function Containerize({ folder, onChoose }: { folder: string; onChoose: () => vo
         </Breadcrumbs>
       </div>
       <DetailHeader
+        subject={name}
         title={
           <span className="df-title">
             <PackageOpen size={20} aria-hidden="true" />

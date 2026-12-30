@@ -41,6 +41,13 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - Removing a saved log query leaves **Undo** in its place for 10 seconds, which puts it back where it was.
 - With a Preview language on, the window says it's in that language once the language has translations, and English left in a sentence with a link or formatting is marked as English for screen readers.
 - Add Remote Engine's **User** field says it holds a user name, for autofill and assistive technology.
+- Every page sets the window's title, and a detail page's starts with what it shows, such as "shop-api-1 · Container · Quayside", so screen readers and the task switcher name it.
+- **Single-key shortcuts** in **Settings** > **Keyboard** turns off the shortcuts that are one key without Ctrl or Alt, such as `?`, for speech input and keys pressed by accident. Ctrl+/ still shows the shortcuts, and the shortcuts sheet says where the setting is. An organization can set it with `singleKeyShortcuts`. `[` and `]` in a container's files act only with focus in the Files tab.
+- An agent's request and the assistant's approval cards say so when 20 seconds are left and offer **More Time**, which adds 2 minutes, up to 10 times. The agent or the assistant waits for the new deadline.
+- Activity's **Notifications** tab keeps each notification's button while it still works, and says why once it doesn't.
+- **Pause Live Updates**, in the command palette and beside the Stats tab's charts and the Engines page's tiles, holds lists, lamps and charts still until **Resume**, and nothing reads an engine on its own meanwhile. The status bar says they're paused.
+- A terminal's cursor stops blinking when **Motion** is **Reduce** in Settings, not only when your OS asks for reduced motion.
+- The command palette has **Go to Sandboxes**, and **Go to Windows Containers** while Windows containers is on in Labs.
 ### Other changes
 
 - The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer.

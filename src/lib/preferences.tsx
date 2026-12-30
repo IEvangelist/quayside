@@ -57,6 +57,11 @@ export interface Preferences {
   updateChannel: "stable" | "preview";
   /** How often Quayside checks images for updates on its own, while the window is idle. Off makes no calls. */
   imageUpdateChecks: ImageUpdateChecks;
+  /**
+   * Shortcuts that are one key without Ctrl or Alt, such as ? and [ (WCAG 2.1.4). Turned off, they
+   * do nothing, for speech input and anyone who presses keys by accident.
+   */
+  singleKeyShortcuts: boolean;
 }
 
 export const LOG_LINE_PRESETS = [10_000, 50_000, 100_000, 250_000] as const;
@@ -90,6 +95,7 @@ export const defaultPreferences: Preferences = {
   updateMode: "auto",
   updateChannel: "stable",
   imageUpdateChecks: "off",
+  singleKeyShortcuts: true,
 };
 
 /** A choice whose name, and hint if it has one, are read in the window's language each time. */
@@ -299,6 +305,11 @@ export function usePreferences() {
   // i18n-ignore: a developer's error
   if (!context) throw new Error("usePreferences must be used inside PreferencesProvider");
   return context;
+}
+
+/** One preference in effect, or its default where nothing provides them (a component on its own in a test). */
+export function usePreference<K extends keyof Preferences>(key: K): Preferences[K] {
+  return useContext(PreferencesContext)?.preferences[key] ?? defaultPreferences[key];
 }
 
 /** One preference: its value in effect, whether the organization locks it and where, and a setter that leaves a locked one alone. */
