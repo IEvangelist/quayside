@@ -314,10 +314,11 @@ export const flows = [
       // Past the 3 seconds the page used to wait between reads.
       { wait: 4000 },
       { expectIpc: { cmd: "usb_devices", count: 1 } },
+      // Counted from here on: the change reads once, and Refresh once more.
       { emit: "usb://changed" },
-      { expectIpc: { cmd: "usb_devices", count: 2 } },
+      { expectIpc: { cmd: "usb_devices", count: 1 } },
       { click: { role: "button", name: "Read Devices Again" } },
-      { expectIpc: { cmd: "usb_devices", count: 3 } },
+      { expectIpc: { cmd: "usb_devices", count: 1 } },
     ],
   },
   {

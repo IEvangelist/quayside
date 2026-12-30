@@ -1,6 +1,5 @@
-import { Channel } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Circle, CircleX, LoaderCircle, TriangleExclamationPoint } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import type { LampSpec } from "../components/status";
@@ -157,25 +156,20 @@ export interface Draft {
   identity: Identity;
 }
 
+/** The calls the startup code makes; Add Remote Engine, Settings and checking carry their own, loading with them. */
 export const remoteApi = {
   overview: () => call<RemoteOverview>("remote_engines"),
-  check: (force: boolean) => call<RemoteOverview>("remote_engines_check", { force }),
-  hosts: () => call<SshHost[]>("remote_ssh_hosts"),
-  keys: (path?: string) => call<KeyFile[]>("remote_ssh_keys", { path: path ?? null }),
-  test: (draft: Draft, jobId: string, onReport: (report: RemoteReport) => void) => {
-    const channel = new Channel<RemoteReport>();
-    channel.onmessage = onReport;
-    return call<RemoteReport>("remote_engine_test", { draft, jobId, onReport: channel });
-  },
-  trust: (draft: Draft, fingerprint: string) => call<HostKey>("remote_engine_trust", { draft, fingerprint }),
-  add: (draft: Draft, options: { id?: string | null; socket?: string | null; useNow: boolean }) =>
-    call<RemoteOverview>("remote_engine_add", { draft, id: options.id ?? null, socket: options.socket ?? null, useNow: options.useNow }),
-  remove: (id: string) => call<RemoteOverview>("remote_engine_remove", { id }),
   select: (id: string) => call<ActiveEngine>("remote_engine_select", { id }),
 };
 
 export const REMOTE_KEY = ["remote-engines"];
 export const LATENCY_EVENT = "remote://latency";
+
+/**
+ * Reads each remote engine's state, every engine's with `force`: the list shows the states known at
+ * once, and each new one as its host answers. The code loads when first needed (./remoteCheck).
+ */
+export const checkRemotes = (client: QueryClient, force: boolean) => import("./remoteCheck").then((m) => m.checkRemotes(client, force));
 
 /** Each remote engine goes by its own name, rather than its kind's, wherever an engine's name shows. */
 function named(overview: RemoteOverview): RemoteOverview {

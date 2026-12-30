@@ -169,6 +169,31 @@ impl Upstream {
         self.idle.lock_safe().clear();
     }
 
+    /// Sends `GET /_ping` over each kept connection that has sat for `after`, without making a new
+    /// one, so an engine that lets an idle connection go keeps it. Podman's service, started by its
+    /// socket as hosts usually run it, lets a connection go after 10 s without a request.
+    pub async fn keep_warm(self: &Arc<Self>, after: Duration) {
+        let kept = self.idle.lock_safe().len();
+        for _ in 0..kept {
+            let next = {
+                let mut idle = self.idle.lock_safe();
+                let sat = idle.iter().position(|(_, at)| at.elapsed() >= after);
+                sat.map(|i| idle.remove(i))
+            };
+            let Some((mut sender, _)) = next else { return };
+            let Ok(request) = Request::get("/_ping").header(http::header::HOST, "docker").body(proxy::empty_body()) else { return };
+            let pinged = tokio::time::timeout(Duration::from_secs(10), async {
+                sender.ready().await.ok()?;
+                let response = sender.send_request(request).await.ok()?;
+                response.into_body().collect().await.ok()
+            })
+            .await;
+            if let Ok(Some(_)) = pinged {
+                self.give_back(sender);
+            }
+        }
+    }
+
     #[cfg(test)]
     pub fn kept(&self) -> usize {
         self.idle.lock_safe().len()
@@ -423,6 +448,38 @@ mod tests {
         }
         upstream.drain();
         assert_eq!(upstream.kept(), 0);
+    }
+
+    /// The fake daemon, hanging up after 2 s without a request, as Podman's service does after 10 s.
+    fn fake_daemon_letting_go() -> (PathBuf, Vec<String>) {
+        if cfg!(windows) {
+            let script = r#"$i=[Console]::OpenStandardInput();$o=[Console]::OpenStandardOutput();$r=New-Object IO.StreamReader($i);while($true){$t=$r.ReadLineAsync();if(-not $t.Wait(2000)){exit};$l=$t.Result;if($l -eq $null){exit};if($l -eq ''){$b=[Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Length: 2`r`nApi-Version: 1.47`r`n`r`nOK");$o.Write($b,0,$b.Length);$o.Flush()}}"#;
+            (
+                PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+                vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), script.into()],
+            )
+        } else {
+            let script = r#"while IFS= read -r -t 2 l; do l=${l%$'\r'}; if [ -z "$l" ]; then printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nApi-Version: 1.47\r\n\r\nOK'; fi; done"#;
+            (PathBuf::from("bash"), vec!["-c".into(), script.into()])
+        }
+    }
+
+    #[tokio::test]
+    async fn pings_keep_a_connection_the_engine_would_let_go() {
+        let (exe, args) = fake_daemon_letting_go();
+        let upstream = Upstream::new(exe, args);
+        upstream.warm().await.expect("the fake daemon answers a ping");
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            upstream.keep_warm(Duration::from_millis(600)).await;
+        }
+        upstream.warm().await.unwrap();
+        assert_eq!(upstream.connections_made(), 1, "pings kept the first connection past the daemon's 2 s");
+
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        upstream.warm().await.unwrap();
+        assert_eq!(upstream.connections_made(), 2, "a connection left without pings is let go, and replaced");
     }
 
     #[tokio::test]
