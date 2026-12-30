@@ -12,7 +12,8 @@ import { pseudo } from "../lib/pseudo";
 const engine = { name: "Podman" as string | null };
 vi.mock("../lib/engine", () => ({ useEngine: () => ({ activeInfo: engine.name == null ? undefined : { displayName: engine.name } }) }));
 
-const { NoResults, quipFor } = await import("../components/NoResults");
+const { NoResults } = await import("../components/NoResults");
+const { quipFor } = await import("../components/NoResultsArt");
 const { ListStates } = await import("../components/ListStates");
 
 afterEach(async () => {
@@ -55,9 +56,9 @@ function VolumesList(props: { isPending?: boolean; error?: EngineErrorPayload | 
 const failure: EngineErrorPayload = { code: "notReady", message: "The engine didn't answer.", detail: null };
 
 describe("NoResults", () => {
-  it("shows the caller's fact, and what wasn't found only picks the quip", () => {
+  it("shows the caller's fact, and what wasn't found only picks the quip", async () => {
     render(<NoResults what="widgets" query="redis" fact="Nothing called redis is here." />);
-    const status = screen.getByRole("status");
+    const status = await screen.findByRole("status");
     expect(within(status).getByText(quipFor("widgets:redis"))).toBeTruthy();
     expect(within(status).getByText("Nothing called redis is here.")).toBeTruthy();
     expect(status.textContent).not.toMatch(/widgets/);
@@ -66,6 +67,7 @@ describe("NoResults", () => {
   it("keeps the quip's line when the language changes, and shows both in it", async () => {
     const fact = <T id="containers.noResults.query" message="No containers match “{{query}}”." values={{ query: <span className="no-results-query">redis</span> }} />;
     const { rerender } = render(<NoResults what="containers" query="redis" fact={fact} />);
+    await screen.findByRole("status");
     const english = quipFor("containers:redis");
     await act(() => switchLanguage("pseudo"));
     rerender(<NoResults what="containers" query="redis" fact={fact} />);
@@ -100,7 +102,7 @@ describe("ListStates", () => {
   it("says what didn't match, and Clear Filters clears them", async () => {
     const onClearFilters = vi.fn();
     render(<VolumesList shown={0} query="pg" onClearFilters={onClearFilters} />);
-    const status = screen.getByRole("status");
+    const status = await screen.findByRole("status");
     expect(status.querySelector(".no-results-fact")!.textContent).toBe("No volumes match “pg”.");
     await userEvent.click(within(status).getByRole("button", { name: "Clear Filters" }));
     expect(onClearFilters).toHaveBeenCalledOnce();
@@ -112,6 +114,6 @@ describe("ListStates", () => {
     expect(within(screen.getByRole("alert")).getByText(inPseudo("Couldn't list volumes from {{engine}}", { engine: "Podman" }))).toBeTruthy();
     unmount();
     render(<VolumesList shown={0} />);
-    expect(screen.getByRole("status").querySelector(".no-results-fact")!.textContent).toBe(inPseudo("No volumes match these filters."));
+    expect((await screen.findByRole("status")).querySelector(".no-results-fact")!.textContent).toBe(inPseudo("No volumes match these filters."));
   });
 });
