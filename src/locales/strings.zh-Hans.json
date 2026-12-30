@@ -15435,6 +15435,7 @@
 					"other": "已删除 {{count}} 个卷"
 				},
 				"label": "删除…",
+				"more": "{{names}}，以及另外 {{count}} 个",
 				"partial": {
 					"one": "已删除 {{count}} 个卷中的 {{deleted}} 个",
 					"other": "已删除 {{count}} 个卷中的 {{deleted}} 个"

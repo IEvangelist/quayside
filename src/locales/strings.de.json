@@ -15436,6 +15436,7 @@
 					"other": "{{count}} Volumes gelöscht"
 				},
 				"label": "Löschen…",
+				"more": "{{names}} und {{count}} weitere",
 				"partial": {
 					"one": "{{deleted}} von {{count}} Volume gelöscht",
 					"other": "{{deleted}} von {{count}} Volumes gelöscht"

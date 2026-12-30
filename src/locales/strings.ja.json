@@ -15435,6 +15435,7 @@
 					"other": "{{count}} 個のボリュームを削除しました"
 				},
 				"label": "削除…",
+				"more": "{{names}}、ほか {{count}} 個",
 				"partial": {
 					"one": "{{count}} 個中 {{deleted}} 個のボリュームを削除しました",
 					"other": "{{count}} 個中 {{deleted}} 個のボリュームを削除しました"

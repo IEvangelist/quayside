@@ -15436,6 +15436,7 @@
 					"other": "{{count}} volumes excluídos"
 				},
 				"label": "Excluir…",
+				"more": "{{names}} e mais {{count}}",
 				"partial": {
 					"one": "{{deleted}} de {{count}} volume excluído",
 					"other": "{{deleted}} de {{count}} volumes excluídos"

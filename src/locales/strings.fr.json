@@ -15440,6 +15440,7 @@
 					"other": "{{count}} volumes supprimés"
 				},
 				"label": "Supprimer…",
+				"more": "{{names}} et {{count}} de plus",
 				"partial": {
 					"one": "Volume supprimé : {{deleted}} sur {{count}}",
 					"other": "Volumes supprimés : {{deleted}} sur {{count}}"

@@ -15436,6 +15436,7 @@
 					"other": "Se eliminaron {{count}} volúmenes"
 				},
 				"label": "Eliminar…",
+				"more": "{{names}} y {{count}} más",
 				"partial": {
 					"one": "Se eliminaron {{deleted}} de {{count}} volumen",
 					"other": "Se eliminaron {{deleted}} de {{count}} volúmenes"
