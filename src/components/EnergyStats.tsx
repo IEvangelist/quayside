@@ -13,7 +13,7 @@ import {
   engineEnergy,
   formatCpus,
   formatWatts,
-  possessive,
+  processesMissing,
   sharedNote,
   sourceSentence,
   useEnergySample,
@@ -64,7 +64,7 @@ export default function EnergyStats({ engine, history, cpuPercent }: { engine: E
     : undefined;
   const missing =
     view?.sampledAt && !itsEngine
-      ? ` ${t("energyStats.missing", "Quayside didn't find {{engine}} processes on this computer, so only the container is estimated.", { engine: possessive(engineNames[engine]) })}`
+      ? ` ${processesMissing(engineNames[engine])}`
       : "";
   // Why a measured source isn't in use yet, such as no battery to measure with.
   const unmeasured = (view?.measured ?? [])

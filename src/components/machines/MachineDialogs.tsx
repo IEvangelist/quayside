@@ -20,7 +20,6 @@ import {
   machineHref,
   machinesApi,
   nameProblem,
-  providerNoun,
   rateText,
   snapshotTime,
   startRun,
@@ -785,7 +784,13 @@ export function RestoreDialog({
           <Radio value="new" className="choice" isDisabled={!canNew.available}>
             <span className="choice-mark" aria-hidden="true" />
             <span className="choice-text">
-              <span className="choice-title">{t("machineDialogs.restore.mode.new.title", "As a new {{kind}}", { kind: providerNoun[machine.provider] })}</span>
+              <span className="choice-title">
+                {t(
+                  "machineDialogs.restore.mode.new.title",
+                  { wsl: "As a new WSL distro", podman: "As a new Podman machine", lima: "As a new Lima instance", apple: "As a new Apple container machine", other: "As a new machine" },
+                  { select: machine.provider },
+                )}
+              </span>
               <span className="subtle">{t("machineDialogs.restore.mode.new.hint", "{{name}} stays as it is, and the snapshot becomes a second distro beside it.", { name: machine.name })}</span>
               {!canNew.available && canNew.reason && <span className="choice-why">{canNew.reason}</span>}
             </span>

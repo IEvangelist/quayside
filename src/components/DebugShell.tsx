@@ -3,7 +3,7 @@ import { Ban, Bug, Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogTrigger, Heading, Popover, Radio, RadioGroup } from "react-aria-components";
 import { engineNames, type EngineKind } from "../lib/api";
-import { debugApi, enginesText, initialWay, STRATEGY_NAMES, TOOLBOXES, toolsOf, type DebugRequest, type DebugSession, type DebugStrategy, type DebugToolbox, type DebugWay } from "../lib/debugShell";
+import { debugApi, initialWay, STRATEGY_NAMES, TOOLBOXES, toolsOf, worksOnText, type DebugRequest, type DebugSession, type DebugStrategy, type DebugToolbox, type DebugWay } from "../lib/debugShell";
 import { formatBytes } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
 import { Banner, Button, Segmented, SkeletonRows } from "./ui";
@@ -110,7 +110,7 @@ export function DebugChooser({
                     {options.data.recommended === w.strategy && w.support === "available" && <span className="tag debug-way-tag">{t("debugShell.way.recommended", "Recommended")}</span>}
                   </span>
                   <span className="debug-way-what">{wayText(t, w, containerName, toolbox, options.data.copyBytes, options.data.copyDir)}</span>
-                  <span className="debug-way-engines">{t("debugShell.way.engines", "Works on {{engines}}.", { engines: enginesText(w.engines, engineNames, LINUX_ENGINES) })}</span>
+                  <span className="debug-way-engines">{worksOnText(w.engines, engineNames, LINUX_ENGINES)}</span>
                   {w.support === "unsupported" && (
                     <span className="debug-way-why">
                       <Ban size={14} aria-hidden="true" />

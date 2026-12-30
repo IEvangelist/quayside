@@ -153,7 +153,7 @@ export function ClusterRunSteps({ run }: { run: ClusterRun }) {
   return (
     <div className="kcs-steps">
       <p className="visually-hidden" role="status">
-        {running && current ? `${current.title}…` : ""}
+        {running && current ? t("kubeClusterSetup.steps.current", "{{step}}…", { step: current.title }) : ""}
       </p>
       <ol className="steps" aria-label={run.title} aria-busy={running || undefined}>
         {run.steps.map((s, i) => {

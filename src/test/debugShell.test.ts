@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { engineNames } from "../lib/api";
-import { BUSYBOX_TOOLS, enginesText, initialWay, NETSHOOT_TOOLS, toolsOf, type DebugOptions } from "../lib/debugShell";
+import { BUSYBOX_TOOLS, initialWay, NETSHOOT_TOOLS, toolsOf, worksOnText, type DebugOptions } from "../lib/debugShell";
 
 const options = (toolbox: boolean, copy: boolean, recommended: DebugOptions["recommended"]): DebugOptions => ({
   running: true,
@@ -23,11 +23,12 @@ describe("debug shells", () => {
     expect(initialWay(undefined, "copy")).toBe("copy");
   });
 
-  it("names the engines a way works on", () => {
-    expect(enginesText(["docker", "podman"], engineNames, 4)).toBe("Docker Engine and Podman");
-    expect(enginesText(["wslc", "docker", "podman"], engineNames, 4)).toBe("WSL Containers, Docker Engine and Podman");
-    expect(enginesText(["wslc", "docker", "podman", "apple"], engineNames, 4)).toBe("every Linux engine");
-    expect(enginesText(["docker"], engineNames, 4)).toBe("Docker Engine");
+  it("says which engines a way works on, in one sentence", () => {
+    expect(worksOnText(["docker", "podman"], engineNames, 4)).toBe("Works on Docker Engine and Podman.");
+    expect(worksOnText(["wslc", "docker", "podman"], engineNames, 4)).toBe("Works on WSL Containers, Docker Engine and Podman.");
+    expect(worksOnText(["wslc", "docker", "podman", "apple"], engineNames, 4)).toBe("Works on every Linux engine.");
+    expect(worksOnText(["docker"], engineNames, 4)).toBe("Works on Docker Engine.");
+    expect(worksOnText([], engineNames, 4)).toBe("Works on no engine.");
   });
 
   it("lists netshoot's tools for a netshoot toolbox and BusyBox's otherwise", () => {

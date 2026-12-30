@@ -266,9 +266,14 @@ export function useRefusal(reference: string | null, whole = false): Refusal | n
   return whole ? registryRefusal(allow, engine, reference) : checkReference(allow, engine, reference);
 }
 
-/** "every 60 minutes", "every 2 hours". */
-export function intervalText(minutes: number): string {
-  if (minutes % 60 === 0 && minutes >= 120) return t("org.intervalText.hours", { one: "every {{count}} hour", other: "every {{count}} hours" }, { count: minutes / 60 });
-  if (minutes === 60) return t("org.intervalText.hour", "every hour");
-  return t("org.intervalText.minutes", { one: "every {{count}} minute", other: "every {{count}} minutes" }, { count: minutes });
+/** "every 2 hours", "every hour"; with `start`, the form that opens a sentence or stands alone: "Every 2 hours". */
+export function intervalText(minutes: number, start = false): string {
+  if (minutes % 60 === 0 && minutes >= 120) {
+    const count = { count: minutes / 60 };
+    return start ? t("org.intervalText.hoursStart", { one: "Every {{count}} hour", other: "Every {{count}} hours" }, count) : t("org.intervalText.hours", { one: "every {{count}} hour", other: "every {{count}} hours" }, count);
+  }
+  if (minutes === 60) return start ? t("org.intervalText.hourStart", "Every hour") : t("org.intervalText.hour", "every hour");
+  return start
+    ? t("org.intervalText.minutesStart", { one: "Every {{count}} minute", other: "Every {{count}} minutes" }, { count: minutes })
+    : t("org.intervalText.minutes", { one: "every {{count}} minute", other: "every {{count}} minutes" }, { count: minutes });
 }

@@ -380,7 +380,7 @@ export function ReportingPanel({ reporting }: { reporting: ReportingStatus }) {
         </div>
         <div>
           <dt>{t("organization.reporting.facts.schedule", "Schedule")}</dt>
-          <dd>{reporting.minutes ? intervalText(reporting.minutes).replace(/^./, (c) => c.toUpperCase()) : t("organization.reporting.facts.notSet", "Not set")}</dd>
+          <dd>{reporting.minutes ? intervalText(reporting.minutes, true) : t("organization.reporting.facts.notSet", "Not set")}</dd>
         </div>
         <div>
           <dt>{t("organization.reporting.facts.names", "Names")}</dt>

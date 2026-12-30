@@ -52,7 +52,7 @@ import { useWatchStatus, WatchPanel, WatchToggle } from "../components/Watch";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows, StopIcon } from "../components/ui";
 import { RefreshButton } from "../components/RefreshButton";
 import { api, type AppAction, type AppContainer, type AppModel, type ComposeProject, type Preflight } from "../lib/api";
-import { allRunning, appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp } from "../lib/apps";
+import { allRunning, appContainers, appLamp, appSubject, ROLE_LABEL, roleNote, runningOn, serviceLamp } from "../lib/apps";
 import { useActivity } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -71,7 +71,7 @@ import { InsightMark } from "../components/InsightMark";
 import { topInsightFor, useInsights } from "../lib/insights";
 import { KubeControls, KubeNotices } from "../components/Kube";
 import { AppSavePointDialog } from "../components/SavePoints";
-import { canRestart, kubeHref, objectName, useKubeApps, useKubeJob, useKubeStatus } from "../lib/kube";
+import { canRestart, kubeHref, kubeSubject, objectName, useKubeApps, useKubeJob, useKubeStatus } from "../lib/kube";
 import { useFeature } from "../lib/features";
 import { useExtensionTabs } from "../lib/quaysideExtensions";
 import { ExtensionTabLabel, ExtensionTabPanel, extensionTabName } from "../components/extensions/Tabs";
@@ -180,11 +180,17 @@ export function useAppActions() {
 
   const start = (app: Pick<AppModel, "name" | "file">, action: AppAction, removeVolumes = false) => {
     const task = TASKS[action];
-    runTask(engine, task.title(t, app.name), (id, onOutput) => api.appJob(engine, { action, name: app.name, file: app.file, removeVolumes }, id, onOutput), {
-      title: task.done(t, app.name),
-      action: action === "down" ? undefined : { label: t("apps.appActions.viewApp", "View App"), href: `/apps/${encodeURIComponent(app.name)}` },
-      invalidate: ["apps", "containers", "networks", "volumes", "images", "preflight", "mounts"],
-    });
+    runTask(
+      engine,
+      task.title(t, app.name),
+      (id, onOutput) => api.appJob(engine, { action, name: app.name, file: app.file, removeVolumes }, id, onOutput),
+      {
+        title: task.done(t, app.name),
+        action: action === "down" ? undefined : { label: t("apps.appActions.viewApp", "View App"), href: `/apps/${encodeURIComponent(app.name)}` },
+        invalidate: ["apps", "containers", "networks", "volumes", "images", "preflight", "mounts"],
+      },
+      { of: appSubject(app.name), action },
+    );
   };
 
   /** Starting from a compose file runs preflight first; problems ask before going ahead, warnings don't. */
@@ -212,15 +218,15 @@ export function useAppActions() {
     start(app, action, removeVolumes);
   };
 
-  /** The action running on an app right now, if any; its last line says what it's doing. */
-  const busy = (name: string) => {
+  /**
+   * The action running on an app right now, if any, whichever screen started it; its last line says
+   * what it's doing. A Kubernetes app's jobs are found on its context.
+   */
+  const busy = (name: string, kube?: AppModel["kube"]) => {
     if (checking === name) return { label: t("apps.busy.check", "Checking…"), step: null };
-    for (const job of jobs) {
-      if (job.kind !== "task" || job.status !== "running" || job.engine !== engine) continue;
-      const task = Object.values(TASKS).find((x) => x.title(t, name) === job.title);
-      if (task) return { label: task.busy(t), step: job.output.at(-1)?.replace(" | ", ": ") ?? null };
-    }
-    return null;
+    const job = kube ? runningOn(jobs, kubeSubject(kube.context, kube.id)) : runningOn(jobs, appSubject(name), engine);
+    const task = job?.subject && Object.hasOwn(TASKS, job.subject.action) ? TASKS[job.subject.action as AppAction] : null;
+    return job && task ? { label: task.busy(t), step: job.output.at(-1)?.replace(" | ", ": ") ?? null } : null;
   };
 
   /** Opens a compose file, or a folder with one. Returns why it couldn't, or null once it's open (or the picker was cancelled). */
@@ -276,19 +282,27 @@ function firstWebPort(services: AppContainer[]) {
 
 /** Service names as small state dots, so a glance shows which part of an app is down. */
 function ServiceDots({ services }: { services: AppContainer[] }) {
+  const t = useT();
   const shown = services.slice(0, 6);
   return (
     <span className="app-services">
       {shown.map((s) => {
         const lamp = serviceLamp(s);
-        const role = s.role === "main" ? "" : ` (${ROLE_LABEL[s.role].toLowerCase()})`;
+        const named = { select: s.role, name: s.name, state: lamp.label };
         return (
-          <span key={s.name} className="app-service" data-tone={lamp.tone} data-role={s.role} title={`${s.name}${role}: ${lamp.label}`} translate="no">
+          <span
+            key={s.name}
+            className="app-service"
+            data-tone={lamp.tone}
+            data-role={s.role}
+            title={t("apps.serviceDots.title", { init: "{{name}} (init): {{state}}", sidecar: "{{name}} (sidecar): {{state}}", other: "{{name}}: {{state}}" }, named)}
+            translate="no"
+          >
             <span className="app-dot" aria-hidden="true" />
-            <span className="app-service-name">{s.name}</span>
-            <span className="visually-hidden">
-              {role}, {lamp.label}
+            <span className="app-service-name" aria-hidden="true">
+              {s.name}
             </span>
+            <span className="visually-hidden">{t("apps.serviceDots.spoken", { init: "{{name}} (init), {{state}}", sidecar: "{{name}} (sidecar), {{state}}", other: "{{name}}, {{state}}" }, named)}</span>
           </span>
         );
       })}
@@ -312,7 +326,10 @@ function useKubeListActions() {
   const restart = (app: AppModel) => {
     const kube = app.kube!;
     const workloads = app.workloads.filter(canRestart).map((w) => ({ kind: w.kind!, name: objectName(w.name) }));
-    kubeJob(kube.context, { action: "restart", namespace: kube.namespace, workloads }, TASKS.restart.title(t, app.name), TASKS.restart.done(t, app.name), kubeHref(app));
+    kubeJob(kube.context, { action: "restart", namespace: kube.namespace, workloads }, TASKS.restart.title(t, app.name), TASKS.restart.done(t, app.name), {
+      href: kubeHref(app),
+      subject: { of: kubeSubject(kube.context, kube.id), action: "restart" },
+    });
   };
   const remove = async (app: AppModel) => {
     const kube = app.kube!;
@@ -329,7 +346,9 @@ function useKubeListActions() {
     if (!ok) return;
     // i18n-ignore: Kubernetes kinds
     const objects = [...app.workloads.map((w) => ({ kind: w.kind ?? "Pod", name: objectName(w.name) })), ...kube.services.map((s) => ({ kind: "Service", name: s.name }))];
-    kubeJob(kube.context, { action: "delete", namespace: kube.namespace, objects }, TASKS.down.title(t, app.name), TASKS.down.done(t, app.name));
+    kubeJob(kube.context, { action: "delete", namespace: kube.namespace, objects }, TASKS.down.title(t, app.name), TASKS.down.done(t, app.name), {
+      subject: { of: kubeSubject(kube.context, kube.id), action: "down" },
+    });
   };
   return { restart, remove };
 }
@@ -396,7 +415,7 @@ function AppsTable({
             const dev: DevContainerApp | null = isDevContainer(app) ? app : null;
             const devRun = dev ? devRuns.find((r) => r.key === dev.devcontainer.key) : undefined;
             const devBusy = devRun?.status === "running";
-            const working = dev ? null : actions.busy(app.name);
+            const working = dev ? null : actions.busy(app.name, app.kube);
             const stack = app.stack;
             // A stack whose worktree is gone, with nothing of it running: all that's left is removing it.
             const gone = !!stack?.missing && app.running === 0;

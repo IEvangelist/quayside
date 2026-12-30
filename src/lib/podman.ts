@@ -385,11 +385,13 @@ export function quadletWhere(status: Pick<QuadletStatus, "host" | "dir">): strin
   return t("podman.quadletWhere.local", { system: "System units, in {{dir}}", other: "Your user's units, in {{dir}}" }, { select, dir });
 }
 
-/** When a unit set to start on its own starts: at login for a user's units, at boot for the system's. */
-export function startsWhen(status: Pick<QuadletStatus, "host"> | undefined): string {
+/** When a unit set to start on its own starts: at login for a user's units, at boot for the system's, or when a Podman machine starts. */
+export type StartsWhen = "login" | "boot" | "machine";
+
+export function startsWhen(status: Pick<QuadletStatus, "host"> | undefined): StartsWhen {
   const host = status?.host;
-  if (host?.kind === "machine") return t("podman.startsWhen.machine", "when the machine starts");
-  return host?.system ? t("podman.startsWhen.boot", "at boot") : t("podman.startsWhen.login", "at login");
+  if (host?.kind === "machine") return "machine";
+  return host?.system ? "boot" : "login";
 }
 
 /** A container's own members, without the infra container. */

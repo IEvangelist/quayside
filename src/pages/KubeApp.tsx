@@ -32,10 +32,10 @@ import { Banner, Button, EmptyState, FormDialog, IconButton, SkeletonRows } from
 import { Usage } from "../components/Usage";
 import type { AppContainer, AppModel, AppWorkload, KubeEvent } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp } from "../lib/apps";
+import { appContainers, appLamp, ROLE_LABEL, roleNote, runningOn, serviceLamp } from "../lib/apps";
 import { useActiveKind } from "../lib/engine";
 import { T, useT, type Translate } from "../lib/i18n";
-import { canRestart, canScale, kubeApi, objectName, since, useKubeApps, useKubeJob, useKubePermissions, useKubeStatus, type Permission } from "../lib/kube";
+import { canRestart, canScale, kubeApi, kubeSubject, objectName, since, useKubeApps, useKubeJob, useKubePermissions, useKubeStatus, type Permission } from "../lib/kube";
 import { formatCpu, formatMemory, sumSeries, usageKey, useKubeMetrics, useUsageVersion, workloadUsage, type KubeMetrics } from "../lib/kubeMetrics";
 import type { AlertTarget } from "../lib/logalerts";
 import type { FeedSpec } from "../lib/logquery";
@@ -60,6 +60,20 @@ function groupedBy(key: string, t: Translate): string {
       return t("kubeApp.groupedBy.namespace", "Namespace (no app label)");
     default:
       return key;
+  }
+}
+
+/** What the lamp says while a job works on the app, by what the job does: restart, remove (`down`), delete a workload or scale one. */
+function busyLabel(t: Translate, action: string | undefined): string {
+  switch (action) {
+    case "down":
+      return t("kubeApp.busy.remove", "Remove…");
+    case "delete":
+      return t("kubeApp.busy.delete", "Delete…");
+    case "scale":
+      return t("kubeApp.busy.scale", "Scale…");
+    default:
+      return t("kubeApp.busy.restart", "Restart…");
   }
 }
 
@@ -523,22 +537,9 @@ function KubeApp() {
   const noteCount = useAppNoteCount(id);
 
   const href = `/apps/k8s/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
-  // This page's own jobs by their titles in the language shown, with the lamp each shows; a title
-  // from elsewhere still in English counts when it ends with the app's name.
-  const ownJobs = useMemo(() => {
-    const restarting = t("kubeApp.busy.restart", "Restart…");
-    const labels = new Map([
-      [t("kubeApp.jobs.restart", "Restart {{name}}", { name }), restarting],
-      [t("kubeApp.jobs.remove", "Remove {{name}}", { name }), t("kubeApp.busy.remove", "Remove…")],
-    ]);
-    for (const w of app?.workloads ?? []) {
-      labels.set(t("kubeApp.jobs.restartWorkload", "Restart {{workload}} in {{app}}", { workload: w.name, app: name }), restarting);
-      labels.set(t("kubeApp.jobs.deleteWorkload", "Delete {{workload}} in {{app}}", { workload: w.name, app: name }), t("kubeApp.busy.delete", "Delete…"));
-      labels.set(t("kubeApp.jobs.scale", "Scale {{workload}} in {{app}}", { workload: w.name, app: name }), t("kubeApp.busy.scale", "Scale…"));
-    }
-    return labels;
-  }, [app?.workloads, name, t]);
-  const busyJob = jobs.find((j) => j.kind === "task" && j.status === "running" && (ownJobs.has(j.title) || j.title.endsWith(` ${name}`) || j.title.endsWith(` in ${name}`)));
+  // This app's jobs on its context, whichever screen started them: Apps' list restarts and removes it too.
+  const subject = kubeSubject(app?.kube?.context ?? context ?? "", id);
+  const busyJob = runningOn(jobs, subject);
   const logScope = useMemo(() => ({ kind: "app" as const, name: id }), [id]);
   const logRules = useMemo<AlertTarget>(() => ({ kind: "kube", id, name, context: app?.kube?.context ?? context }), [id, name, app?.kube?.context, context]);
 
@@ -596,7 +597,7 @@ function KubeApp() {
   }
 
   const kube = app.kube;
-  const lamp: LampSpec = busyJob ? { tone: "info", label: ownJobs.get(busyJob.title) ?? `${busyJob.title.split(" ")[0]}…`, icon: LoaderCircle, spin: true } : appLamp(app);
+  const lamp: LampSpec = busyJob ? { tone: "info", label: busyLabel(t, busyJob.subject?.action), icon: LoaderCircle, spin: true } : appLamp(app);
   const restartable = app.workloads.filter(canRestart);
   const restartWhy = allowed("restart");
   const web = app.endpoints.map((e) => portUrl({ hostIp: e.hostIp, hostPort: e.hostPort, containerPort: e.containerPort, protocol: e.protocol })).find((u) => !!u) ?? null;
@@ -610,7 +611,7 @@ function KubeApp() {
       { action: "restart", namespace: kube.namespace, workloads: restartable.map(target) },
       t("kubeApp.jobs.restart", "Restart {{name}}", { name }),
       t("kubeApp.jobs.restarted", "Restarted {{name}}", { name }),
-      href,
+      { href, subject: { of: subject, action: "restart" } },
     );
   const restartOne = (w: AppWorkload) =>
     kubeJob(
@@ -618,7 +619,7 @@ function KubeApp() {
       { action: "restart", namespace: kube.namespace, workloads: [target(w)] },
       t("kubeApp.jobs.restartWorkload", "Restart {{workload}} in {{app}}", { workload: w.name, app: name }),
       t("kubeApp.jobs.restartedWorkload", "Restarted {{workload}} in {{app}}", { workload: w.name, app: name }),
-      href,
+      { href, subject: { of: subject, action: "restart" } },
     );
   const deleteOne = async (w: AppWorkload) => {
     const kind = w.kind ?? "";
@@ -636,6 +637,7 @@ function KubeApp() {
         { action: "delete", namespace: kube.namespace, objects: [target(w)] },
         t("kubeApp.jobs.deleteWorkload", "Delete {{workload}} in {{app}}", { workload: w.name, app: name }),
         t("kubeApp.jobs.deletedWorkload", "Deleted {{workload}} in {{app}}", { workload: w.name, app: name }),
+        { subject: { of: subject, action: "delete" } },
       );
   };
   const deleteApp = async () => {
@@ -658,6 +660,7 @@ function KubeApp() {
         { action: "delete", namespace: kube.namespace, objects: [...app.workloads.map(target), ...kube.services.map((s) => ({ kind: "Service", name: s.name }))] },
         t("kubeApp.jobs.remove", "Remove {{name}}", { name }),
         t("kubeApp.jobs.removed", "Removed {{name}}", { name }),
+        { subject: { of: subject, action: "down" } },
       );
     }
   };
@@ -863,6 +866,7 @@ function KubeApp() {
             { action: "scale", namespace: kube.namespace, workload: target(w), replicas },
             t("kubeApp.jobs.scale", "Scale {{workload}} in {{app}}", { workload: w.name, app: name }),
             t("kubeApp.jobs.scaled", "Scaled {{workload}} in {{app}} to {{replicas}}", { workload: w.name, app: name, replicas }),
+            { subject: { of: subject, action: "scale" } },
           );
           setScaling(null);
         }}

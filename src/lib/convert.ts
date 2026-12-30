@@ -3,6 +3,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { call, type EngineKind, type KubeClusterStatus, type KubeStatus } from "./api";
 import type { ObjectDiff } from "./helm";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 
 /**
  * Compose to Kubernetes (docs/compose-to-kubernetes.md): an app's compose file as Kubernetes
@@ -163,11 +164,8 @@ export function convertHref(app: string): string {
   return `/apps/${encodeURIComponent(app)}/kubernetes`;
 }
 
-/** "a, b and c". */
-export function listOf(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return t("convert.listOf.and", "{{items}} and {{last}}", { items: items.slice(0, -1).join(", "), last: items[items.length - 1] });
-}
+/** "a, b and c", in the window's language. */
+export const listOf = (items: string[]): string => formatList(items);
 
 /** "3 to check, 8 that change": what the report says, most pressing first, leaving out what's zero. */
 export function reportSummary(s: Conversion["summary"]): string {
@@ -176,8 +174,8 @@ export function reportSummary(s: Conversion["summary"]): string {
     s.changed && t("convert.reportSummary.changed", { one: "{{count}} that change", other: "{{count}} that change" }, { count: s.changed }),
     s.leftOut && t("convert.reportSummary.leftOut", { one: "{{count}} left out", other: "{{count}} left out" }, { count: s.leftOut }),
     s.kept && t("convert.reportSummary.kept", { one: "{{count}} kept", other: "{{count}} kept" }, { count: s.kept }),
-  ].filter(Boolean);
-  return parts.length ? parts.join(", ") : t("convert.reportSummary.nothing", "Nothing changes meaning");
+  ].filter((part): part is string => !!part);
+  return parts.length ? formatList(parts, "unit") : t("convert.reportSummary.nothing", "Nothing changes meaning");
 }
 
 /** A namespace name, or why it isn't one. */

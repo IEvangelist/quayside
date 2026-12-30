@@ -275,6 +275,15 @@ export function trustLamp(report: TrustReport | null, checking: boolean): LampSp
   }
 }
 
+/**
+ * What a trust report's summary adds to its lamp: nothing for an unsigned image, whose lamp says
+ * so already. Decided by the verdict, since the summary is the backend's English and the lamp's
+ * label is in the window's language.
+ */
+export function trustSummary(report: Pick<TrustReport, "verdict" | "summary">): string | null {
+  return report.verdict === "unsigned" ? null : report.summary;
+}
+
 /** Digests shown as the Updates tab stencils them: the algorithm, then the hex in groups of four. */
 export function digestGroups(digest: string, length = 16): { algorithm: string; groups: string[] } {
   const [algorithm, hex = ""] = digest.includes(":") ? digest.split(":", 2) : ["sha256", digest];

@@ -69,12 +69,17 @@ export function ProviderPicker({ value, onChange }: { value: RegistryProviderId;
   );
 }
 
-/** How a sign-in was made, in a few words: "as ana with the GitHub CLI". */
-export function describeSignIn(r: Registry): string {
-  if (r.source === "docker-config") return t("registries.how.dockerCli", "with the docker CLI");
+/** How a sign-in was made, as its Settings row says it: "Signed in as ana with the GitHub CLI." */
+export function signInHint(r: Registry): string {
+  if (r.source === "docker-config") return t("registries.signInHint.dockerCli", "Signed in with the docker CLI.");
   const cli = r.source in SIGN_IN_CLIS ? SIGN_IN_CLIS[r.source as keyof typeof SIGN_IN_CLIS] : null;
-  if (cli) return r.source === "gh" && r.username ? t("registries.how.cliAs", "as {{username}} with the {{cli}}", { username: r.username, cli: cli.name }) : t("registries.how.cli", "with the {{cli}}", { cli: cli.name });
-  return r.username ? t("registries.how.as", "as {{username}}", { username: r.username }) : "";
+  if (cli) {
+    if (r.source === "gh" && r.username) return t("registries.signInHint.cliAs", "Signed in as {{username}} with the {{cli}}.", { username: r.username, cli: cli.name });
+    return signInExpires(r)
+      ? t("registries.signInHint.cliExpires", "Signed in with the {{cli}}. The token expires after a few hours; sign in again when pulls or pushes start failing.", { cli: cli.name })
+      : t("registries.signInHint.cli", "Signed in with the {{cli}}.", { cli: cli.name });
+  }
+  return r.username ? t("registries.signInHint.as", "Signed in as {{username}}.", { username: r.username }) : t("registries.signInHint.plain", "Signed in.");
 }
 
 /** GitHub CLI tokens last until revoked; the cloud ones expire within hours. */

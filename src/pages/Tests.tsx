@@ -58,7 +58,6 @@ import {
   library,
   outcomeText,
   readyIn,
-  readyWord,
   sessionLamp,
   sessionTitle,
   TESTS_KEY,
@@ -681,7 +680,13 @@ function ContainersTable({ lanes }: { lanes: TestContainer[] }) {
               <td className="mono" translate="no" title={c.image}>
                 <span className="truncate">{c.image ?? "—"}</span>
               </td>
-              <td className="num">{ready != null ? `${formatSpan(ready)} · ${readyWord(c).toLowerCase()}` : <span className="subtle">—</span>}</td>
+              <td className="num">
+                {ready != null ? (
+                  t("tests.page.containers.readyAfter", { healthCheck: "{{span}} · healthy", other: "{{span}} · ready" }, { select: c.readyBy ?? "other", span: formatSpan(ready) })
+                ) : (
+                  <span className="subtle">—</span>
+                )}
+              </td>
               <td>
                 {c.removed ? (
                   <span>

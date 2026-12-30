@@ -223,6 +223,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
   const [filter, setFilter] = useState("");
   useEffect(() => setFilter(""), [path]);
   const frameRef = useRef<HTMLDivElement>(null);
+  // t: sorting by access sorts by its words, which are in the window's language.
   const entries = useMemo(() => {
     const sorted = sortBy(
       (files.data ?? []).filter((e) => matches(filter, e.name)),
@@ -236,7 +237,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
     );
     // Folders stay grouped first, the way file managers present them.
     return [...sorted.filter((e) => e.isDir), ...sorted.filter((e) => !e.isDir)];
-  }, [files.data, list.sort, filter]);
+  }, [files.data, list.sort, filter, t]);
   const openEntry = selected ? files.data?.find((e) => e.name === selected && !e.isDir) : undefined;
 
   // Flip through the files in this folder, in the order the list shows them.
@@ -628,12 +629,12 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={entries.map((e) => ({ ...e, id: e.name }))} dependencies={[columns]}>
+              <TableBody items={entries.map((e) => ({ ...e, id: e.name }))} dependencies={[columns, t]}>
                 {(entry) => {
                   const type = fileType(entry);
                   const empty = entry.isDir && entry.contents === "empty";
                   return (
-                    <Row id={entry.name} columns={columns} className="react-aria-Row files-row" data-dir={entry.isDir || undefined} data-empty={empty || undefined} textValue={entry.name}>
+                    <Row id={entry.name} columns={columns} className="react-aria-Row files-row" data-dir={entry.isDir || undefined} data-empty={empty || undefined} textValue={entry.name} dependencies={[t]}>
                       {(col) => {
                         switch (col.id) {
                           case "name": {

@@ -180,8 +180,9 @@ export function ImagePackages({ reference, imageId }: { reference: string; image
   const [only, setOnly] = useState<string | null>(null);
   const { generate, busy } = useListPackages(reference, imageId);
   const r = report.data;
-  const types = useMemo(() => countTypes(r?.packages ?? []), [r]);
-  const rows = useMemo(() => packageRows(r?.packages ?? [], query, only), [r, query, only]);
+  // t: types are in order of their names, which are in the window's language.
+  const types = useMemo(() => countTypes(r?.packages ?? []), [r, t]);
+  const rows = useMemo(() => packageRows(r?.packages ?? [], query, only), [r, query, only, t]);
   // i18n-ignore: a user agent token
   const isWindows = navigator.userAgent.includes("Windows");
 

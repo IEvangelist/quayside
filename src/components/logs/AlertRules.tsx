@@ -418,7 +418,7 @@ function RuleRow({ rule, on, now, onEdit, onView, onFail }: { rule: AlertRuleVie
         <T
           id="logs.alerts.rule.when"
           message="{{when}} of {{query}} on {{watches}}"
-          values={{ when: whenWords(rule.when).replace(/^./, (c) => c.toUpperCase()), query: <code translate="no">{rule.query}</code>, watches: watchesWords(rule.scope) }}
+          values={{ when: whenWords(rule.when, true), query: <code translate="no">{rule.query}</code>, watches: watchesWords(rule.scope) }}
         />
       </p>
       {state === "problem" && (

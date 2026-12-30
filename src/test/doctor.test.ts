@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doctorMarkdown, hopHeading, possessive, verdictTitle, type DoctorReport } from "../lib/doctor";
+import { doctorMarkdown, hopHeading, verdictTitle, type DoctorReport } from "../lib/doctor";
 import { doctorHref, imageTarget, isNetworkError, registryTarget, transferReference } from "../lib/doctorLinks";
 
 const report: DoctorReport = {
@@ -103,9 +103,7 @@ describe("Network Doctor's links", () => {
 });
 
 describe("Network Doctor's words", () => {
-  it("names hops and owners plainly", () => {
-    expect(possessive("WSL Containers")).toBe("WSL Containers'");
-    expect(possessive("api")).toBe("api's");
+  it("names hops plainly", () => {
     expect(hopHeading("engine", report)).toBe("Where Docker Engine runs");
     expect(hopHeading("proxy", report)).toBe("The proxy");
     expect(hopHeading("proxy", { ...report, hops: report.hops.map((h) => (h.hop === "proxy" ? { ...h, label: "proxy.contoso.com:8080" } : h)) })).toBe("The proxy at proxy.contoso.com:8080");

@@ -2,6 +2,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import { call, type EngineKind, type TerminalEvent } from "./api";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 
 /** Toolbox runs BusyBox beside the container; Copy In puts BusyBox inside it while the shell is open. */
 export type DebugStrategy = "toolbox" | "copy";
@@ -106,12 +107,11 @@ export function toolsOf(session: Pick<DebugSession, "toolbox">): ToolGroup[] {
 /** Exit codes from `exec` that mean the image has no usable shell rather than the user leaving. */
 export const NO_SHELL = new Set([126, 127]);
 
-/** "Docker Engine and Podman", "every Linux engine": BusyBox and the toolboxes are Linux programs, so Windows containers have neither way. */
-export function enginesText(engines: EngineKind[], names: Record<EngineKind, string>, all: number): string {
-  if (engines.length >= all) return t("debugShell.enginesText.every", "every Linux engine");
-  const listed = engines.map((e) => names[e]);
-  if (listed.length > 1) return t("debugShell.enginesText.list", "{{engines}} and {{last}}", { engines: listed.slice(0, -1).join(", "), last: listed[listed.length - 1] });
-  return listed[0] ?? t("debugShell.enginesText.none", "no engine");
+/** "Works on Docker Engine and Podman.", "Works on every Linux engine.": BusyBox and the toolboxes are Linux programs, so Windows containers have neither way. */
+export function worksOnText(engines: EngineKind[], names: Record<EngineKind, string>, all: number): string {
+  if (engines.length >= all) return t("debugShell.worksOn.every", "Works on every Linux engine.");
+  if (engines.length === 0) return t("debugShell.worksOn.none", "Works on no engine.");
+  return t("debugShell.worksOn.engines", "Works on {{engines}}.", { engines: formatList(engines.map((e) => names[e])) });
 }
 
 /** The way to select first: the one Quayside recommends, else the first that works. */

@@ -20,7 +20,8 @@ export interface LogEntry {
   key: string;
   /** Worked out once when the entry is made, so filtering a full buffer stays cheap. */
   bucket: LevelFilter | null;
-  label: string | null;
+  /** The line's format, and its flavor after a colon (`json`, `text:.NET`), in words no language changes; `formatName` says it in the window's. */
+  format: string | null;
   structured: boolean;
   /** The newest continuation line that said whether the entry matches the query, and what it said. */
   flip?: { seq: number; q: boolean };
@@ -103,7 +104,7 @@ export function mergeEntries(
     // A line without a timestamp stays where it arrived.
     const key = line.timestamp ? timeKey(line.timestamp) : lastKey;
     lastKey = key;
-    const entry: LogEntry = { id: nextId(), source, line, more: NONE, key, bucket: levelBucket(line.level), label: formatLabel(line), structured: isStructured(line) };
+    const entry: LogEntry = { id: nextId(), source, line, more: NONE, key, bucket: levelBucket(line.level), format: formatKey(line), structured: isStructured(line) };
     fresh.push(entry);
     latest.set(line.stream, entry);
   }
@@ -194,22 +195,31 @@ export function isExpandable(entry: LogEntry): boolean {
 // i18n-ignore: format names
 const FORMAT_NAMES: Record<Exclude<LogFormat, "text">, string> = { json: "JSON", logfmt: "logfmt", syslog: "Syslog" };
 
-/** What a line's format reads as in the toolbar, or null for plain text nobody can name. */
-export function formatLabel(line: LogLine): string | null {
+/** A line's format as `LogEntry.format` keeps it, or null for plain text nobody can name. */
+export function formatKey(line: LogLine): string | null {
   const format = line.format ?? "text";
   if (format === "text" && !line.flavor) return null;
-  const name = format === "text" ? t("logs.formatNames.text", "Text") : FORMAT_NAMES[format];
-  return line.flavor ? `${name} · ${line.flavor}` : name;
+  return line.flavor ? `${format}:${line.flavor}` : format;
 }
 
-/** The stream's main format for the toolbar, and every format with its share for the tooltip. */
+/** What a format key reads as in the toolbar, in the window's language: "JSON · Serilog", "Text · .NET". */
+export function formatName(key: string): string {
+  const at = key.indexOf(":");
+  const format = (at < 0 ? key : key.slice(0, at)) as LogFormat;
+  const flavor = at < 0 ? null : key.slice(at + 1);
+  const name = format === "text" ? t("logs.formatNames.text", "Text") : (FORMAT_NAMES[format] ?? format);
+  return flavor ? `${name} · ${flavor}` : name;
+}
+
+/** The stream's main format for the toolbar, and every format with its share for the tooltip, from format keys and their counts. */
 export function formatSummary(formats: Map<string, number>, count: (n: number) => string): { label: string; detail: string } | null {
   const ranked = [...formats.entries()].sort((a, b) => b[1] - a[1]);
   if (ranked.length === 0) return null;
   const rest = ranked.length - 1;
+  const first = formatName(ranked[0][0]);
   return {
-    label: rest ? t("logs.formatSummary.more", { one: "{{format}} + {{count}} more", other: "{{format}} + {{count}} more" }, { format: ranked[0][0], count: rest }) : ranked[0][0],
-    detail: ranked.map(([name, n]) => t("logs.formatSummary.entries", { one: "{{format}}: {{entries}} entry", other: "{{format}}: {{entries}} entries" }, { format: name, count: n, entries: count(n) })).join("\n"),
+    label: rest ? t("logs.formatSummary.more", { one: "{{format}} + {{count}} more", other: "{{format}} + {{count}} more" }, { format: first, count: rest }) : first,
+    detail: ranked.map(([key, n]) => t("logs.formatSummary.entries", { one: "{{format}}: {{entries}} entry", other: "{{format}}: {{entries}} entries" }, { format: formatName(key), count: n, entries: count(n) })).join("\n"),
   };
 }
 
@@ -225,11 +235,11 @@ export function viewEntries(entries: readonly LogEntry[], filters: LogFilters): 
   let anyExpandable = false;
   for (const entry of entries) {
     const size = 1 + entry.more.length;
-    const { bucket, label } = entry;
+    const { bucket, format } = entry;
     total += size;
     if (bucket) anyLevel = true;
     if (size > 1 || entry.structured) anyExpandable = true;
-    if (label) formats.set(label, (formats.get(label) ?? 0) + 1);
+    if (format) formats.set(format, (formats.get(format) ?? 0) + 1);
 
     if (hidden.size && hidden.has(entry.source)) continue;
     if (match && !match(entry)) continue;

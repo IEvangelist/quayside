@@ -38,7 +38,7 @@ import { useActivity } from "../lib/activity";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatDateTime, formatRelative } from "../lib/format";
-import { T, useLanguage, useT, type Translate } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
 import type { AlertTarget } from "../lib/logalerts";
 import {
@@ -989,7 +989,6 @@ function SecretsTab() {
 
 function UnitsTab() {
   const t = useT();
-  const { tag } = useLanguage();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { confirm } = useUi();
@@ -1099,8 +1098,7 @@ function UnitsTab() {
     );
   }
   const when = startsWhen(status.data);
-  // startsWhen's words go mid-sentence in the empty state; the Starts column begins with them.
-  const whenStarts = when.charAt(0).toLocaleUpperCase(tag) + when.slice(1);
+  const whenStarts = t("pods.page.units.row.starts", { machine: "When the machine starts", boot: "At boot", other: "At login" }, { select: when });
   const create = () => openPodmanDialog({ kind: "quadlet" });
   const list = units.data?.units ?? [];
   return (
@@ -1155,8 +1153,12 @@ function UnitsTab() {
           >
             {t(
               "pods.page.units.empty.body",
-              "Turn a container into a unit and systemd runs it from then on: it starts {{when}} and restarts the way its restart policy says, whether Quayside is open or not.",
-              { when },
+              {
+                machine: "Turn a container into a unit and systemd runs it from then on: it starts when the machine starts and restarts the way its restart policy says, whether Quayside is open or not.",
+                boot: "Turn a container into a unit and systemd runs it from then on: it starts at boot and restarts the way its restart policy says, whether Quayside is open or not.",
+                other: "Turn a container into a unit and systemd runs it from then on: it starts at login and restarts the way its restart policy says, whether Quayside is open or not.",
+              },
+              { select: when },
             )}
           </EmptyState>
         }

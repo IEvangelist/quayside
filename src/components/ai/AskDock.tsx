@@ -28,9 +28,11 @@ interface Conversation {
 
 /** The page in view as Ask sends it, with names for IDs where Quayside already has them. */
 function useAskContext(): AskContext {
+  const t = useT();
   const engine = useActiveKind();
   const location = useLocation();
   const queryClient = useQueryClient();
+  // t: the page's name is in the window's language.
   return useMemo(() => {
     const name = (kind: AskSubject["kind"], id: string) => {
       if (kind === "container") return queryClient.getQueryData<Container[]>([engine, "containers"])?.find((c) => c.id === id || c.id.startsWith(id) || c.name === id)?.name;
@@ -41,7 +43,7 @@ function useAskContext(): AskContext {
       return undefined;
     };
     return askContext(location.pathname, location.search, name);
-  }, [engine, location.pathname, location.search, queryClient]);
+  }, [engine, location.pathname, location.search, queryClient, t]);
 }
 
 /** Says what the next question will be about; it follows the page on its own. */
