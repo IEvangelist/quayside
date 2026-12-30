@@ -57,6 +57,11 @@ function bundle(file, baselineFile) {
   }
   const status = now.kb > now.budget ? `❌ ${now.kb - now.budget} KB over` : `${now.budget - now.kb} KB to spare`;
   out(`**Startup JavaScript:** ${now.kb} KB of ${now.budget} KB (${status}${delta})`, "", `\`${bar}\` ${Math.round((now.kb / now.budget) * 100)}%`, "");
+  if (now.lazyOnly) {
+    const lazy = now.lazyOnly;
+    const was = base?.lazyOnly ? `, ${lazy.kb === base.lazyOnly.kb ? "as on main" : `${base.lazyOnly.kb} KB on main`}` : "";
+    out(`**Only lazy pages use:** ${lazy.kb} KB of it (${lazy.declarations} declarations${was}), plus ${lazy.exportList.kb} KB listing the ${lazy.exportList.names} names they import from the entry`, "");
+  }
   if (now.files.length > 1) {
     out("<details><summary>Files loaded before first paint</summary>", "", "| File | Size |", "|---|---|");
     for (const f of now.files) out(`| \`${f.file}\` | ${f.kb} KB |`);

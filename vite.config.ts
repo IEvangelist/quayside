@@ -15,6 +15,13 @@ export default defineConfig(() => ({
   // 70-odd preloaded files instead of keeping it in the entry (docs/performance.md).
   plugins: [quaysideI18n(), { ...optimizeLocales.vite({ locales: ["en-US"] }), enforce: "pre" as const }, react()],
 
+  build: {
+    // No list of each lazy chunk's dependencies in the entry: that list cost 16 KB of startup, mostly
+    // App.tsx's pages. A page fetches its shared chunks when it loads, from disk, and App warms every
+    // page once Quayside is idle (docs/performance.md).
+    modulePreload: false,
+  },
+
   // On a PC that's busy building, DOM tests take several times as long as they do on CI, so vitest's
   // 5 s default failed tests that were only slow. One that hangs still fails.
   test: {

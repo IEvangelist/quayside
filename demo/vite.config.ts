@@ -23,5 +23,7 @@ export default defineConfig({
     outDir: `${repo}dist-demo`,
     emptyOutDir: true,
     chunkSizeWarningLimit: 4096,
+    // As the app builds (vite.config.ts): pages fetch their shared chunks as they load.
+    modulePreload: false,
   },
 });
