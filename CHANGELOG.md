@@ -9,6 +9,11 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 In a window shorter than 760 pixels, such as the smallest, 960 by 640, detail pages fold their facts into one line under the header, which opens them. A container's tabs start about 240 pixels down instead of at the bottom of the window, and its Logs tab shows the newest lines without scrolling. The sidebar's rows are shorter, so it shows 13 of its 16 pages instead of 8, and every group keeps its heading and first two pages in view, even with every Labs page on.
 
 Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs in focus mode and every container's Logs opens that way, while its Inspect tab doesn't. In the smallest window it shows 15 lines of a log, up from 13.
+### Image updates keep every setting and volume
+
+**Update and Recreate** and **Roll Back** put a container back on an empty anonymous volume and without its GPUs, devices, network aliases, host name and other settings, though the question before them said they kept its settings and volumes. A container recreated on its own now gets everything it was created with and mounts the same anonymous volumes, so a database run without `-v` keeps its data. The container Quayside puts back when a new one won't start gets the same. Compose services that Apply Changes recreates keep their anonymous volumes too, as `docker compose up` does.
+
+Before you take an update, the image's Updates tab lists the containers it recreates, with any setting a container can't keep, such as `--publish-all` or a fixed address. A sandbox stays on the image you reviewed. The question before the update lists them too.
 
 ### Other fixes
 
@@ -57,6 +62,8 @@ Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs i
 ### Other changes
 
 - Calls Quayside makes on its own, such as reads for metrics export, now show in Diagnostics' call log and the status bar's recent log with a **Background** chip. Both used to leave them out. Type `background` in the call log's filter to list them. They aren't sent to OpenTelemetry.
+- Automatic image update checks wait while live updates are paused, and a check that came due meanwhile runs once you resume.
+- After an update or a roll back, the notification about containers it couldn't recreate says "2 containers weren't recreated" rather than "wasn't".
 
 - While an agent calls an MCP gateway server's tools without a break, Quayside reads its sandbox's egress log at most every 10 seconds and once after the calls stop, instead of every 2 to 3 seconds. On WSL Containers each read is a process.
 ## [0.13.0] - 2026-12-30

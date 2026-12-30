@@ -207,11 +207,26 @@ Without an expected signer, anyone who can push to the repository can attach a s
 | Action | Does |
 |---|---|
 | **Update** | Pulls exactly the digest previewed, by digest, tags it with the image's name, and keeps the image it replaced for 7 days. Containers keep running on the current image. Called **Update Image Only** when containers use the image |
-| **Update and Recreate N Containers** | The same, then replaces each container on the image with a new one on the update, keeping its settings, networks and volumes. Containers in a Compose app go through [Apply Changes](/docs/apps); others are recreated one at a time, and one that won't start is put back as it was. It asks first, naming the containers |
+| **Update and Recreate N Containers** | The same, then replaces each container on the image with a new one on the update that keeps what the container was created with, its anonymous volumes included. Containers in a Compose app go through [Apply Changes](/docs/apps); others are recreated one at a time, and one that won't start is put back as it was. It asks first, naming the containers |
+
+When the image has containers, **Containers it recreates** under the tiles says what happens to each one before you take the update:
+
+::shot image-updates-recreate | Containers it recreates for postgres:17-alpine: shop-db-1 through its app, pg-reports keeping everything, pg-scratch with 2 settings left out, and agent-db, a sandbox, not recreated
+
+| Lamp | Means |
+|---|---|
+| *Through its app* | Its Compose app's Apply Changes recreates it from the compose file. It keeps its anonymous volumes, as `docker compose up` does |
+| *Keeps everything* | It's recreated on its own with every setting it was created with |
+| *N settings left out* | The same, except the settings named, which no setting of Quayside's holds |
+| *Not recreated* | It stays on the current image, with why: a [sandbox](/docs/sandboxes) keeps the image you reviewed, and Podman makes and replaces a pod's infra container itself |
+
+A container recreated on its own keeps its environment, command and entrypoint, user and working folder, labels (its Compose app's and Quayside's included), ports, restart policy, CPU, memory, swap and process limits, health check, host and domain name, its networks with its aliases on each, its volumes and folders, memory mounts, the anonymous volumes its image declares (mounted again by name, so the data stays with it), GPUs, devices, privileged mode, added and dropped capabilities, security options, `/dev/shm` size, extra hosts, DNS servers and options, sysctls, ulimits, init, terminal, runtime and Podman pod. Settings the list can name as left out: the limit on restarts (a container run with `--restart on-failure:5` restarts on failure as often as it fails), publishing every exposed port on a random host port (`--publish-all`), a fixed address on a network, the host's processes (`--pid host`), extra groups (`--group-add`), links (`--link`), the user namespace mode, CPU pinning, memory reservation, `--oom-kill-disable`, and mounts other than volumes, folders and memory.
+
+The question before the update says the same: one row per container, with what it leaves out in warning ink and why a container that stays isn't recreated. [Duplicate](/docs/containers#duplicate) reads a container the same way, but a copy runs beside the original, so it gets fresh anonymous volumes and none of the original's network aliases.
 
 The pull shows its progress in [Activity](/docs/activity), where you can cancel it, and a notification says which containers were recreated and until when the previous image is kept. A container that couldn't be recreated is named with the reason.
 
-Before a container that mounts a named volume is replaced, Quayside stops it and takes a [save point](/docs/volumes#save-points) of the volume, so the copy holds data at rest. Compose containers get theirs from Apply Changes the same way. The save points follow the limits in [Settings > Save points and volume backups](/docs/settings#save-points-and-volume-backups), and a notification names them with **Restore…**.
+Before a container that mounts a named volume is replaced, Quayside stops it and takes a [save point](/docs/volumes#save-points) of the volume, so the copy holds data at rest. Compose containers get theirs from Apply Changes the same way. The save points follow the limits in [Settings > Save points and volume backups](/docs/settings#save-points-and-volume-backups), and a notification names them with **Restore…**. An anonymous volume isn't saved this way, but the new container mounts the same one, so its data stays.
 
 With the [change timeline](/docs/app-details#timeline) on, the Timeline tab of each recreated container records the move with the old and new image IDs, credited to you or to the agent that asked. A container recreated on its own reads *Updated to the latest postgres:17-alpine*, and one in a Compose app shows under that app's Apply Changes entry.
 
@@ -219,7 +234,7 @@ With the [change timeline](/docs/app-details#timeline) on, the Timeline tab of e
 
 ::shot image-roll-back | Rolling back postgres:17-alpine, with the offer to put back the data in shop_pgdata from the save point the update took
 
-For 7 days after an update, the tab says when the update was taken, and **Roll Back** puts the tag back on the previous image and recreates the same containers on it. It asks first. Quayside keeps the previous image for that week even through cleanups; if you remove it anyway, rolling back pulls it again by its digest. See [The version an update replaced](/docs/images#the-version-an-update-replaced). The change timeline records the way back too, as *Rolled back to the previous postgres:17-alpine*.
+For 7 days after an update, the tab says when the update was taken, and **Roll Back** puts the tag back on the previous image and recreates the same containers on it, keeping what they were created with and their anonymous volumes as the update did. It asks first. Quayside keeps the previous image for that week even through cleanups; if you remove it anyway, rolling back pulls it again by its digest. See [The version an update replaced](/docs/images#the-version-an-update-replaced). The change timeline records the way back too, as *Rolled back to the previous postgres:17-alpine*.
 
 When the update took save points, the question offers **Put back the data in** the volumes **from before the update**. A newer version may have changed its data in a way the previous one can't read, such as a database's files. Once the containers run the previous image, Quayside stops them, keeps a save point of what the volumes hold now, puts back the copies from before the update and starts them again. Whatever the containers wrote since the update is in that new save point.
 

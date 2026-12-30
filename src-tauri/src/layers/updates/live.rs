@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{Status, apply, check, find_listed, preview, target, updates};
 use crate::{
-    engine::{Backend, ObjectType, RunSpec, VolumeSpec},
+    engine::{Backend, EnvVar, ObjectType, RunSpec, VolumeSpec, model::EngineKind},
     live::{self, Made, on_every_engine, run, temp_dir},
 };
 
@@ -17,6 +17,10 @@ use crate::{
 /// named in full, as Podman needs, and an update finds them by the short names engines list.
 const OLDER: &str = "docker.io/library/alpine:3.17.2";
 const STALE: &str = "docker.io/library/alpine:3.17.3";
+
+/// A small image that declares `VOLUME /data`: redis:7-alpine as Docker Hub had it on 30 December
+/// 2026, pinned so every run gets the same one.
+const REDIS: &str = "docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe";
 
 /// 100 alpine tags published on Docker Hub, oldest first, skipping `OLDER` and `STALE`.
 const HUNDRED: &str = "3.10.0 3.10.1 3.10.2 3.10.3 3.10.4 3.10.5 3.10.6 3.10.7 3.10.8 3.10.9 \
@@ -75,7 +79,75 @@ async fn as_the_app<T: Send + 'static>(work: impl std::future::Future<Output = T
     tokio::spawn(crate::timeline::by(you, work)).await.unwrap()
 }
 
-on_every_engine!(live_update_and_roll_back, live_hundred_tags_within_the_budget);
+on_every_engine!(live_update_and_roll_back, live_hundred_tags_within_the_budget, live_update_keeps_volume_and_settings);
+
+/// What the recreate reads of the container now, as an update's preview does.
+async fn as_recreated(b: &Backend, name: &str, image: &str) -> crate::engine::ops::Source {
+    let id = b.containers().await.unwrap().into_iter().find(|c| c.name == name).map(|c| c.id).unwrap_or_else(|| panic!("{name} is gone"));
+    b.recreate_source(&id, image).await.unwrap().1
+}
+
+async fn live_update_keeps_volume_and_settings(b: Backend) {
+    let name = live::name();
+    let network = live::named("net");
+    // The tag the container runs, and the "new" one an update moves it to: the same image under
+    // another name, so the update pulls nothing. Podman names a local tag localhost/….
+    let tag = |t: &str| if b.kind == EngineKind::Podman { format!("localhost/{name}:{t}") } else { format!("{name}:{t}") };
+    let (old, new) = (tag("old"), tag("new"));
+    live::ensure_image(&b, REDIS).await;
+    run(&b, &["tag", REDIS, &old]).await;
+    run(&b, &["tag", REDIS, &new]).await;
+    let image = b.inspect(ObjectType::Image, &old).await.unwrap()["Id"].as_str().unwrap().to_string();
+    b.create_network(&network, false).await.unwrap();
+    let spec = RunSpec {
+        name: Some(name.clone()),
+        image: old.clone(),
+        hostname: Some("keeper".into()),
+        labels: vec![EnvVar { key: "team".into(), value: "cache".into() }, EnvVar { key: "dev.quayside.live".into(), value: "kept".into() }],
+        network: Some(network.clone()),
+        network_aliases: vec!["cache".into()],
+        ..Default::default()
+    };
+    b.run_container(&spec).await.unwrap();
+    // redis's image declares /data, so the engine made an anonymous volume for it.
+    let first = as_recreated(&b, &name, &image).await;
+    let volume = first.mounts.iter().find(|m| m.target == "/data").map(|m| m.source.clone()).unwrap_or_default();
+    assert!(crate::engine::origin::is_anonymous(&volume), "{:?}", first.mounts);
+    live::made(Made::Volume(volume.clone()));
+    run(&b, &["exec", &name, "sh", "-c", "echo before > /data/marker"]).await;
+
+    for (step, to) in [("update", new.clone()), ("roll back", old.clone())] {
+        let before = b.containers().await.unwrap().into_iter().find(|c| c.name == name).unwrap();
+        let read = as_recreated(&b, &name, &image).await;
+        assert!(read.omitted.is_empty(), "{step}: the preview lists nothing left out: {:?}", read.omitted);
+        let (b2, image2, to2, was) = (b.clone(), image.clone(), to.clone(), before.clone());
+        let (recreated, failed, lines) = as_the_app(async move {
+            let mut lines = Vec::new();
+            let mut log = |e: apply::UpdateEvent| {
+                if let apply::UpdateEvent::Line { text } = e {
+                    lines.push(text);
+                }
+            };
+            let mut emit: &mut (dyn FnMut(apply::UpdateEvent) + Send) = &mut log;
+            let done = Box::pin(apply::recreate(&b2, &[was], &image2, &to2, &CancellationToken::new(), &mut emit)).await;
+            (done.names, done.failed, lines)
+        })
+        .await;
+        assert_eq!(recreated, [name.clone()], "{step}: {failed:?} {lines:?}");
+        let after = b.containers().await.unwrap().into_iter().find(|c| c.name == name).unwrap();
+        assert_ne!(after.id, before.id, "{step}: a new container");
+        assert!(after.image.ends_with(&format!("{name}:{}", to.rsplit(':').next().unwrap())), "{step}: on {to}, not {}", after.image);
+        let read = as_recreated(&b, &name, &image).await;
+        let mounted = read.mounts.iter().find(|m| m.target == "/data").map(|m| m.source.clone());
+        assert_eq!(mounted.as_deref(), Some(volume.as_str()), "{step}: the same anonymous volume");
+        assert_eq!(run(&b, &["exec", &name, "cat", "/data/marker"]).await.trim(), "before", "{step}: with the file in it");
+        assert_eq!(run(&b, &["exec", &name, "hostname"]).await.trim(), "keeper", "{step}: its host name");
+        let labels: Vec<(&str, &str)> = read.spec.labels.iter().map(|l| (l.key.as_str(), l.value.as_str())).collect();
+        assert!(labels.contains(&("team", "cache")) && labels.contains(&("dev.quayside.live", "kept")), "{step}: its labels: {labels:?}");
+        assert_eq!(read.spec.network.as_deref(), Some(network.as_str()), "{step}");
+        assert!(read.spec.network_aliases.contains(&"cache".to_string()), "{step}: its alias: {:?}", read.spec.network_aliases);
+    }
+}
 
 async fn live_update_and_roll_back(b: Backend) {
     // The container, and its data, which an update takes a save point of before replacing it.

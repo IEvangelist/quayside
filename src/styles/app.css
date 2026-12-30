@@ -26798,6 +26798,34 @@ button.flight-row-head[data-focus-visible] {
   overflow-wrap: break-word;
 }
 
+.upd-recreate-left {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upd-recreate-left li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.upd-recreate-left svg {
+  flex: none;
+  color: var(--warn);
+}
+
+.upd-recreate-flag {
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
 /* Trust: the lamp and who signed, then the signature's facts in the shared field grid. */
 .trust {
   display: grid;

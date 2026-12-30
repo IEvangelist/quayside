@@ -1,0 +1,9 @@
+[
+  {
+    "id": "image-updates-recreate",
+    "alt": "Containers it recreates, under the update's tiles for postgres:17-alpine: shop-db-1, Through its app, which shop's Apply Changes recreates from the compose file with its anonymous volumes; pg-reports, Keeps everything; pg-scratch, 2 settings left out, listed as the limit of 5 restarts and every port the image exposes, on a random host port, with its flag --publish-all; and agent-db, Not recreated, a sandbox that stays on the current image.",
+    "route": "?scenario=w1-image-updates-trust-recreate#/images/postgres%3A17-alpine?tab=updates&expand=1",
+    "steps": [{ "waitFor": ".upd-recreate" }, { "wait": 1700 }, { "scroll": { "selector": ".upd", "top": 330 } }, { "wait": 200 }],
+    "settle": 600
+  }
+]

@@ -577,43 +577,44 @@ export function useCosign() {
 /** "web, worker and 2 more". */
 export const nameList = (names: string[], max = 3): string => formatList(names, "and", max);
 
-/** One setting a recreated container doesn't get, as a phrase for a list. */
-export function leftOutPhrase(o: LeftOut): string {
+/** One setting a recreated container doesn't get: what it is, and the flag that sets it where one does. */
+export function leftOutSetting(o: LeftOut): { text: string; flag: string | null } {
   switch (o.key) {
     case "restartLimit":
-      return t("imageUpdates.leftOut.restartLimit", { one: "the limit of {{count}} restart", other: "the limit of {{count}} restarts" }, { count: Number(o.value) });
+      return { text: t("imageUpdates.leftOut.restartLimit", { one: "the limit of {{count}} restart", other: "the limit of {{count}} restarts" }, { count: Number(o.value) }), flag: null };
     case "mount":
-      return t("imageUpdates.leftOut.mount", "the {{kind}} mount at {{target}}", { kind: o.detail ?? "", target: o.value });
+      return { text: t("imageUpdates.leftOut.mount", "the {{kind}} mount at {{target}}", { kind: o.detail ?? "", target: o.value }), flag: null };
     case "vmFolders":
-      return t("imageUpdates.leftOut.vmFolders", "folders from WSL Containers' VM");
+      return { text: t("imageUpdates.leftOut.vmFolders", "folders from WSL Containers' VM"), flag: null };
     case "publishAll":
-      return t("imageUpdates.leftOut.publishAll", "every port the image exposes on a random host port (--publish-all)");
+      return { text: t("imageUpdates.leftOut.publishAll", "every port the image exposes, on a random host port"), flag: "--publish-all" };
     case "address":
-      return t("imageUpdates.leftOut.address", "the fixed address {{address}} on {{network}}", { address: o.value, network: o.detail ?? "" });
+      return { text: t("imageUpdates.leftOut.address", "the fixed address {{address}} on {{network}}", { address: o.value, network: o.detail ?? "" }), flag: null };
     case "pidHost":
-      return t("imageUpdates.leftOut.pidHost", "the host's processes (--pid host)");
+      return { text: t("imageUpdates.leftOut.pidHost", "the host's processes"), flag: "--pid host" };
     case "groups":
-      return t("imageUpdates.leftOut.groups", "the extra groups {{groups}} (--group-add)", { groups: o.value });
+      return { text: t("imageUpdates.leftOut.groups", "the extra groups {{groups}}", { groups: o.value }), flag: "--group-add" };
     case "links":
-      return t("imageUpdates.leftOut.links", "links to {{containers}} (--link)", { containers: o.value });
+      return { text: t("imageUpdates.leftOut.links", "links to {{containers}}", { containers: o.value }), flag: "--link" };
     case "userns":
-      return t("imageUpdates.leftOut.userns", "the user namespace mode {{mode}} (--userns)", { mode: o.value });
+      return { text: t("imageUpdates.leftOut.userns", "the user namespace mode {{mode}}", { mode: o.value }), flag: "--userns" };
     case "tuning":
-      return t("imageUpdates.leftOut.tuning", "the resource settings {{flags}}", { flags: o.value });
+      return { text: t("imageUpdates.leftOut.tuning", "resource settings"), flag: o.value };
     default:
       // A key this window doesn't know yet, as the backend named it.
-      return [o.key, o.value].filter(Boolean).join(" ");
+      return { text: o.key, flag: o.value || null };
   }
 }
 
-/** "the limit of 5 restarts and the host's processes (--pid host)". */
-export function leftOutList(list: LeftOut[]): string {
-  return formatList(list.map(leftOutPhrase));
+/** One setting a recreated container doesn't get, as a phrase for a list: "the host's processes (--pid host)". */
+function leftOutPhrase(o: LeftOut): string {
+  const { text, flag } = leftOutSetting(o);
+  return flag ? t("imageUpdates.leftOut.withFlag", "{{setting}} ({{flag}})", { setting: text, flag }) : text;
 }
 
 /** "Leaves out the limit of 5 restarts and the host's processes (--pid host)". */
 export function leftOutText(list: LeftOut[]): string {
-  return t("imageUpdates.leftOut.sentence", "Leaves out {{settings}}", { settings: leftOutList(list) });
+  return t("imageUpdates.leftOut.sentence", "Leaves out {{settings}}", { settings: formatList(list.map(leftOutPhrase)) });
 }
 
 /** What to say once an update or roll back finished. */

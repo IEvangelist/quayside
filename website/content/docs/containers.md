@@ -108,7 +108,7 @@ Apple's containers use their name as their ID, so on that engine **Rename…** i
 | Ports | Each published port keeps its address, such as `127.0.0.1`, and moves to the next free host port. Change any of them, or leave one empty for whatever port is free. A port the original uses is refused |
 | Volumes and folders | A named volume is shared. **Copy** gives the copy a new volume with the original's files, and **Empty** a new empty one, each under a name you can change. Folders from this computer are shared, and memory mounts and anonymous volumes start empty |
 | Comes along | Everything else the copy keeps, such as its environment, user and restart policy |
-| Left out | What the copy doesn't get, and why: Compose's labels, since the copy isn't part of the app, and network aliases, which stay with the original |
+| Left out | What the copy doesn't get, and why: Compose's labels, since the copy isn't part of the app, network aliases, which stay with the original, and settings Quayside doesn't carry to a new container, such as `--publish-all`, a fixed address or `--pid host` ([the list](/docs/image-details#update-and-recreate)) |
 
 ::shot container-duplicate | Duplicating the Aspire dashboard: both ports move to free host ports, and its keys volume is shared
 
