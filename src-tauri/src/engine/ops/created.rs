@@ -573,9 +573,18 @@ pub fn read(c: &Value, image: Option<&Value>, kind: EngineKind, purpose: Purpose
 
     let mode = text(c, "/HostConfig/NetworkMode").unwrap_or("default");
     let defaults = ["bridge", "default", "podman", "slirp4netns", "pasta", "private"];
+    let user = |n: &str| !defaults.contains(&n) && !matches!(n, "host" | "none") && !n.starts_with("container:");
     let attached: Vec<(String, Value)> =
         c.pointer("/NetworkSettings/Networks").and_then(Value::as_object).map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
-    spec.network = (!defaults.contains(&mode)).then(|| mode.to_string());
+    spec.network = if !defaults.contains(&mode) {
+        Some(mode.to_string())
+    } else if attached.iter().any(|(n, _)| defaults.contains(&n.as_str())) {
+        None
+    } else {
+        // Podman's mode is "bridge" on any network of its own, so a container on none of the
+        // defaults was created on one of the user's. Rootless Podman can't join it afterwards.
+        attached.iter().map(|(n, _)| n.clone()).find(|n| user(n))
+    };
     let primary = spec.network.clone().unwrap_or_else(|| attached.iter().map(|(n, _)| n.clone()).find(|n| defaults.contains(&n.as_str())).unwrap_or_default());
     s.networks =
         attached.iter().map(|(n, _)| n.clone()).filter(|n| *n != primary && !defaults.contains(&n.as_str()) && !mode.starts_with("container:")).collect();
@@ -592,7 +601,6 @@ pub fn read(c: &Value, image: Option<&Value>, kind: EngineKind, purpose: Purpose
         }
         if recreate {
             // Aliases need a network of the user's: the one it's created on, or one it joins after.
-            let user = |n: &str| !defaults.contains(&n) && !matches!(n, "host" | "none") && !n.starts_with("container:");
             if *network == primary && spec.network.as_deref().is_some_and(user) {
                 spec.network_aliases.extend(asked);
             } else if s.networks.contains(network) && !asked.is_empty() {
