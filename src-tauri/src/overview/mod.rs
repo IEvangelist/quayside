@@ -515,7 +515,7 @@ enum Reached {
     /// A remote engine that isn't in use, read through its own API over connections kept while
     /// glances go on (`remote::reads`); `backend` runs on the host what the API doesn't read.
     Api {
-        api: Api,
+        api: Box<Api>,
         backend: Backend,
     },
     Stopped(String),
@@ -640,7 +640,7 @@ async fn reach(active: Option<&Backend>, data_dir: &Path, target: &Target) -> En
             }
             let backend = by_ssh(&engine, data_dir)?;
             match remote::reads::glance_upstream(&engine, data_dir)? {
-                Some(upstream) => Ok(Reached::Api { api: Api { engine, upstream }, backend }),
+                Some(upstream) => Ok(Reached::Api { api: Box::new(Api { engine, upstream }), backend }),
                 None => Ok(Reached::Backend { backend, local: false, in_use: false }),
             }
         }
@@ -692,7 +692,7 @@ async fn glance_now(active: Option<&Backend>, data_dir: &Path, target: &Target) 
         Reached::Stopped(why) => return Ok(Glance::not_asked(Reach::Stopped, why, started)),
         Reached::Resting(why) => return Ok(Glance::not_asked(Reach::Resting, why, started)),
         Reached::Backend { backend, local, in_use } => (backend, local, in_use, None),
-        Reached::Api { api, backend } => (backend, false, false, Some(api)),
+        Reached::Api { api, backend } => (backend, false, false, Some(*api)),
     };
     let key = target.key();
     // Stats is the slow call, since it samples CPU over about a second, so while containers run

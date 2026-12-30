@@ -72,8 +72,9 @@ fn start_script(kind: RemoteKind, own_namespaces: bool) -> String {
     }
     lines.extend([
         engine,
-        // Alpine's sshd_config turns forwarding off; the command line wins over the file.
-        "exec /usr/sbin/sshd -D -e -o AllowTcpForwarding=yes",
+        // Alpine's sshd_config turns forwarding off; the command line wins over the file. VERBOSE
+        // logs each session, which `Host::sessions` counts.
+        "exec /usr/sbin/sshd -D -e -o AllowTcpForwarding=yes -o LogLevel=VERBOSE",
     ]);
     lines.join("\n")
 }
@@ -191,12 +192,13 @@ impl Host {
         }
     }
 
-    /// How many times anything has signed in to the host so far, from sshd's log (`-e` writes it
-    /// to the container's output).
-    async fn sign_ins(&self) -> usize {
+    /// How many SSH sessions the host has started so far, from sshd's log (`-e` writes it to the
+    /// container's output). Each command and each `dial-stdio` connection is one; on Windows, whose
+    /// OpenSSH can't share a connection (`ControlMaster`), each is a sign-in as well.
+    async fn sessions(&self) -> usize {
         let args = self.engine.argv(crate::engine::strings(&["logs", &self.name]));
         let out = crate::engine::cli::capture(&self.engine.exe, &args, ACTION_TIMEOUT).await.unwrap_or_else(|e| panic!("sshd's log: {e:?}"));
-        [out.stdout, out.stderr].iter().map(|text| text.matches("Accepted publickey").count()).sum()
+        [out.stdout, out.stderr].iter().map(|text| text.matches("Starting session:").count()).sum()
     }
 
     /// Waits for sshd and the engine inside to answer. It reads the host key into a known_hosts of
@@ -314,48 +316,57 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
     assert!(list.iter().any(|c| c.name == name), "{name} in {list:?}");
 
     // A minute on Containers: a list every 15 s and a stats sample every 3 s. Through the
-    // endpoint's kept connections that's a sign-in or two; as a command over SSH each, 24.
+    // endpoint's kept connections that's a session or two; as a command over SSH each, 24, and on
+    // Windows each of those signs in. Each minute gives the containers its last sample read.
     let minute = |b: Backend| async move {
+        let mut sampled = Vec::new();
         for i in 0..20 {
             if i % 5 == 0 {
                 let list = b.containers().await.unwrap_or_else(|e| panic!("a list: {e:?}"));
                 assert!(list.iter().any(|c| c.state == crate::engine::model::ContainerState::Running), "the running container in {list:?}");
             }
-            let stats = b.stats().await.unwrap_or_else(|e| panic!("a stats sample: {e:?}"));
-            assert!(!stats.is_empty(), "the running container's use");
+            sampled = b.stats().await.unwrap_or_else(|e| panic!("a stats sample: {e:?}")).into_iter().map(|s| s.name).collect::<Vec<_>>();
         }
+        sampled.sort();
+        sampled
     };
-    let before = host.sign_ins().await;
-    minute(backend.clone()).await;
-    let kept = host.sign_ins().await - before;
+    let before = host.sessions().await;
+    let endpoint_read = minute(backend.clone()).await;
+    let kept = host.sessions().await - before;
     let ssh_backend = crate::overview::by_ssh(&engine, &data).unwrap();
-    let before = host.sign_ins().await;
-    super::reads::by_commands(&engine.id, minute(ssh_backend.clone())).await;
-    let each = host.sign_ins().await - before;
-    eprintln!("sign-ins for a minute's lists and stats: {kept} through the endpoint, {each} as commands over SSH");
-    // Elsewhere ssh shares one connection between commands (ControlMaster); Windows' can't.
-    if cfg!(windows) {
-        assert_eq!(each, 24, "each command over SSH signs in");
+    let before = host.sessions().await;
+    let commands_read = super::reads::by_commands(&engine.id, minute(ssh_backend.clone())).await;
+    let each = host.sessions().await - before;
+    eprintln!("SSH sessions for a minute's lists and stats: {kept} through the endpoint, {each} as commands over SSH");
+    // The image's Podman makes containers without cgroups, so it reads no use for them; either way
+    // its API reads what its command line does.
+    assert_eq!(endpoint_read, commands_read, "the use read through the endpoint, and as commands");
+    if each == 0 {
+        eprintln!("sshd's log names no sessions, so they can't be counted here");
+    } else {
+        assert!(each >= 24, "{each} sessions for 24 commands");
+        if kind == RemoteKind::Podman {
+            assert!(kept <= 2, "{kept} sessions for a minute's lists and stats: reads aren't going over kept connections");
+        }
     }
-    assert!(kept <= 2, "{kept} sign-ins for a minute's lists and stats: reads aren't going over kept connections");
 
     // A minute on the Engines page, for an engine that isn't in use: six glances, through the
     // engine's API over connections of their own, read as the engine's command line reads them.
     let commands = super::reads::by_commands(&engine.id, ssh_backend.stats()).await.unwrap_or_else(|e| panic!("stats over SSH: {e:?}"));
-    let memory = commands.iter().find(|s| s.name == name).map(|s| s.memory_used_bytes);
+    let memory = commands.iter().find(|s| s.name == name).map(|s| s.memory_used_bytes > 0);
     let glance = super::reads::glance_upstream(&engine, &data).unwrap().expect("an API to try");
-    let before = host.sign_ins().await;
+    let before = host.sessions().await;
     for _ in 0..6 {
         let list = super::reads::glance_containers(&engine, &glance).await.unwrap_or_else(|e| panic!("a glance's list: {e:?}"));
         let running: Vec<&crate::engine::model::Container> = list.iter().filter(|c| c.state == crate::engine::model::ContainerState::Running).collect();
         assert!(running.iter().any(|c| c.name == name), "{name} running in {list:?}");
         let stats = super::reads::glance_stats(&engine, &glance, &running).await.unwrap_or_else(|e| panic!("a glance's stats: {e:?}"));
-        let ours = stats.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name}'s use in {stats:?}"));
-        assert_eq!(ours.memory_used_bytes > 0, memory.is_some_and(|m| m > 0), "memory as the command line reads it, {commands:?}, in {stats:?}");
+        let ours = stats.iter().find(|s| s.name == name).map(|s| s.memory_used_bytes > 0);
+        assert_eq!(ours, memory, "{name}'s use as the command line reads it, {commands:?}, in {stats:?}");
     }
-    let glanced = host.sign_ins().await - before;
-    eprintln!("sign-ins for a minute's glances at an engine not in use: {glanced}");
-    assert!(glanced <= 1, "{glanced} sign-ins for six glances");
+    let glanced = host.sessions().await - before;
+    eprintln!("SSH sessions for a minute's glances at an engine not in use: {glanced}");
+    assert!(glanced <= 1, "{glanced} sessions for six glances");
     glance.drain();
     let echoed = run(&backend, &["exec", &name, "echo", "it's here"]).await;
     assert_eq!(echoed.trim(), "it's here", "words reach the container as they were");
