@@ -12,6 +12,8 @@ describe("a step's name in the pseudo-locale", () => {
     // A message whose value is another message, such as the engine plate's name.
     const plate = pseudo("{{engine}} WSL Containers").replace("{{engine}}", pseudo("Engine"));
     expect([pseudoName(/^Engine/).test(plate), pseudoName("Engine", true).test(`[${pseudo("Engine")}]`)]).toEqual([true, true]);
+    // A message that starts in a block element reads with a space after its bracket.
+    expect(pseudoName("Crashed on worker", true).test(`[ ${pseudo("Crashed on worker").slice(1)}`)).toBe(true);
   });
 
   it("gives a regex name the same letters and keeps its escapes, classes and anchors", () => {
