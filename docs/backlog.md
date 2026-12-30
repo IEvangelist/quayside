@@ -72,6 +72,9 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Finishing | [Accessibility gaps from the conformance report](specs/a11y-gaps.md) |  | Planned |
 | Finishing | [Startup without what the first paint doesn't use](specs/startup-diet.md) |  | Done |
 | Finishing | [The final docs pass](specs/w5-docs-polish.md) |  | Planned |
+| Finishing | [Dialogs that fit their content and the window](specs/dialogs.md) |  | Planned |
+| Finishing | [Networks and volumes that say where they came from, and live tests that leave nothing behind](specs/leftovers.md) |  | Planned |
+| Finishing | [Filters for the Templates page](specs/templates-filters.md) |  | Planned |
 | After 0.12.1 | [The website in the Preview languages](specs/website-i18n.md) |  | Planned |
 
 These need the maintainer rather than code: a SignPath (or Azure Trusted Signing) account and certificate (#14); an Apple Developer ID and notarization credentials (#54); `WINGET_TOKEN` and the first winget-pkgs review; a Chocolatey API key, a Homebrew tap and a Scoop bucket; the Flathub submission; publishing the extension SDK to npm; a live-suite run on an Apple silicon Mac (#52); and asking Microsoft to list Quayside among WSL containers community tools and Aspire to mention it in its Compose deployment docs.
