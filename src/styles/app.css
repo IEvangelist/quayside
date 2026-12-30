@@ -6105,7 +6105,7 @@ button.files-crumb[data-focus-visible] {
   transform: none;
 }
 
-/* More about the object that folds with its tiles: an app's Runs on row, a build's efficiency. */
+/* More facts about the object that fold with its tiles, such as a build's efficiency. */
 .facts-fold {
   display: flex;
   flex-direction: column;

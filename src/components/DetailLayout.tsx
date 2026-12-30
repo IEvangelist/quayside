@@ -48,10 +48,10 @@ export function balancedSlots(slots: number, fit: number) {
 
 /**
  * `fold`: a detail page's facts, which fold into one line in a window under 760px tall (see
- * FactsFold), with `before` and `after`, more about the object that folds and opens with them.
+ * FactsFold), with `after`, more facts about the object that fold and open with them.
  * Facts elsewhere, such as inside a tab, always show as tiles.
  */
-export function Facts({ label, children, fold = false, before, after }: { label: string; children: ReactNode; fold?: boolean; before?: ReactNode; after?: ReactNode }) {
+export function Facts({ label, children, fold = false, after }: { label: string; children: ReactNode; fold?: boolean; after?: ReactNode }) {
   const ref = useRef<HTMLDListElement>(null);
   const id = useId();
   const [fit, setFit] = useState(0);
@@ -80,12 +80,11 @@ export function Facts({ label, children, fold = false, before, after }: { label:
     </dl>
   );
   return fold ? (
-    <FactsFold label={label} tiles={ref} tilesId={id} before={before} after={after}>
+    <FactsFold label={label} tiles={ref} tilesId={id} after={after}>
       {tiles}
     </FactsFold>
   ) : (
     <>
-      {before}
       {tiles}
       {after}
     </>
@@ -142,7 +141,7 @@ const sameFacts = (a: FactText[], b: FactText[]) => a.length === b.length && a.e
  * line only below 760px of window height (`.facts-fold` in app.css); taller, the tiles show as
  * always. The line reads the tiles, so it says what they say without each page writing it twice.
  */
-function FactsFold({ label, tiles, tilesId, before, after, children }: { label: string; tiles: RefObject<HTMLDListElement | null>; tilesId: string; before?: ReactNode; after?: ReactNode; children: ReactNode }) {
+function FactsFold({ label, tiles, tilesId, after, children }: { label: string; tiles: RefObject<HTMLDListElement | null>; tilesId: string; after?: ReactNode; children: ReactNode }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [facts, setFacts] = useState<FactText[]>([]);
@@ -183,7 +182,6 @@ function FactsFold({ label, tiles, tilesId, before, after, children }: { label: 
           onPress={toggle}
         />
       </div>
-      {before != null && <div className="facts-more">{before}</div>}
       {children}
       {after != null && <div className="facts-more">{after}</div>}
     </div>

@@ -1199,6 +1199,7 @@ export function AppDetailPage() {
             </>
           }
         />
+        <PortabilityChips name={name} file={app.missing ? null : app.file} />
         {explain.panel}
         {harden.panel}
         <AppSavePointDialog
@@ -1208,7 +1209,7 @@ export function AppDetailPage() {
           isOpen={saving}
           onClose={() => setSaving(false)}
         />
-        <Facts fold label={t("apps.detail.about", "About {{name}}", { name })} before={<PortabilityChips name={name} file={app.missing ? null : app.file} />}>
+        <Facts fold label={t("apps.detail.about", "About {{name}}", { name })}>
           {app.file && (
             <Fact icon={FileText} label={t("apps.detail.composeFile", "Compose file")} wide action={<CopyButton value={app.file} label={t("apps.detail.copyComposeFilePath", "Copy compose file path")} />}>
               <span className="mono truncate fact-line" title={app.file} translate="no">
