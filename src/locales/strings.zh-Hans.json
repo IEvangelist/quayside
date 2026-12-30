@@ -7349,9 +7349,6 @@
 		"listAgain": "重新列出",
 		"listed": "已于 {{when}} 使用 Syft {{version}} 列出",
 		"loading": "正在加载包",
-		"noResults": {
-			"what": "包"
-		},
 		"notListed": {
 			"list": "列出包",
 			"title": "尚未列出包",
@@ -11490,10 +11487,6 @@
 	},
 	"noResults": {
 		"clear": "清除筛选器",
-		"fact": {
-			"filters": "没有与这些筛选器匹配的{{what}}。",
-			"query": "没有与“{{query}}”匹配的{{what}}。"
-		},
 		"quip": {
 			"emptyCrane": "起重机空手而归。",
 			"everyQuayside": "我们找遍了每个码头。空空如也。",
@@ -13023,11 +13016,6 @@
 			"hint": "搜索 Docker Hub、Quay 和 Microsoft；键入 {{prefix}} 可浏览 GitHub 包。其他注册表请按完整名称拉取。",
 			"label": "镜像",
 			"placeholder": "搜索，或键入完整名称，例如 ghcr.io/org/app:1.2"
-		},
-		"noResults": {
-			"images": "镜像",
-			"packages": "包",
-			"tags": "标记"
 		},
 		"pull": "拉取",
 		"pullTarget": "拉取 {{target}}",
@@ -16326,17 +16314,7 @@
 			"startingDebug": "正在启动调试 Shell…"
 		},
 		"stopped": {
-			"body": {
-				"container": "Shell 在容器内部运行，因此容器必须先运行。",
-				"machine": "Shell 在机器内部运行，因此机器必须先运行。",
-				"other": "Shell 在 {{noun}} 内部运行，因此它必须先运行。"
-			},
-			"start": "启动",
-			"title": {
-				"container": "启动容器以打开 Shell",
-				"machine": "启动机器以打开 Shell",
-				"other": "启动 {{noun}} 以打开 Shell"
-			}
+			"start": "启动"
 		},
 		"title": "{{name}} 中的 Shell"
 	},
@@ -16904,8 +16882,7 @@
 		},
 		"noResults": {
 			"changes": "仅显示更改。",
-			"problems": "仅显示问题。",
-			"what": "条目"
+			"problems": "仅显示问题。"
 		},
 		"off": {
 			"body": "打开后，Quayside 会从那时起记录 {{name}} 发生的事件：崩溃和重启、应用更改及其重新创建的内容、镜像更改、监视触发的重新构建以及代理执行的操作，并记录每项操作的执行者。",

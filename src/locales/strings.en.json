@@ -12063,10 +12063,6 @@
 	},
 	"noResults": {
 		"clear": "Clear Filter",
-		"fact": {
-			"filters": "No {{what}} match these filters.",
-			"query": "No {{what}} match “{{query}}”."
-		},
 		"quip": {
 			"emptyCrane": "The crane came up empty.",
 			"everyQuayside": "We checked every quayside. Empty.",

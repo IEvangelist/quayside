@@ -7351,9 +7351,6 @@
 		"listAgain": "Lister à nouveau",
 		"listed": "Listés {{when}} avec Syft {{version}}",
 		"loading": "Chargement des paquets",
-		"noResults": {
-			"what": "paquets"
-		},
 		"notListed": {
 			"list": "Lister les paquets",
 			"title": "Paquets pas encore listés",
@@ -11492,10 +11489,6 @@
 	},
 	"noResults": {
 		"clear": "Effacer le filtre",
-		"fact": {
-			"filters": "Aucun élément parmi les {{what}} ne correspond à ces filtres.",
-			"query": "Aucun élément parmi les {{what}} ne correspond à « {{query}} »."
-		},
 		"quip": {
 			"emptyCrane": "La grue est remontée à vide.",
 			"everyQuayside": "Nous avons vérifié chaque quai. Vide.",
@@ -13025,11 +13018,6 @@
 			"hint": "Recherche dans Docker Hub, Quay et Microsoft ; tapez {{prefix}} pour parcourir les packages GitHub. Pour les autres registres, tirez par nom complet.",
 			"label": "Image",
 			"placeholder": "Recherchez, ou tapez un nom complet comme ghcr.io/org/app:1.2"
-		},
-		"noResults": {
-			"images": "images",
-			"packages": "packages",
-			"tags": "étiquettes"
 		},
 		"pull": "Tirer",
 		"pullTarget": "Tirer {{target}}",
@@ -16329,17 +16317,7 @@
 			"startingDebug": "Démarrage d'un shell de débogage…"
 		},
 		"stopped": {
-			"body": {
-				"container": "Un shell s'exécute dans le conteneur lui-même, qui doit donc d'abord être démarré.",
-				"machine": "Un shell s'exécute dans la machine elle-même, qui doit donc d'abord être démarrée.",
-				"other": "Un shell s'exécute dans l'élément lui-même ({{noun}}), qui doit donc d'abord être démarré."
-			},
-			"start": "Démarrer",
-			"title": {
-				"container": "Démarrez le conteneur pour ouvrir un shell",
-				"machine": "Démarrez la machine pour ouvrir un shell",
-				"other": "Démarrez l'élément ({{noun}}) pour ouvrir un shell"
-			}
+			"start": "Démarrer"
 		},
 		"title": "Shell dans {{name}}"
 	},
@@ -16907,8 +16885,7 @@
 		},
 		"noResults": {
 			"changes": "Affichage des modifications uniquement.",
-			"problems": "Affichage des problèmes uniquement.",
-			"what": "entrées"
+			"problems": "Affichage des problèmes uniquement."
 		},
 		"off": {
 			"body": "Une fois activée, Quayside enregistre ce qui arrive à {{name}} à partir de ce moment : plantages et redémarrages, Appliquer les modifications et ce qui a été recréé, changements d'image, reconstructions de la surveillance et actions des agents, chacun avec son auteur.",

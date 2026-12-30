@@ -7349,9 +7349,6 @@
 		"listAgain": "Volver a enumerar",
 		"listed": "Enumerados {{when}} con Syft {{version}}",
 		"loading": "Cargando paquetes",
-		"noResults": {
-			"what": "paquetes"
-		},
 		"notListed": {
 			"list": "Enumerar paquetes",
 			"title": "Paquetes aún sin enumerar",
@@ -11490,10 +11487,6 @@
 	},
 	"noResults": {
 		"clear": "Borrar filtro",
-		"fact": {
-			"filters": "No hay {{what}} que coincidan con estos filtros.",
-			"query": "No hay {{what}} que coincidan con “{{query}}”."
-		},
 		"quip": {
 			"emptyCrane": "La grúa subió vacía.",
 			"everyQuayside": "Revisamos todos los muelles. Nada.",
@@ -13023,11 +13016,6 @@
 			"hint": "Busca en Docker Hub, Quay y Microsoft; escribe {{prefix}} para explorar paquetes de GitHub. Para otros registros, extrae por el nombre completo.",
 			"label": "Imagen",
 			"placeholder": "Busca o escribe un nombre completo, como ghcr.io/org/app:1.2"
-		},
-		"noResults": {
-			"images": "imágenes",
-			"packages": "paquetes",
-			"tags": "etiquetas"
 		},
 		"pull": "Extraer",
 		"pullTarget": "Extraer {{target}}",
@@ -16327,17 +16315,7 @@
 			"startingDebug": "Iniciando un shell de depuración…"
 		},
 		"stopped": {
-			"body": {
-				"container": "Un shell se ejecuta dentro del propio contenedor, así que primero tiene que estar en ejecución.",
-				"machine": "Un shell se ejecuta dentro de la propia máquina, así que primero tiene que estar en ejecución.",
-				"other": "Un shell se ejecuta dentro del propio {{noun}}, así que primero tiene que estar en ejecución."
-			},
-			"start": "Iniciar",
-			"title": {
-				"container": "Inicia el contenedor para abrir un shell",
-				"machine": "Inicia la máquina para abrir un shell",
-				"other": "Inicia el {{noun}} para abrir un shell"
-			}
+			"start": "Iniciar"
 		},
 		"title": "Shell en {{name}}"
 	},
@@ -16905,8 +16883,7 @@
 		},
 		"noResults": {
 			"changes": "Solo se muestran cambios.",
-			"problems": "Solo se muestran problemas.",
-			"what": "entradas"
+			"problems": "Solo se muestran problemas."
 		},
 		"off": {
 			"body": "Si la activas, Quayside graba lo que le pasa a {{name}} a partir de ese momento: bloqueos y reinicios, Aplicar cambios y lo que volvió a crear, cambios de imagen, recompilaciones de la observación y lo que hacen los agentes, cada uno con quién lo hizo.",
