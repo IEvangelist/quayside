@@ -246,7 +246,143 @@
 			"viewWatch": "ウォッチを表示"
 		}
 	},
+	"addRemoteEngine": {
+		"about": "SSH 経由で接続する、別のコンピューター上の Docker Engine または Podman です。Quayside は SSH エージェントまたはキー ファイルでサインインし、パスワードを求めることはありません。",
+		"actions": {
+			"add": "追加",
+			"addAndUse": "追加して使用",
+			"cancel": "キャンセル",
+			"save": "保存"
+		},
+		"auth": {
+			"agent": "SSH エージェント",
+			"agentHint": "SSH エージェントが保持するキーと、SSH 構成でこのホストに指定された IdentityFile を使います。ターミナルから ssh でサインインするときと同じ方法です。",
+			"key": "キー ファイル",
+			"label": "サインイン方法"
+		},
+		"copyCommand": "コマンドをコピー",
+		"done": {
+			"added": "{{name}} を追加しました",
+			"saved": "{{name}} を保存しました",
+			"switchFailed": "{{name}} を追加しましたが、切り替えられませんでした",
+			"using": "{{name}} を使用中"
+		},
+		"error": {
+			"notAdded": "エンジンは追加されませんでした",
+			"notSaved": "変更は保存されませんでした"
+		},
+		"host": {
+			"hint": "SSH 構成のホスト、ホスト名、またはアドレスです。ssh://user@host:port を貼り付けると、ユーザーとポートも入力されます。",
+			"label": "ホスト",
+			"placeholder": "build-box または 10.0.0.12…",
+			"showAll": "SSH 構成のホストを表示"
+		},
+		"hostKey": {
+			"compare": "ホスト自体が示すフィンガープリントと照合してください。{{host}} で次を実行します:",
+			"title": "{{host}} が提示したホスト キーは、このコンピューターではまだ信頼されていません",
+			"trust": "信頼して再テスト",
+			"trustHint": "一致する場合にのみ信頼してください。Quayside は独自の known_hosts ファイルに記録し、~/.ssh は変更しません。"
+		},
+		"key": {
+			"browse": "ファイルを選択…",
+			"choose": "キーを選択…",
+			"encrypted": "このキーにはパスフレーズがありますが、Quayside はパスフレーズを求めません。ssh-add で SSH エージェントに追加すると、Quayside はエージェント経由でサインインします。",
+			"label": "キー ファイル",
+			"none": "~/.ssh に秘密キーがありません。キー ファイルを選択してください。",
+			"only": "Quayside は ssh にこのキーだけを渡します。",
+			"passphrase": "パスフレーズあり",
+			"pickerTitle": "秘密キーを選択",
+			"reading": "~/.ssh を読み取っています…"
+		},
+		"kind": {
+			"dockerAbout": "Quayside は、このコンピューターの docker CLI を使って SSH 経由で操作し、ターミナルからも使えるように Docker コンテキストを作成します。",
+			"label": "エンジン",
+			"noDockerCli": "このコンピューターには docker CLI がありませんが、Quayside が他のコンピューターの Docker エンジンを使うには必要です。設定 > Docker API でダウンロードするか、Podman を選択してください。",
+			"podmanAbout": "Quayside は SSH 経由でホスト上の Podman のコマンドを実行します。このコンピューターに Podman がある場合は、ターミナル用の Podman 接続も追加します。"
+		},
+		"name": {
+			"hint": "スイッチャーとステータス バーには、この名前でエンジンが表示されます。",
+			"label": "名前"
+		},
+		"noClient": {
+			"install": "パッケージ マネージャーで OpenSSH クライアントをインストールしてから、このダイアログをもう一度開いてください。",
+			"title": "このコンピューターには SSH クライアントがありません",
+			"windows": "設定 > システム > オプション機能で OpenSSH クライアントをオンにしてから、このダイアログをもう一度開いてください。"
+		},
+		"port": {
+			"label": "ポート"
+		},
+		"test": {
+			"again": "再テスト",
+			"copied": "テスト レポートをコピーしました",
+			"copyReport": "レポートをコピー",
+			"hint": "Quayside はサインインし、エンジンとそのバージョンを検出して API に接続し、往復時間を計測して、各ステップを表示します。エンジンを追加するまで何も保存されません。",
+			"running": "接続をテストしています",
+			"stale": "このテストの後に接続が変更されました。もう一度テストしてください。",
+			"start": "接続をテスト",
+			"status": {
+				"step": "{{step}}: {{summary}}",
+				"verdict": "{{verdict}}。{{summary}}"
+			},
+			"steps": "{{target}} をテスト中",
+			"stop": "テストを停止",
+			"stopped": "テストは停止されました。",
+			"title": "接続テスト"
+		},
+		"title": {
+			"add": "リモート エンジンの追加",
+			"edit": "{{name}} を編集"
+		},
+		"user": {
+			"label": "ユーザー",
+			"placeholder": "省略可能"
+		},
+		"userPort": {
+			"hint": "空のままにすると、ssh と同じ値を使います。SSH 構成の値、なければこのコンピューターのユーザー名とポート 22 です。"
+		},
+		"verdict": {
+			"fail": "接続できません",
+			"pass": "準備完了",
+			"skipped": "停止",
+			"warn": "動作します (警告あり)"
+		}
+	},
 	"ai": {
+		"agents": {
+			"activity": "最近のアクティビティ",
+			"callLog": "呼び出しログを開く",
+			"connect": {
+				"hint": "エージェントは mcp で Quayside を起動し、このウィンドウと通信します。そのため、サーバーをオンにして Quayside を開いたままにしてください。",
+				"title": "エージェントの接続"
+			},
+			"emptyOff": "MCP サーバーをオンにしてから、エージェントを接続してください。エージェントが読み取ったものと変更したものがここに表示されます。",
+			"emptyOn": "エージェントのアクティビティはまだありません。エージェントが Quayside を通じて読み取ったものと変更したものが、応答した内容や編集されたファイルとともにここに表示され、元に戻すこともできます。",
+			"permissions": {
+				"hint": "エンジン、クラスター、サンドボックスごとに、エージェントが何かを変更しようとしたときの動作を選択します。",
+				"title": "アクセス許可"
+			},
+			"server": {
+				"hint": "GitHub Copilot や Claude などのエージェントが、Quayside を通じてコンテナー、アプリ、検出結果を読み取れるようにします。Quayside で許可すると、それらを操作することもできます。ネットワーク上で待ち受けるものはありません。",
+				"label": "MCP サーバー"
+			},
+			"title": "エージェント"
+		},
+		"ask": {
+			"elsewhere": {
+				"body": "スパークル アイコン付きの控えめなボタンが、起点となる情報の横に表示されます。問題が起きたときは [診断] と [説明]、改善には [Dockerfile を最適化]、[このアプリを強化]、[空き領域を増やす]、[遅い原因は?] を使います。画面上のボタンはコマンド パレットにも表示されます。どれも同じパネルを開き、アシスタントが Quayside のツールで調査します。何かを変更する前には確認を求め、追加の質問にも答えます。",
+				"title": "アシスタントが表示されるその他の場所"
+			},
+			"label": "Quayside に質問",
+			"lead": "何かが遅い理由、容量を使っているもの、あるコンテナーから別のコンテナーに接続できない理由など、このエンジンについて何でも質問できます。会話はページの横に開き、画面を移動しても残ります。{{keys}} でどこからでも開けます。",
+			"placeholder": "質問を入力…",
+			"suggested": "質問の候補",
+			"title": "Quayside に質問"
+		},
+		"assist": {
+			"diagnose": "診断",
+			"explain": "説明",
+			"fixWithAi": "AI で修正"
+		},
 		"gateway": {
 			"loading": "MCP サーバーを読み込み中",
 			"locked": "組織によって MCP ゲートウェイがオフにされています。",
@@ -254,10 +390,115 @@
 			"title": "MCP サーバー",
 			"turnOn": "Labs でオンにする"
 		},
+		"history": {
+			"askAgain": "もう一度質問",
+			"background": "Quayside が問題に気付いたときに、読み取り専用のツールで自動的に質問したものです。そのため、何も変更されていません。",
+			"copied": "回答をコピーしました",
+			"copy": "コピー",
+			"disclaimer": "Quayside の情報をもとに {{model}} が作成しました。対応する前に内容を確認してください。",
+			"forget": "削除",
+			"forgetLabel": "{{subject}} についてのこの回答を削除",
+			"goTo": "{{subject}} に移動",
+			"inBackground": "バックグラウンド",
+			"truncated": "回答全体はこれより長かったため、Quayside は最初の部分のみを保存しています。",
+			"used": "使用量: {{usage}}"
+		},
+		"meta": {
+			"runtime": "Copilot ランタイムのダウンロード",
+			"settings": "設定の完了",
+			"signIn": "GitHub へのサインイン"
+		},
+		"off": {
+			"body": "AI をオンにすると、コンテナーが停止した理由、ビルドが失敗した理由、リクエストが届かない理由をワンクリックで調べられます。[Dockerfile を最適化]、[このアプリを強化]、[空き領域を増やす]、[遅い原因は?] で改善でき、[Quayside に質問] ではどこからでも何でも質問できます。アシスタントは Quayside が既に見つけた情報を起点に、Quayside のツールでログ、ファイル、チェック結果を読み取り、変更を提案します。承認するまで何も変更されず、シークレットはこの PC から送信される前に非表示になります。",
+			"title": "問題を突き止めて改善し、事前に確認してくれるアシスタント",
+			"waiting": "現在、{{waiting}}を調査できます。"
+		},
+		"page": {
+			"loading": "AI 設定を読み込み中",
+			"provider": "プロバイダー",
+			"title": "AI"
+		},
+		"readiness": {
+			"loading": "確認しています…",
+			"off": "オフ",
+			"ready": "準備完了",
+			"setup": "あと少しで準備完了"
+		},
+		"recent": {
+			"clear": {
+				"action": "クリア",
+				"body": {
+					"one": "Quayside は、ここに表示されている {{count}} 件の回答を削除します。それ以外は何も変わりません。",
+					"other": "Quayside は、ここに表示されている {{count}} 件の回答を削除します。それ以外は何も変わりません。"
+				},
+				"confirm": "クリア",
+				"title": "最近のセッションをクリアしますか?"
+			},
+			"empty": "質問すると、追加の質問への回答も含めてここに表示され、後で読み返せます。Quayside は最新の 20 件を保存します。送信された情報やツールの結果は保存しません。",
+			"title": "最近のセッション"
+		},
 		"stateLine": {
 			"almostReady": "あと少しで準備完了",
 			"off": "オフ",
 			"ready": "準備完了: {{provider}}"
+		}
+	},
+	"aiPage": {
+		"agent": {
+			"answered": "回答済み",
+			"cancelled": "キャンセル済み",
+			"denied": "拒否",
+			"failed": "失敗",
+			"notAnswered": "未回答",
+			"toolOn": "{{server}} の {{tool}}",
+			"unknown": "エージェント"
+		},
+		"fact": {
+			"buildFailed": "ビルドが失敗しました。",
+			"exitCode": "終了コード {{code}}",
+			"inApp": "{{app}} 内",
+			"moreProblems": {
+				"one": "{{title}}、ほか {{count}} 件の問題",
+				"other": "{{title}}、ほか {{count}} 件の問題"
+			},
+			"noMessage": "メッセージなしで失敗しました。",
+			"servicesRunning": {
+				"one": "{{count}} 個中 {{up}} 個のサービスが実行中",
+				"other": "{{count}} 個中 {{up}} 個のサービスが実行中"
+			},
+			"stepFailed": "{{instruction}} ステップが失敗しました",
+			"stepFailedWith": "{{instruction}} ステップが失敗しました: {{error}}",
+			"unhealthy": "正常性チェックに失敗 · {{status}}",
+			"vulnerability": {
+				"fixed": "{{image}} の {{package}} {{installed}} · {{fixed}} で修正済み",
+				"other": "{{image}} の {{package}} {{installed}} · 修正はまだありません"
+			}
+		},
+		"lamp": {
+			"failed": "失敗",
+			"problems": {
+				"one": "{{count}} 件の問題",
+				"other": "{{count}} 件の問題"
+			}
+		},
+		"summary": {
+			"and": "{{rest}}と{{last}}",
+			"apps": {
+				"one": "問題のある {{count}} 個のアプリ",
+				"other": "問題のある {{count}} 個のアプリ"
+			},
+			"containers": {
+				"one": "問題のある {{count}} 個のコンテナー",
+				"other": "問題のある {{count}} 個のコンテナー"
+			},
+			"failures": {
+				"one": "失敗した {{count}} 件のジョブまたはビルド",
+				"other": "失敗した {{count}} 件のジョブとビルド"
+			},
+			"vulnerabilities": {
+				"one": "深刻な {{count}} 件の脆弱性",
+				"other": "深刻な {{count}} 件の脆弱性"
+			}
 		}
 	},
 	"aiSettings": {
@@ -494,6 +735,28 @@
 			"unknownRegistry": "Quayside は {{reference}} がどのレジストリのものか判別できません。組織では使用できるレジストリが制限されています ({{key}})。",
 			"wslContainers": "Windows は、WSL Containers による {{registry}} のイメージの使用を許可していません ({{key}})。"
 		}
+	},
+	"app": {
+		"connection": {
+			"chooseAnother": "別のエンジンを選択",
+			"outOfDate": "一覧が古い可能性があります。Quayside は再試行を続けています。",
+			"restart": "エンジンを再起動",
+			"restarting": {
+				"other": "{{name}} を再起動しています…",
+				"unnamed": "エンジンを再起動しています…"
+			},
+			"restartingHint": "再起動ポリシーがあるコンテナーは自動的に再開されます。",
+			"stillDown": {
+				"other": "{{name}} がまだ応答しません",
+				"unnamed": "エンジンがまだ応答しません"
+			},
+			"tryAgain": "再試行",
+			"unreachable": {
+				"other": "{{name}} に接続できません",
+				"unnamed": "エンジンに接続できません"
+			}
+		},
+		"skipToContent": "コンテンツにスキップ"
 	},
 	"appChecks": {
 		"again": "再チェック",
@@ -766,6 +1029,17 @@
 			"workloads": {
 				"one": "{{count}} 個のワークロード",
 				"other": "{{count}} 個のワークロード"
+			}
+		},
+		"list": {
+			"failed": {
+				"named": "{{engine}} からアプリを一覧表示できませんでした",
+				"other": "エンジンからアプリを一覧表示できませんでした"
+			},
+			"loading": "アプリを読み込み中",
+			"noResults": {
+				"filters": "これらのフィルターに一致するアプリはありません。",
+				"query": "「{{query}}」に一致するアプリはありません。"
 			}
 		},
 		"noAppsYet": "アプリはまだありません",
@@ -1964,7 +2238,11 @@
 			},
 			"loadingLog": "ログを読み込み中",
 			"logFillsBuildPrints": "ビルドの出力に合わせてログが表示されます。",
-			"noOutputYet": "まだ出力はありません"
+			"noOutputYet": "まだ出力はありません",
+			"noResults": {
+				"filters": "これらのフィルターに一致する行はありません。",
+				"query": "「{{query}}」に一致する行はありません。"
+			}
 		},
 		"cache": {
 			"everyStage": "{{cache}} (すべてのステージ)",
@@ -2030,6 +2308,17 @@
 		"filterBuilds": "ビルドをフィルター",
 		"filterImageFolderStatus": "イメージ、フォルダー、状態でフィルター…",
 		"isntDockerfile": "それは Dockerfile ではありません",
+		"list": {
+			"failed": {
+				"named": "{{engine}} からビルドを一覧表示できませんでした",
+				"other": "エンジンからビルドを一覧表示できませんでした"
+			},
+			"loading": "ビルドを読み込み中",
+			"noResults": {
+				"filters": "これらのフィルターに一致するビルドはありません。",
+				"query": "「{{query}}」に一致するビルドはありません。"
+			}
+		},
 		"moreActions": "{{name}} のその他の操作",
 		"noBuildsYet": "ビルドはまだありません",
 		"openBake": "Bake で開く",
@@ -2071,7 +2360,21 @@
 	},
 	"calls": {
 		"kind": {
-			"extension": "拡張機能"
+			"command": "エンジン",
+			"dockerApi": "Docker クライアント",
+			"extension": "拡張機能",
+			"http": "ネットワーク",
+			"ipc": "アプリ",
+			"mcp": "エージェント",
+			"stream": "ストリーム"
+		},
+		"outcome": {
+			"cancelled": "キャンセル済み",
+			"exit": "終了コード {{code}}",
+			"failed": "失敗",
+			"ok": "OK",
+			"rejected": "拒否",
+			"timedOut": "タイムアウト"
 		}
 	},
 	"cli": {
@@ -2368,6 +2671,10 @@
 			"filterPath": "パスでフィルター",
 			"filterPathPlaceholder": "パスでフィルター…",
 			"listLabel": "{{a}} と {{b}} で異なるファイル (フォルダー別)",
+			"noResults": {
+				"filters": "これらのフィルターに一致する差分はありません。",
+				"query": "「{{query}}」に一致する差分はありません。"
+			},
 			"removed": "{{count}} 件削除 ({{size}})",
 			"same": "{{count}} 件が同じ",
 			"show": "表示"
@@ -2428,6 +2735,10 @@
 				"other": "{{name}} には、{{count}} 個のパッケージが一覧表示されています。"
 			},
 			"loadingPackages": "パッケージを読み込み中",
+			"noResults": {
+				"filters": "これらのフィルターに一致するパッケージはありません。",
+				"query": "「{{query}}」に一致するパッケージはありません。"
+			},
 			"notInstalled": "未インストール",
 			"package": "パッケージ",
 			"packages": "パッケージ",
@@ -2593,6 +2904,10 @@
 		"engines": "エンジン",
 		"filterWorkflows": "ワークフローをフィルター",
 		"filterWorkflowsPlaceholder": "ワークフローをフィルター…",
+		"noResults": {
+			"filters": "これらのフィルターに一致するワークフローはありません。",
+			"query": "「{{query}}」に一致するワークフローはありません。"
+		},
 		"notVerifiedEverywhere": "一部のエンジンで未検証",
 		"openDocs": "ドキュメントで開く",
 		"show": "表示",
@@ -2886,6 +3201,95 @@
 			"portability": "移植性"
 		}
 	},
+	"containerDetail": {
+		"about": "{{name}} について",
+		"backContainers": "コンテナーに戻る",
+		"command": "コマンド",
+		"compose": "Compose",
+		"containerActions": "コンテナーの操作",
+		"containerId": "コンテナー ID",
+		"containerNoLongerExists": "このコンテナーはもう存在しません",
+		"containerViews": "コンテナーのビュー",
+		"containerWritableLayerDeleted": "コンテナーとその書き込み可能レイヤーが削除されます。名前付きボリュームとイメージは保持されます。",
+		"containers": "コンテナー",
+		"copyContainerId": "コンテナー ID をコピー",
+		"created": "作成: {{when}}",
+		"edit": "編集…",
+		"editGpus": "GPU を編集",
+		"editLimits": "制限を編集",
+		"editPorts": "ポートを編集",
+		"editRestartPolicy": "再起動ポリシーを編集",
+		"endpoints": "エンドポイント",
+		"files": "ファイル",
+		"gpus": "GPU",
+		"image": "イメージ",
+		"imageDefault": "イメージの既定値",
+		"inspect": "検査",
+		"inspectPanel": {
+			"couldntLoadDetails": "詳細を読み込めませんでした",
+			"detailsJson": "{{name}} の詳細 (JSON)",
+			"loadingDetails": "詳細を読み込み中",
+			"showDetails": "詳細の表示形式",
+			"summary": "概要",
+			"tryAgain": "再試行"
+		},
+		"lifecycle": "ライフサイクル",
+		"limits": "制限",
+		"limitsCpus": {
+			"one": "{{cpus}} CPU",
+			"other": "{{cpus}} CPU"
+		},
+		"loadingContainer": "コンテナーを読み込み中",
+		"loadingTimeline": "タイムラインを読み込み中",
+		"logs": "ログ",
+		"mayHaveBeenRemoved": "別のウィンドウまたはターミナルから削除された可能性があります。",
+		"more": "その他",
+		"moreActions": "{{name}} のその他の操作",
+		"network": "ネットワーク",
+		"noLimits": "制限なし",
+		"pod": "ポッド",
+		"remove": "{{name}} を削除",
+		"removeContainer": "コンテナーを削除",
+		"removeContainerTooltip": "コンテナーを削除",
+		"removeTitle": "{{name}} を削除しますか?",
+		"restart": "再起動",
+		"restartPolicy": "再起動ポリシー",
+		"runningQuaysideStopsDeletes": "実行中です。Quayside はコンテナーを停止してから、コンテナーとその書き込み可能レイヤーを削除します。名前付きボリュームとイメージは保持されます。",
+		"sharesNetwork": "ネットワークを共有",
+		"start": "開始",
+		"stats": "統計",
+		"statsPanel": {
+			"cpu": "CPU",
+			"cpuPeak": "ピーク {{peak}}",
+			"liveUsageUnavailable": "リアルタイムの使用状況は利用できません",
+			"loadingUsage": "使用状況を読み込み中",
+			"memory": "メモリ",
+			"memoryPeak": "ピーク {{peak}}",
+			"memoryPeakOfLimit": "使用可能な {{limit}} 中、ピーク {{peak}}",
+			"networkIn": "ネットワーク受信",
+			"networkOut": "ネットワーク送信",
+			"networkTotal": "合計 {{size}}",
+			"notRunning": "実行されていません",
+			"processes": {
+				"one": "{{count}} 個のプロセスが実行中です。",
+				"other": "{{count}} 個のプロセスが実行中です。"
+			},
+			"sampled": "Quayside が表示されている間、{{seconds}} 秒ごとに取得します。",
+			"startContainerSeeLive": "リアルタイムの CPU、メモリ、ネットワークの使用状況を表示するには、コンテナーを開始してください。",
+			"whySlow": "遅い原因は?"
+		},
+		"stop": "停止",
+		"stopRemove": "停止して削除",
+		"storage": "ストレージ",
+		"terminal": "ターミナル",
+		"timeline": "タイムライン",
+		"toggle": {
+			"start": "{{name}} を開始",
+			"stop": "{{name}} を停止"
+		},
+		"update": "更新",
+		"updateAvailableReview": "{{reference}} の更新があります。確認してください"
+	},
 	"containerOps": {
 		"duplicate": {
 			"change": {
@@ -2906,9 +3310,171 @@
 			"showInFolder": "フォルダーに表示",
 			"task": "{{name}} をエクスポート"
 		},
+		"menu": {
+			"commit": "イメージにコミット…",
+			"duplicate": "複製…",
+			"export": "ファイル システムをエクスポート…",
+			"rename": "名前の変更…"
+		},
 		"opsMenu": {
 			"notOn": "{{engine}} にはありません",
 			"notOnThisEngine": "このエンジンにはありません"
+		},
+		"palette": {
+			"label": {
+				"commit": "{{name}} をイメージにコミット…",
+				"duplicate": "{{name}} を複製…",
+				"other": "{{name}} のファイル システムをエクスポート…",
+				"rename": "{{name}} の名前を変更…"
+			}
+		}
+	},
+	"containerOpsDialogs": {
+		"commit": {
+			"author": {
+				"label": "作成者",
+				"placeholder": "名前 <you@example.com>…"
+			},
+			"done": "{{name}} を {{reference}} にコミットしました",
+			"job": "{{name}} を {{reference}} にコミット",
+			"lede": "{{name}} 内のファイルを、実行、タグ付け、プッシュが可能な新しいイメージとして保存します。ボリュームとマウントされたフォルダーは含まれません。",
+			"message": {
+				"label": "メッセージ",
+				"placeholder": "変更内容…"
+			},
+			"pause": {
+				"hint": "途中でファイルが変更されないようにします",
+				"label": "保存中は {{name}} を一時停止"
+			},
+			"reference": "イメージ名",
+			"submit": "コミット",
+			"taken": "この名前のイメージは既にあります。名前は新しいイメージに移り、古いイメージは ID だけで残ります。",
+			"title": "{{name}} をイメージにコミット",
+			"view": "イメージを表示"
+		},
+		"duplicate": {
+			"cancel": "キャンセル",
+			"done": "{{name}} を {{copy}} として複製しました",
+			"job": "{{name}} を複製",
+			"name": "名前",
+			"readFailed": "{{name}} の設定を読み取れませんでした",
+			"reading": "{{name}} の設定を読み取り中",
+			"start": {
+				"label": "作成後に開始する",
+				"running": "{{name}} は実行中です",
+				"stopped": "{{name}} は停止しています"
+			},
+			"submit": "複製",
+			"theCopy": "複製",
+			"title": "{{name}} を複製",
+			"view": "コンテナーを表示"
+		},
+		"kept": {
+			"title": "引き継がれるもの"
+		},
+		"leftOut": {
+			"title": "除外"
+		},
+		"mount": {
+			"anonymous": "専用の新しい空のボリューム",
+			"copyName": "新しいボリューム ({{source}} のコピー)",
+			"emptyName": "新しい空のボリューム",
+			"how": "{{copy}} での {{source}} の扱い",
+			"mode": {
+				"copy": "コピー",
+				"empty": "空",
+				"share": "共有"
+			},
+			"new": "新規",
+			"shareWarning": "両方のコンテナーが書き込みます。データベースの場合は、[コピー] または [空] を選択してください。",
+			"shared": "共有",
+			"sharedReadOnly": "共有 (読み取り専用)",
+			"tmpfs": "メモリ内 (空で開始)"
+		},
+		"mounts": {
+			"legend": "ボリュームとフォルダー"
+		},
+		"ports": {
+			"any": "任意…",
+			"hint": "それぞれアドレスは維持したまま、空いているホスト ポートに移ります。空のままにすると、任意の空きポートが使われます。",
+			"host": "{{port}} のホスト ポート",
+			"legend": "ポート",
+			"picked": "エンジンが選択",
+			"was": "{{name}} は {{port}} を使用"
+		},
+		"rename": {
+			"app": {
+				"body": "{{app}} は名前でコンテナーを見つけるため、{{app}} をもう一度開始すると、別の {{name}} が作成されます。",
+				"title": "{{app}} の一部"
+			},
+			"done": "{{name}} の名前を {{next}} に変更しました",
+			"failed": "{{name}} の名前を変更できませんでした",
+			"keeps": "ID、設定、ファイルはそのまま維持されます。",
+			"keepsRunning": "同じ ID、設定、ファイルのまま実行を続けます。",
+			"name": "新しい名前",
+			"submit": "名前の変更",
+			"title": "{{name}} の名前を変更"
+		}
+	},
+	"containerOpsForm": {
+		"containerName": {
+			"empty": "名前を入力してください。",
+			"format": "先頭は英字か数字にし、その後は英字、数字、_、.、- を使用してください。",
+			"same": "現在の名前と同じです。",
+			"taken": "{{name}} という名前のコンテナーは既に存在します。",
+			"tooLong": "128 文字以内にしてください。"
+		},
+		"keptFacts": {
+			"cpus": {
+				"one": "{{cpus}} CPU",
+				"other": "{{cpus}} CPU"
+			},
+			"interactive": "対話型",
+			"labels": {
+				"one": "{{count}} 個のラベル",
+				"other": "{{count}} 個のラベル"
+			},
+			"on": "オン",
+			"variables": {
+				"one": "{{count}} 個の変数",
+				"other": "{{count}} 個の変数"
+			}
+		},
+		"keptLabel": {
+			"capabilities": "ケーパビリティ",
+			"command": "コマンド",
+			"dns": "DNS",
+			"entrypoint": "エントリポイント",
+			"env": "環境",
+			"gpus": "GPU",
+			"health": "正常性チェック",
+			"hostname": "ホスト名",
+			"hosts": "ホスト",
+			"image": "イメージ",
+			"init": "init プロセス",
+			"labels": "ラベル",
+			"limits": "制限",
+			"networks": "ネットワーク",
+			"privileged": "特権モード",
+			"readOnly": "読み取り専用ファイル",
+			"restart": "再起動ポリシー",
+			"runtime": "ランタイム",
+			"terminal": "ターミナル",
+			"user": "ユーザー",
+			"workdir": "作業フォルダー"
+		},
+		"portProblem": {
+			"inUse": "{{container}} が {{port}} を使用しています。別のポートを選択してください。",
+			"range": "1 から 65535 までのポートを使用するか、空のままにして任意の空きポートを使用してください。",
+			"twice": "{{otherPort}} も {{port}} を使用しています。ポートごとに別の番号を指定してください。"
+		},
+		"volumeName": {
+			"empty": "新しいボリュームの名前を入力してください。",
+			"format": "先頭は英字か数字にし、その後は英字、数字、_、.、- を使用してください。",
+			"taken": "{{name}} という名前のボリュームは既に存在します。"
+		},
+		"volumeProblem": {
+			"duplicate": "ここにある別のボリュームに同じ名前が付いています。それぞれ別の名前を付けてください。"
 		}
 	},
 	"containerSummary": {
@@ -3278,6 +3844,10 @@
 		"liveUsageUnavailableRight": "現在、リアルタイムの使用状況は利用できません。",
 		"loadingContainers": "コンテナーを読み込み中",
 		"noContainersYet": "コンテナーはまだありません",
+		"noResults": {
+			"filters": "これらのフィルターに一致するコンテナーはありません。",
+			"query": "「{{query}}」に一致するコンテナーはありません。"
+		},
 		"pending": {
 			"kill": "強制終了しています…",
 			"pause": "一時停止しています…",
@@ -4138,6 +4708,10 @@
 			"live": "ライブ",
 			"narrowFilters": "フィルターを絞り込むか、ログ フォルダーを開いてすべてを確認してください。",
 			"network": "ネットワーク",
+			"noResults": {
+				"filters": "これらのフィルターに一致する呼び出しはありません。",
+				"query": "「{{query}}」に一致する呼び出しはありません。"
+			},
 			"operation": "操作",
 			"result": "結果",
 			"show": "表示",
@@ -5490,6 +6064,10 @@
 			},
 			"inApp": "{{image}} · {{app}} 内",
 			"label": "すべてのエンジンで検索",
+			"noResults": {
+				"filters": "これらのフィルターに一致するコンテナーやイメージはありません。",
+				"query": "「{{query}}」に一致するコンテナーやイメージはありません。"
+			},
 			"notSearched": "未検索",
 			"placeholder": "コンテナーとイメージを検索…",
 			"pullHere": "ここにプル",
@@ -5563,6 +6141,10 @@
 			"filterTypeRepositoryLike": "フィルターするか、team/app のようなリポジトリを入力…",
 			"loading": "読み込んでいます…",
 			"noRepositoriesYet": "リポジトリはまだありません",
+			"noResults": {
+				"filters": "これらのフィルターに一致する {{registry}} のリポジトリはありません。",
+				"query": "「{{query}}」に一致する {{registry}} のリポジトリはありません。"
+			},
 			"open": "開く",
 			"pushImageTypeRepository": "{{server}} にイメージをプッシュするか、上にリポジトリを入力して開いてください。",
 			"registryOnlyListsRepositories": "このレジストリは、サインインしたアカウントにのみリポジトリを一覧表示します。パブリック リポジトリは名前を指定して開くことができます。",
@@ -5853,6 +6435,10 @@
 			},
 			"windowsBuild": "このイメージの対象となる Windows のビルド"
 		},
+		"noResults": {
+			"filters": "これらのフィルターに一致する {{registry}} のリポジトリはありません。",
+			"query": "「{{query}}」に一致する {{registry}} のリポジトリはありません。"
+		},
 		"notGithubOwner": "{{name}} は GitHub のユーザー名または組織名ではありません。次のいずれかをお試しください:",
 		"popular": {
 			"alpine": "非常に小さな Linux ベース イメージ",
@@ -5953,6 +6539,10 @@
 			"filterTagsPlaceholder": "タグをフィルター…",
 			"loadingTags": "タグを読み込み中",
 			"moreActions": "{{name}} のその他の操作",
+			"noResults": {
+				"filters": "これらのフィルターに一致するタグはありません。",
+				"query": "「{{query}}」に一致するタグはありません。"
+			},
 			"noTagsShow": "表示するタグはありません",
 			"pull": "プル",
 			"registryDidntListAny": "このレジストリから、このリポジトリのタグは返されませんでした。",
@@ -6559,6 +7149,170 @@
 		"loading": "このコンピューターで探しています…",
 		"option": "{{server}} の {{model}}",
 		"placeholder": "モデルを選択"
+	},
+	"gateway": {
+		"add": {
+			"browse": {
+				"clear": "検索をクリア",
+				"error": "MCP レジストリに接続できませんでした",
+				"foundList": "見つかったサーバー",
+				"intro": "MCP レジストリのサーバーです。サーバーを選ぶと、追加したときに何が行われるかを確認できます。追加するまで何も保存・実行されず、サーバーはエージェントがそのツールを初めて呼び出したときにのみ開始されます。",
+				"matching": "{{query}} に一致するサーバー",
+				"more": "その他の結果",
+				"noResults": {
+					"filters": "これらのフィルターに一致するサーバーは MCP レジストリにありません。",
+					"hint": "短い単語か、サーバーが連携するサービスの名前で試してください。",
+					"query": "「{{query}}」に一致するサーバーは MCP レジストリにありません。"
+				},
+				"recommended": "推奨",
+				"recommendedList": "推奨サーバー",
+				"search": "MCP レジストリを検索",
+				"searchPlaceholder": "github や postgres などのサーバーを検索…",
+				"searching": "MCP レジストリを検索しています",
+				"title": "MCP サーバーの追加"
+			},
+			"cancel": "キャンセル",
+			"catalog": {
+				"added": "{{name}} として追加済み",
+				"cantRun": "ここでは実行できません"
+			},
+			"retry": "再試行",
+			"review": {
+				"added": "{{name}} を追加しました",
+				"addedDescription": "{{command}} で接続したエージェントは、これを {{name}} として読み込めます。最初の呼び出しで開始されます。",
+				"back": "戻る",
+				"blocked": "このエンジンでは実行できません",
+				"changes": "追加すると行われること",
+				"error": "サーバーのエントリを読み取れませんでした",
+				"failed": "追加できませんでした",
+				"hosts": "アクセスできるホスト",
+				"hostsHint": "エントリに基づく、パッケージの入手元と連携するサービスです。サンドボックスはそれ以外にはアクセスできません。",
+				"hostsPlaceholder": "なし: ネットワークなし",
+				"ignored": "Quayside がエントリから除外するもの",
+				"loading": "{{title}} のエントリを読み取り中",
+				"missing": "先に {{settings}} を入力してください。",
+				"publisher": "発行元: {{publisher}}、バージョン {{version}}。",
+				"repository": "リポジトリを開く",
+				"sharedKernel": "エンジンのカーネルを共有します。ネットワークとフォルダーは上記のとおり制限されますが、カーネルに欠陥があれば、その制限を越えて影響が及びます。",
+				"submit": "サーバーを追加",
+				"title": "{{title}} の追加",
+				"toolset": "ツールセット名",
+				"toolsetHint": "エージェントはこの名前で読み込み、ツールを {{call}} として呼び出します。",
+				"unsupported": "Quayside では {{title}} を実行できません",
+				"verified": "MCP レジストリにより、発行元がこの名前の所有者であることが確認されています。",
+				"way": "実行方法",
+				"wayRemote": "リモート",
+				"waySandbox": {
+					"npm": "サンドボックス内の npm",
+					"oci": "サンドボックス内のイメージ",
+					"other": "サンドボックス内のその他",
+					"pypi": "サンドボックス内の PyPI"
+				}
+			},
+			"setting": {
+				"choose": "選択…",
+				"chooseFolder": "{{setting}} のフォルダーを選択",
+				"folderHint": "サンドボックスと共有され、読み取りと書き込みが可能です。",
+				"optional": "(省略可能)",
+				"secretHint": "資格情報ストアに保存され、このサーバーにのみ渡されます。"
+			}
+		},
+		"kind": {
+			"image": "イメージ",
+			"otherType": "その他",
+			"remote": "リモート"
+		},
+		"lamp": {
+			"failed": "開始失敗",
+			"needsSecret": "シークレットが必要",
+			"notConnected": "未接続",
+			"off": "オフ",
+			"running": "実行中",
+			"signIn": "サインインが必要",
+			"starting": "開始中",
+			"stopped": "停止中"
+		},
+		"level": {
+			"allow": "許可",
+			"ask": "事前確認",
+			"off": "オフ"
+		},
+		"line": {
+			"calls": {
+				"one": "{{count}} 件の呼び出し",
+				"other": "{{count}} 件の呼び出し"
+			},
+			"catalogSize": "ツール一覧 {{size}}",
+			"idle": {
+				"one": "呼び出しがなければ {{count}} 分後に停止",
+				"other": "呼び出しがなければ {{count}} 分後に停止"
+			},
+			"noTools": "ツールなし",
+			"toolsAll": {
+				"one": "{{count}} 個のツール (すべて提供)",
+				"other": "{{count}} 個のツール (すべて提供)"
+			},
+			"toolsSome": {
+				"one": "{{count}} 個中 {{offered}} 個のツールを提供",
+				"other": "{{count}} 個中 {{offered}} 個のツールを提供"
+			},
+			"toolsUnknown": "ツールは初回の開始後に判明"
+		},
+		"name": {
+			"empty": "エージェントが各ツールの前に目にする名前を付けてください。",
+			"invalid": "英小文字、数字、ハイフンで 32 文字以内にし、先頭は英字にしてください。",
+			"taken": "{{name}} という名前のサーバーは既にあります。"
+		},
+		"review": {
+			"asks": "どのツールも最初は [事前確認] に設定されるため、許可するまで何も実行されません。",
+			"kernel": {
+				"anyEngine": "Quayside は、使用しているエンジン上にサンドボックスを作成します。",
+				"own": "Quayside は {{engine}} 上に、{{runtime}} による専用カーネルを持つサンドボックスを作成します。",
+				"shared": "Quayside は {{engine}} 上に、エンジン自体のカーネルを使うサンドボックスを作成します: {{reason}}",
+				"vm": "Quayside は {{engine}} 上の専用 VM 内にサンドボックスを作成します。"
+			},
+			"leaves": "ツールはこのコンピューターではなく接続先で実行されるため、エージェントがツールに送信した内容はこのコンピューターの外に出ます。",
+			"network": {
+				"hosts": "{{hosts}} にのみアクセスできます。",
+				"none": "ネットワークにはアクセスできません。"
+			},
+			"remote": {
+				"named": "エージェントが {{name}} のツールを初めて呼び出したときに、Quayside は {{url}} に接続し、ここで設定したヘッダーかサインイン情報のみを送信します。",
+				"unnamed": "エージェントがそのツールを初めて呼び出したときに、Quayside は {{url}} に接続し、ここで設定したヘッダーかサインイン情報のみを送信します。"
+			},
+			"secrets": "シークレットは資格情報ストアに保存され、このサーバーにのみ渡されます。",
+			"starts": "エージェントがツールを初めて呼び出したときに {{source}} から開始され、呼び出しがなければ 10 分後に停止します。"
+		},
+		"servers": {
+			"add": "サーバーを追加…",
+			"empty": "サーバーはまだありません。GitHub や Playwright などのサーバーを MCP レジストリから追加してください。Quayside は何かを実行する前にアクセス先を表示し、エージェントがツールを初めて呼び出したときにのみサーバーを開始します。",
+			"error": "MCP サーバーを読み取れませんでした",
+			"hint": "MCP レジストリのサーバーで、それぞれ専用のサンドボックス内で実行されるか、リモートで接続されます。{{command}} で接続したエージェントは各サーバーをツールセットとして読み込みます。ツールごとに、オフ、事前確認、実行のいずれかになります。",
+			"loading": "MCP サーバーを読み込み中",
+			"retry": "再試行",
+			"row": {
+				"addSecret": "シークレットを追加",
+				"offer": "{{name}} をエージェントに提供",
+				"remote": "リモート",
+				"sandbox": "サンドボックス",
+				"signIn": "サインイン",
+				"signInFailed": "{{name}} にサインインできませんでした",
+				"start": "{{name}} を今すぐ開始",
+				"startFailed": "{{name}} を開始できませんでした",
+				"startToRead": "今すぐ開始してツールを読み取る",
+				"startTooltip": "今すぐ開始",
+				"stop": "{{name}} を停止",
+				"stopFailed": "{{name}} を停止できませんでした",
+				"stopTooltip": "停止",
+				"toolset": "エージェントはツールを {{call}} として呼び出します",
+				"turnOffFailed": "{{name}} をオフにできませんでした",
+				"turnOnFailed": "{{name}} をオンにできませんでした"
+			},
+			"title": "MCP サーバー"
+		},
+		"source": {
+			"image": "イメージ {{image}}"
+		}
 	},
 	"gpuCheck": {
 		"job": {
@@ -7349,6 +8103,10 @@
 		"listAgain": "再度一覧表示",
 		"listed": "一覧表示: {{when}}、Syft {{version}}",
 		"loading": "パッケージを読み込み中",
+		"noResults": {
+			"filters": "これらのフィルターに一致するパッケージはありません。",
+			"query": "「{{query}}」に一致するパッケージはありません。"
+		},
 		"notListed": {
 			"list": "パッケージを一覧表示",
 			"title": "パッケージはまだ一覧表示されていません",
@@ -7435,6 +8193,10 @@
 			"scan": "{{image}} をスキャン",
 			"scanned": "{{image}} をスキャンしました",
 			"viewReport": "レポートを表示"
+		},
+		"noResults": {
+			"filters": "これらのフィルターに一致する脆弱性はありません。",
+			"query": "「{{query}}」に一致する脆弱性はありません。"
 		},
 		"report": {
 			"fixable": {
@@ -7901,6 +8663,15 @@
 				"body": "Docker Hub などのレジストリからイメージをプルするか、{{command}} でビルドしてください。",
 				"title": "イメージはまだありません"
 			},
+			"failed": {
+				"named": "{{engine}} からイメージを一覧表示できませんでした",
+				"other": "エンジンからイメージを一覧表示できませんでした"
+			},
+			"loading": "イメージを読み込み中",
+			"noResults": {
+				"filters": "これらのフィルターに一致するイメージはありません。",
+				"query": "「{{query}}」に一致するイメージはありません。"
+			},
 			"selectAll": "すべてのイメージを選択"
 		},
 		"menu": {
@@ -8185,6 +8956,19 @@
 		}
 	},
 	"isolation": {
+		"appleVm": "Apple のコンテナー VM",
+		"kernel": {
+			"apple": "専用 VM のカーネル (Apple のコンテナーにはそれぞれ VM があります)",
+			"own": "専用 ({{runtime}} 経由)",
+			"shared": {
+				"other": "エンジンと共有",
+				"wslc": "WSL VM と共有"
+			},
+			"sharedRuntime": {
+				"other": "エンジンと共有 ({{runtime}})",
+				"wslc": "WSL VM と共有 ({{runtime}})"
+			}
+		},
 		"plain": "共有カーネル"
 	},
 	"kube": {
@@ -10102,6 +10886,10 @@
 					"wsl": "WSL ディストリビューション"
 				},
 				"new": "新しいマシン…",
+				"noResults": {
+					"filters": "これらのフィルターに一致するマシンはありません。",
+					"query": "「{{query}}」に一致するマシンはありません。"
+				},
 				"row": {
 					"lastSnapshot": "最終: {{when}}",
 					"noSnapshots": "なし",
@@ -10185,21 +10973,383 @@
 		}
 	},
 	"mcp": {
+		"agents": {
+			"claude": {
+				"where": "{{file}} に追加して (設定 › 開発者 › 構成を編集)、Claude を再起動します。"
+			},
+			"cli": {
+				"where": "{{file}} に追加するか (Windows では {{folder}} 内)、CLI で {{command}} を使用します。"
+			},
+			"vscode": {
+				"where": "ワークスペースの {{file}} に追加するか、{{command}} を実行してすべてのワークスペースに追加します。"
+			}
+		},
 		"confirm": {
+			"allow": "許可",
+			"allowSession": "このセッションでは許可",
+			"deny": "拒否",
 			"host": {
 				"label": "このコンピューターにアクセス"
 			},
 			"note": {
+				"destructive": "エージェントが何かを削除または上書きしようとするたびに、Quayside が確認を求めます。",
 				"engine": "エンジン: {{engine}}。",
+				"expiry": "応答のない要求は 2 分後に拒否されます。",
 				"reaching": "エージェントがコンテナーを越えてこのコンピューターにアクセスしようとするたびに、Quayside が確認を求めます。",
-				"server": "サーバーのページで {{tool}} を許可またはオフに設定すると、確認されなくなります。"
+				"server": "サーバーのページで {{tool}} を許可またはオフに設定すると、確認されなくなります。",
+				"session": "[このセッションでは許可] を選ぶと、{{client}} は切断するまで確認なしでこの操作を再び実行できます。"
 			},
 			"server": {
 				"arguments": "送信される引数",
 				"remote": "リモート",
 				"sandbox": "サンドボックス",
 				"who": "{{server}} の {{tool}} (発行元: {{publisher}})"
+			},
+			"waiting": {
+				"one": "この後にあと {{count}} 件待機しています。",
+				"other": "この後にあと {{count}} 件待機しています。"
+			},
+			"who": "{{client}} が Quayside の MCP サーバーを通じて要求しています。"
+		},
+		"notice": {
+			"body": "許可または拒否するには、Quayside を開いてください。",
+			"title": "{{agent}} からの要求: {{action}}"
+		},
+		"policy": {
+			"allowChanges": "変更を許可",
+			"ask": "事前確認",
+			"readOnly": "読み取り専用"
+		},
+		"policyTarget": {
+			"kube": "Kubernetes: {{context}}",
+			"sandbox": "サンドボックス: {{name}}"
+		},
+		"state": {
+			"error": "MCP サーバーがエラーで停止しました",
+			"off": "MCP サーバーはオフ",
+			"on": {
+				"=0": "MCP サーバーはオン、接続中のエージェントなし",
+				"one": "MCP サーバーはオン、{{count}} 個のエージェントが接続中",
+				"other": "MCP サーバーはオン、{{count}} 個のエージェントが接続中"
 			}
+		}
+	},
+	"mcpServer": {
+		"actions": {
+			"signIn": "サインイン",
+			"signInFailed": "{{name}} にサインインできませんでした",
+			"signOutFailed": "{{name}} からサインアウトできませんでした",
+			"start": "開始",
+			"startFailed": "{{name}} を開始できませんでした",
+			"stop": "停止",
+			"stopFailed": "{{name}} を停止できませんでした",
+			"turnOffFailed": "{{name}} をオフにできませんでした",
+			"turnOnFailed": "{{name}} をオンにできませんでした"
+		},
+		"crumbs": {
+			"ai": "AI"
+		},
+		"facts": {
+			"callCount": {
+				"one": "{{count}} 件の呼び出し",
+				"other": "{{count}} 件の呼び出し"
+			},
+			"calls": "呼び出し",
+			"idle": "アイドル",
+			"idleLastStart": "{{idle}}{{#subtle}}。前回の開始には {{seconds}} s かかりました{{/subtle}}",
+			"kernel": "カーネル",
+			"kernelShared": "{{engine}} と共有",
+			"label": "{{name}} について",
+			"noCalls": "まだありません",
+			"runs": "実行方法",
+			"size": "ツール一覧のサイズ",
+			"sizeUnknown": "初回の開始後に判明",
+			"tools": "ツール"
+		},
+		"failed": {
+			"retry": "再試行",
+			"title": "{{name}} を開始できませんでした"
+		},
+		"header": {
+			"actions": "{{name}} の操作",
+			"more": "{{name}} のその他の操作",
+			"remote": "リモート",
+			"sandbox": "サンドボックス",
+			"toolset": "エージェントはツールを {{name}}.<tool> として呼び出します",
+			"version": "バージョン {{version}}"
+		},
+		"loading": "MCP サーバーを読み込み中",
+		"menu": {
+			"remove": "サーバーを削除…",
+			"repository": "リポジトリを開く",
+			"signOut": "サインアウト",
+			"turnOff": "オフにする",
+			"turnOn": "オンにする"
+		},
+		"missing": {
+			"back": "エージェントに戻る",
+			"body": "別のウィンドウで削除された可能性があります。",
+			"title": "この MCP サーバーはゲートウェイにありません"
+		},
+		"needsSecret": {
+			"body": "エージェントにはツールが表示されますが、設定されるまでは、呼び出すと何が不足しているかが返されます。",
+			"open": "設定を開く",
+			"title": "開始するにはシークレットが必要です"
+		},
+		"off": {
+			"body": "オンにすると、Quayside は MCP レジストリの MCP サーバーをサンドボックスで実行し、そのツールをエージェントに提供します。ツールごとに、オフ、事前確認、許可のいずれかを設定できます。",
+			"lockedBody": "組織のポリシーで管理されているため、ここではオンにできません。",
+			"lockedTitle": "組織によって MCP ゲートウェイがオフにされています",
+			"title": "MCP ゲートウェイはオフです",
+			"turnOn": "Labs でオンにする"
+		},
+		"record": {
+			"empty": {
+				"body": "エージェントによる {{name}} のツールの呼び出しが、呼び出し元と許可の方法とともにすべてここに表示されます。",
+				"title": "まだ何も記録されていません"
+			},
+			"failed": "失敗",
+			"label": "{{name}} で起きたこと (新しい順)",
+			"notRun": "未実行",
+			"ran": "実行済み",
+			"readFailed": "記録を読み取れませんでした",
+			"reading": "記録を読み取り中"
+		},
+		"remove": {
+			"body": "エージェントはこのサーバーのツールを使えなくなります。Quayside はサンドボックスとフライト記録を削除し、設定とシークレットも消去します。共有したフォルダーはそのまま残ります。",
+			"bodyRemote": "エージェントはこのサーバーのツールを使えなくなり、Quayside は設定、シークレット、サインイン情報を消去します。",
+			"confirm": "サーバーを削除",
+			"done": "{{name}} を削除しました",
+			"failed": "{{name}} を削除できませんでした",
+			"title": "{{name}} を削除しますか?"
+		},
+		"serverOff": {
+			"body": "ツールはすべてのエージェントの一覧から外れ、サーバーが開始されることもありません。メニューか AI ページでオンにしてください。",
+			"title": "オフ: エージェントには表示されません"
+		},
+		"settings": {
+			"discard": "破棄",
+			"field": {
+				"needed": "必須",
+				"saved": "保存済み"
+			},
+			"hosts": {
+				"hint": "ホストはコンマまたはスペースで区切ります。{{example}} はその配下のすべての名前を許可します。サンドボックスはそれ以外にはアクセスできません。",
+				"label": "アクセスできるホスト",
+				"placeholder": "なし: ネットワークなし"
+			},
+			"idle": {
+				"label": "呼び出しがない場合に停止するまでの時間 (分)",
+				"range": "{{min}} から {{max}} 分の範囲です。"
+			},
+			"ignored": "Quayside がエントリから除外するもの",
+			"none": "{{name}} には固有の設定はありません。",
+			"restartHint": "実行時の設定を変更するとサーバーは停止し、次の呼び出し時に新しい設定で開始されます。",
+			"save": "保存",
+			"saveFailed": "{{name}} の設定を保存できませんでした",
+			"saved": "{{name}} の設定を保存しました",
+			"savedRestart": "次の呼び出し時に、この設定で開始されます。",
+			"secret": {
+				"given": "資格情報ストアから、このサーバーにのみ渡されます。",
+				"kept": "資格情報ストアに保存されています",
+				"replace": "新しい値を入力して置き換え"
+			},
+			"toolset": {
+				"emptyName": "名前",
+				"hint": "エージェントはこの名前で読み込み、ツールを {{name}}.tool として呼び出します。名前を変更すると、このセッションで許可した内容は失われます。",
+				"label": "ツールセット名"
+			}
+		},
+		"tabs": {
+			"label": "MCP サーバーのビュー",
+			"record": "フライト レコーダー",
+			"settings": "設定",
+			"tools": "ツール",
+			"toolsCount": "ツール ({{count}})"
+		},
+		"tool": {
+			"average": "平均 {{ms}} ms",
+			"calls": {
+				"one": "{{count}} 件の呼び出し",
+				"other": "{{count}} 件の呼び出し"
+			},
+			"destructive": {
+				"label": "破壊的 (サーバーの申告)",
+				"title": "サーバーによると、このツールは削除や上書きを行う可能性があります。[事前確認] の場合、Quayside は毎回確認します。"
+			},
+			"failed": {
+				"one": "{{count}} 件失敗",
+				"other": "{{count}} 件失敗"
+			},
+			"lastCall": "最終: {{when}}",
+			"notCalled": "まだ呼び出されていません",
+			"readOnly": {
+				"label": "読み取り専用 (サーバーの申告)",
+				"title": "サーバーによると、このツールは読み取りのみを行います。Quayside はこれを当てにせず、[事前確認] では引き続き確認します。"
+			},
+			"schema": "引数 {{size}}"
+		},
+		"tools": {
+			"catalogSize": "エージェントが読み込むと {{size}} を受け取ります",
+			"changeAllFailed": "{{name}} のツールを変更できませんでした",
+			"changeFailed": "{{tool}} を変更できませんでした",
+			"filter": {
+				"label": "ツールをフィルター",
+				"placeholder": "ツールをフィルター…"
+			},
+			"label": "{{name}} のツール",
+			"levelCount": "{{level}}: {{count}}",
+			"levelsHint": "[オフ] ではツールをエージェントから隠し、呼び出しを拒否します。[事前確認] では毎回、またはセッションごとに 1 回、Quayside で確認を求めます。[許可] では確認せずに実行します。サーバーが自身のツールについて何を申告しても、この動作は変わりません。",
+			"listed": "前回の開始時 ({{when}}) に一覧を取得しました。",
+			"noResults": {
+				"filters": "これらのフィルターに一致するツールはありません。",
+				"query": "「{{query}}」に一致するツールはありません。"
+			},
+			"setEvery": {
+				"label": "すべてのツールを設定",
+				"to": {
+					"allow": "すべてのツールを許可に設定",
+					"ask": "すべてのツールを事前確認に設定",
+					"off": "すべてのツールをオフに設定",
+					"other": "すべてのツールを{{level}}に設定"
+				},
+				"trigger": "すべてのツールを設定…"
+			},
+			"skipped": {
+				"one": "Quayside が除外する {{count}} 個のツール",
+				"other": "Quayside が除外する {{count}} 個のツール"
+			},
+			"unknown": {
+				"body": "{{name}} のツールセットを読み込んだエージェントによっても開始されます。どのツールも最初は [事前確認] に設定されます。ここに一覧表示されたら、エージェントに使わせたくないツールはオフにし、確認なしで実行してよいツールは許可してください。",
+				"start": "今すぐ開始",
+				"title": "Quayside は初回の開始時にツールを読み取ります"
+			}
+		},
+		"where": {
+			"openSandbox": "サンドボックスを開く",
+			"plain": {
+				"body": "ネットワークとフォルダーは上記のとおり制限されますが、カーネルに欠陥があれば、その制限を越えて影響が及びます。",
+				"title": "エンジンのカーネルを共有しています"
+			},
+			"remote": "別の場所 ({{address}}) で実行されます。Quayside は、許可した各呼び出しの引数と、設定したヘッダーまたはサインイン情報のみを送信します。",
+			"title": "実行場所"
+		}
+	},
+	"mcpSettings": {
+		"add": {
+			"addInsiders": "VS Code Insiders に追加",
+			"addTo": "{{agent}} に追加",
+			"addVscode": "VS Code に追加",
+			"added": "Quayside を {{agent}} に追加しました",
+			"addedTo": "{{agent}} に追加済み",
+			"after": {
+				"claude": "接続するには、Claude Desktop を再起動してください。",
+				"cli": "接続するには、Copilot CLI の新しいセッションを開始してください。"
+			},
+			"failed": "Quayside を {{agent}} に追加できませんでした",
+			"hint": {
+				"added": {
+					"other": "Quayside は構成ファイルに追加済みです。",
+					"path": "Quayside は {{file}} に追加済みです。"
+				},
+				"adds": {
+					"other": "構成ファイルに Quayside を追加します。ファイル内の他の内容はそのまま残ります。",
+					"path": "{{file}} に Quayside を追加します。ファイル内の他の内容はそのまま残ります。"
+				},
+				"notInstalled": {
+					"other": "{{agent}} はインストールされていないようです。追加すると構成ファイルが作成されます。",
+					"path": "{{agent}} はインストールされていないようです。追加すると {{file}} が作成されます。"
+				},
+				"unreadable": {
+					"other": "構成ファイルが有効な JSON ではないため、Quayside は変更しません。ファイルを修正するか、下の構成をコピーしてください。",
+					"path": "{{file}} が有効な JSON ではないため、Quayside は変更しません。ファイルを修正するか、下の構成をコピーしてください。"
+				}
+			},
+			"openFailed": "VS Code を開けませんでした",
+			"openInsidersFailed": "VS Code Insiders を開けませんでした",
+			"outdated": "{{agent}} は別の場所にある Quayside を実行しています。更新すると、この Quayside を指すようになります。",
+			"outdatedGateway": "{{agent}} は別の場所にある Quayside を実行しているか、MCP ゲートウェイなしで実行しています。更新すると、{{command}} でこの Quayside を指すようになります。",
+			"update": "{{agent}} を更新",
+			"updateVscode": "VS Code で更新",
+			"updated": "{{agent}} の Quayside を更新しました",
+			"vscodeAdded": "VS Code のユーザー構成に追加済みです。",
+			"vscodeHint": "VS Code でサーバーが開き、内容を確認してインストールできます。"
+		},
+		"effects": {
+			"change": {
+				"hint": "開始、停止、プル、ビルド",
+				"title": "変更"
+			},
+			"destroy": {
+				"hint": "削除、ファイルの編集、コマンドの実行",
+				"title": "危険な変更"
+			},
+			"read": {
+				"hint": "一覧、ログ、検査",
+				"title": "読み取り"
+			}
+		},
+		"policies": {
+			"agentsOn": "{{target}} でのエージェント",
+			"failed": "{{target}} のポリシーを変更できませんでした",
+			"label": "エージェント ポリシー"
+		},
+		"setup": {
+			"agent": "エージェント",
+			"copy": "{{agent}} の構成をコピー",
+			"copyYourself": "構成を自分でコピー",
+			"snippet": "{{agent}} の構成"
+		},
+		"skill": {
+			"add": "スキルを追加",
+			"added": "{{agent}} 用の Quayside スキルを追加しました",
+			"buttonAdded": "スキル追加済み",
+			"failed": "{{agent}} 用の Quayside スキルを追加できませんでした",
+			"hint": {
+				"added": "Quayside のスキルは {{file}} にあります。",
+				"adds": "{{agent}} に Quayside のツールの使い方を伝えます: まずインサイトを確認し、変更する前に読み取り、マスクされたシークレットには触れないこと。{{file}} を追加します。",
+				"modified": "{{file}} は Quayside が書き込んだ後に変更されています。更新すると置き換えられ、現在のファイルは {{backup}} として保持されます。",
+				"outdated": "このバージョンの Quayside には、より新しいスキルがあります。"
+			},
+			"newChat": "使用するには、新しいチャットを開始してください。",
+			"update": "スキルを更新",
+			"updated": "{{agent}} 用の Quayside スキルを更新しました"
+		},
+		"status": {
+			"connected": "接続中:",
+			"connecting": {
+				"one": "待ち受け中。エージェントが接続しています…",
+				"other": "待ち受け中。{{count}} 個のエージェントが接続しています…"
+			},
+			"connections": {
+				"one": "、{{count}} 件の接続",
+				"other": "、{{count}} 件の接続"
+			},
+			"listening": "待ち受け中。",
+			"moreConnecting": {
+				"one": "他に {{count}} 件が接続中…",
+				"other": "他に {{count}} 件が接続中…"
+			},
+			"noAgents": "待ち受け中。接続中のエージェントはありません。",
+			"off": "オフ。接続しようとするエージェントには、ここでオンにするよう案内されます。",
+			"starting": "開始しています…"
+		},
+		"switch": {
+			"failed": "MCP サーバーを変更できませんでした",
+			"label": "MCP サーバー"
+		},
+		"tools": {
+			"caption": "各選択肢の動作",
+			"hint": "[事前確認] では、変更をセッションの終わりまで許可することもできます。どのイメージの取得元でもないレジストリから読み取りやプルを行う場合は、常に確認を求めます。Quayside 自身のアシスタントも同様です。",
+			"seeAll": {
+				"one": "{{count}} 個のツールをすべて表示",
+				"other": "{{count}} 個のツールをすべて表示"
+			}
+		},
+		"verdict": {
+			"asks": "確認を求める",
+			"refused": "拒否",
+			"runs": "実行"
 		}
 	},
 	"microvm": {
@@ -10700,10 +11850,116 @@
 		}
 	},
 	"move": {
+		"again": "さらに移動",
+		"apps": {
+			"empty": "Compose アプリはありません。",
+			"running": {
+				"one": "{{count}} 個のサービス · 実行中",
+				"other": "{{count}} 個のサービス · 実行中"
+			},
+			"services": {
+				"one": "{{count}} 個のサービス",
+				"other": "{{count}} 個のサービス"
+			},
+			"title": "アプリ"
+		},
+		"cancel": "キャンセル",
+		"comesWith": "{{name}} と一緒に移動",
+		"confirm": {
+			"anyway": "このまま移動",
+			"apps": {
+				"one": "{{count}} 個のアプリ",
+				"other": "{{count}} 個のアプリ"
+			},
+			"blocked": {
+				"one": "{{names}} は、現在の記述のままでは {{engine}} で開始できません。",
+				"other": "{{names}} は、現在の記述のままでは {{engine}} で開始できません。"
+			},
+			"body": "Quayside は、移動するものを {{from}} で停止し、{{to}} で開始します。{{from}} からは何も削除されません。元に戻すには、そちらで再び開始してください。",
+			"containers": {
+				"one": "{{count}} 個のコンテナー",
+				"other": "{{count}} 個のコンテナー"
+			},
+			"images": {
+				"one": "{{count}} 個のイメージ",
+				"other": "{{count}} 個のイメージ"
+			},
+			"move": "移動",
+			"title": "{{items}} を {{engine}} に移動しますか?",
+			"volumes": {
+				"one": "{{count}} 個のボリューム",
+				"other": "{{count}} 個のボリューム"
+			}
+		},
+		"containers": {
+			"empty": "アプリに属さないコンテナーはありません。",
+			"running": "{{image}} · 実行中",
+			"title": "コンテナー"
+		},
+		"done": {
+			"moved": {
+				"one": "{{count}} 個の項目を移動しました。",
+				"other": "{{count}} 個の項目を移動しました。"
+			},
+			"movedFailed": {
+				"one": "{{count}} 個の項目を移動し、{{failed}} 個が失敗しました。",
+				"other": "{{count}} 個の項目を移動し、{{failed}} 個が失敗しました。"
+			},
+			"movedFailedSkipped": {
+				"one": "{{count}} 個の項目を移動し、{{failed}} 個が失敗、{{skipped}} 個をスキップしました。",
+				"other": "{{count}} 個の項目を移動し、{{failed}} 個が失敗、{{skipped}} 個をスキップしました。"
+			},
+			"movedSkipped": {
+				"one": "{{count}} 個の項目を移動し、{{skipped}} 個をスキップしました。",
+				"other": "{{count}} 個の項目を移動し、{{skipped}} 個をスキップしました。"
+			},
+			"stillThere": "すべて停止した状態で {{name}} に残っています。問題がなければ、そちらで削除してください。"
+		},
 		"empty": {
-			"remote": "リモート エンジンも対象です。"
+			"body": "Quayside は、Docker Desktop のエンジンと Podman のように、同時にアクセスできるエンジン間で移動を行います。設定 > エンジンから、移動元と移動先のエンジンを開始してください。",
+			"openEngines": "エンジンを開く",
+			"remote": "リモート エンジンも対象です。",
+			"title": "移動するには、準備ができたエンジンが 2 つ必要です"
+		},
+		"footer": {
+			"choose": "移動するものを選択してください。アプリやコンテナーが使用するボリュームとイメージも一緒に移動します。",
+			"selected": {
+				"one": "{{count}} 個の項目。移動するものは {{from}} で停止され、{{to}} で開始されます。何も削除されません。",
+				"other": "{{count}} 個の項目。移動するものは {{from}} で停止され、{{to}} で開始されます。何も削除されません。"
+			},
+			"selectedWithImages": {
+				"one": "{{count}} 個の項目、イメージ {{size}}。移動するものは {{from}} で停止され、{{to}} で開始されます。何も削除されません。",
+				"other": "{{count}} 個の項目、イメージ {{size}}。移動するものは {{from}} で停止され、{{to}} で開始されます。何も削除されません。"
+			}
 		},
 		"from": "移動元",
+		"goToContainers": "コンテナーに移動",
+		"images": {
+			"empty": "タグ付きのイメージはありません。",
+			"title": "イメージ",
+			"usedBy": "使用元: {{names}}"
+		},
+		"items": {
+			"label": "移動するもの",
+			"loading": "移動の準備中"
+		},
+		"job": {
+			"done": "{{name}} に移動しました",
+			"title": "{{name}} への移動"
+		},
+		"kind": {
+			"app": "アプリ",
+			"container": "コンテナー",
+			"image": "イメージ",
+			"volume": "ボリューム"
+		},
+		"plan": {
+			"error": "{{name}} を読み取れませんでした",
+			"reading": "{{name}} の内容を読み取り中",
+			"retry": "再試行"
+		},
+		"refresh": "最新の情報に更新",
+		"running": "移動しています。このページを離れても、移動はアクティビティで続行されます。",
 		"ssh": {
 			"atLeast": "合計で {{size}} 以上です (Quayside がボリュームを集計しています)。",
 			"between": "イメージとボリュームは、このコンピューターと {{name}} の間を SSH 経由で転送されるため、大きなものは時間がかかります。",
@@ -10715,7 +11971,26 @@
 			"uncounted": "集計できませんでした",
 			"unknown": "サイズ不明"
 		},
-		"to": "移動先"
+		"status": {
+			"done": "移動済み",
+			"failed": "失敗",
+			"pending": "待機中",
+			"running": "移動中",
+			"skipped": "スキップ"
+		},
+		"stopped": "移動が停止しました",
+		"submit": "{{name}} に移動",
+		"subtitle": "アプリ、コンテナー、ボリューム、イメージを別のエンジンに移動",
+		"theEngine": "エンジン",
+		"title": "別のエンジンへの移動",
+		"to": "移動先",
+		"use": "{{name}} を使用",
+		"volumes": {
+			"empty": "ボリュームはありません。",
+			"title": "ボリューム",
+			"unused": "未使用",
+			"usedBy": "使用元: {{names}}"
+		}
 	},
 	"nav": {
 		"ai": {
@@ -11895,6 +13170,50 @@
 		}
 	},
 	"palette": {
+		"actions": {
+			"activity": "アクティビティを表示",
+			"addRemote": "リモート エンジンを追加…",
+			"ask": "Quayside に質問…",
+			"build": "イメージをビルド…",
+			"checkDockerfile": "Dockerfile を確認…",
+			"checkPort": "ポートを確認…",
+			"chooseDockerfile": "Dockerfile を選択",
+			"collapseSidebar": "サイドバーを折りたたむ",
+			"containerize": "フォルダーをコンテナー化…",
+			"createNetwork": "ネットワークを作成…",
+			"createPod": "ポッドを作成…",
+			"expandSidebar": "サイドバーを展開",
+			"kubernetes": "{{app}} を Kubernetes 向けにプレビュー…",
+			"networkDoctor": "ネットワーク ドクターを実行…",
+			"newMachine": "新しい Linux マシン…",
+			"newSecret": "新しいシークレット…",
+			"newUnit": "コンテナーを systemd サービスとして実行…",
+			"notDockerfile": "それは Dockerfile ではありません",
+			"playKube": "Kubernetes YAML を実行…",
+			"pull": "イメージをプル…",
+			"pullModel": "モデルをプル…",
+			"signIn": "レジストリにサインイン…",
+			"switchFailed": "{{engine}} に切り替えられませんでした",
+			"switchTo": "{{engine}} に切り替え",
+			"themeDark": "ダーク テーマを使用",
+			"themeLight": "ライト テーマを使用",
+			"themeSystem": "{{os}} のテーマに合わせる",
+			"trace": "リクエストをトレース…"
+		},
+		"ai": {
+			"label": "{{assist}}: {{subject}}"
+		},
+		"ask": {
+			"label": "Quayside に質問: {{question}}"
+		},
+		"containers": {
+			"debug": "{{name}} でデバッグ シェルを開く",
+			"open": "{{name}} を開く",
+			"start": "{{name}} を開始",
+			"startFailed": "{{name}} を開始できませんでした",
+			"stop": "{{name}} を停止",
+			"stopFailed": "{{name}} を停止できませんでした"
+		},
 		"extensions": {
 			"openPage": "{{page}} を開く",
 			"title": "拡張機能"
@@ -11904,8 +13223,68 @@
 			"title": "すべてのエンジン"
 		},
 		"go": {
+			"about": "Quayside について",
+			"ai": "AI に移動",
+			"apps": "アプリに移動",
+			"builds": "ビルドに移動",
+			"compatibility": "エンジンの互換性を開く",
+			"containers": "コンテナーに移動",
+			"deploy": "Aspire でデプロイ",
 			"devices": "デバイスに移動",
-			"engines": "エンジンに移動"
+			"diagnostics": "診断を開く",
+			"engines": "エンジンに移動",
+			"explore": "レジストリを探索",
+			"extensions": "拡張機能に移動",
+			"images": "イメージに移動",
+			"kubernetes": "Kubernetes を参照",
+			"machines": "マシンに移動",
+			"models": "モデルに移動",
+			"move": "別のエンジンに移動…",
+			"networks": "ネットワークに移動",
+			"pods": "ポッドに移動",
+			"ports": "ポートに移動",
+			"secrets": "シークレットに移動",
+			"security": "セキュリティに移動",
+			"settings": "設定を開く",
+			"storage": "ストレージに移動",
+			"templates": "テンプレートに移動",
+			"tests": "テストに移動",
+			"units": "systemd ユニットに移動",
+			"volumes": "ボリュームに移動"
+		},
+		"labs": {
+			"off": "{{feature}} はオフです",
+			"on": "{{feature}} はオンです",
+			"reviewKept": "保持されたものを確認",
+			"turnOffFailed": "{{feature}} をオフにできませんでした",
+			"turnOnFailed": "{{feature}} をオンにできませんでした"
+		},
+		"list": {
+			"label": "コマンド"
+		},
+		"noResults": {
+			"filters": "これらのフィルターに一致するコマンドはありません。",
+			"query": "「{{query}}」に一致するコマンドはありません。"
+		},
+		"search": {
+			"label": "コマンドを検索",
+			"placeholder": "コマンドまたはコンテナー名を入力…"
+		},
+		"sections": {
+			"actions": "操作",
+			"ai": "AI",
+			"containers": "コンテナー",
+			"go": "移動",
+			"labs": "Labs",
+			"templates": "テンプレート"
+		},
+		"templates": {
+			"launch": "{{name}} を起動…"
+		},
+		"updates": {
+			"available": "{{version}} に更新",
+			"check": "更新を確認",
+			"restart": "再起動して更新"
 		},
 		"watchCommand": {
 			"start": "{{app}} の監視を開始",
@@ -12447,10 +13826,15 @@
 					"body": "ポッドは 1 つのネットワークを共有するコンテナーを実行するため、コンテナー同士は localhost で接続でき、Podman はそれらをまとめて開始・停止します。既存のコンテナーから作成するか、Kubernetes YAML を実行してください。",
 					"title": "ポッドはまだありません"
 				},
+				"failed": {
+					"named": "{{engine}} からポッドを一覧表示できませんでした",
+					"other": "エンジンからポッドを一覧表示できませんでした"
+				},
 				"filter": {
 					"label": "ポッドをフィルター",
 					"placeholder": "ポッドまたはコンテナーでフィルター…"
 				},
+				"loading": "ポッドを読み込み中",
 				"members": {
 					"none": "まだありません"
 				},
@@ -12461,6 +13845,10 @@
 					"restart": "再起動",
 					"start": "開始",
 					"stop": "停止"
+				},
+				"noResults": {
+					"filters": "これらのフィルターに一致するポッドはありません。",
+					"query": "「{{query}}」に一致するポッドはありません。"
 				},
 				"row": {
 					"actions": "{{name}} の操作",
@@ -12499,11 +13887,20 @@
 					"body": "シークレットを使用すると、パスワードやキーをイメージ、Compose ファイル、inspect の出力に含めずに済みます。コンテナーは実行ダイアログから、{{path}} 内のファイルまたは環境変数として受け取ります。",
 					"title": "シークレットはまだありません"
 				},
+				"failed": {
+					"named": "{{engine}} からシークレットを一覧表示できませんでした",
+					"other": "エンジンからシークレットを一覧表示できませんでした"
+				},
 				"filter": {
 					"label": "シークレットをフィルター",
 					"placeholder": "名前でフィルター…"
 				},
+				"loading": "シークレットを読み込み中",
 				"new": "新しいシークレット…",
+				"noResults": {
+					"filters": "これらのフィルターに一致するシークレットはありません。",
+					"query": "「{{query}}」に一致するシークレットはありません。"
+				},
 				"remove": {
 					"body": "Podman はその値を削除します。このシークレットを使用するコンテナーは、これがないと再び開始できない可能性があります。",
 					"confirm": "シークレットを削除",
@@ -12553,6 +13950,10 @@
 					"body": "コンテナーをユニットにすると、以降は systemd が実行します。Quayside を開いているかどうかにかかわらず、{{when}}に開始され、再起動ポリシーに従って再起動されます。",
 					"title": "ユニットはまだありません"
 				},
+				"failed": {
+					"named": "{{engine}} からユニットを一覧表示できませんでした",
+					"other": "エンジンからユニットを一覧表示できませんでした"
+				},
 				"kept": {
 					"body": {
 						"one": "{{names}} (停止中)。サービスが動作したら削除してください。",
@@ -12564,6 +13965,7 @@
 					},
 					"what": "現在はユニットがこれらを実行しています。"
 				},
+				"loading": "ユニットを読み込み中",
 				"menu": {
 					"remove": "削除…",
 					"restart": "再起動",
@@ -12663,9 +14065,28 @@
 		"view": "ポリシーを表示"
 	},
 	"portability": {
+		"app": {
+			"error": "{{name}} を確認できませんでした",
+			"intro": "Quayside は {{file}} を読み取り、エンジンによって扱いが異なることがわかっている {{count}} 個の設定を {{ms}} ms で確認しました。エンジン上では何も実行されていません。",
+			"introFast": "Quayside は {{file}} を読み取り、エンジンによって扱いが異なることがわかっている {{count}} 個の設定を 1 ミリ秒未満で確認しました。エンジン上では何も実行されていません。",
+			"loading": "{{name}} をすべてのエンジンと照合しています",
+			"noFile": {
+				"body": "Quayside はアプリを Compose ファイルに基づいてチェックします。ファイルを開くと、{{name}} が各エンジンでどのように動作するかを確認できます。",
+				"title": "確認するものはまだありません"
+			},
+			"retry": "再試行"
+		},
+		"blockers": {
+			"item": "{{app}}: {{finding}}"
+		},
 		"checkAgain": "再確認",
 		"chip": {
-			"remote": "{{name}}、{{host}} 上の {{engine}}: {{counts}}。"
+			"elsewhere": "{{engine}}: {{counts}}。このコンピューターでは動作しないため、動作するコンピューターで検出される内容を示しています。",
+			"group": "各エンジンでの {{name}} の動作",
+			"here": "{{engine}}: {{counts}}。",
+			"lamp": "{{engine}}: {{status}}",
+			"remote": "{{name}}、{{host}} 上の {{engine}}: {{counts}}。",
+			"runsOn": "実行環境"
 		},
 		"column": {
 			"remote": "{{name}}、{{host}} 上の {{engine}}"
@@ -12679,8 +14100,36 @@
 			"retry": "再試行",
 			"table": "{{name}} の設定のうち、エンジンによって扱いが異なるものです。それ以外はすべてのエンジンで同じです。"
 		},
+		"engines": {
+			"elsewhere": "このコンピューター上にないもの",
+			"label": "エンジン"
+		},
+		"finding": {
+			"copy": "コピー",
+			"fix": "修正:",
+			"snippet": "{{title}} 用にコピーする Compose"
+		},
 		"findings": {
+			"clean": "{{engine}} は {{file}} の内容をすべて記述どおりに実行します。",
+			"makeAll": "{{count}} 件の変更をすべて適用…",
 			"title": "{{engine}} 上の {{name}}"
+		},
+		"fix": {
+			"blocked": "Quayside はこの変更を適用できません",
+			"blockedBody": "{{reason}} 手動で変更する内容は、各検出結果の修正に示されています。",
+			"failed": "Compose ファイルを変更できませんでした",
+			"intro": "Quayside はこれらの行のみを書き込みます。コメント、引用符、ファイルのその他の部分はそのまま残り、後で元に戻すこともできます。",
+			"leftOut": {
+				"one": "{{count}} 件の変更は対象外",
+				"other": "{{count}} 件の変更は対象外"
+			},
+			"previewFailed": "変更内容を特定できませんでした",
+			"refused": "{{change}}: {{reason}}",
+			"submitMany": "{{count}} 件の変更を適用",
+			"submitOne": "変更を適用",
+			"titleMany": "{{file}} に {{count}} 件の変更を適用しますか?",
+			"titleOne": "{{file}} を変更しますか?",
+			"working": "変更内容を特定中"
 		},
 		"images": {
 			"check": "イメージを確認",
@@ -12688,15 +14137,42 @@
 			"failed": {
 				"one": "{{count}} 個のイメージのプラットフォームを読み取れませんでした",
 				"other": "{{count}} 個のイメージのプラットフォームを読み取れませんでした"
-			}
+			},
+			"failedItem": "{{image}}: {{error}}"
+		},
+		"matrix": {
+			"caption": "{{name}} が使用する設定の各エンジンでの扱い",
+			"file": "{{name}} が使用する設定のうち、エンジンによって扱いが異なるものです。ファイル内のそれ以外の部分は、すべてのエンジンで同じです。",
+			"setting": "設定",
+			"title": "すべてのエンジン"
+		},
+		"move": {
+			"hint": "選択項目が {{engine}} で直面する点です。ブロッカーがあるとそのままでは開始できず、問題があると動作が変わります。",
+			"open": "移植性を開く",
+			"ready": "{{engine}} で準備完了",
+			"status": "{{engine}} で {{status}}",
+			"title": "{{engine}} 上"
+		},
+		"names": {
+			"list": "{{names}} と {{last}}"
 		},
 		"remote": {
 			"test": "接続をテスト…"
 		},
 		"switch": {
+			"confirm": "このまま切り替え",
+			"lead": {
+				"one": "{{names}} は、現在の記述のままでは {{engine}} で開始できません。切り替えてもファイルは何も変更されません。変更すべき内容は、各アプリの移植性タブに表示されます。",
+				"other": "{{names}} は、現在の記述のままでは {{engine}} で開始できません。切り替えてもファイルは何も変更されません。変更すべき内容は、各アプリの移植性タブに表示されます。"
+			},
 			"title": "{{name}} に切り替えますか?"
 		},
-		"title": "移植性"
+		"title": "移植性",
+		"undo": {
+			"failed": "変更を元に戻せませんでした",
+			"hint": "元に戻すと、{{file}} が変更前の状態に戻ります。ただし、その後にほかの変更が加えられた場合は除きます。",
+			"label": "元に戻す"
+		}
 	},
 	"portabilityView": {
 		"counts": {
@@ -12817,7 +14293,11 @@
 				"title": "公開されたポートはありません"
 			},
 			"label": "公開されたポート",
-			"loading": "ポートを読み込んでいます"
+			"loading": "ポートを読み込んでいます",
+			"noResults": {
+				"filters": "これらのフィルターに一致するポートはありません。",
+				"query": "「{{query}}」に一致するポートはありません。"
+			}
 		},
 		"localDomains": "ローカル ドメイン",
 		"menu": {
@@ -13016,6 +14496,14 @@
 			"hint": "Docker Hub、Quay、Microsoft を検索します。GitHub パッケージを参照するには {{prefix}} と入力してください。その他のレジストリからは完全な名前でプルします。",
 			"label": "イメージ",
 			"placeholder": "検索するか、ghcr.io/org/app:1.2 のような完全な名前を入力"
+		},
+		"noResults": {
+			"imagesFilters": "これらのフィルターに一致するイメージはありません。",
+			"imagesQuery": "「{{query}}」に一致するイメージはありません。",
+			"packagesFilters": "これらのフィルターに一致するパッケージはありません。",
+			"packagesQuery": "「{{query}}」に一致するパッケージはありません。",
+			"tagsFilters": "これらのフィルターに一致するタグはありません。",
+			"tagsQuery": "「{{query}}」に一致するタグはありません。"
 		},
 		"pull": "プル",
 		"pullTarget": "{{target}} をプル",
@@ -13428,6 +14916,14 @@
 			}
 		}
 	},
+	"remoteEngineParts": {
+		"add": "リモート エンジンを追加…",
+		"inUse": "使用中",
+		"notChecked": "未確認",
+		"switchFailed": "{{name}} に切り替えられませんでした",
+		"title": "リモート エンジン",
+		"use": "使用"
+	},
 	"remoteEngineSettings": {
 		"check": {
 			"button": "今すぐ確認",
@@ -13452,6 +14948,20 @@
 		},
 		"use": {
 			"label": "{{#more}}{{name}} を{{/more}}使用"
+		}
+	},
+	"remoteEngines": {
+		"latency": {
+			"measuring": "測定中",
+			"near": "{{ms}} ms",
+			"noAnswer": "応答なし",
+			"slow": "低速、{{ms}} ms"
+		},
+		"sentence": {
+			"lost": "{{name}} は前回の確認に応答しませんでした。",
+			"measuring": "{{name}} へのラウンドトリップ時間を測定しています。",
+			"roundTrip": "{{name}} へのラウンドトリップ時間は {{ms}} ms です。",
+			"slow": "この距離では、一覧の更新が遅くなります。"
 		}
 	},
 	"remoteForm": {
@@ -13604,6 +15114,52 @@
 			}
 		}
 	},
+	"resourceSaver": {
+		"hours": {
+			"one": "{{count}} 時間",
+			"other": "{{count}} 時間"
+		},
+		"lamp": {
+			"awake": "稼働中",
+			"didntWake": "再開失敗",
+			"resting": "休止中",
+			"stopping": "休止処理中",
+			"waking": "再開中"
+		},
+		"minutes": {
+			"one": "{{count}} 分",
+			"other": "{{count}} 分"
+		},
+		"notify": {
+			"awake": "{{engine}} は起動しています",
+			"didntWake": "{{engine}} を再開できませんでした",
+			"resting": "{{engine}} は休止中です",
+			"staysAwake": "{{engine}} は起動したままです"
+		},
+		"rest": {
+			"freed": {
+				"asked": "{{by}} の要求に応じて、Quayside が {{time}} に停止し、{{size}} を解放しました。",
+				"idle": "アイドル状態が {{idle}} 続いたため、Quayside が {{time}} に停止し、{{size}} を解放しました。",
+				"other": "Quayside が {{time}} に停止し、{{size}} を解放しました。",
+				"you": "要求に応じて、Quayside が {{time}} に停止し、{{size}} を解放しました。"
+			},
+			"stopped": {
+				"asked": "{{by}} の要求に応じて、Quayside が {{time}} に停止しました。",
+				"idle": "アイドル状態が {{idle}} 続いたため、Quayside が {{time}} に停止しました。",
+				"other": "Quayside が {{time}} に停止しました。",
+				"you": "要求に応じて、Quayside が {{time}} に停止しました。"
+			},
+			"whileIdle": "アイドル状態の間に、Quayside が停止しました。"
+		},
+		"wake": {
+			"for": "{{by}} のために {{seconds}} s で再開しました。",
+			"text": "{{seconds}} s で再開しました。"
+		},
+		"waking": {
+			"for": "{{waker}} のために {{engine}} を再開中",
+			"title": "{{engine}} を再開中"
+		}
+	},
 	"resources": {
 		"networks": {
 			"access": {
@@ -13634,13 +15190,22 @@
 				"body": "エンジンから、組み込みのものも含めてネットワークが報告されませんでした。エンジンの状態を確認してください。",
 				"title": "ネットワークがありません"
 			},
+			"failed": {
+				"named": "{{engine}} からネットワークを一覧表示できませんでした",
+				"other": "エンジンからネットワークを一覧表示できませんでした"
+			},
 			"filter": {
 				"label": "ネットワークをフィルター",
 				"placeholder": "名前、ドライバー、ID でフィルター…"
 			},
+			"loading": "ネットワークを読み込み中",
 			"menu": {
 				"copyName": "名前をコピー",
 				"remove": "削除…"
+			},
+			"noResults": {
+				"filters": "これらのフィルターに一致するネットワークはありません。",
+				"query": "「{{query}}」に一致するネットワークはありません。"
 			},
 			"prune": {
 				"body": "コンテナーが接続されていないカスタム ネットワークが削除されます。組み込みのネットワークは保持されます。",
@@ -13724,15 +15289,24 @@
 				"body": "ボリュームを使用すると、コンテナーを削除または再作成してもデータが保持されます。{{command}} でマウントします。",
 				"title": "ボリュームはまだありません"
 			},
+			"failed": {
+				"named": "{{engine}} からボリュームを一覧表示できませんでした",
+				"other": "エンジンからボリュームを一覧表示できませんでした"
+			},
 			"filter": {
 				"label": "ボリュームをフィルター",
 				"placeholder": "名前またはドライバーでフィルター…"
 			},
+			"loading": "ボリュームを読み込み中",
 			"menu": {
 				"backUp": "バックアップ…",
 				"copyName": "名前をコピー",
 				"delete": "削除…",
 				"takeSavePoint": "保存ポイントを作成…"
+			},
+			"noResults": {
+				"filters": "これらのフィルターに一致するボリュームはありません。",
+				"query": "「{{query}}」に一致するボリュームはありません。"
 			},
 			"prune": {
 				"body": "どのコンテナーも使用していないボリュームが、すべてのデータとともに削除されます。この操作は元に戻せません。",
@@ -13912,15 +15486,91 @@
 		}
 	},
 	"sandboxDetail": {
+		"actions": {
+			"delete": "サンドボックスを削除",
+			"label": "{{name}} の操作",
+			"more": "{{name}} のその他の操作",
+			"review": "アクセスできる範囲",
+			"reviewAndStart": "確認して開始",
+			"runAgent": "{{agent}} を実行",
+			"snapshots": "スナップショット",
+			"start": "開始",
+			"stop": "停止"
+		},
+		"crumbs": {
+			"sandboxes": "サンドボックス"
+		},
+		"delete": {
+			"confirm": "サンドボックスを削除",
+			"failed": "{{name}} を削除できませんでした",
+			"title": "{{name}} を削除しますか?"
+		},
+		"devcontainer": {
+			"made": "{{file}} から作成されました。",
+			"madeAndBuilt": "{{file}} から作成され、{{dockerfile}} からビルドされました。"
+		},
 		"facts": {
+			"about": "{{name}} の概要",
+			"agent": "エージェント",
 			"disk": "ディスク",
 			"diskNew": "初回の開始時に作成",
 			"diskUsed": "{{size}} GB 中 {{used}} 書き込み済み",
+			"folderReadOnly": "{{folder}} (読み取り専用)",
+			"folders": "フォルダー",
+			"foldersNone": "なし",
+			"handedOver": "引き渡し: {{when}}",
+			"image": "イメージ",
+			"kernel": "カーネル",
 			"kernelVm": "{{kernel}} (専用のマイクロ VM 内)",
+			"keyNotSaved": "{{key}} (未保存)",
+			"keys": "キー",
 			"limits": "制限",
 			"limitsEngine": "エンジンの既定値",
-			"machine": "マシン"
+			"machine": "マシン",
+			"network": "ネットワーク",
+			"notHandedOver": "未引き渡し",
+			"ports": "ポート",
+			"portsNone": "開いているポートなし"
 		},
+		"gone": {
+			"back": "サンドボックスに戻る",
+			"body": "別のウィンドウまたはコマンド ラインから削除された可能性があります。",
+			"title": "このサンドボックスはもう存在しません"
+		},
+		"install": {
+			"failed": "インストール コマンドが完了しませんでした",
+			"installed": "{{name}} に {{agent}} をインストールしました",
+			"notFinished": "インストール コマンドがまだ完了していません",
+			"notInstalled": "{{agent}} はまだインストールされていません",
+			"ran": "{{name}} のインストール コマンドを実行しました",
+			"run": "インストールを実行"
+		},
+		"keys": {
+			"hint": "保存済みの各キーは、コンテナーの作成時にサンドボックスの環境に渡されます。ターミナルには開くたびにその時点で保存されているキーが渡されるため、置き換えたキーはターミナル内のエージェントに届きます。Quayside がキーをファイル、イメージ、ログに書き込むことはありません。",
+			"list": "{{name}} が受け取るキー",
+			"title": "キー",
+			"unsupported": "ここではキーは渡されません"
+		},
+		"limits": {
+			"apply": "制限を適用",
+			"changed": "{{name}} の制限を変更しました",
+			"cpus": "CPU",
+			"cpusHint": "例: 2、0.5",
+			"form": "制限",
+			"hint": "新しい値はすぐに適用されます。ランタイムが実行中に変更できない場合は、次回の開始時に適用されます。空にしたボックスは、スナップショットからサンドボックスに新しいコンテナーが作成されるまで、以前の制限を維持します。",
+			"memory": "メモリ (MB)",
+			"memoryHint": "例: 4096",
+			"none": "制限なし",
+			"pending": "{{name}} のランタイムは実行中に制限を変更できませんでした。適用するには、停止してから開始してください。",
+			"pendingTitle": "これらの制限は次回の開始時に適用されます",
+			"pids": "プロセス",
+			"pidsHint": "同時に実行できる最大数",
+			"swap": "スワップ (MB)",
+			"swapHint": "メモリに加算。なしの場合は 0",
+			"title": "制限",
+			"unchanged": "制限は変更されませんでした"
+		},
+		"loading": "サンドボックスを読み込み中",
 		"machine": {
 			"apply": "適用",
 			"changed": "{{name}} のマシンを変更しました",
@@ -13937,21 +15587,97 @@
 		},
 		"meta": {
 			"booted": "{{seconds}} s で起動",
-			"bootedTitle": "VM の開始からゲスト エージェントが応答するまでの時間"
+			"bootedTitle": "VM の開始からゲスト エージェントが応答するまでの時間",
+			"made": "作成: {{when}}"
+		},
+		"ports": {
+			"close": "ポート {{port}} を閉じる",
+			"closeFailed": "ポート {{port}} を閉じられませんでした",
+			"closeTooltip": "ポートを閉じる",
+			"form": "ポートを開く",
+			"hint": "このコンピューターからのみ 127.0.0.1 でアクセスできます。アクセスできるようにするには、サンドボックス内のサーバーが 127.0.0.1 ではなく 0.0.0.0 でリッスンしている必要があります。",
+			"hostPort": "このコンピューターの 127.0.0.1 上",
+			"hostPortSame": "同じ",
+			"lamp": {
+				"closed": "閉じています",
+				"open": "開いています",
+				"opensOnStart": "開始時に開く"
+			},
+			"list": "{{name}} のポート",
+			"openFailed": "ポート {{port}} を開けませんでした",
+			"opened": "{{name}} のポート {{port}} は 127.0.0.1:{{hostPort}} で応答します",
+			"port": "サンドボックス内のポート",
+			"submit": "ポートを開く",
+			"title": "ポート",
+			"unsupported": "ここではポートは開かれません"
 		},
 		"snapshots": {
+			"current": "現在",
 			"delete": "スナップショットを削除",
 			"deleteContainer": "スナップショットのイメージが削除されます。サンドボックスの現在の状態はそのまま残ります。",
+			"deleteFailed": "スナップショット {{id}} を削除できませんでした",
+			"deleteLabel": "スナップショット {{id}} を削除",
 			"deleteTitle": "スナップショット {{id}} を削除しますか?",
+			"deleteTooltip": "スナップショットを削除",
 			"deleteVm": "スナップショットのディスクのコピーが削除されます。サンドボックスの現在の状態はそのまま残ります。",
+			"empty": {
+				"body": "エージェントを自由に動かす前に作成しておくと、ディスクを元の状態に戻すことができます。",
+				"title": "スナップショットはまだありません"
+			},
+			"intro": "スナップショットには、サンドボックス自身のディスク上のすべてが保存されます。共有フォルダーはこのコンピューター上にあり、スナップショットには含まれません。",
+			"list": "{{name}} のスナップショット",
+			"note": "メモ",
+			"noteHint": "省略可能。後で区別するための 1 行のメモです。",
+			"notePlaceholder": "リファクタリング前…",
+			"restoreButton": "復元…",
+			"restoreConfirm": "復元",
 			"restoreContainer": "Quayside はスナップショットからコンテナーを再作成します。それ以降のディスク上のデータはすべて失われます。このコンピューター上の共有フォルダーはそのまま残ります。",
+			"restoreFailed": "スナップショット {{id}} を復元できませんでした",
+			"restoreTitle": "{{name}} をスナップショット {{id}} の状態に復元しますか?",
 			"restoreVm": "Quayside はディスクをスナップショットの状態に戻してから開始します。それ以降にディスクに書き込まれたデータはすべて失われます。このコンピューター上の共有フォルダーはそのまま残ります。",
+			"restored": "{{name}} をスナップショット {{id}} の状態に復元しました",
+			"restoring": "スナップショット {{id}} を復元しています…",
+			"restoringStep": "コンテナーを再作成しています。",
+			"row": "スナップショット {{id}}",
+			"sizeUnknown": "サイズ不明",
 			"startFirst": "スナップショットを作成するには {{name}} を開始してください。スナップショットは内部から読み取られます。",
 			"startOnce": "ディスクを作成するために、まず {{name}} を一度開始してください。",
 			"stopFirst": "スナップショットを作成するには {{name}} を停止してください。マイクロ VM のスナップショットは、停止中に作成されるディスクのコピーです。",
 			"take": "スナップショットを作成…",
 			"takeContainer": "ディスクを {{engine}} 上のイメージにコピーします。コピー中も実行は継続し、進行状況はアクティビティに表示されます。",
-			"takeVm": "ディスクの書き込まれた部分のみをコピーします。進行状況はアクティビティに表示されます。"
+			"takeSubmit": "スナップショットを作成",
+			"takeTask": "{{name}} のスナップショットを作成",
+			"takeTitle": "{{name}} のスナップショットを作成",
+			"takeVm": "ディスクの書き込まれた部分のみをコピーします。進行状況はアクティビティに表示されます。",
+			"took": "{{name}} のスナップショットを作成しました",
+			"unsupported": "ここではスナップショットを使用できません"
+		},
+		"status": {
+			"needsReview": "確認が必要",
+			"notStarted": "未開始",
+			"otherEngine": "{{engine}} 上",
+			"recording": "記録中",
+			"running": "実行中",
+			"stopped": "停止"
+		},
+		"tabs": {
+			"flight": "フライト レコーダー",
+			"label": "サンドボックスのビュー",
+			"settings": "ポートと制限",
+			"snapshots": {
+				"=0": "スナップショット",
+				"other": "スナップショット ({{count}})"
+			},
+			"terminal": "ターミナル"
+		},
+		"terminal": {
+			"agentIn": "{{folder}} で {{command}} を実行してから、シェルを開きます。",
+			"agentInItsFolder": "フォルダー内で {{command}} を実行してから、シェルを開きます。",
+			"open": "開く",
+			"otherEngine": "ターミナルを開くには、{{engine}} に切り替えてください。",
+			"shell": "シェル",
+			"shellIn": "{{folder}} 内のシェル。",
+			"shellInSandbox": "サンドボックス内のシェル。"
 		}
 	},
 	"sandboxEgress": {
@@ -13964,6 +15690,82 @@
 			}
 		},
 		"waiting": "ゲートウェイがこれを拒否し、判断を待っています: 1 回だけ許可、このサンドボックスで常に許可、または拒否を選んでください。"
+	},
+	"sandboxFlight": {
+		"empty": {
+			"body": "{{name}} の実行中、フライト レコーダーは、内部で実行されたコマンド、エグレス ゲートウェイを通るすべてのリクエスト、書き込み可能なフォルダー内で変更されたファイル、CPU とメモリの使用状況を記録します。",
+			"title": "まだ何も記録されていません"
+		},
+		"error": {
+			"retry": "再試行",
+			"title": "フライト記録を読み取れませんでした"
+		},
+		"events": {
+			"label": "{{name}} で起きたこと (新しい順)",
+			"none": "一致するイベントはありません。"
+		},
+		"export": {
+			"failed": "フライト記録を保存できませんでした",
+			"json": "JSON をエクスポート…",
+			"markdown": "Markdown をエクスポート…",
+			"saved": "{{name}} のフライト記録を保存しました",
+			"title": "{{name}} のフライト記録をエクスポート"
+		},
+		"filter": {
+			"all": "すべて",
+			"label": "表示",
+			"use": "使用状況"
+		},
+		"hosts": {
+			"data": "データ",
+			"host": "ホスト",
+			"label": "ゲートウェイ経由でアクセスしたホスト",
+			"refused": "拒否",
+			"requests": "リクエスト"
+		},
+		"lamp": {
+			"exit": "終了コード {{code}}",
+			"failed": "失敗",
+			"refused": "拒否",
+			"unfinished": "未完了"
+		},
+		"lanes": {
+			"label": "{{from}} から {{to}} まで: {{summary}}。"
+		},
+		"loading": "フライト記録を読み取り中",
+		"recording": {
+			"off": "記録していません: 実行されていません",
+			"on": "記録中",
+			"starting": "記録を開始中"
+		},
+		"search": {
+			"label": "イベントをフィルター",
+			"placeholder": "イベントをフィルター…"
+		},
+		"summary": {
+			"commands": {
+				"one": "{{count}} 個のコマンド",
+				"other": "{{count}} 個のコマンド"
+			},
+			"commandsFailed": {
+				"one": "{{count}} 個のコマンド ({{failed}} 個が失敗)",
+				"other": "{{count}} 個のコマンド ({{failed}} 個が失敗)"
+			},
+			"fileChanges": {
+				"one": "{{count}} 件のファイル変更",
+				"other": "{{count}} 件のファイル変更"
+			},
+			"peakCpu": "CPU ピーク {{percent}}%",
+			"requests": {
+				"one": "{{count}} 件のリクエスト",
+				"other": "{{count}} 件のリクエスト"
+			},
+			"requestsRefused": {
+				"one": "{{count}} 件のリクエスト、{{refused}} 件を拒否",
+				"other": "{{count}} 件のリクエスト、{{refused}} 件を拒否"
+			}
+		},
+		"truncated": "ここには最新の {{limit}} 件のイベントのみが表示されます。エクスポートにはすべて含まれます。"
 	},
 	"sandboxParts": {
 		"egress": {
@@ -14062,7 +15864,10 @@
 	},
 	"sandboxes": {
 		"delete": {
+			"confirm": "サンドボックスを削除",
 			"container": "コンテナー、ディスク、スナップショット、フライト記録が削除され、エージェントのキーはすべて無効になります。このコンピューター上の共有フォルダーはそのまま残ります。",
+			"failed": "{{name}} を削除できませんでした",
+			"title": "{{name}} を削除しますか?",
 			"vm": "VM、ディスク、スナップショット、フライト記録が削除され、エージェントのキーはすべて無効になります。このコンピューター上の共有フォルダーはそのまま残ります。"
 		},
 		"detail": {
@@ -14078,7 +15883,8 @@
 		"empty": {
 			"make": "[新しいサンドボックス] で作成できます: Claude Code、Codex CLI、GitHub Copilot CLI、OpenCode、Gemini CLI、Aider 用、devcontainer.json から、または空の状態。",
 			"needs": "サンドボックスには、コンテナーに専用のカーネルを提供するランタイムが必要です。",
-			"needsVm": "サンドボックスには、コンテナーに専用のカーネルを提供するランタイム、または上記で設定したマイクロ VM が必要です。"
+			"needsVm": "サンドボックスには、コンテナーに専用のカーネルを提供するランタイム、または上記で設定したマイクロ VM が必要です。",
+			"title": "サンドボックスはまだありません"
 		},
 		"eventText": {
 			"called": "{{tool}} を呼び出しました",
@@ -14099,14 +15905,60 @@
 			"network": "ネットワーク",
 			"use": "CPU とメモリ"
 		},
+		"handOff": {
+			"agent": "エージェント",
+			"changes": "内部での変更",
+			"changesHint": "[変更を許可] にすると、エージェントはダイアログなしで開始、停止、ポートの開放、コマンドの実行を行えます。このサンドボックスにのみ適用されます。",
+			"changesLabel": "{{name}} 内のエージェント",
+			"configuration": "{{name}} の構成",
+			"copy": "構成をコピー",
+			"done": "完了",
+			"failed": "{{name}} をエージェントに引き渡せませんでした",
+			"intro": "エージェントには、このサンドボックス用の 6 つのツール (読み取り、開始、停止、コマンドの実行、ポートの開放、フライト記録の読み取り) が提供され、Quayside のその他の機能にはアクセスできません。このキーは以前のキーを置き換えます。",
+			"keyHint": "{{where}} 構成にはキーが含まれており、表示されるのは今回だけです。個人用の設定に保存し、コミットしたりプロンプトに貼り付けたりしないでください。",
+			"makeKey": "キーを作成",
+			"newKey": "新しいキーを作成",
+			"policyFailed": "ポリシーを変更できませんでした",
+			"revoke": "アクセスを取り消す",
+			"revokeFailed": "アクセスを取り消せませんでした",
+			"revoked": "{{name}} へのエージェントのアクセスを取り消しました",
+			"serverOff": "MCP サーバーはオフです",
+			"serverOffHint": "AI ページでオンにしてください。オンにしないと、エージェントは接続できません。",
+			"title": "{{name}} をエージェントに引き渡す"
+		},
 		"hostProblem": {
 			"everyAddress": "{{entry}} では、すべてのアドレスが許可されてしまいます。",
 			"invalid": "{{entry}} は、ホスト名、*.domain、アドレスのいずれでもありません。",
 			"range": "{{entry}} はアドレス範囲ではありません。"
 		},
+		"isolation": {
+			"check": "確認",
+			"checkAgain": "再確認",
+			"checkFailed": "分離の確認を実行できませんでした",
+			"checkHint": "[確認] では、このランタイムを使う小さなコンテナーと使わないコンテナーを 1 つずつ開始し、カーネルを比較します。",
+			"list": "コンテナーに専用のカーネルを提供するランタイム",
+			"loading": "エンジンのランタイムを読み取り中",
+			"notChecked": "未確認",
+			"notIsolated": "分離されていません",
+			"ownKernel": "専用のカーネル",
+			"title": "分離",
+			"unavailable": "ここでは {{engine}} でサンドボックスを実行できません",
+			"unread": "Quayside はエンジンのランタイムを読み取れませんでした。"
+		},
+		"join": {
+			"and": "{{a}} と {{b}}",
+			"or": "{{a}} または {{b}}"
+		},
 		"keysRefusal": {
 			"apple": "Apple のコンテナーは環境変数の値を引数としてしか受け取らず、他のプログラムから読み取れてしまうため、Quayside はキーを渡しません。代わりに、サンドボックス内でエージェントにサインインしてください。",
 			"remote": "キーはこのコンピューターの外に出ないため、Quayside は別のコンピューター上のエンジンにキーを渡しません。代わりに、サンドボックス内でエージェントにサインインしてください。"
+		},
+		"lamp": {
+			"needsReview": "確認が必要",
+			"notStarted": "未開始",
+			"otherEngine": "{{engine}} 上",
+			"running": "実行中",
+			"stopped": "停止"
 		},
 		"lede": {
 			"containers": "サンドボックスは専用のカーネル上で動くコンテナーです。ホストを指定しない限りネットワークはなく、指定したフォルダーにのみアクセスできます。コーディング エージェント用に開始してアクセス先を確認すると、内部で起きたことはフライト レコーダーに記録されます。",
@@ -14139,6 +15991,13 @@
 			"pids": "プロセス {{count}} 個",
 			"swap": "スワップ {{size}}"
 		},
+		"list": {
+			"failed": "サンドボックスを一覧表示できませんでした",
+			"label": "サンドボックス",
+			"loading": "サンドボックスを読み込み中",
+			"retry": "再試行",
+			"title": "サンドボックス"
+		},
 		"megabytes": {
 			"gb": "{{size}} GB",
 			"mb": "{{size}} MB"
@@ -14166,32 +16025,109 @@
 			"off": "ネットワークなし"
 		},
 		"new": {
+			"addFolder": "フォルダーを追加",
+			"addPort": "ポートを追加",
+			"allowedHosts": "許可するホスト",
+			"back": "戻る",
+			"cancel": "キャンセル",
+			"checkMore": "[その他] を確認してください。修正が必要な項目があります。",
+			"choose": "選択…",
+			"devcontainerFolder": "devcontainer.json を含むプロジェクト",
+			"devcontainerHint": "Quayside はフォルダー内の {{file}} を読み取ります。フォルダーは読み書き可能な状態で共有されます。",
 			"disk": "ディスク (GB)",
 			"diskHint": "書き込まれた分のみ使用",
+			"folderHint": "読み書き可能な状態で {{path}} に共有され、{{agent}} はそこから開始します。何も共有しない場合は空のままにしてください。",
+			"folderHintAgent": "読み書き可能な状態で {{path}} に共有され、エージェントはそこから開始します。何も共有しない場合は空のままにしてください。",
+			"folders": "その他のフォルダー",
+			"foldersHint": "{{path}} のようにフォルダーを共有します。書き込み可能に設定しない限り、読み取り専用です。",
+			"hostPort": "このコンピューターのポート",
+			"hostPortSame": "同じ",
 			"hostsGateway": "1 行に 1 つ: ホスト名、そのドメインとその下のすべての名前を表す *.domain、アドレス、または範囲。ポートは 80 と 443 のみで、Quayside のエグレス ゲートウェイを経由します。アクセスしようとして到達できないホストについては、実行中に確認を求められます。",
 			"hostsVm": "1 行に 1 つ: ホスト名、そのドメインとその下のすべての名前を表す *.domain、アドレス、または範囲。ポートは 80 と 443 のみで、このコンピューター上の Quayside のプロキシを経由します。アクセスしようとして到達できないホストについては、実行中に確認を求められます。",
 			"image": "イメージ",
 			"imageHint": "/bin/sh を含む任意のイメージ。サンドボックスは削除するまで専用のディスクを保持します。",
 			"inVm": "この PC 上のマイクロ VM 内。",
+			"install": "インストール コマンド",
+			"installHint": "初回の開始時に、サンドボックス内でネットワーク経由で 1 回だけ実行されます。",
 			"kernel": "カーネル",
+			"keys": "キー",
+			"keysHint": "{{agent}} は環境から {{keys}} を読み取ります。ここで保存したキーは資格情報ストアに保管され、サンドボックスの開始時に渡されます。キーがない場合、{{agent}} はサインインを求めます。",
+			"keysList": "読み取るキー",
+			"keysRefused": "ここでは {{agent}} はサンドボックス内でサインインします",
 			"limits": "制限",
+			"loadingPresets": "エージェントのプリセットを読み取り中",
 			"machine": "マシン",
 			"memoryRange": "256 から 65536 まで",
 			"more": "その他: ポート、制限、フォルダー",
 			"moreVm": "その他: ポート、マシン、フォルダー",
+			"name": "名前",
+			"nameProblem": "英字、数字、スペース、_、.、- を使用して 40 文字以内で入力し、先頭は英字か数字にしてください。",
+			"network": "ネットワーク",
+			"networkAllow": "指定したホストのみ",
+			"networkOff": "オフ",
+			"next": "次へ",
+			"noDevcontainer": "devcontainer.json を含むフォルダーを選択してください。",
+			"noFolder": "このコンピューター上のフォルダーを選択してください。",
+			"noHosts": "ホストを 1 つ以上指定するか、ネットワークをオフにしてください。",
 			"noImage": "イメージを入力してください。",
 			"noKernel": "このサンドボックスに専用のカーネルを提供できるものがありません。",
+			"noPort": "サンドボックス内のプログラムがリッスンするポートを入力してください。",
+			"notFullPath": "{{path}} のように、サンドボックス内の完全なパスを使用してください。",
 			"onEngine": "{{engine}} 上。",
 			"pickHint": "エージェント、devcontainer.json、または何もない状態から開始します。",
+			"portAt": "公開先 127.0.0.1:",
+			"ports": "127.0.0.1 のポート",
+			"projectFolder": "プロジェクト フォルダー",
+			"read": "読み取り",
+			"removeFolder": "フォルダーを削除",
+			"removePort": "ポートを削除",
+			"review": "確認",
 			"reviewHint": "開始前に、アクセスできる範囲を確認します。",
 			"runtime": "ランタイム",
+			"sandboxPort": "サンドボックス内のポート",
+			"saveFailed": "サンドボックスを保存できませんでした",
+			"shareHost": "このコンピューター上のフォルダー",
+			"shareHostPlaceholder": "フォルダー…",
+			"shareTarget": "サンドボックス内のパス",
+			"title": "新しいサンドボックス",
+			"titleDevcontainer": "devcontainer.json からの新しいサンドボックス",
+			"titlePreset": "新しい {{agent}} サンドボックス",
 			"vmImage": "マイクロ VM は {{kernel}} を使用して NVX の {{userland}} から起動し、書き込んだ内容を専用のディスクに保持します。",
 			"vmKernel": "Windows ハイパーバイザー プラットフォーム上の専用の小さな VM。独自のディスクを持ち、コンテナー エンジンは不要です。",
-			"vmRefused": "{{kernel}} は利用できません: {{reason}}"
+			"vmRefused": "{{kernel}} は利用できません: {{reason}}",
+			"writable": "書き込み可能"
+		},
+		"page": {
+			"checkFirst": "サンドボックスを作成する前に、上記でランタイムを確認してください。",
+			"count": {
+				"one": "{{count}} 個のサンドボックス",
+				"other": "{{count}} 個のサンドボックス"
+			},
+			"new": "新しいサンドボックス",
+			"refresh": "最新の情報に更新",
+			"title": "サンドボックス"
 		},
 		"picker": {
 			"devcontainer": "devcontainer.json を含むフォルダーを選択",
 			"project": "サンドボックスのプロジェクト フォルダーを選択"
+		},
+		"plan": {
+			"builds": "{{file}} をビルド",
+			"features": "{{features}} が指定されています。サンドボックスはまだ Dev Container の機能をインストールできないため、これらなしで開始します。",
+			"featuresTitle": "機能はまだインストールされません",
+			"hosts": "ネットワークには、{{command}} のダウンロード元である {{hosts}} が指定されています。ほかに必要なホストがあれば追加してください。",
+			"image": "{{image}} から開始",
+			"install": "{{command}} を 1 回実行",
+			"ports": {
+				"one": "ポート {{ports}} を開く",
+				"other": "ポート {{ports}} を開く"
+			},
+			"skipped": "その他の除外項目: {{items}}。",
+			"summary": "{{name}}: {{facts}}。プロジェクト フォルダーは {{path}} に配置されます。",
+			"variables": {
+				"one": "{{count}} 個の変数を設定",
+				"other": "{{count}} 個の変数を設定"
+			}
 		},
 		"portProblem": {
 			"range": "ポート番号は 1 から 65535 までです。",
@@ -14201,8 +16137,44 @@
 			"apple": "Apple のコンテナーはそれぞれ独自のアドレスを持つ VM で実行されるため、Quayside はポートを開きません。代わりに、サンドボックスのアドレスでアクセスしてください。"
 		},
 		"row": {
+			"actions": "{{name}} の操作",
+			"askingHost": "{{host}} へのアクセスを要求中",
+			"askingHosts": {
+				"one": "{{count}} 個のホストへのアクセスを要求中",
+				"other": "{{count}} 個のホストへのアクセスを要求中"
+			},
+			"delete": "サンドボックスを削除",
+			"folders": {
+				"=0": "フォルダーなし",
+				"one": "{{count}} 個のフォルダー",
+				"other": "{{count}} 個のフォルダー"
+			},
+			"handOff": "エージェントに引き渡す",
+			"handedOff": "エージェントに引き渡し: {{when}}",
+			"more": "{{name}} のその他の操作",
+			"open": "サンドボックスを開く",
 			"openServer": "MCP サーバーを開く",
-			"serverChip": "MCP サーバー"
+			"reach": "アクセスできる範囲",
+			"recording": "記録中",
+			"reviewStart": "確認して開始",
+			"runAgent": "{{agent}} を実行",
+			"serverChip": "MCP サーバー",
+			"snapshots": "スナップショット",
+			"start": "開始",
+			"stop": "停止",
+			"terminal": "ターミナルを開く"
+		},
+		"start": {
+			"blank": "空のサンドボックス",
+			"blankHint": "ネットワークもフォルダーもない Ubuntu 24.04。信頼できないコード向けです。",
+			"devcontainer": "devcontainer.json から",
+			"devcontainerHint": "プロジェクトの Dev Container: イメージまたは Dockerfile、ポート、作成後コマンド。",
+			"label": "作成元",
+			"preset": {
+				"=0": "{{vendor}}。{{host}} にアクセスし、{{keys}} を読み取ります。",
+				"one": "{{vendor}}。{{host}} とほか {{count}} 個のホストにアクセスし、{{keys}} を読み取ります。",
+				"other": "{{vendor}}。{{host}} とほか {{count}} 個のホストにアクセスし、{{keys}} を読み取ります。"
+			}
 		},
 		"steps": {
 			"boot": "マイクロ VM を起動",
@@ -14633,7 +16605,16 @@
 					"body": "イメージをプルまたはビルドしてから、ここで既知の脆弱性をスキャンしてください。",
 					"title": "スキャンするイメージがありません"
 				},
-				"label": "イメージとその脆弱性"
+				"failed": {
+					"named": "{{engine}} からイメージを一覧表示できませんでした",
+					"other": "エンジンからイメージを一覧表示できませんでした"
+				},
+				"label": "イメージとその脆弱性",
+				"loading": "イメージを読み込み中",
+				"noResults": {
+					"filters": "これらのフィルターに一致するイメージはありません。",
+					"query": "「{{query}}」に一致するイメージはありません。"
+				}
 			},
 			"row": {
 				"actions": "{{image}} の操作",
@@ -15261,7 +17242,9 @@
 		},
 		"noResults": {
 			"clear": "検索をクリア",
-			"hint": "「テーマ」、「フォント」、「通知」など、別の言葉を試してください。"
+			"filters": "これらのフィルターに一致する設定はありません。",
+			"hint": "「テーマ」、「フォント」、「通知」など、別の言葉を試してください。",
+			"query": "「{{query}}」に一致する設定はありません。"
 		},
 		"notifications": {
 			"desktopNotifications": {
@@ -15813,6 +17796,10 @@
 		},
 		"groups": "ショートカット",
 		"hint": "どこからでも {{key}} を押すと、この画面を開けます。",
+		"noResults": {
+			"filters": "これらのフィルターに一致するショートカットはありません。",
+			"query": "「{{query}}」に一致するショートカットはありません。"
+		},
 		"search": {
 			"label": "ショートカットを検索",
 			"placeholder": "ショートカットを検索…"
@@ -16229,6 +18216,10 @@
 			},
 			"lede": "データベース、メッセージ ブローカー、クラウド エミュレーター、ダッシュボードを用意しており、それぞれ Quayside でテスト済みのイメージに固定されています。起動すると、Quayside がダウンロードとパスワードの生成を行い、準備ができたら接続文字列を渡します。",
 			"loading": "テンプレートを読み込んでいます",
+			"noResults": {
+				"filters": "これらのフィルターに一致するテンプレートはありません。",
+				"query": "「{{query}}」に一致するテンプレートはありません。"
+			},
 			"platform": {
 				"only": "{{platforms}} のみ"
 			},
@@ -16314,7 +18305,15 @@
 			"startingDebug": "デバッグ シェルを開始しています…"
 		},
 		"stopped": {
-			"start": "開始"
+			"body": {
+				"machine": "シェルはマシン自体の中で実行されるため、先にマシンを実行しておく必要があります。",
+				"other": "シェルはコンテナー自体の中で実行されるため、先にコンテナーを実行しておく必要があります。"
+			},
+			"start": "開始",
+			"title": {
+				"machine": "シェルを開くにはマシンを開始してください",
+				"other": "シェルを開くにはコンテナーを開始してください"
+			}
 		},
 		"title": "{{name}} のシェル"
 	},
@@ -16517,6 +18516,11 @@
 				},
 				"label": "テスト セッション",
 				"lede": "Quayside の Docker API を経由した Testcontainers のすべての実行です。作成されたコンテナー、それぞれの準備にかかった時間、残されたものがあるかどうかを確認できます。",
+				"loading": "テスト セッションを読み込み中",
+				"noResults": {
+					"filters": "これらのフィルターに一致するテスト セッションはありません。",
+					"query": "「{{query}}」に一致するテスト セッションはありません。"
+				},
 				"row": {
 					"actions": "{{session}} の操作",
 					"containers": {
@@ -16882,7 +18886,9 @@
 		},
 		"noResults": {
 			"changes": "変更のみを表示しています。",
-			"problems": "問題のみを表示しています。"
+			"filters": "これらのフィルターに一致するエントリはありません。",
+			"problems": "問題のみを表示しています。",
+			"query": "「{{query}}」に一致するエントリはありません。"
 		},
 		"off": {
 			"body": "オンにすると、Quayside はその時点から {{name}} で起きたことを記録します。クラッシュと再起動、変更の適用とそれによって再作成されたもの、イメージの変更、ウォッチによる再ビルド、エージェントの操作を、それぞれ誰が行ったかとともに記録します。",
@@ -17336,6 +19342,12 @@
 		}
 	},
 	"windowsContainers": {
+		"fitWord": {
+			"hypervOnly": "Hyper-V のみ",
+			"needsHyperv": "Hyper-V が必要",
+			"runsHere": "ここで実行可能",
+			"wontRun": "ここでは実行不可"
+		},
 		"page": {
 			"approval": {
 				"admin": "管理者",
@@ -17424,6 +19436,20 @@
 				"failed": "Windows コンテナーに切り替えられませんでした",
 				"label": "Windows Containers を使用"
 			}
+		},
+		"verdictLamp": {
+			"broken": "使用不可",
+			"notAvailable": "利用不可",
+			"notSetUp": "未設定",
+			"restartNeeded": "再起動が必要",
+			"running": "実行中",
+			"stopped": "停止"
+		},
+		"verdictSentence": {
+			"ready": "Docker の Windows エンジン {{version}} が実行中です。Windows コンテナーは Linux エンジンと並行して実行されます。",
+			"restart": "コンテナー機能をオンにする処理を完了するには、Windows を再起動してください。その後、Windows コンテナーを使用するとエンジンが開始されます。",
+			"setup": "セットアップでは、Windows の 1 回の管理者プロンプトで、以下の変更を行います。",
+			"stopped": "セットアップ済みです。サービスは停止していますが、Windows コンテナーを使用すると Quayside が開始します。"
 		}
 	},
 	"windowsFit": {

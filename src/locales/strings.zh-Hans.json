@@ -246,7 +246,143 @@
 			"viewWatch": "查看监视"
 		}
 	},
+	"addRemoteEngine": {
+		"about": "通过 SSH 访问的另一台电脑上的 Docker Engine 或 Podman。Quayside 使用你的 SSH 代理或密钥文件登录，从不要求输入密码。",
+		"actions": {
+			"add": "添加",
+			"addAndUse": "添加并使用",
+			"cancel": "取消",
+			"save": "保存"
+		},
+		"auth": {
+			"agent": "SSH 代理",
+			"agentHint": "使用你的 SSH 代理持有的密钥，以及 SSH 配置中为此主机指定的 IdentityFile，与 ssh 在终端中的登录方式相同。",
+			"key": "密钥文件",
+			"label": "登录方式"
+		},
+		"copyCommand": "复制命令",
+		"done": {
+			"added": "已添加 {{name}}",
+			"saved": "已保存 {{name}}",
+			"switchFailed": "已添加 {{name}}，但无法切换到它",
+			"using": "正在使用 {{name}}"
+		},
+		"error": {
+			"notAdded": "未添加引擎",
+			"notSaved": "未保存更改"
+		},
+		"host": {
+			"hint": "SSH 配置中的主机、主机名或地址。粘贴 ssh://user@host:port 还会一并填入用户和端口。",
+			"label": "主机",
+			"placeholder": "build-box 或 10.0.0.12…",
+			"showAll": "显示 SSH 配置中的主机"
+		},
+		"hostKey": {
+			"compare": "请将它与主机自身显示的指纹进行比较。在 {{host}} 上运行：",
+			"title": "{{host}} 提供的主机密钥尚未受到此电脑的信任",
+			"trust": "信任并重新测试",
+			"trustHint": "仅在两者一致时才信任它。Quayside 会将其记录在自己的 known_hosts 文件中；你的 ~/.ssh 保持不变。"
+		},
+		"key": {
+			"browse": "选择文件…",
+			"choose": "选择密钥…",
+			"encrypted": "此密钥设有密码短语，而 Quayside 从不询问密码短语。请使用 ssh-add 将其添加到你的 SSH 代理，Quayside 会通过代理登录。",
+			"label": "密钥文件",
+			"none": "~/.ssh 中没有私钥。请选择密钥文件。",
+			"only": "Quayside 只会将此密钥传给 ssh，不会传递其他密钥。",
+			"passphrase": "设有密码短语",
+			"pickerTitle": "选择你的私钥",
+			"reading": "正在读取 ~/.ssh…"
+		},
+		"kind": {
+			"dockerAbout": "Quayside 通过 SSH 使用此电脑上的 docker CLI 来操作它，并创建一个 Docker 上下文，让你的终端也能使用它。",
+			"label": "引擎",
+			"noDockerCli": "此电脑上没有 docker CLI，而 Quayside 需要它来使用其他电脑上的 Docker 引擎。请在设置 > Docker API 中下载，或选择 Podman。",
+			"podmanAbout": "Quayside 通过 SSH 在主机上运行 Podman 命令；如果此电脑装有 Podman，还会为你的终端添加 Podman 连接。"
+		},
+		"name": {
+			"hint": "切换器和状态栏会以此名称显示该引擎。",
+			"label": "名称"
+		},
+		"noClient": {
+			"install": "请使用包管理器安装 OpenSSH 客户端，然后重新打开此对话框。",
+			"title": "此电脑上没有 SSH 客户端",
+			"windows": "请在设置 > 系统 > 可选功能中打开 OpenSSH 客户端，然后重新打开此对话框。"
+		},
+		"port": {
+			"label": "端口"
+		},
+		"test": {
+			"again": "重新测试",
+			"copied": "已复制测试报告",
+			"copyReport": "复制报告",
+			"hint": "Quayside 会登录、查找引擎及其版本、访问其 API 并测量往返时间，然后显示每个步骤。在你添加引擎之前，不会保存任何内容。",
+			"running": "正在测试连接",
+			"stale": "此次测试后你更改了连接。请重新测试。",
+			"start": "测试连接",
+			"status": {
+				"step": "{{step}}：{{summary}}",
+				"verdict": "{{verdict}}。{{summary}}"
+			},
+			"steps": "正在测试 {{target}}",
+			"stop": "停止测试",
+			"stopped": "测试已停止。",
+			"title": "连接测试"
+		},
+		"title": {
+			"add": "添加远程引擎",
+			"edit": "编辑 {{name}}"
+		},
+		"user": {
+			"label": "用户",
+			"placeholder": "可选"
+		},
+		"userPort": {
+			"hint": "留空则使用 ssh 默认会用的值：SSH 配置中的值，否则为你在此电脑上的用户名和端口 22。"
+		},
+		"verdict": {
+			"fail": "无法连接",
+			"pass": "就绪",
+			"skipped": "已停止",
+			"warn": "正常工作，但有警告"
+		}
+	},
 	"ai": {
+		"agents": {
+			"activity": "最近活动",
+			"callLog": "打开调用日志",
+			"connect": {
+				"hint": "代理会通过 mcp 启动 Quayside，由它与此窗口通信，因此请保持 Quayside 打开且服务器处于打开状态。",
+				"title": "连接代理"
+			},
+			"emptyOff": "请打开 MCP 服务器，然后连接代理。代理读取和更改的内容会显示在这里。",
+			"emptyOn": "还没有代理活动。代理通过 Quayside 读取和更改的内容会显示在这里，同时显示你的答复以及代理编辑过的文件，可供撤消。",
+			"permissions": {
+				"hint": "选择代理想要更改各个引擎、集群和沙盒上的内容时如何处理。",
+				"title": "权限"
+			},
+			"server": {
+				"hint": "让 GitHub Copilot 和 Claude 等代理通过 Quayside 读取你的容器、应用和检查结果，并在你于 Quayside 中允许后对其执行操作。不会在网络上进行监听。",
+				"label": "MCP 服务器"
+			},
+			"title": "代理"
+		},
+		"ask": {
+			"elsewhere": {
+				"body": "带闪光图标的低调按钮位于其所依据的信息旁边：出现问题时可用诊断和解释，想改进时可用优化 Dockerfile、加固此应用、释放空间以及为什么很慢？命令面板会列出屏幕上的这些按钮。每个按钮都会打开同一个面板：助手使用 Quayside 的工具进行调查，在更改任何内容前先询问你，并可回答后续问题。",
+				"title": "助手还会出现在哪里"
+			},
+			"label": "询问 Quayside",
+			"lead": "询问此引擎上的任何问题：为什么某项很慢、什么在占用空间、为什么一个容器无法访问另一个容器。对话会在页面旁打开，并在你切换页面时保留；在任何位置按 {{keys}} 都可打开它。",
+			"placeholder": "提出问题…",
+			"suggested": "建议的问题",
+			"title": "询问 Quayside"
+		},
+		"assist": {
+			"diagnose": "诊断",
+			"explain": "解释",
+			"fixWithAi": "使用 AI 修复"
+		},
 		"gateway": {
 			"loading": "正在加载 MCP 服务器",
 			"locked": "你的组织已关闭 MCP 网关。",
@@ -254,10 +390,115 @@
 			"title": "MCP 服务器",
 			"turnOn": "在 Labs 中打开"
 		},
+		"history": {
+			"askAgain": "重新询问",
+			"background": "Quayside 在发现问题时使用只读工具自行提出了这个问题，因此未做任何更改。",
+			"copied": "已复制回答",
+			"copy": "复制",
+			"disclaimer": "由 {{model}} 根据 Quayside 提供的信息撰写。请在据此操作前先核实。",
+			"forget": "忘记",
+			"forgetLabel": "忘记有关 {{subject}} 的此回答",
+			"goTo": "转到 {{subject}}",
+			"inBackground": "在后台",
+			"truncated": "完整回答更长；Quayside 只保留了前面部分。",
+			"used": "已使用 {{usage}}"
+		},
+		"meta": {
+			"runtime": "下载 Copilot 运行时",
+			"settings": "完成设置",
+			"signIn": "登录 GitHub"
+		},
+		"off": {
+			"body": "打开 AI 后，只需单击一下即可查明容器为何停止、构建为何失败或请求为何无法送达；优化 Dockerfile、加固此应用、释放空间和为什么很慢？可让情况变得更好；询问 Quayside 则可在任何位置回答任何问题。助手会从 Quayside 已发现的信息入手，通过 Quayside 的工具读取日志、文件和检查结果，并提出更改建议。在你批准之前不会更改任何内容，并且任何内容离开此电脑前都会隐藏机密。",
+			"title": "查明问题、改进现状并先征求你同意的助手",
+			"waiting": "目前有 {{waiting}} 可供它调查。"
+		},
+		"page": {
+			"loading": "正在加载 AI 设置",
+			"provider": "提供商",
+			"title": "AI"
+		},
+		"readiness": {
+			"loading": "正在检查…",
+			"off": "关闭",
+			"ready": "就绪",
+			"setup": "即将就绪"
+		},
+		"recent": {
+			"clear": {
+				"action": "清除",
+				"body": {
+					"one": "Quayside 会忘记此处列出的 {{count}} 个回答。其他内容不会更改。",
+					"other": "Quayside 会忘记此处列出的 {{count}} 个回答。其他内容不会更改。"
+				},
+				"confirm": "清除",
+				"title": "清除最近的会话？"
+			},
+			"empty": "请求回答后，回答（包括后续问答）会显示在这里，便于你以后再次阅读。Quayside 会保留最近 20 个，但不保留已发送的信息或工具结果。",
+			"title": "最近的会话"
+		},
 		"stateLine": {
 			"almostReady": "即将就绪",
 			"off": "关闭",
 			"ready": "就绪：{{provider}}"
+		}
+	},
+	"aiPage": {
+		"agent": {
+			"answered": "已答复",
+			"cancelled": "已取消",
+			"denied": "已拒绝",
+			"failed": "失败",
+			"notAnswered": "未答复",
+			"toolOn": "{{server}} 上的 {{tool}}",
+			"unknown": "某个代理"
+		},
+		"fact": {
+			"buildFailed": "构建失败。",
+			"exitCode": "退出代码 {{code}}",
+			"inApp": "在 {{app}} 中",
+			"moreProblems": {
+				"one": "{{title}}，以及另外 {{count}} 个问题",
+				"other": "{{title}}，以及另外 {{count}} 个问题"
+			},
+			"noMessage": "失败时未提供任何消息。",
+			"servicesRunning": {
+				"one": "{{count}} 个服务中有 {{up}} 个正在运行",
+				"other": "{{count}} 个服务中有 {{up}} 个正在运行"
+			},
+			"stepFailed": "{{instruction}} 步骤失败",
+			"stepFailedWith": "{{instruction}} 步骤失败：{{error}}",
+			"unhealthy": "健康检查失败 · {{status}}",
+			"vulnerability": {
+				"fixed": "{{image}} 中的 {{package}} {{installed}} · 已在 {{fixed}} 中修复",
+				"other": "{{image}} 中的 {{package}} {{installed}} · 暂无修复"
+			}
+		},
+		"lamp": {
+			"failed": "失败",
+			"problems": {
+				"one": "{{count}} 个问题",
+				"other": "{{count}} 个问题"
+			}
+		},
+		"summary": {
+			"and": "{{rest}} 和 {{last}}",
+			"apps": {
+				"one": "{{count}} 个应用出现问题",
+				"other": "{{count}} 个应用出现问题"
+			},
+			"containers": {
+				"one": "{{count}} 个容器出现问题",
+				"other": "{{count}} 个容器出现问题"
+			},
+			"failures": {
+				"one": "{{count}} 个失败的作业或构建",
+				"other": "{{count}} 个失败的作业和构建"
+			},
+			"vulnerabilities": {
+				"one": "{{count}} 个严重漏洞",
+				"other": "{{count}} 个严重漏洞"
+			}
 		}
 	},
 	"aiSettings": {
@@ -494,6 +735,28 @@
 			"unknownRegistry": "Quayside 无法判断 {{reference}} 来自哪个注册表，而你的组织限制了可使用的注册表 ({{key}})。",
 			"wslContainers": "Windows 不允许 WSL Containers 使用来自 {{registry}} 的镜像 ({{key}})。"
 		}
+	},
+	"app": {
+		"connection": {
+			"chooseAnother": "选择其他引擎",
+			"outOfDate": "列表可能已过时；Quayside 会持续重试。",
+			"restart": "重启引擎",
+			"restarting": {
+				"other": "正在重启 {{name}}…",
+				"unnamed": "正在重启引擎…"
+			},
+			"restartingHint": "具有重启策略的容器会自行恢复运行。",
+			"stillDown": {
+				"other": "{{name}} 仍无响应",
+				"unnamed": "引擎仍无响应"
+			},
+			"tryAgain": "重试",
+			"unreachable": {
+				"other": "无法连接到 {{name}}",
+				"unnamed": "无法连接到引擎"
+			}
+		},
+		"skipToContent": "跳到内容"
 	},
 	"appChecks": {
 		"again": "重新检查",
@@ -766,6 +1029,17 @@
 			"workloads": {
 				"one": "{{count}} 个工作负载",
 				"other": "{{count}} 个工作负载"
+			}
+		},
+		"list": {
+			"failed": {
+				"named": "无法列出 {{engine}} 中的应用",
+				"other": "无法列出引擎中的应用"
+			},
+			"loading": "正在加载应用",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的应用。",
+				"query": "没有与“{{query}}”匹配的应用。"
 			}
 		},
 		"noAppsYet": "暂无应用",
@@ -1964,7 +2238,11 @@
 			},
 			"loadingLog": "正在加载日志",
 			"logFillsBuildPrints": "日志会随构建输出逐步填充。",
-			"noOutputYet": "暂无输出"
+			"noOutputYet": "暂无输出",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的行。",
+				"query": "没有与“{{query}}”匹配的行。"
+			}
 		},
 		"cache": {
 			"everyStage": "{{cache}}（所有阶段）",
@@ -2030,6 +2308,17 @@
 		"filterBuilds": "筛选构建",
 		"filterImageFolderStatus": "按镜像、文件夹或状态筛选…",
 		"isntDockerfile": "这不是 Dockerfile",
+		"list": {
+			"failed": {
+				"named": "无法列出 {{engine}} 中的构建",
+				"other": "无法列出引擎中的构建"
+			},
+			"loading": "正在加载构建",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的构建。",
+				"query": "没有与“{{query}}”匹配的构建。"
+			}
+		},
 		"moreActions": "{{name}} 的更多操作",
 		"noBuildsYet": "暂无构建",
 		"openBake": "在 Bake 中打开",
@@ -2071,7 +2360,21 @@
 	},
 	"calls": {
 		"kind": {
-			"extension": "扩展"
+			"command": "引擎",
+			"dockerApi": "Docker 客户端",
+			"extension": "扩展",
+			"http": "网络",
+			"ipc": "应用",
+			"mcp": "代理",
+			"stream": "流"
+		},
+		"outcome": {
+			"cancelled": "已取消",
+			"exit": "退出代码 {{code}}",
+			"failed": "失败",
+			"ok": "成功",
+			"rejected": "已拒绝",
+			"timedOut": "已超时"
 		}
 	},
 	"cli": {
@@ -2368,6 +2671,10 @@
 			"filterPath": "按路径筛选",
 			"filterPathPlaceholder": "按路径筛选…",
 			"listLabel": "{{a}} 和 {{b}} 之间不同的文件（按文件夹）",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的差异。",
+				"query": "没有与“{{query}}”匹配的差异。"
+			},
 			"removed": "已删除 {{count}} 个（{{size}}）",
 			"same": "{{count}} 个相同",
 			"show": "显示"
@@ -2428,6 +2735,10 @@
 				"other": "{{name}} 已列出 {{count}} 个包。"
 			},
 			"loadingPackages": "正在加载包",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的包。",
+				"query": "没有与“{{query}}”匹配的包。"
+			},
 			"notInstalled": "未安装",
 			"package": "包",
 			"packages": "包",
@@ -2593,6 +2904,10 @@
 		"engines": "引擎",
 		"filterWorkflows": "筛选工作流",
 		"filterWorkflowsPlaceholder": "筛选工作流…",
+		"noResults": {
+			"filters": "没有与这些筛选器匹配的工作流。",
+			"query": "没有与“{{query}}”匹配的工作流。"
+		},
 		"notVerifiedEverywhere": "未全部验证",
 		"openDocs": "在文档中打开",
 		"show": "显示",
@@ -2886,6 +3201,95 @@
 			"portability": "可移植性"
 		}
 	},
+	"containerDetail": {
+		"about": "关于 {{name}}",
+		"backContainers": "返回容器",
+		"command": "命令",
+		"compose": "Compose",
+		"containerActions": "容器操作",
+		"containerId": "容器 ID",
+		"containerNoLongerExists": "此容器已不存在",
+		"containerViews": "容器视图",
+		"containerWritableLayerDeleted": "容器及其可写层会被删除。命名卷和镜像会保留。",
+		"containers": "容器",
+		"copyContainerId": "复制容器 ID",
+		"created": "创建于 {{when}}",
+		"edit": "编辑…",
+		"editGpus": "编辑 GPU",
+		"editLimits": "编辑限制",
+		"editPorts": "编辑端口",
+		"editRestartPolicy": "编辑重启策略",
+		"endpoints": "终结点",
+		"files": "文件",
+		"gpus": "GPU",
+		"image": "镜像",
+		"imageDefault": "镜像默认值",
+		"inspect": "检查",
+		"inspectPanel": {
+			"couldntLoadDetails": "无法加载详细信息",
+			"detailsJson": "{{name}} 的详细信息（JSON）",
+			"loadingDetails": "正在加载详细信息",
+			"showDetails": "详细信息显示方式",
+			"summary": "摘要",
+			"tryAgain": "重试"
+		},
+		"lifecycle": "生命周期",
+		"limits": "限制",
+		"limitsCpus": {
+			"one": "{{cpus}} 个 CPU",
+			"other": "{{cpus}} 个 CPU"
+		},
+		"loadingContainer": "正在加载容器",
+		"loadingTimeline": "正在加载时间线",
+		"logs": "日志",
+		"mayHaveBeenRemoved": "它可能已在另一个窗口或终端中被删除。",
+		"more": "更多",
+		"moreActions": "{{name}} 的更多操作",
+		"network": "网络",
+		"noLimits": "无限制",
+		"pod": "Pod",
+		"remove": "删除 {{name}}",
+		"removeContainer": "删除容器",
+		"removeContainerTooltip": "删除容器",
+		"removeTitle": "删除 {{name}}？",
+		"restart": "重启",
+		"restartPolicy": "重启策略",
+		"runningQuaysideStopsDeletes": "它正在运行。Quayside 会先停止它，然后删除容器及其可写层。命名卷和镜像会保留。",
+		"sharesNetwork": "共享其网络",
+		"start": "启动",
+		"stats": "统计信息",
+		"statsPanel": {
+			"cpu": "CPU",
+			"cpuPeak": "峰值 {{peak}}",
+			"liveUsageUnavailable": "实时使用情况不可用",
+			"loadingUsage": "正在加载使用情况",
+			"memory": "内存",
+			"memoryPeak": "峰值 {{peak}}",
+			"memoryPeakOfLimit": "峰值 {{peak}}，可用 {{limit}}",
+			"networkIn": "网络接收",
+			"networkOut": "网络发送",
+			"networkTotal": "共 {{size}}",
+			"notRunning": "未运行",
+			"processes": {
+				"one": "{{count}} 个进程正在运行。",
+				"other": "{{count}} 个进程正在运行。"
+			},
+			"sampled": "Quayside 可见时每 {{seconds}} 秒采样一次。",
+			"startContainerSeeLive": "启动容器即可查看实时 CPU、内存和网络使用情况。",
+			"whySlow": "为什么很慢？"
+		},
+		"stop": "停止",
+		"stopRemove": "停止并删除",
+		"storage": "存储",
+		"terminal": "终端",
+		"timeline": "时间线",
+		"toggle": {
+			"start": "启动 {{name}}",
+			"stop": "停止 {{name}}"
+		},
+		"update": "更新",
+		"updateAvailableReview": "{{reference}} 有可用更新，请查看"
+	},
 	"containerOps": {
 		"duplicate": {
 			"change": {
@@ -2906,9 +3310,171 @@
 			"showInFolder": "在文件夹中显示",
 			"task": "导出 {{name}}"
 		},
+		"menu": {
+			"commit": "提交为镜像…",
+			"duplicate": "创建副本…",
+			"export": "导出文件系统…",
+			"rename": "重命名…"
+		},
 		"opsMenu": {
 			"notOn": "不在 {{engine}} 上",
 			"notOnThisEngine": "不在此引擎上"
+		},
+		"palette": {
+			"label": {
+				"commit": "将 {{name}} 提交为镜像…",
+				"duplicate": "创建 {{name}} 的副本…",
+				"other": "导出 {{name}} 的文件系统…",
+				"rename": "重命名 {{name}}…"
+			}
+		}
+	},
+	"containerOpsDialogs": {
+		"commit": {
+			"author": {
+				"label": "作者",
+				"placeholder": "姓名 <you@example.com>…"
+			},
+			"done": "已将 {{name}} 提交为 {{reference}}",
+			"job": "将 {{name}} 提交为 {{reference}}",
+			"lede": "将 {{name}} 中的文件保存为新镜像，可用于运行、标记或推送。卷和挂载的文件夹不包括在内。",
+			"message": {
+				"label": "消息",
+				"placeholder": "更改内容…"
+			},
+			"pause": {
+				"hint": "以免其文件在保存中途发生变化",
+				"label": "保存时暂停 {{name}}"
+			},
+			"reference": "镜像名称",
+			"submit": "提交",
+			"taken": "已有镜像使用此名称。该名称会转给新镜像，旧镜像仍以其 ID 保留。",
+			"title": "将 {{name}} 提交为镜像",
+			"view": "查看镜像"
+		},
+		"duplicate": {
+			"cancel": "取消",
+			"done": "已创建 {{name}} 的副本 {{copy}}",
+			"job": "创建 {{name}} 的副本",
+			"name": "名称",
+			"readFailed": "无法读取 {{name}} 的设置",
+			"reading": "正在读取 {{name}} 的设置",
+			"start": {
+				"label": "创建后启动",
+				"running": "{{name}} 正在运行",
+				"stopped": "{{name}} 已停止"
+			},
+			"submit": "创建副本",
+			"theCopy": "副本",
+			"title": "创建 {{name}} 的副本",
+			"view": "查看容器"
+		},
+		"kept": {
+			"title": "一并复制"
+		},
+		"leftOut": {
+			"title": "已省略"
+		},
+		"mount": {
+			"anonymous": "专属的新空卷",
+			"copyName": "新卷，{{source}} 的副本",
+			"emptyName": "新的空卷",
+			"how": "{{copy}} 如何获得 {{source}}",
+			"mode": {
+				"copy": "复制",
+				"empty": "空",
+				"share": "共享"
+			},
+			"new": "新建",
+			"shareWarning": "两个容器都会向其写入。对于数据库，请选择复制或空。",
+			"shared": "共享",
+			"sharedReadOnly": "共享，只读",
+			"tmpfs": "内存，初始为空"
+		},
+		"mounts": {
+			"legend": "卷和文件夹"
+		},
+		"ports": {
+			"any": "任意…",
+			"hint": "每个端口保留其地址，并改用空闲的主机端口。留空则使用任意空闲端口。",
+			"host": "{{port}} 的主机端口",
+			"legend": "端口",
+			"picked": "由引擎选择",
+			"was": "{{name}} 使用 {{port}}"
+		},
+		"rename": {
+			"app": {
+				"body": "{{app}} 按名称查找它，因此再次启动 {{app}} 会另外创建一个 {{name}}。",
+				"title": "属于 {{app}}"
+			},
+			"done": "已将 {{name}} 重命名为 {{next}}",
+			"failed": "无法重命名 {{name}}",
+			"keeps": "它会保留其 ID、设置和文件。",
+			"keepsRunning": "它会继续运行，ID、设置和文件保持不变。",
+			"name": "新名称",
+			"submit": "重命名",
+			"title": "重命名 {{name}}"
+		}
+	},
+	"containerOpsForm": {
+		"containerName": {
+			"empty": "请输入名称。",
+			"format": "须以字母或数字开头，其后可使用字母、数字、_、. 和 -。",
+			"same": "这就是它当前的名称。",
+			"taken": "名为 {{name}} 的容器已存在。",
+			"tooLong": "不能超过 128 个字符。"
+		},
+		"keptFacts": {
+			"cpus": {
+				"one": "{{cpus}} 个 CPU",
+				"other": "{{cpus}} 个 CPU"
+			},
+			"interactive": "交互式",
+			"labels": {
+				"one": "{{count}} 个标签",
+				"other": "{{count}} 个标签"
+			},
+			"on": "已打开",
+			"variables": {
+				"one": "{{count}} 个变量",
+				"other": "{{count}} 个变量"
+			}
+		},
+		"keptLabel": {
+			"capabilities": "能力",
+			"command": "命令",
+			"dns": "DNS",
+			"entrypoint": "入口点",
+			"env": "环境",
+			"gpus": "GPU",
+			"health": "健康检查",
+			"hostname": "主机名",
+			"hosts": "主机",
+			"image": "镜像",
+			"init": "Init 进程",
+			"labels": "标签",
+			"limits": "限制",
+			"networks": "网络",
+			"privileged": "特权模式",
+			"readOnly": "只读文件",
+			"restart": "重启策略",
+			"runtime": "运行时",
+			"terminal": "终端",
+			"user": "用户",
+			"workdir": "工作文件夹"
+		},
+		"portProblem": {
+			"inUse": "{{container}} 正在使用 {{port}}。请另选一个。",
+			"range": "请使用 1 到 65535 之间的端口，或留空以使用任意空闲端口。",
+			"twice": "{{otherPort}} 也使用 {{port}}。请为每个端口指定不同的值。"
+		},
+		"volumeName": {
+			"empty": "请输入新卷的名称。",
+			"format": "须以字母或数字开头，其后可使用字母、数字、_、. 和 -。",
+			"taken": "名为 {{name}} 的卷已存在。"
+		},
+		"volumeProblem": {
+			"duplicate": "此处另一个卷已使用此名称。请为每个卷指定不同的名称。"
 		}
 	},
 	"containerSummary": {
@@ -3278,6 +3844,10 @@
 		"liveUsageUnavailableRight": "实时使用情况暂时不可用。",
 		"loadingContainers": "正在加载容器",
 		"noContainersYet": "还没有容器",
+		"noResults": {
+			"filters": "没有与这些筛选器匹配的容器。",
+			"query": "没有与“{{query}}”匹配的容器。"
+		},
 		"pending": {
 			"kill": "正在终止…",
 			"pause": "正在暂停…",
@@ -4138,6 +4708,10 @@
 			"live": "实时",
 			"narrowFilters": "缩小筛选范围，或打开日志文件夹查看所有内容。",
 			"network": "网络",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的调用。",
+				"query": "没有与“{{query}}”匹配的调用。"
+			},
 			"operation": "操作",
 			"result": "结果",
 			"show": "显示",
@@ -5490,6 +6064,10 @@
 			},
 			"inApp": "{{image}} · 位于 {{app}} 中",
 			"label": "在所有引擎中查找",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的容器或镜像。",
+				"query": "没有与“{{query}}”匹配的容器或镜像。"
+			},
 			"notSearched": "未搜索",
 			"placeholder": "查找容器和镜像…",
 			"pullHere": "拉取到此处",
@@ -5563,6 +6141,10 @@
 			"filterTypeRepositoryLike": "筛选，或键入存储库，例如 team/app…",
 			"loading": "正在加载…",
 			"noRepositoriesYet": "尚无存储库",
+			"noResults": {
+				"filters": "{{registry}} 上没有与这些筛选器匹配的存储库。",
+				"query": "{{registry}} 上没有与“{{query}}”匹配的存储库。"
+			},
 			"open": "打开",
 			"pushImageTypeRepository": "请将镜像推送到 {{server}}，或在上方键入存储库以将其打开。",
 			"registryOnlyListsRepositories": "此注册表仅向已登录的帐户列出其存储库。你仍然可以按名称打开公共存储库。",
@@ -5853,6 +6435,10 @@
 			},
 			"windowsBuild": "此镜像适用的 Windows 内部版本"
 		},
+		"noResults": {
+			"filters": "{{registry}} 上没有与这些筛选器匹配的存储库。",
+			"query": "{{registry}} 上没有与“{{query}}”匹配的存储库。"
+		},
 		"notGithubOwner": "{{name}} 不是 GitHub 用户或组织名称。请尝试以下名称之一：",
 		"popular": {
 			"alpine": "极小的 Linux 基础镜像",
@@ -5953,6 +6539,10 @@
 			"filterTagsPlaceholder": "筛选标记…",
 			"loadingTags": "正在加载标记",
 			"moreActions": "{{name}} 的更多操作",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的标记。",
+				"query": "没有与“{{query}}”匹配的标记。"
+			},
 			"noTagsShow": "没有要显示的标记",
 			"pull": "拉取",
 			"registryDidntListAny": "此注册表未列出该存储库的任何标记。",
@@ -6559,6 +7149,170 @@
 		"loading": "正在此电脑上查找…",
 		"option": "{{server}} 上的 {{model}}",
 		"placeholder": "选择模型"
+	},
+	"gateway": {
+		"add": {
+			"browse": {
+				"clear": "清除搜索",
+				"error": "无法连接到 MCP 注册表",
+				"foundList": "找到的服务器",
+				"intro": "来自 MCP 注册表的服务器。选择一个即可查看添加它会做什么：在你添加之前，不会保存或运行任何内容，并且只有在代理首次调用其某个工具时它才会启动。",
+				"matching": "与 {{query}} 匹配的服务器",
+				"more": "更多结果",
+				"noResults": {
+					"filters": "MCP 注册表中没有与这些筛选器匹配的服务器。",
+					"hint": "请尝试更短的词，或该服务器所配合的服务名称。",
+					"query": "MCP 注册表中没有与“{{query}}”匹配的服务器。"
+				},
+				"recommended": "推荐",
+				"recommendedList": "推荐的服务器",
+				"search": "搜索 MCP 注册表",
+				"searchPlaceholder": "搜索服务器，例如 github 或 postgres…",
+				"searching": "正在搜索 MCP 注册表",
+				"title": "添加 MCP 服务器"
+			},
+			"cancel": "取消",
+			"catalog": {
+				"added": "已添加为 {{name}}",
+				"cantRun": "无法在此运行"
+			},
+			"retry": "重试",
+			"review": {
+				"added": "已添加 {{name}}",
+				"addedDescription": "通过 {{command}} 连接的代理可将其作为 {{name}} 加载。它会在首次调用时启动。",
+				"back": "返回",
+				"blocked": "此引擎无法运行它",
+				"changes": "添加它会做什么",
+				"error": "无法读取该服务器的条目",
+				"failed": "无法添加它",
+				"hosts": "它可以访问的主机",
+				"hostsHint": "来自其条目：其包的来源以及它配合使用的服务。其沙盒无法访问其他任何内容。",
+				"hostsPlaceholder": "无：没有网络",
+				"ignored": "Quayside 从其条目中省略的内容",
+				"loading": "正在读取 {{title}} 的条目",
+				"missing": "请先填写 {{settings}}。",
+				"publisher": "由 {{publisher}} 发布，版本 {{version}}。",
+				"repository": "打开其存储库",
+				"sharedKernel": "它与引擎共享内核。其网络和文件夹受到上述限制，但内核中的漏洞可能会突破这些限制。",
+				"submit": "添加服务器",
+				"title": "添加 {{title}}",
+				"toolset": "工具集名称",
+				"toolsetHint": "代理按此名称加载它，并以 {{call}} 的形式调用其工具。",
+				"unsupported": "Quayside 无法运行 {{title}}",
+				"verified": "MCP 注册表已验证发布者拥有此名称。",
+				"way": "运行方式",
+				"wayRemote": "远程",
+				"waySandbox": {
+					"npm": "沙盒中的 npm",
+					"oci": "沙盒中的镜像",
+					"other": "沙盒中的其他类型",
+					"pypi": "沙盒中的 PyPI"
+				}
+			},
+			"setting": {
+				"choose": "选择…",
+				"chooseFolder": "选择 {{setting}} 的文件夹",
+				"folderHint": "与其沙盒共享，可读可写。",
+				"optional": "（可选）",
+				"secretHint": "保存在你的凭据存储中，仅提供给此服务器。"
+			}
+		},
+		"kind": {
+			"image": "镜像",
+			"otherType": "其他",
+			"remote": "远程"
+		},
+		"lamp": {
+			"failed": "未能启动",
+			"needsSecret": "需要机密",
+			"notConnected": "未连接",
+			"off": "已关闭",
+			"running": "正在运行",
+			"signIn": "需要登录",
+			"starting": "正在启动",
+			"stopped": "已停止"
+		},
+		"level": {
+			"allow": "允许",
+			"ask": "先询问",
+			"off": "关闭"
+		},
+		"line": {
+			"calls": {
+				"one": "{{count}} 次调用",
+				"other": "{{count}} 次调用"
+			},
+			"catalogSize": "工具占 {{size}}",
+			"idle": {
+				"one": "无调用 {{count}} 分钟后停止",
+				"other": "无调用 {{count}} 分钟后停止"
+			},
+			"noTools": "没有工具",
+			"toolsAll": {
+				"one": "{{count}} 个工具，全部提供",
+				"other": "{{count}} 个工具，全部提供"
+			},
+			"toolsSome": {
+				"one": "已提供 {{count}} 个工具中的 {{offered}} 个",
+				"other": "已提供 {{count}} 个工具中的 {{offered}} 个"
+			},
+			"toolsUnknown": "首次启动后才能获知工具"
+		},
+		"name": {
+			"empty": "请为它指定一个名称，代理会在每个工具前看到该名称。",
+			"invalid": "最多 32 个小写字母、数字和连字符，须以字母开头。",
+			"taken": "已有名为 {{name}} 的服务器。"
+		},
+		"review": {
+			"asks": "每个工具初始均为先询问，因此在你允许之前不会运行任何内容。",
+			"kernel": {
+				"anyEngine": "Quayside 会在你使用的引擎上为它创建沙盒。",
+				"own": "Quayside 会在 {{engine}} 上为它创建沙盒，并通过 {{runtime}} 使用独立内核。",
+				"shared": "Quayside 会在 {{engine}} 上为它创建沙盒，使用引擎自身的内核：{{reason}}",
+				"vm": "Quayside 会在 {{engine}} 上为它创建沙盒，运行在独立的虚拟机中。"
+			},
+			"leaves": "其工具在那里运行，而不是在此电脑上运行，因此代理发送给这些工具的内容会离开此电脑。",
+			"network": {
+				"hosts": "它只能访问 {{hosts}}，无法访问其他任何内容。",
+				"none": "它无法访问网络。"
+			},
+			"remote": {
+				"named": "代理首次调用 {{name}} 的某个工具时，Quayside 会连接到 {{url}}，并且只向其发送你在此处设置的标头或你的登录信息。",
+				"unnamed": "代理首次调用其某个工具时，Quayside 会连接到 {{url}}，并且只向其发送你在此处设置的标头或你的登录信息。"
+			},
+			"secrets": "机密会存入凭据存储，并且只提供给此服务器。",
+			"starts": "代理首次调用其某个工具时，它会从 {{source}} 启动，并在 10 分钟无调用后停止。"
+		},
+		"servers": {
+			"add": "添加服务器…",
+			"empty": "还没有服务器。请从 MCP 注册表添加一个，例如 GitHub 或 Playwright：Quayside 会在运行任何内容之前显示它可以访问的内容，并且只在代理首次调用其某个工具时启动它。",
+			"error": "无法读取 MCP 服务器",
+			"hint": "来自 MCP 注册表的服务器，每个都在各自的沙盒中运行或通过远程访问。通过 {{command}} 连接的代理会将每个服务器作为工具集加载，每个工具可设为关闭、先询问你或直接运行。",
+			"loading": "正在加载 MCP 服务器",
+			"retry": "重试",
+			"row": {
+				"addSecret": "添加机密",
+				"offer": "向代理提供 {{name}}",
+				"remote": "远程",
+				"sandbox": "沙盒",
+				"signIn": "登录",
+				"signInFailed": "无法登录 {{name}}",
+				"start": "立即启动 {{name}}",
+				"startFailed": "无法启动 {{name}}",
+				"startToRead": "立即启动以读取其工具",
+				"startTooltip": "立即启动",
+				"stop": "停止 {{name}}",
+				"stopFailed": "无法停止 {{name}}",
+				"stopTooltip": "停止",
+				"toolset": "代理以 {{call}} 的形式调用其工具",
+				"turnOffFailed": "无法关闭 {{name}}",
+				"turnOnFailed": "无法打开 {{name}}"
+			},
+			"title": "MCP 服务器"
+		},
+		"source": {
+			"image": "镜像 {{image}}"
+		}
 	},
 	"gpuCheck": {
 		"job": {
@@ -7349,6 +8103,10 @@
 		"listAgain": "重新列出",
 		"listed": "已于 {{when}} 使用 Syft {{version}} 列出",
 		"loading": "正在加载包",
+		"noResults": {
+			"filters": "没有与这些筛选器匹配的包。",
+			"query": "没有与“{{query}}”匹配的包。"
+		},
 		"notListed": {
 			"list": "列出包",
 			"title": "尚未列出包",
@@ -7435,6 +8193,10 @@
 			"scan": "扫描 {{image}}",
 			"scanned": "已扫描 {{image}}",
 			"viewReport": "查看报告"
+		},
+		"noResults": {
+			"filters": "没有与这些筛选器匹配的漏洞。",
+			"query": "没有与“{{query}}”匹配的漏洞。"
 		},
 		"report": {
 			"fixable": {
@@ -7901,6 +8663,15 @@
 				"body": "从 Docker Hub 或任何注册表拉取镜像，或使用 {{command}} 构建镜像。",
 				"title": "还没有镜像"
 			},
+			"failed": {
+				"named": "无法列出 {{engine}} 中的镜像",
+				"other": "无法列出引擎中的镜像"
+			},
+			"loading": "正在加载镜像",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的镜像。",
+				"query": "没有与“{{query}}”匹配的镜像。"
+			},
 			"selectAll": "选择所有镜像"
 		},
 		"menu": {
@@ -8185,6 +8956,19 @@
 		}
 	},
 	"isolation": {
+		"appleVm": "Apple container 虚拟机",
+		"kernel": {
+			"apple": "独立虚拟机的内核（每个 Apple 容器各有一个）",
+			"own": "独立内核（通过 {{runtime}}）",
+			"shared": {
+				"other": "与引擎共享",
+				"wslc": "与 WSL 虚拟机共享"
+			},
+			"sharedRuntime": {
+				"other": "与引擎共享（{{runtime}}）",
+				"wslc": "与 WSL 虚拟机共享（{{runtime}}）"
+			}
+		},
 		"plain": "共享内核"
 	},
 	"kube": {
@@ -10102,6 +10886,10 @@
 					"wsl": "WSL 发行版"
 				},
 				"new": "新建机器…",
+				"noResults": {
+					"filters": "没有与这些筛选器匹配的机器。",
+					"query": "没有与“{{query}}”匹配的机器。"
+				},
 				"row": {
 					"lastSnapshot": "最近：{{when}}",
 					"noSnapshots": "无",
@@ -10185,21 +10973,383 @@
 		}
 	},
 	"mcp": {
+		"agents": {
+			"claude": {
+				"where": "添加到 {{file}}（设置 › 开发者 › 编辑配置），然后重启 Claude。"
+			},
+			"cli": {
+				"where": "添加到 {{file}}（在 Windows 上位于 {{folder}} 中），或在 CLI 中使用 {{command}}。"
+			},
+			"vscode": {
+				"where": "添加到工作区中的 {{file}}，或运行 {{command}} 以用于所有工作区。"
+			}
+		},
 		"confirm": {
+			"allow": "允许",
+			"allowSession": "在此会话中允许",
+			"deny": "拒绝",
 			"host": {
 				"label": "访问此电脑"
 			},
 			"note": {
+				"destructive": "每当代理想要删除或覆盖内容时，Quayside 都会询问。",
 				"engine": "引擎：{{engine}}。",
+				"expiry": "未答复的请求会在 2 分钟后被拒绝。",
 				"reaching": "每当代理想要越过其容器访问此电脑时，Quayside 都会询问。",
-				"server": "在服务器页面上将 {{tool}} 设为允许或关闭，即可不再询问。"
+				"server": "在服务器页面上将 {{tool}} 设为允许或关闭，即可不再询问。",
+				"session": "在此会话中允许可让 {{client}} 在断开连接前再次执行此操作，而无需询问。"
 			},
 			"server": {
 				"arguments": "将发送给它的参数",
 				"remote": "远程",
 				"sandbox": "沙盒",
 				"who": "来自 {{server}} 的 {{tool}}，由 {{publisher}} 发布"
+			},
+			"waiting": {
+				"one": "此请求之后还有 {{count}} 个在等待。",
+				"other": "此请求之后还有 {{count}} 个在等待。"
+			},
+			"who": "{{client}} 正在通过 Quayside 的 MCP 服务器发出请求。"
+		},
+		"notice": {
+			"body": "打开 Quayside 以允许或拒绝。",
+			"title": "{{agent}} 想要 {{action}}"
+		},
+		"policy": {
+			"allowChanges": "允许更改",
+			"ask": "先询问",
+			"readOnly": "只读"
+		},
+		"policyTarget": {
+			"kube": "Kubernetes：{{context}}",
+			"sandbox": "沙盒：{{name}}"
+		},
+		"state": {
+			"error": "MCP 服务器因错误而停止",
+			"off": "MCP 服务器已关闭",
+			"on": {
+				"=0": "MCP 服务器已打开，没有已连接的代理",
+				"one": "MCP 服务器已打开，已连接 {{count}} 个代理",
+				"other": "MCP 服务器已打开，已连接 {{count}} 个代理"
 			}
+		}
+	},
+	"mcpServer": {
+		"actions": {
+			"signIn": "登录",
+			"signInFailed": "无法登录 {{name}}",
+			"signOutFailed": "无法从 {{name}} 注销",
+			"start": "启动",
+			"startFailed": "无法启动 {{name}}",
+			"stop": "停止",
+			"stopFailed": "无法停止 {{name}}",
+			"turnOffFailed": "无法关闭 {{name}}",
+			"turnOnFailed": "无法打开 {{name}}"
+		},
+		"crumbs": {
+			"ai": "AI"
+		},
+		"facts": {
+			"callCount": {
+				"one": "{{count}} 次调用",
+				"other": "{{count}} 次调用"
+			},
+			"calls": "调用",
+			"idle": "空闲",
+			"idleLastStart": "{{idle}}{{#subtle}}。上次启动用时 {{seconds}} s{{/subtle}}",
+			"kernel": "内核",
+			"kernelShared": "与 {{engine}} 共享",
+			"label": "关于 {{name}}",
+			"noCalls": "暂无",
+			"runs": "运行方式",
+			"size": "工具列表大小",
+			"sizeUnknown": "首次启动后可知",
+			"tools": "工具"
+		},
+		"failed": {
+			"retry": "重试",
+			"title": "{{name}} 未启动"
+		},
+		"header": {
+			"actions": "{{name}} 操作",
+			"more": "{{name}} 的更多操作",
+			"remote": "远程",
+			"sandbox": "沙盒",
+			"toolset": "代理以 {{name}}.<tool> 的形式调用其工具",
+			"version": "版本 {{version}}"
+		},
+		"loading": "正在加载 MCP 服务器",
+		"menu": {
+			"remove": "删除服务器…",
+			"repository": "打开其存储库",
+			"signOut": "注销",
+			"turnOff": "关闭",
+			"turnOn": "打开"
+		},
+		"missing": {
+			"back": "返回代理",
+			"body": "它可能已在另一个窗口中被删除。",
+			"title": "此 MCP 服务器不在网关中"
+		},
+		"needsSecret": {
+			"body": "代理可以看到其工具；在设置之前，调用会提示缺少什么。",
+			"open": "打开设置",
+			"title": "它需要机密才能启动"
+		},
+		"off": {
+			"body": "打开后，Quayside 会在沙盒中运行 MCP 注册表中的 MCP 服务器，并将其工具提供给代理，每个工具可设为关闭、先询问或允许。",
+			"lockedBody": "此功能由你的组织策略管理，因此无法在此处打开。",
+			"lockedTitle": "你的组织已关闭 MCP 网关",
+			"title": "MCP 网关已关闭",
+			"turnOn": "在 Labs 中打开"
+		},
+		"record": {
+			"empty": {
+				"body": "代理对 {{name}} 的工具发出的每次调用都会显示在这里，包括调用者以及你允许的方式。",
+				"title": "尚无记录"
+			},
+			"failed": "失败",
+			"label": "{{name}} 发生的事件，最新的在前",
+			"notRun": "未运行",
+			"ran": "已运行",
+			"readFailed": "无法读取记录",
+			"reading": "正在读取记录"
+		},
+		"remove": {
+			"body": "代理将无法再使用其工具。Quayside 会删除其沙盒和飞行记录，并忘记其设置和机密。你共享的文件夹保持不变。",
+			"bodyRemote": "代理将无法再使用其工具，Quayside 会忘记其设置、机密和你的登录信息。",
+			"confirm": "删除服务器",
+			"done": "已删除 {{name}}",
+			"failed": "无法删除 {{name}}",
+			"title": "删除 {{name}}？"
+		},
+		"serverOff": {
+			"body": "其工具会从所有代理的列表中移除，并且不会有任何操作启动它。可从菜单或在 AI 页面上将其打开。",
+			"title": "已关闭：代理看不到它"
+		},
+		"settings": {
+			"discard": "放弃",
+			"field": {
+				"needed": "必填",
+				"saved": "已保存"
+			},
+			"hosts": {
+				"hint": "用逗号或空格分隔主机。{{example}} 允许其下的所有名称。其沙盒无法访问其他任何内容。",
+				"label": "它可以访问的主机",
+				"placeholder": "无：没有网络"
+			},
+			"idle": {
+				"label": "无调用持续此分钟数后停止",
+				"range": "介于 {{min}} 到 {{max}} 分钟之间。"
+			},
+			"ignored": "Quayside 从其条目中省略的内容",
+			"none": "{{name}} 没有自己的设置。",
+			"restartHint": "更改其运行设置会使其停止；下次调用时，它会以新设置启动。",
+			"save": "保存",
+			"saveFailed": "无法保存 {{name}} 的设置",
+			"saved": "已保存 {{name}} 的设置",
+			"savedRestart": "下次调用时，它会以这些设置启动。",
+			"secret": {
+				"given": "从你的凭据存储中获取，仅提供给此服务器。",
+				"kept": "保存在你的凭据存储中",
+				"replace": "键入新值以替换它"
+			},
+			"toolset": {
+				"emptyName": "名称",
+				"hint": "代理按此名称加载它，并以 {{name}}.tool 的形式调用其工具。重命名会忘记你在本次会话中允许的内容。",
+				"label": "工具集名称"
+			}
+		},
+		"tabs": {
+			"label": "MCP 服务器视图",
+			"record": "飞行记录器",
+			"settings": "设置",
+			"tools": "工具",
+			"toolsCount": "工具（{{count}}）"
+		},
+		"tool": {
+			"average": "平均 {{ms}} ms",
+			"calls": {
+				"one": "{{count}} 次调用",
+				"other": "{{count}} 次调用"
+			},
+			"destructive": {
+				"label": "自称有破坏性",
+				"title": "服务器声明此工具可以删除或覆盖内容。设为先询问时，Quayside 每次都会询问。"
+			},
+			"failed": {
+				"one": "{{count}} 次失败",
+				"other": "{{count}} 次失败"
+			},
+			"lastCall": "上次 {{when}}",
+			"notCalled": "尚未调用",
+			"readOnly": {
+				"label": "自称只读",
+				"title": "服务器声明此工具只读取内容。Quayside 不依赖这一声明：设为先询问时仍会询问。"
+			},
+			"schema": "参数占 {{size}}"
+		},
+		"tools": {
+			"catalogSize": "代理加载时会获得 {{size}}",
+			"changeAllFailed": "无法更改 {{name}} 的工具",
+			"changeFailed": "无法更改 {{tool}}",
+			"filter": {
+				"label": "筛选工具",
+				"placeholder": "筛选工具…"
+			},
+			"label": "{{name}} 的工具",
+			"levelCount": "{{level}} {{count}} 个",
+			"levelsHint": "关闭会对代理隐藏工具并拒绝调用。先询问会每次在 Quayside 中询问你，或每个会话询问一次。允许会直接运行而不询问。服务器对其自身工具的声明永远不会改变这些规则。",
+			"listed": "于 {{when}}（上次启动时）列出。",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的工具。",
+				"query": "没有与“{{query}}”匹配的工具。"
+			},
+			"setEvery": {
+				"label": "设置所有工具",
+				"to": {
+					"allow": "将所有工具设为允许",
+					"ask": "将所有工具设为先询问",
+					"off": "将所有工具设为关闭",
+					"other": "将所有工具设为{{level}}"
+				},
+				"trigger": "设置所有工具…"
+			},
+			"skipped": {
+				"one": "Quayside 省略的 {{count}} 个工具",
+				"other": "Quayside 省略的 {{count}} 个工具"
+			},
+			"unknown": {
+				"body": "加载 {{name}} 工具集的代理也会启动它。每个工具初始均为先询问；工具在此列出后，请关闭代理不应使用的工具，并允许无需询问即可运行的工具。",
+				"start": "立即启动",
+				"title": "Quayside 会在它首次启动时读取其工具"
+			}
+		},
+		"where": {
+			"openSandbox": "打开其沙盒",
+			"plain": {
+				"body": "其网络和文件夹受到上述限制，但内核中的漏洞可能会突破这些限制。",
+				"title": "它与引擎共享内核"
+			},
+			"remote": "在其他位置，地址为 {{address}}。Quayside 会向其发送你允许的每次调用的参数，并且只发送你设置的标头或你的登录信息。",
+			"title": "运行位置"
+		}
+	},
+	"mcpSettings": {
+		"add": {
+			"addInsiders": "添加到 VS Code Insiders",
+			"addTo": "添加到 {{agent}}",
+			"addVscode": "添加到 VS Code",
+			"added": "已将 Quayside 添加到 {{agent}}",
+			"addedTo": "已添加到 {{agent}}",
+			"after": {
+				"claude": "重启 Claude Desktop 以连接。",
+				"cli": "启动新的 Copilot CLI 会话以连接。"
+			},
+			"failed": "无法将 Quayside 添加到 {{agent}}",
+			"hint": {
+				"added": {
+					"other": "Quayside 已在其配置文件中。",
+					"path": "Quayside 已在 {{file}} 中。"
+				},
+				"adds": {
+					"other": "将 Quayside 添加到其配置文件中，并保留文件中的其他所有内容。",
+					"path": "将 Quayside 添加到 {{file}} 中，并保留文件中的其他所有内容。"
+				},
+				"notInstalled": {
+					"other": "{{agent}} 似乎未安装。添加时会创建其配置文件。",
+					"path": "{{agent}} 似乎未安装。添加时会创建 {{file}}。"
+				},
+				"unreadable": {
+					"other": "其配置文件不是有效的 JSON，因此 Quayside 不会更改它。请修复该文件，或复制下面的配置。",
+					"path": "{{file}} 不是有效的 JSON，因此 Quayside 不会更改它。请修复该文件，或复制下面的配置。"
+				}
+			},
+			"openFailed": "无法打开 VS Code",
+			"openInsidersFailed": "无法打开 VS Code Insiders",
+			"outdated": "{{agent}} 从其他位置运行 Quayside。更新会使其指向此副本。",
+			"outdatedGateway": "{{agent}} 从其他位置运行 Quayside，或未使用 MCP 网关。更新会使用 {{command}} 将其指向此副本。",
+			"update": "更新 {{agent}}",
+			"updateVscode": "在 VS Code 中更新",
+			"updated": "已更新 {{agent}} 中的 Quayside",
+			"vscodeAdded": "已在你的 VS Code 用户配置中。",
+			"vscodeHint": "VS Code 会打开该服务器，供你查看并安装。"
+		},
+		"effects": {
+			"change": {
+				"hint": "启动、停止、拉取、构建",
+				"title": "更改"
+			},
+			"destroy": {
+				"hint": "删除、编辑文件、运行命令",
+				"title": "有风险的更改"
+			},
+			"read": {
+				"hint": "列表、日志、检查",
+				"title": "读取"
+			}
+		},
+		"policies": {
+			"agentsOn": "{{target}} 上的代理",
+			"failed": "无法更改 {{target}} 的策略",
+			"label": "代理策略"
+		},
+		"setup": {
+			"agent": "代理",
+			"copy": "复制 {{agent}} 配置",
+			"copyYourself": "自行复制配置",
+			"snippet": "{{agent}} 的配置"
+		},
+		"skill": {
+			"add": "添加技能",
+			"added": "已为 {{agent}} 添加 Quayside 的技能",
+			"buttonAdded": "已添加技能",
+			"failed": "无法为 {{agent}} 添加 Quayside 的技能",
+			"hint": {
+				"added": "Quayside 的技能位于 {{file}} 中。",
+				"adds": "告诉 {{agent}} 如何使用 Quayside 的工具：从见解入手，先读取再更改，不要改动已屏蔽的机密。会添加 {{file}}。",
+				"modified": "{{file}} 在 Quayside 写入后已被更改。更新会替换它，并将你的版本另存为 {{backup}}。",
+				"outdated": "此版本的 Quayside 带有更新的技能。"
+			},
+			"newChat": "开始新的聊天以使用它。",
+			"update": "更新技能",
+			"updated": "已为 {{agent}} 更新 Quayside 的技能"
+		},
+		"status": {
+			"connected": "已连接：",
+			"connecting": {
+				"one": "正在监听。一个代理正在连接…",
+				"other": "正在监听。{{count}} 个代理正在连接…"
+			},
+			"connections": {
+				"one": "，{{count}} 个连接",
+				"other": "，{{count}} 个连接"
+			},
+			"listening": "正在监听。",
+			"moreConnecting": {
+				"one": "另有 {{count}} 个正在连接…",
+				"other": "另有 {{count}} 个正在连接…"
+			},
+			"noAgents": "正在监听。没有已连接的代理。",
+			"off": "已关闭。尝试连接的代理会被告知需在此处将其打开。",
+			"starting": "正在启动…"
+		},
+		"switch": {
+			"failed": "无法更改 MCP 服务器",
+			"label": "MCP 服务器"
+		},
+		"tools": {
+			"caption": "各选项的作用",
+			"hint": "设为先询问时，你可以在本次会话的剩余时间内允许某项更改。如果某个注册表不是你任何镜像的来源，从中读取或拉取时始终会询问；Quayside 自己的助手也始终会询问。",
+			"seeAll": {
+				"one": "查看全部 {{count}} 个工具",
+				"other": "查看全部 {{count}} 个工具"
+			}
+		},
+		"verdict": {
+			"asks": "询问你",
+			"refused": "已拒绝",
+			"runs": "运行"
 		}
 	},
 	"microvm": {
@@ -10700,10 +11850,116 @@
 		}
 	},
 	"move": {
+		"again": "继续移动",
+		"apps": {
+			"empty": "没有 Compose 应用。",
+			"running": {
+				"one": "{{count}} 个服务 · 正在运行",
+				"other": "{{count}} 个服务 · 正在运行"
+			},
+			"services": {
+				"one": "{{count}} 个服务",
+				"other": "{{count}} 个服务"
+			},
+			"title": "应用"
+		},
+		"cancel": "取消",
+		"comesWith": "随 {{name}} 一起移动",
+		"confirm": {
+			"anyway": "仍然移动",
+			"apps": {
+				"one": "{{count}} 个应用",
+				"other": "{{count}} 个应用"
+			},
+			"blocked": {
+				"one": "{{names}} 无法按原样在 {{engine}} 上启动。",
+				"other": "{{names}} 无法按原样在 {{engine}} 上启动。"
+			},
+			"body": "Quayside 会在 {{from}} 上停止要移动的内容，并在 {{to}} 上启动它们。不会从 {{from}} 中删除任何内容：在那里重新启动即可恢复原状。",
+			"containers": {
+				"one": "{{count}} 个容器",
+				"other": "{{count}} 个容器"
+			},
+			"images": {
+				"one": "{{count}} 个镜像",
+				"other": "{{count}} 个镜像"
+			},
+			"move": "移动",
+			"title": "将 {{items}} 移到 {{engine}}？",
+			"volumes": {
+				"one": "{{count}} 个卷",
+				"other": "{{count}} 个卷"
+			}
+		},
+		"containers": {
+			"empty": "没有应用之外的容器。",
+			"running": "{{image}} · 正在运行",
+			"title": "容器"
+		},
+		"done": {
+			"moved": {
+				"one": "已移动 {{count}} 项。",
+				"other": "已移动 {{count}} 项。"
+			},
+			"movedFailed": {
+				"one": "已移动 {{count}} 项，{{failed}} 项失败。",
+				"other": "已移动 {{count}} 项，{{failed}} 项失败。"
+			},
+			"movedFailedSkipped": {
+				"one": "已移动 {{count}} 项，{{failed}} 项失败，已跳过 {{skipped}} 项。",
+				"other": "已移动 {{count}} 项，{{failed}} 项失败，已跳过 {{skipped}} 项。"
+			},
+			"movedSkipped": {
+				"one": "已移动 {{count}} 项，已跳过 {{skipped}} 项。",
+				"other": "已移动 {{count}} 项，已跳过 {{skipped}} 项。"
+			},
+			"stillThere": "所有内容仍在 {{name}} 上，处于停止状态；确认无误后，可在那里将其删除。"
+		},
 		"empty": {
-			"remote": "远程引擎也可以。"
+			"body": "Quayside 可在能同时访问的引擎之间移动内容，例如 Docker Desktop 的引擎和 Podman。请在设置 > 引擎中启动源引擎和目标引擎。",
+			"openEngines": "打开引擎设置",
+			"remote": "远程引擎也可以。",
+			"title": "移动需要两个已就绪的引擎"
+		},
+		"footer": {
+			"choose": "选择要移动的内容。应用或容器使用的卷和镜像会随之一起移动。",
+			"selected": {
+				"one": "{{count}} 项。移动的内容会在 {{from}} 上停止，并在 {{to}} 上启动；不会删除任何内容。",
+				"other": "{{count}} 项。移动的内容会在 {{from}} 上停止，并在 {{to}} 上启动；不会删除任何内容。"
+			},
+			"selectedWithImages": {
+				"one": "{{count}} 项，镜像共 {{size}}。移动的内容会在 {{from}} 上停止，并在 {{to}} 上启动；不会删除任何内容。",
+				"other": "{{count}} 项，镜像共 {{size}}。移动的内容会在 {{from}} 上停止，并在 {{to}} 上启动；不会删除任何内容。"
+			}
 		},
 		"from": "移动自",
+		"goToContainers": "转到容器",
+		"images": {
+			"empty": "没有带标记的镜像。",
+			"title": "镜像",
+			"usedBy": "由 {{names}} 使用"
+		},
+		"items": {
+			"label": "要移动的内容",
+			"loading": "正在准备移动"
+		},
+		"job": {
+			"done": "已移到 {{name}}",
+			"title": "移到 {{name}}"
+		},
+		"kind": {
+			"app": "应用",
+			"container": "容器",
+			"image": "镜像",
+			"volume": "卷"
+		},
+		"plan": {
+			"error": "无法读取 {{name}}",
+			"reading": "正在读取 {{name}} 上的内容",
+			"retry": "重试"
+		},
+		"refresh": "刷新",
+		"running": "正在移动。你可以离开此页面；移动会在活动中继续。",
 		"ssh": {
 			"atLeast": "总计至少 {{size}}，Quayside 正在统计卷的大小。",
 			"between": "镜像和卷会通过 SSH 在此电脑与 {{name}} 之间传输，因此较大的镜像和卷需要一些时间。",
@@ -10715,7 +11971,26 @@
 			"uncounted": "无法统计",
 			"unknown": "大小未知"
 		},
-		"to": "移动到"
+		"status": {
+			"done": "已移动",
+			"failed": "失败",
+			"pending": "正在等待",
+			"running": "正在移动",
+			"skipped": "已跳过"
+		},
+		"stopped": "移动已停止",
+		"submit": "移到 {{name}}",
+		"subtitle": "将应用、容器、卷和镜像从一个引擎转移到另一个引擎",
+		"theEngine": "该引擎",
+		"title": "移到另一个引擎",
+		"to": "移动到",
+		"use": "使用 {{name}}",
+		"volumes": {
+			"empty": "没有卷。",
+			"title": "卷",
+			"unused": "未使用",
+			"usedBy": "由 {{names}} 使用"
+		}
 	},
 	"nav": {
 		"ai": {
@@ -11895,6 +13170,50 @@
 		}
 	},
 	"palette": {
+		"actions": {
+			"activity": "显示活动",
+			"addRemote": "添加远程引擎…",
+			"ask": "询问 Quayside…",
+			"build": "构建镜像…",
+			"checkDockerfile": "检查 Dockerfile…",
+			"checkPort": "检查端口…",
+			"chooseDockerfile": "选择 Dockerfile",
+			"collapseSidebar": "折叠边栏",
+			"containerize": "容器化文件夹…",
+			"createNetwork": "创建网络…",
+			"createPod": "创建 Pod…",
+			"expandSidebar": "展开边栏",
+			"kubernetes": "为 Kubernetes 预览 {{app}}…",
+			"networkDoctor": "运行网络医生…",
+			"newMachine": "新建 Linux 机器…",
+			"newSecret": "新建机密…",
+			"newUnit": "将容器作为 systemd 服务运行…",
+			"notDockerfile": "这不是 Dockerfile",
+			"playKube": "运行 Kubernetes YAML…",
+			"pull": "拉取镜像…",
+			"pullModel": "拉取模型…",
+			"signIn": "登录到注册表…",
+			"switchFailed": "无法切换到 {{engine}}",
+			"switchTo": "切换到 {{engine}}",
+			"themeDark": "使用深色主题",
+			"themeLight": "使用浅色主题",
+			"themeSystem": "跟随 {{os}} 主题",
+			"trace": "跟踪请求…"
+		},
+		"ai": {
+			"label": "{{assist}}：{{subject}}"
+		},
+		"ask": {
+			"label": "询问 Quayside：{{question}}"
+		},
+		"containers": {
+			"debug": "在 {{name}} 中打开调试 Shell",
+			"open": "打开 {{name}}",
+			"start": "启动 {{name}}",
+			"startFailed": "无法启动 {{name}}",
+			"stop": "停止 {{name}}",
+			"stopFailed": "无法停止 {{name}}"
+		},
 		"extensions": {
 			"openPage": "打开 {{page}}",
 			"title": "扩展"
@@ -11904,8 +13223,68 @@
 			"title": "所有引擎"
 		},
 		"go": {
+			"about": "关于 Quayside",
+			"ai": "转到 AI",
+			"apps": "转到应用",
+			"builds": "转到构建",
+			"compatibility": "打开引擎兼容性",
+			"containers": "转到容器",
+			"deploy": "使用 Aspire 部署",
 			"devices": "转到设备",
-			"engines": "转到引擎"
+			"diagnostics": "打开诊断",
+			"engines": "转到引擎",
+			"explore": "探索注册表",
+			"extensions": "转到扩展",
+			"images": "转到镜像",
+			"kubernetes": "浏览 Kubernetes",
+			"machines": "转到机器",
+			"models": "转到模型",
+			"move": "移到另一个引擎…",
+			"networks": "转到网络",
+			"pods": "转到 Pod",
+			"ports": "转到端口",
+			"secrets": "转到机密",
+			"security": "转到安全性",
+			"settings": "打开设置",
+			"storage": "转到存储",
+			"templates": "转到模板",
+			"tests": "转到测试",
+			"units": "转到 systemd 单元",
+			"volumes": "转到卷"
+		},
+		"labs": {
+			"off": "{{feature}} 已关闭",
+			"on": "{{feature}} 已打开",
+			"reviewKept": "查看保留的内容",
+			"turnOffFailed": "无法关闭 {{feature}}",
+			"turnOnFailed": "无法打开 {{feature}}"
+		},
+		"list": {
+			"label": "命令"
+		},
+		"noResults": {
+			"filters": "没有与这些筛选器匹配的命令。",
+			"query": "没有与“{{query}}”匹配的命令。"
+		},
+		"search": {
+			"label": "搜索命令",
+			"placeholder": "键入命令或容器名称…"
+		},
+		"sections": {
+			"actions": "操作",
+			"ai": "AI",
+			"containers": "容器",
+			"go": "转到",
+			"labs": "Labs",
+			"templates": "模板"
+		},
+		"templates": {
+			"launch": "启动 {{name}}…"
+		},
+		"updates": {
+			"available": "更新到 {{version}}",
+			"check": "检查更新",
+			"restart": "重启以更新"
 		},
 		"watchCommand": {
 			"start": "开始监视 {{app}}",
@@ -12447,10 +13826,15 @@
 					"body": "Pod 运行共享一个网络的容器，因此它们可以通过 localhost 互相访问，并且 Podman 会一起启动和停止它们。可以用现有容器创建 Pod，或运行 Kubernetes YAML。",
 					"title": "还没有 Pod"
 				},
+				"failed": {
+					"named": "无法列出 {{engine}} 中的 Pod",
+					"other": "无法列出引擎中的 Pod"
+				},
 				"filter": {
 					"label": "筛选 Pod",
 					"placeholder": "按 Pod 或容器筛选…"
 				},
+				"loading": "正在加载 Pod",
 				"members": {
 					"none": "暂无"
 				},
@@ -12461,6 +13845,10 @@
 					"restart": "重启",
 					"start": "启动",
 					"stop": "停止"
+				},
+				"noResults": {
+					"filters": "没有与这些筛选器匹配的 Pod。",
+					"query": "没有与“{{query}}”匹配的 Pod。"
 				},
 				"row": {
 					"actions": "{{name}} 的操作",
@@ -12499,11 +13887,20 @@
 					"body": "机密可让密码或密钥不出现在镜像、Compose 文件和 inspect 输出中。容器可通过运行对话框，以 {{path}} 中的文件或环境变量的形式获取它。",
 					"title": "还没有机密"
 				},
+				"failed": {
+					"named": "无法列出 {{engine}} 中的机密",
+					"other": "无法列出引擎中的机密"
+				},
 				"filter": {
 					"label": "筛选机密",
 					"placeholder": "按名称筛选…"
 				},
+				"loading": "正在加载机密",
 				"new": "新建机密…",
+				"noResults": {
+					"filters": "没有与这些筛选器匹配的机密。",
+					"query": "没有与“{{query}}”匹配的机密。"
+				},
 				"remove": {
 					"body": "Podman 会删除其值。使用它的容器在没有它的情况下可能无法再次启动。",
 					"confirm": "删除机密",
@@ -12553,6 +13950,10 @@
 					"body": "将容器转换为单元后，systemd 会从此运行它：它会在{{when}}启动，并按其重启策略重启，无论 Quayside 是否打开。",
 					"title": "还没有单元"
 				},
+				"failed": {
+					"named": "无法列出 {{engine}} 中的单元",
+					"other": "无法列出引擎中的单元"
+				},
 				"kept": {
 					"body": {
 						"one": "{{names}}，已停止。服务正常工作后请将其删除。",
@@ -12564,6 +13965,7 @@
 					},
 					"what": "现在由各自的单元运行它们。"
 				},
+				"loading": "正在加载单元",
 				"menu": {
 					"remove": "删除…",
 					"restart": "重启",
@@ -12663,9 +14065,28 @@
 		"view": "查看策略"
 	},
 	"portability": {
+		"app": {
+			"error": "无法检查 {{name}}",
+			"intro": "Quayside 读取了 {{file}}，并检查了它已知的、各引擎处理方式不同的 {{count}} 项设置，用时 {{ms}} ms。没有在任何引擎上运行任何内容。",
+			"introFast": "Quayside 读取了 {{file}}，并检查了它已知的、各引擎处理方式不同的 {{count}} 项设置，用时不到 1 毫秒。没有在任何引擎上运行任何内容。",
+			"loading": "正在针对每个引擎检查 {{name}}",
+			"noFile": {
+				"body": "Quayside 会根据应用的 Compose 文件进行检查。打开该文件即可查看 {{name}} 在每个引擎上的运行情况。",
+				"title": "暂无可检查的内容"
+			},
+			"retry": "重试"
+		},
+		"blockers": {
+			"item": "{{app}}：{{finding}}"
+		},
 		"checkAgain": "重新检查",
 		"chip": {
-			"remote": "{{name}}，{{host}} 上的 {{engine}}：{{counts}}。"
+			"elsewhere": "{{engine}}：{{counts}}。它不在此电脑上运行；这是在运行它的电脑上会得到的结果。",
+			"group": "{{name}} 在每个引擎上的运行情况",
+			"here": "{{engine}}：{{counts}}。",
+			"lamp": "{{engine}}：{{status}}",
+			"remote": "{{name}}，{{host}} 上的 {{engine}}：{{counts}}。",
+			"runsOn": "运行于"
 		},
 		"column": {
 			"remote": "{{name}}，{{host}} 上的 {{engine}}"
@@ -12679,8 +14100,36 @@
 			"retry": "重试",
 			"table": "{{name}} 中各引擎处理方式不同的设置。它的其他所有方面在每个引擎上都相同。"
 		},
+		"engines": {
+			"elsewhere": "不在此电脑上",
+			"label": "引擎"
+		},
+		"finding": {
+			"copy": "复制",
+			"fix": "修复：",
+			"snippet": "{{title}} 的可复制 Compose 片段"
+		},
 		"findings": {
+			"clean": "{{engine}} 可按原样运行 {{file}} 中的所有内容。",
+			"makeAll": "进行全部 {{count}} 项更改…",
 			"title": "{{engine}} 上的 {{name}}"
+		},
+		"fix": {
+			"blocked": "Quayside 无法进行此更改",
+			"blockedBody": "{{reason}} 每项检查结果的修复方法会说明需要手动更改的内容。",
+			"failed": "无法更改 Compose 文件",
+			"intro": "Quayside 只写入这些行。注释、引号和文件的其余部分都保持不变，之后你还可以撤消。",
+			"leftOut": {
+				"one": "未包含 {{count}} 项更改",
+				"other": "未包含 {{count}} 项更改"
+			},
+			"previewFailed": "无法确定更改内容",
+			"refused": "{{change}}：{{reason}}",
+			"submitMany": "进行 {{count}} 项更改",
+			"submitOne": "进行更改",
+			"titleMany": "对 {{file}} 进行 {{count}} 项更改？",
+			"titleOne": "更改 {{file}}？",
+			"working": "正在确定更改内容"
 		},
 		"images": {
 			"check": "检查镜像",
@@ -12688,15 +14137,42 @@
 			"failed": {
 				"one": "无法读取 {{count}} 个镜像的平台",
 				"other": "无法读取 {{count}} 个镜像的平台"
-			}
+			},
+			"failedItem": "{{image}}：{{error}}"
+		},
+		"matrix": {
+			"caption": "各引擎如何处理 {{name}} 使用的设置",
+			"file": "{{name}} 使用的、各引擎处理方式不同的设置。文件中的其他所有内容在每个引擎上都相同。",
+			"setting": "设置",
+			"title": "所有引擎"
+		},
+		"move": {
+			"hint": "所选内容在 {{engine}} 上会遇到的情况。阻止项会使其无法按原样在那里启动；问题会改变其运行方式。",
+			"open": "打开可移植性",
+			"ready": "在 {{engine}} 上已就绪",
+			"status": "{{engine}} 上有 {{status}}",
+			"title": "在 {{engine}} 上"
+		},
+		"names": {
+			"list": "{{names}} 和 {{last}}"
 		},
 		"remote": {
 			"test": "测试连接…"
 		},
 		"switch": {
+			"confirm": "仍然切换",
+			"lead": {
+				"one": "{{names}} 无法按原样在 {{engine}} 上启动。切换不会更改其文件中的任何内容；每个应用的可移植性选项卡会显示需要更改的内容。",
+				"other": "{{names}} 无法按原样在 {{engine}} 上启动。切换不会更改它们文件中的任何内容；每个应用的可移植性选项卡会显示需要更改的内容。"
+			},
 			"title": "切换到 {{name}}？"
 		},
-		"title": "可移植性"
+		"title": "可移植性",
+		"undo": {
+			"failed": "无法撤消更改",
+			"hint": "撤消会将 {{file}} 恢复原样，除非此后它又在别处被改动过。",
+			"label": "撤消"
+		}
 	},
 	"portabilityView": {
 		"counts": {
@@ -12817,7 +14293,11 @@
 				"title": "没有已发布的端口"
 			},
 			"label": "已发布的端口",
-			"loading": "正在加载端口"
+			"loading": "正在加载端口",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的端口。",
+				"query": "没有与“{{query}}”匹配的端口。"
+			}
 		},
 		"localDomains": "本地域",
 		"menu": {
@@ -13016,6 +14496,14 @@
 			"hint": "搜索 Docker Hub、Quay 和 Microsoft；键入 {{prefix}} 可浏览 GitHub 包。其他注册表请按完整名称拉取。",
 			"label": "镜像",
 			"placeholder": "搜索，或键入完整名称，例如 ghcr.io/org/app:1.2"
+		},
+		"noResults": {
+			"imagesFilters": "没有与这些筛选器匹配的镜像。",
+			"imagesQuery": "没有与“{{query}}”匹配的镜像。",
+			"packagesFilters": "没有与这些筛选器匹配的包。",
+			"packagesQuery": "没有与“{{query}}”匹配的包。",
+			"tagsFilters": "没有与这些筛选器匹配的标记。",
+			"tagsQuery": "没有与“{{query}}”匹配的标记。"
 		},
 		"pull": "拉取",
 		"pullTarget": "拉取 {{target}}",
@@ -13428,6 +14916,14 @@
 			}
 		}
 	},
+	"remoteEngineParts": {
+		"add": "添加远程引擎…",
+		"inUse": "使用中",
+		"notChecked": "未检查",
+		"switchFailed": "无法切换到 {{name}}",
+		"title": "远程引擎",
+		"use": "使用"
+	},
 	"remoteEngineSettings": {
 		"check": {
 			"button": "立即检查",
@@ -13452,6 +14948,20 @@
 		},
 		"use": {
 			"label": "使用 {{#more}}{{name}}{{/more}}"
+		}
+	},
+	"remoteEngines": {
+		"latency": {
+			"measuring": "正在测量",
+			"near": "{{ms}} ms",
+			"noAnswer": "无响应",
+			"slow": "较慢，{{ms}} ms"
+		},
+		"sentence": {
+			"lost": "{{name}} 未响应上次检查。",
+			"measuring": "正在测量到 {{name}} 的往返时间。",
+			"roundTrip": "到 {{name}} 的往返时间为 {{ms}} ms。",
+			"slow": "在此距离下，列表刷新会变慢。"
 		}
 	},
 	"remoteForm": {
@@ -13604,6 +15114,52 @@
 			}
 		}
 	},
+	"resourceSaver": {
+		"hours": {
+			"one": "{{count}} 小时",
+			"other": "{{count}} 小时"
+		},
+		"lamp": {
+			"awake": "已唤醒",
+			"didntWake": "未能唤醒",
+			"resting": "休眠中",
+			"stopping": "即将休眠",
+			"waking": "正在唤醒"
+		},
+		"minutes": {
+			"one": "{{count}} 分钟",
+			"other": "{{count}} 分钟"
+		},
+		"notify": {
+			"awake": "{{engine}} 已唤醒",
+			"didntWake": "{{engine}} 未能唤醒",
+			"resting": "{{engine}} 正在休眠",
+			"staysAwake": "{{engine}} 保持唤醒"
+		},
+		"rest": {
+			"freed": {
+				"asked": "Quayside 应 {{by}} 的请求于 {{time}} 将其停止，并释放了 {{size}}。",
+				"idle": "Quayside 在其空闲 {{idle}} 后于 {{time}} 将其停止，并释放了 {{size}}。",
+				"other": "Quayside 于 {{time}} 将其停止，并释放了 {{size}}。",
+				"you": "Quayside 应你的请求于 {{time}} 将其停止，并释放了 {{size}}。"
+			},
+			"stopped": {
+				"asked": "Quayside 应 {{by}} 的请求于 {{time}} 将其停止。",
+				"idle": "Quayside 在其空闲 {{idle}} 后于 {{time}} 将其停止。",
+				"other": "Quayside 于 {{time}} 将其停止。",
+				"you": "Quayside 应你的请求于 {{time}} 将其停止。"
+			},
+			"whileIdle": "Quayside 在其空闲时将其停止。"
+		},
+		"wake": {
+			"for": "唤醒用时 {{seconds}} s，以响应 {{by}}。",
+			"text": "唤醒用时 {{seconds}} s。"
+		},
+		"waking": {
+			"for": "正在唤醒 {{engine}}，以响应 {{waker}}",
+			"title": "正在唤醒 {{engine}}"
+		}
+	},
 	"resources": {
 		"networks": {
 			"access": {
@@ -13634,13 +15190,22 @@
 				"body": "引擎未报告任何网络，连内置网络也没有。请检查引擎的状态。",
 				"title": "没有网络"
 			},
+			"failed": {
+				"named": "无法列出 {{engine}} 中的网络",
+				"other": "无法列出引擎中的网络"
+			},
 			"filter": {
 				"label": "筛选网络",
 				"placeholder": "按名称、驱动程序或 ID 筛选…"
 			},
+			"loading": "正在加载网络",
 			"menu": {
 				"copyName": "复制名称",
 				"remove": "删除…"
+			},
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的网络。",
+				"query": "没有与“{{query}}”匹配的网络。"
 			},
 			"prune": {
 				"body": "将删除没有任何容器连接的自定义网络。内置网络会保留。",
@@ -13724,15 +15289,24 @@
 				"body": "删除或重新创建容器时，卷可确保数据安全。使用 {{command}} 挂载卷。",
 				"title": "还没有卷"
 			},
+			"failed": {
+				"named": "无法列出 {{engine}} 中的卷",
+				"other": "无法列出引擎中的卷"
+			},
 			"filter": {
 				"label": "筛选卷",
 				"placeholder": "按名称或驱动程序筛选…"
 			},
+			"loading": "正在加载卷",
 			"menu": {
 				"backUp": "备份…",
 				"copyName": "复制名称",
 				"delete": "删除…",
 				"takeSavePoint": "创建保存点…"
+			},
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的卷。",
+				"query": "没有与“{{query}}”匹配的卷。"
 			},
 			"prune": {
 				"body": "将删除未被任何容器使用的卷及其所有数据。此操作无法撤消。",
@@ -13912,15 +15486,91 @@
 		}
 	},
 	"sandboxDetail": {
+		"actions": {
+			"delete": "删除沙盒",
+			"label": "{{name}} 的操作",
+			"more": "{{name}} 的更多操作",
+			"review": "它可以访问的内容",
+			"reviewAndStart": "审查并启动",
+			"runAgent": "运行 {{agent}}",
+			"snapshots": "快照",
+			"start": "启动",
+			"stop": "停止"
+		},
+		"crumbs": {
+			"sandboxes": "沙盒"
+		},
+		"delete": {
+			"confirm": "删除沙盒",
+			"failed": "无法删除 {{name}}",
+			"title": "删除 {{name}}？"
+		},
+		"devcontainer": {
+			"made": "基于 {{file}} 创建。",
+			"madeAndBuilt": "基于 {{file}} 创建，使用 {{dockerfile}} 构建。"
+		},
 		"facts": {
+			"about": "关于 {{name}}",
+			"agent": "代理",
 			"disk": "磁盘",
 			"diskNew": "首次启动时创建",
 			"diskUsed": "已写入 {{used}}，共 {{size}} GB",
+			"folderReadOnly": "{{folder}}（只读）",
+			"folders": "文件夹",
+			"foldersNone": "无",
+			"handedOver": "移交于 {{when}}",
+			"image": "镜像",
+			"kernel": "内核",
 			"kernelVm": "{{kernel}}，位于其专属微型虚拟机中",
+			"keyNotSaved": "{{key}}（未保存）",
+			"keys": "密钥",
 			"limits": "限制",
 			"limitsEngine": "引擎自身的限制",
-			"machine": "机器配置"
+			"machine": "机器配置",
+			"network": "网络",
+			"notHandedOver": "未移交",
+			"ports": "端口",
+			"portsNone": "未打开任何端口"
 		},
+		"gone": {
+			"back": "返回沙盒",
+			"body": "它可能已在其他窗口或命令行中被删除。",
+			"title": "此沙盒已不存在"
+		},
+		"install": {
+			"failed": "安装命令未完成",
+			"installed": "已在 {{name}} 中安装 {{agent}}",
+			"notFinished": "其安装命令尚未完成",
+			"notInstalled": "尚未安装 {{agent}}",
+			"ran": "已运行 {{name}} 的安装命令",
+			"run": "运行安装"
+		},
+		"keys": {
+			"hint": "创建沙盒的容器时，每个已保存的密钥都会放入其环境中；而终端每次打开时都会获取当时已保存的密钥，因此你替换的密钥会在终端中传给代理。Quayside 绝不会将密钥写入文件、镜像或日志。",
+			"list": "{{name}} 获取的密钥",
+			"title": "密钥",
+			"unsupported": "此处不传递密钥"
+		},
+		"limits": {
+			"apply": "应用限制",
+			"changed": "已更改 {{name}} 的限制",
+			"cpus": "CPU 数",
+			"cpusHint": "例如 2 或 0.5",
+			"form": "限制",
+			"hint": "新值会立即生效；如果其运行时无法在运行期间更改，则在下次启动时生效。清空的框会保留旧限制，直到沙盒从快照获得新容器。",
+			"memory": "内存（MB）",
+			"memoryHint": "例如 4096",
+			"none": "无限制",
+			"pending": "{{name}} 的运行时无法在其运行期间更改这些限制。停止并启动它以应用这些限制。",
+			"pendingTitle": "这些限制将在下次启动时生效",
+			"pids": "进程数",
+			"pidsHint": "同时运行的最大数量",
+			"swap": "交换空间（MB）",
+			"swapHint": "在内存之外额外计算；0 表示不使用",
+			"title": "限制",
+			"unchanged": "限制未更改"
+		},
+		"loading": "正在加载沙盒",
 		"machine": {
 			"apply": "应用",
 			"changed": "已更改 {{name}} 的机器配置",
@@ -13937,21 +15587,97 @@
 		},
 		"meta": {
 			"booted": "启动用时 {{seconds}} s",
-			"bootedTitle": "从启动虚拟机到来宾代理响应的时间"
+			"bootedTitle": "从启动虚拟机到来宾代理响应的时间",
+			"made": "创建于 {{when}}"
+		},
+		"ports": {
+			"close": "关闭端口 {{port}}",
+			"closeFailed": "无法关闭端口 {{port}}",
+			"closeTooltip": "关闭端口",
+			"form": "打开端口",
+			"hint": "只有此电脑可以通过 127.0.0.1 访问它。沙盒中的服务器必须侦听 0.0.0.0（而不是 127.0.0.1）才能被访问。",
+			"hostPort": "此电脑上的 127.0.0.1",
+			"hostPortSame": "相同",
+			"lamp": {
+				"closed": "已关闭",
+				"open": "已打开",
+				"opensOnStart": "启动时打开"
+			},
+			"list": "{{name}} 的端口",
+			"openFailed": "无法打开端口 {{port}}",
+			"opened": "{{name}} 的端口 {{port}} 在 127.0.0.1:{{hostPort}} 上响应",
+			"port": "沙盒中的端口",
+			"submit": "打开端口",
+			"title": "端口",
+			"unsupported": "此处不打开端口"
 		},
 		"snapshots": {
+			"current": "当前",
 			"delete": "删除快照",
 			"deleteContainer": "其镜像将被删除。沙盒的当前状态保持不变。",
+			"deleteFailed": "无法删除快照 {{id}}",
+			"deleteLabel": "删除快照 {{id}}",
 			"deleteTitle": "删除快照 {{id}}？",
+			"deleteTooltip": "删除快照",
 			"deleteVm": "其磁盘副本将被删除。沙盒的当前状态保持不变。",
+			"empty": {
+				"body": "在放手让代理操作之前创建一个快照，之后即可将其磁盘恢复原样。",
+				"title": "还没有快照"
+			},
+			"intro": "快照会保留沙盒自身磁盘上的所有内容。共享文件夹保留在此电脑上，不包含在快照中。",
+			"list": "{{name}} 的快照",
+			"note": "备注",
+			"noteHint": "可选。一行文字，便于日后区分。",
+			"notePlaceholder": "重构之前…",
+			"restoreButton": "还原…",
+			"restoreConfirm": "还原",
 			"restoreContainer": "Quayside 会从快照重新创建其容器。此后其磁盘上的所有内容都会丢失。此电脑上的共享文件夹保持不变。",
+			"restoreFailed": "无法还原快照 {{id}}",
+			"restoreTitle": "将 {{name}} 还原到快照 {{id}}？",
 			"restoreVm": "Quayside 会将其磁盘恢复为快照中的状态，然后启动它。此后写入其磁盘的所有内容都会丢失。此电脑上的共享文件夹保持不变。",
+			"restored": "已将 {{name}} 还原到快照 {{id}}",
+			"restoring": "正在还原快照 {{id}}…",
+			"restoringStep": "正在重新创建其容器。",
+			"row": "快照 {{id}}",
+			"sizeUnknown": "大小未知",
 			"startFirst": "需启动 {{name}} 才能创建快照：快照从内部读取。",
 			"startOnce": "请先启动 {{name}} 一次，以创建其磁盘。",
 			"stopFirst": "需停止 {{name}} 才能创建快照：微型虚拟机的快照是在其关闭时创建的磁盘副本。",
 			"take": "创建快照…",
 			"takeContainer": "将其磁盘复制为 {{engine}} 上的镜像。复制期间它会继续运行；进度会显示在活动中。",
-			"takeVm": "复制其磁盘，仅限已写入的内容。进度会显示在活动中。"
+			"takeSubmit": "创建快照",
+			"takeTask": "为 {{name}} 创建快照",
+			"takeTitle": "为 {{name}} 创建快照",
+			"takeVm": "复制其磁盘，仅限已写入的内容。进度会显示在活动中。",
+			"took": "已为 {{name}} 创建快照",
+			"unsupported": "此处不支持快照"
+		},
+		"status": {
+			"needsReview": "需要审查",
+			"notStarted": "未启动",
+			"otherEngine": "在 {{engine}} 上",
+			"recording": "正在记录",
+			"running": "正在运行",
+			"stopped": "已停止"
+		},
+		"tabs": {
+			"flight": "飞行记录器",
+			"label": "沙盒视图",
+			"settings": "端口和限制",
+			"snapshots": {
+				"=0": "快照",
+				"other": "快照（{{count}}）"
+			},
+			"terminal": "终端"
+		},
+		"terminal": {
+			"agentIn": "在 {{folder}} 中运行 {{command}}，然后打开 Shell。",
+			"agentInItsFolder": "在其文件夹中运行 {{command}}，然后打开 Shell。",
+			"open": "打开",
+			"otherEngine": "切换到 {{engine}} 以打开其终端。",
+			"shell": "Shell",
+			"shellIn": "{{folder}} 中的 Shell。",
+			"shellInSandbox": "沙盒中的 Shell。"
 		}
 	},
 	"sandboxEgress": {
@@ -13964,6 +15690,82 @@
 			}
 		},
 		"waiting": "网关已拒绝它，正在等待你的决定：允许一次、始终对此沙盒允许，或拒绝。"
+	},
+	"sandboxFlight": {
+		"empty": {
+			"body": "{{name}} 运行期间，其飞行记录器会记录在其中运行的命令、经过其出口网关的每个请求、其可写文件夹中更改的文件，以及其 CPU 和内存使用情况。",
+			"title": "尚未记录任何内容"
+		},
+		"error": {
+			"retry": "重试",
+			"title": "无法读取飞行记录"
+		},
+		"events": {
+			"label": "{{name}} 中发生的事件，最新的在前",
+			"none": "没有匹配的事件。"
+		},
+		"export": {
+			"failed": "未保存飞行记录",
+			"json": "导出 JSON…",
+			"markdown": "导出 Markdown…",
+			"saved": "已保存 {{name}} 的飞行记录",
+			"title": "导出 {{name}} 的飞行记录"
+		},
+		"filter": {
+			"all": "全部",
+			"label": "显示",
+			"use": "用量"
+		},
+		"hosts": {
+			"data": "数据量",
+			"host": "主机",
+			"label": "它通过其网关访问过的主机",
+			"refused": "已拒绝",
+			"requests": "请求"
+		},
+		"lamp": {
+			"exit": "退出代码 {{code}}",
+			"failed": "失败",
+			"refused": "已拒绝",
+			"unfinished": "未完成"
+		},
+		"lanes": {
+			"label": "从 {{from}} 到 {{to}}：{{summary}}。"
+		},
+		"loading": "正在读取飞行记录",
+		"recording": {
+			"off": "未在记录：它未运行",
+			"on": "正在记录",
+			"starting": "正在开始记录"
+		},
+		"search": {
+			"label": "筛选事件",
+			"placeholder": "筛选事件…"
+		},
+		"summary": {
+			"commands": {
+				"one": "{{count}} 条命令",
+				"other": "{{count}} 条命令"
+			},
+			"commandsFailed": {
+				"one": "{{count}} 条命令（{{failed}} 条失败）",
+				"other": "{{count}} 条命令（{{failed}} 条失败）"
+			},
+			"fileChanges": {
+				"one": "{{count}} 项文件更改",
+				"other": "{{count}} 项文件更改"
+			},
+			"peakCpu": "CPU 峰值 {{percent}}%",
+			"requests": {
+				"one": "{{count}} 个请求",
+				"other": "{{count}} 个请求"
+			},
+			"requestsRefused": {
+				"one": "{{count}} 个请求，{{refused}} 个被拒绝",
+				"other": "{{count}} 个请求，{{refused}} 个被拒绝"
+			}
+		},
+		"truncated": "此处仅显示最新的 {{limit}} 个事件。导出文件包含全部事件。"
 	},
 	"sandboxParts": {
 		"egress": {
@@ -14062,7 +15864,10 @@
 	},
 	"sandboxes": {
 		"delete": {
+			"confirm": "删除沙盒",
 			"container": "其容器、磁盘、快照和飞行记录都会被删除，任何代理的密钥都将失效。此电脑上的共享文件夹保持不变。",
+			"failed": "无法删除 {{name}}",
+			"title": "删除 {{name}}？",
 			"vm": "其虚拟机、磁盘、快照和飞行记录都会被删除，任何代理的密钥都将失效。此电脑上的共享文件夹保持不变。"
 		},
 		"detail": {
@@ -14078,7 +15883,8 @@
 		"empty": {
 			"make": "使用新建沙盒创建一个：适用于 Claude Code、Codex CLI、GitHub Copilot CLI、OpenCode、Gemini CLI 或 Aider，也可基于 devcontainer.json 创建，或创建空沙盒。",
 			"needs": "沙盒需要能为容器提供独立内核的运行时。",
-			"needsVm": "沙盒需要能为容器提供独立内核的运行时，或在上方设置好的微型虚拟机。"
+			"needsVm": "沙盒需要能为容器提供独立内核的运行时，或在上方设置好的微型虚拟机。",
+			"title": "还没有沙盒"
 		},
 		"eventText": {
 			"called": "调用了 {{tool}}",
@@ -14099,14 +15905,60 @@
 			"network": "网络",
 			"use": "CPU 和内存"
 		},
+		"handOff": {
+			"agent": "代理",
+			"changes": "沙盒内的更改",
+			"changesHint": "选择允许更改后，代理无需对话框确认即可启动、停止、打开端口和运行命令。仅适用于此沙盒。",
+			"changesLabel": "{{name}} 中的代理",
+			"configuration": "{{name}} 配置",
+			"copy": "复制配置",
+			"done": "完成",
+			"failed": "无法将 {{name}} 移交给代理",
+			"intro": "代理会获得此沙盒的六个工具（读取、启动、停止、在其中运行命令、打开其端口以及读取其飞行记录），无法使用 Quayside 中的其他任何功能。其密钥会替换之前的任何密钥。",
+			"keyHint": "{{where}} 此配置包含一个密钥，仅在此时显示：请将其保存在你的私人设置中，不要提交它，也不要将其粘贴到提示中。",
+			"makeKey": "生成密钥",
+			"newKey": "生成新密钥",
+			"policyFailed": "未更改策略",
+			"revoke": "撤销访问权限",
+			"revokeFailed": "未撤销访问权限",
+			"revoked": "已撤销代理对 {{name}} 的访问权限",
+			"serverOff": "MCP 服务器已关闭",
+			"serverOffHint": "请在 AI 页面上将其打开，否则代理无法连接。",
+			"title": "将 {{name}} 移交给代理"
+		},
 		"hostProblem": {
 			"everyAddress": "{{entry}} 会允许所有地址。",
 			"invalid": "{{entry}} 不是主机名、*.domain 或地址。",
 			"range": "{{entry}} 不是地址范围。"
 		},
+		"isolation": {
+			"check": "检查",
+			"checkAgain": "重新检查",
+			"checkFailed": "隔离检查未运行",
+			"checkHint": "检查会启动两个小型容器（一个使用它，一个不使用），并比较它们的内核。",
+			"list": "为容器提供独立内核的运行时",
+			"loading": "正在读取引擎的运行时",
+			"notChecked": "未检查",
+			"notIsolated": "未隔离",
+			"ownKernel": "独立内核",
+			"title": "隔离",
+			"unavailable": "{{engine}} 无法在此运行沙盒",
+			"unread": "Quayside 无法读取引擎的运行时。"
+		},
+		"join": {
+			"and": "{{a}} 和 {{b}}",
+			"or": "{{a}} 或 {{b}}"
+		},
 		"keysRefusal": {
 			"apple": "Apple 的容器只能以参数形式接收环境变量值，而其他程序可以读取这些参数，因此 Quayside 不会向其传递密钥。请改为在沙盒内登录代理。",
 			"remote": "密钥只保留在此电脑上，因此 Quayside 不会将其传递给另一台电脑上的引擎。请改为在沙盒内登录代理。"
+		},
+		"lamp": {
+			"needsReview": "需要审查",
+			"notStarted": "未启动",
+			"otherEngine": "在 {{engine}} 上",
+			"running": "正在运行",
+			"stopped": "已停止"
 		},
 		"lede": {
 			"containers": "沙盒是运行在独立内核上的容器，除非你列出主机，否则没有网络，并且只能访问你指定的文件夹。为编码代理启动一个沙盒，审查它可以访问的内容，其飞行记录器会记录其中发生的一切。",
@@ -14139,6 +15991,13 @@
 			"pids": "{{count}} 个进程",
 			"swap": "交换空间 {{size}}"
 		},
+		"list": {
+			"failed": "无法列出沙盒",
+			"label": "沙盒",
+			"loading": "正在加载沙盒",
+			"retry": "重试",
+			"title": "沙盒"
+		},
 		"megabytes": {
 			"gb": "{{size}} GB",
 			"mb": "{{size}} MB"
@@ -14166,32 +16025,109 @@
 			"off": "无网络"
 		},
 		"new": {
+			"addFolder": "添加文件夹",
+			"addPort": "添加端口",
+			"allowedHosts": "允许的主机",
+			"back": "返回",
+			"cancel": "取消",
+			"checkMore": "请检查更多选项：其中有内容需要修正。",
+			"choose": "选择…",
+			"devcontainerFolder": "包含 devcontainer.json 的项目",
+			"devcontainerHint": "Quayside 会读取其 {{file}}。该文件夹以读写方式共享。",
 			"disk": "磁盘（GB）",
 			"diskHint": "仅占用已写入的空间",
+			"folderHint": "以读写方式共享到 {{path}}，{{agent}} 会在此启动。留空则不共享任何内容。",
+			"folderHintAgent": "以读写方式共享到 {{path}}，代理会在此启动。留空则不共享任何内容。",
+			"folders": "更多文件夹",
+			"foldersHint": "共享文件夹，例如 {{path}}。除非你将其标记为可写，否则它是只读的。",
+			"hostPort": "此电脑上的端口",
+			"hostPortSame": "相同",
 			"hostsGateway": "每行一个：主机名、*.domain（表示该域名及其下的所有名称）、地址或范围。仅限端口 80 和 443，经由 Quayside 的出口网关。运行期间，若它尝试访问无法访问的主机，会向你询问。",
 			"hostsVm": "每行一个：主机名、*.domain（表示该域名及其下的所有名称）、地址或范围。仅限端口 80 和 443，经由此电脑上的 Quayside 代理。运行期间，若它尝试访问无法访问的主机，会向你询问。",
 			"image": "镜像",
 			"imageHint": "任何包含 /bin/sh 的镜像。沙盒会保留自己的磁盘，直到你将其删除。",
 			"inVm": "在此电脑上的微型虚拟机中。",
+			"install": "安装命令",
+			"installHint": "在沙盒首次启动时于其内部运行一次，并使用沙盒的网络。",
 			"kernel": "内核",
+			"keys": "密钥",
+			"keysHint": "{{agent}} 会从其环境中读取 {{keys}}。你在此处保存的密钥会保留在你的凭据存储中，并在沙盒启动时传入沙盒。如果没有密钥，{{agent}} 会要求你登录。",
+			"keysList": "它读取的密钥",
+			"keysRefused": "此处 {{agent}} 需在沙盒内登录",
 			"limits": "限制",
+			"loadingPresets": "正在读取代理预设",
 			"machine": "其机器配置",
 			"memoryRange": "256 到 65536",
 			"more": "更多：端口、限制和文件夹",
 			"moreVm": "更多：端口、机器配置和文件夹",
+			"name": "名称",
+			"nameProblem": "最多使用 40 个字母、数字、空格、_ . 或 -，并以字母或数字开头。",
+			"network": "网络",
+			"networkAllow": "仅限列出的主机",
+			"networkOff": "关闭",
+			"next": "下一步",
+			"noDevcontainer": "请选择包含 devcontainer.json 的文件夹。",
+			"noFolder": "请选择此电脑上的文件夹。",
+			"noHosts": "请至少列出一个主机，或关闭网络。",
 			"noImage": "请输入镜像。",
 			"noKernel": "此处没有可为此沙盒提供独立内核的运行时。",
+			"noPort": "请输入沙盒中程序侦听的端口。",
+			"notFullPath": "请使用沙盒中的完整路径，例如 {{path}}。",
 			"onEngine": "在 {{engine}} 上。",
 			"pickHint": "从代理、devcontainer.json 或空白开始。",
+			"portAt": "位于 127.0.0.1:",
+			"ports": "127.0.0.1 上的端口",
+			"projectFolder": "项目文件夹",
+			"read": "读取",
+			"removeFolder": "删除文件夹",
+			"removePort": "删除端口",
+			"review": "审查",
 			"reviewHint": "启动前，你会审查它可以访问的内容。",
 			"runtime": "运行时",
+			"sandboxPort": "沙盒中的端口",
+			"saveFailed": "未保存沙盒",
+			"shareHost": "此电脑上的文件夹",
+			"shareHostPlaceholder": "文件夹…",
+			"shareTarget": "沙盒中的路径",
+			"title": "新建沙盒",
+			"titleDevcontainer": "基于 devcontainer.json 新建沙盒",
+			"titlePreset": "新建 {{agent}} 沙盒",
 			"vmImage": "微型虚拟机从 NVX 的 {{userland}} 和 {{kernel}} 启动，并将写入的内容保存在专属磁盘上。",
 			"vmKernel": "基于 Windows 虚拟机监控程序平台的专属小型虚拟机，拥有自己的磁盘，无需容器引擎。",
-			"vmRefused": "不提供 {{kernel}}：{{reason}}"
+			"vmRefused": "不提供 {{kernel}}：{{reason}}",
+			"writable": "可写"
+		},
+		"page": {
+			"checkFirst": "请先检查上方的运行时，再用它创建沙盒。",
+			"count": {
+				"one": "{{count}} 个沙盒",
+				"other": "{{count}} 个沙盒"
+			},
+			"new": "新建沙盒",
+			"refresh": "刷新",
+			"title": "沙盒"
 		},
 		"picker": {
 			"devcontainer": "选择包含 devcontainer.json 的文件夹",
 			"project": "选择沙盒的项目文件夹"
+		},
+		"plan": {
+			"builds": "构建 {{file}}",
+			"features": "它要求 {{features}}。沙盒尚不支持安装 Dev Container 功能，因此它会在没有这些功能的情况下启动。",
+			"featuresTitle": "尚未安装功能",
+			"hosts": "网络中已列出 {{hosts}}，{{command}} 会从这些主机下载。请添加它需要的其他主机。",
+			"image": "从 {{image}} 启动",
+			"install": "运行一次 {{command}}",
+			"ports": {
+				"one": "打开端口 {{ports}}",
+				"other": "打开端口 {{ports}}"
+			},
+			"skipped": "此外未包含：{{items}}。",
+			"summary": "{{name}}：{{facts}}。项目文件夹位于 {{path}}。",
+			"variables": {
+				"one": "设置 {{count}} 个变量",
+				"other": "设置 {{count}} 个变量"
+			}
 		},
 		"portProblem": {
 			"range": "端口号范围为 1 到 65535。",
@@ -14201,8 +16137,44 @@
 			"apple": "Apple 的容器各自在拥有独立地址的虚拟机中运行，因此 Quayside 不会为其打开端口。请改为通过沙盒的地址访问它。"
 		},
 		"row": {
+			"actions": "{{name}} 的操作",
+			"askingHost": "正在请求访问 {{host}}",
+			"askingHosts": {
+				"one": "正在请求访问 {{count}} 个主机",
+				"other": "正在请求访问 {{count}} 个主机"
+			},
+			"delete": "删除沙盒",
+			"folders": {
+				"=0": "无文件夹",
+				"one": "{{count}} 个文件夹",
+				"other": "{{count}} 个文件夹"
+			},
+			"handOff": "移交给代理",
+			"handedOff": "已于 {{when}} 移交给代理",
+			"more": "{{name}} 的更多操作",
+			"open": "打开沙盒",
 			"openServer": "打开 MCP 服务器",
-			"serverChip": "MCP 服务器"
+			"reach": "它可以访问的内容",
+			"recording": "正在记录",
+			"reviewStart": "审查并启动",
+			"runAgent": "运行 {{agent}}",
+			"serverChip": "MCP 服务器",
+			"snapshots": "快照",
+			"start": "启动",
+			"stop": "停止",
+			"terminal": "打开终端"
+		},
+		"start": {
+			"blank": "空沙盒",
+			"blankHint": "Ubuntu 24.04，无网络、无文件夹，适用于你不信任的代码。",
+			"devcontainer": "基于 devcontainer.json",
+			"devcontainerHint": "项目的 Dev Container：其镜像或 Dockerfile、端口和创建后命令。",
+			"label": "基于",
+			"preset": {
+				"=0": "{{vendor}}。访问 {{host}}；读取 {{keys}}。",
+				"one": "{{vendor}}。访问 {{host}} 及另外 {{count}} 个主机；读取 {{keys}}。",
+				"other": "{{vendor}}。访问 {{host}} 及另外 {{count}} 个主机；读取 {{keys}}。"
+			}
 		},
 		"steps": {
 			"boot": "启动其微型虚拟机",
@@ -14633,7 +16605,16 @@
 					"body": "拉取或构建镜像，然后在此扫描已知漏洞。",
 					"title": "没有要扫描的镜像"
 				},
-				"label": "镜像及其漏洞"
+				"failed": {
+					"named": "无法列出 {{engine}} 中的镜像",
+					"other": "无法列出引擎中的镜像"
+				},
+				"label": "镜像及其漏洞",
+				"loading": "正在加载镜像",
+				"noResults": {
+					"filters": "没有与这些筛选器匹配的镜像。",
+					"query": "没有与“{{query}}”匹配的镜像。"
+				}
 			},
 			"row": {
 				"actions": "{{image}} 的操作",
@@ -15261,7 +17242,9 @@
 		},
 		"noResults": {
 			"clear": "清除搜索",
-			"hint": "请尝试其他词，例如“主题”、“字体”或“通知”。"
+			"filters": "没有与这些筛选器匹配的设置。",
+			"hint": "请尝试其他词，例如“主题”、“字体”或“通知”。",
+			"query": "没有与“{{query}}”匹配的设置。"
 		},
 		"notifications": {
 			"desktopNotifications": {
@@ -15813,6 +17796,10 @@
 		},
 		"groups": "快捷方式",
 		"hint": "在任意位置按 {{key}} 即可打开此列表。",
+		"noResults": {
+			"filters": "没有与这些筛选器匹配的快捷方式。",
+			"query": "没有与“{{query}}”匹配的快捷方式。"
+		},
 		"search": {
 			"label": "搜索快捷方式",
 			"placeholder": "搜索快捷方式…"
@@ -16229,6 +18216,10 @@
 			},
 			"lede": "数据库、消息代理、云模拟器和仪表板，每个都固定到 Quayside 测试过的镜像。启动一个后，Quayside 会下载它、生成其密码，并在其就绪后向你提供连接字符串。",
 			"loading": "正在加载模板",
+			"noResults": {
+				"filters": "没有与这些筛选器匹配的模板。",
+				"query": "没有与“{{query}}”匹配的模板。"
+			},
 			"platform": {
 				"only": "仅限 {{platforms}}"
 			},
@@ -16314,7 +18305,15 @@
 			"startingDebug": "正在启动调试 Shell…"
 		},
 		"stopped": {
-			"start": "启动"
+			"body": {
+				"machine": "Shell 在机器内部运行，因此机器必须先运行。",
+				"other": "Shell 在容器内部运行，因此容器必须先运行。"
+			},
+			"start": "启动",
+			"title": {
+				"machine": "启动机器以打开 Shell",
+				"other": "启动容器以打开 Shell"
+			}
 		},
 		"title": "{{name}} 中的 Shell"
 	},
@@ -16517,6 +18516,11 @@
 				},
 				"label": "测试会话",
 				"lede": "通过 Quayside 的 Docker API 进行的每次 Testcontainers 运行：其创建的容器、每个容器就绪所用的时间，以及是否有残留。",
+				"loading": "正在加载测试会话",
+				"noResults": {
+					"filters": "没有与这些筛选器匹配的测试会话。",
+					"query": "没有与“{{query}}”匹配的测试会话。"
+				},
 				"row": {
 					"actions": "{{session}} 的操作",
 					"containers": {
@@ -16882,7 +18886,9 @@
 		},
 		"noResults": {
 			"changes": "仅显示更改。",
-			"problems": "仅显示问题。"
+			"filters": "没有与这些筛选器匹配的条目。",
+			"problems": "仅显示问题。",
+			"query": "没有与“{{query}}”匹配的条目。"
 		},
 		"off": {
 			"body": "打开后，Quayside 会从那时起记录 {{name}} 发生的事件：崩溃和重启、应用更改及其重新创建的内容、镜像更改、监视触发的重新构建以及代理执行的操作，并记录每项操作的执行者。",
@@ -17336,6 +19342,12 @@
 		}
 	},
 	"windowsContainers": {
+		"fitWord": {
+			"hypervOnly": "仅限 Hyper-V",
+			"needsHyperv": "需要 Hyper-V",
+			"runsHere": "可在此运行",
+			"wontRun": "无法在此运行"
+		},
 		"page": {
 			"approval": {
 				"admin": "管理员",
@@ -17424,6 +19436,20 @@
 				"failed": "无法切换到 Windows 容器",
 				"label": "使用 Windows Containers"
 			}
+		},
+		"verdictLamp": {
+			"broken": "无法使用",
+			"notAvailable": "不可用",
+			"notSetUp": "未设置",
+			"restartNeeded": "需要重启",
+			"running": "正在运行",
+			"stopped": "已停止"
+		},
+		"verdictSentence": {
+			"ready": "Docker 的 Windows 引擎 {{version}} 正在运行。Windows 容器与你的 Linux 引擎并行运行。",
+			"restart": "重启 Windows 以完成容器功能的打开过程。之后，使用 Windows 容器时会启动该引擎。",
+			"setup": "设置会在 Windows 的一次管理员提示后进行以下更改。",
+			"stopped": "已设置。其服务已停止，你使用 Windows 容器时，Quayside 会启动它。"
 		}
 	},
 	"windowsFit": {

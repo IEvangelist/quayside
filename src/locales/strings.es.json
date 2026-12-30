@@ -246,7 +246,143 @@
 			"viewWatch": "Ver observación"
 		}
 	},
+	"addRemoteEngine": {
+		"about": "Docker Engine o Podman en otro equipo, al que se accede por SSH. Quayside inicia sesión con tu agente SSH o un archivo de clave, y nunca pide una contraseña.",
+		"actions": {
+			"add": "Agregar",
+			"addAndUse": "Agregar y usar",
+			"cancel": "Cancelar",
+			"save": "Guardar"
+		},
+		"auth": {
+			"agent": "Agente SSH",
+			"agentHint": "Las claves que tiene tu agente SSH y el IdentityFile que tu configuración de SSH indica para este host, igual que ssh inicia sesión desde un terminal.",
+			"key": "Archivo de clave",
+			"label": "Iniciar sesión con"
+		},
+		"copyCommand": "Copiar comando",
+		"done": {
+			"added": "Se agregó {{name}}",
+			"saved": "Se guardó {{name}}",
+			"switchFailed": "Se agregó {{name}}, pero no se pudo cambiar a él",
+			"using": "Usando {{name}}"
+		},
+		"error": {
+			"notAdded": "No se agregó el motor",
+			"notSaved": "No se guardaron los cambios"
+		},
+		"host": {
+			"hint": "Un host de tu configuración de SSH, un nombre de host o una dirección. Si pegas ssh://user@host:port, también se rellenan el usuario y el puerto.",
+			"label": "Host",
+			"placeholder": "build-box o 10.0.0.12…",
+			"showAll": "Mostrar hosts de tu configuración de SSH"
+		},
+		"hostKey": {
+			"compare": "Compárala con la huella digital que muestra el propio host. En {{host}}, ejecuta:",
+			"title": "{{host}} ofreció una clave de host en la que aún no confía nada de este equipo",
+			"trust": "Confiar y volver a probar",
+			"trustHint": "Confía en ella solo si coinciden. Quayside la registra en su propio archivo known_hosts; tu ~/.ssh se queda como está."
+		},
+		"key": {
+			"browse": "Elegir archivo…",
+			"choose": "Elegir una clave…",
+			"encrypted": "Esta clave tiene una frase de contraseña, que Quayside nunca pide. Agrégala a tu agente SSH con ssh-add y Quayside iniciará sesión a través del agente.",
+			"label": "Archivo de clave",
+			"none": "No hay claves privadas en ~/.ssh. Elige un archivo de clave.",
+			"only": "Quayside pasa esta clave a ssh, y solo esta.",
+			"passphrase": "tiene frase de contraseña",
+			"pickerTitle": "Elige tu clave privada",
+			"reading": "Leyendo ~/.ssh…"
+		},
+		"kind": {
+			"dockerAbout": "Quayside lo controla con la CLI de docker de este equipo por SSH, y crea un contexto de Docker para que tu terminal también pueda usarlo.",
+			"label": "Motor",
+			"noDockerCli": "Este equipo no tiene la CLI de docker, y Quayside la necesita para un motor de Docker en otro equipo. Descárgala en Configuración > API de Docker o elige Podman.",
+			"podmanAbout": "Quayside ejecuta los comandos de Podman en el host por SSH, y agrega una conexión de Podman para tu terminal si este equipo tiene Podman."
+		},
+		"name": {
+			"hint": "El selector de motor y la barra de estado muestran el motor con este nombre.",
+			"label": "Nombre"
+		},
+		"noClient": {
+			"install": "Instala el cliente OpenSSH con tu administrador de paquetes y vuelve a abrir este cuadro de diálogo.",
+			"title": "Este equipo no tiene cliente SSH",
+			"windows": "Activa Cliente OpenSSH en Configuración > Sistema > Características opcionales y vuelve a abrir este cuadro de diálogo."
+		},
+		"port": {
+			"label": "Puerto"
+		},
+		"test": {
+			"again": "Volver a probar",
+			"copied": "Informe de la prueba copiado",
+			"copyReport": "Copiar informe",
+			"hint": "Quayside inicia sesión, busca el motor y su versión, accede a su API y mide el tiempo de ida y vuelta, y luego muestra cada paso. No se guarda nada hasta que agregues el motor.",
+			"running": "Probando la conexión",
+			"stale": "Cambiaste la conexión después de esta prueba. Vuelve a probarla.",
+			"start": "Probar conexión",
+			"status": {
+				"step": "{{step}}: {{summary}}",
+				"verdict": "{{verdict}}. {{summary}}"
+			},
+			"steps": "Probando {{target}}",
+			"stop": "Detener prueba",
+			"stopped": "Se detuvo la prueba.",
+			"title": "Prueba de conexión"
+		},
+		"title": {
+			"add": "Agregar un motor remoto",
+			"edit": "Editar {{name}}"
+		},
+		"user": {
+			"label": "Usuario",
+			"placeholder": "Opcional"
+		},
+		"userPort": {
+			"hint": "Déjalos vacíos para usar lo que usaría ssh: lo de tu configuración de SSH o, si no, tu nombre de usuario de este equipo y el puerto 22."
+		},
+		"verdict": {
+			"fail": "No se puede conectar",
+			"pass": "Listo",
+			"skipped": "Detenida",
+			"warn": "Funciona, con una advertencia"
+		}
+	},
 	"ai": {
+		"agents": {
+			"activity": "Actividad reciente",
+			"callLog": "Abrir registro de llamadas",
+			"connect": {
+				"hint": "El agente inicia Quayside con mcp, que se comunica con esta ventana, así que mantén Quayside abierto con el servidor activado.",
+				"title": "Conectar un agente"
+			},
+			"emptyOff": "Activa el servidor MCP y luego conecta un agente. Lo que lea y cambie aparecerá aquí.",
+			"emptyOn": "Aún no hay actividad de agentes. Aquí aparece lo que los agentes leen y cambian mediante Quayside, con lo que respondiste y cualquier archivo que editaron, listo para deshacer.",
+			"permissions": {
+				"hint": "Elige qué ocurre cuando un agente quiere cambiar algo en cada motor, clúster y espacio aislado.",
+				"title": "Permisos"
+			},
+			"server": {
+				"hint": "Permite que agentes como GitHub Copilot y Claude lean tus contenedores, aplicaciones y hallazgos mediante Quayside, y actúen sobre ellos una vez que lo permitas en Quayside. Nada escucha en la red.",
+				"label": "Servidor MCP"
+			},
+			"title": "Agentes"
+		},
+		"ask": {
+			"elsewhere": {
+				"body": "Junto a los datos de los que parten hay botones discretos con un destello: Diagnosticar y Explicar cuando algo salió mal, y Optimizar Dockerfile, Reforzar esta aplicación, Liberar espacio y ¿Por qué va lento? para mejorar las cosas. La paleta de comandos enumera los que hay en pantalla. Todos abren el mismo panel: el asistente investiga con las herramientas de Quayside, pregunta antes de cambiar nada y admite preguntas adicionales.",
+				"title": "Dónde más aparece el asistente"
+			},
+			"label": "Preguntar a Quayside",
+			"lead": "Pregunta lo que quieras sobre este motor: por qué algo va lento, qué ocupa espacio, por qué un contenedor no puede llegar a otro. La conversación se abre junto a la página y se mantiene mientras navegas; {{keys}} la abre desde cualquier lugar.",
+			"placeholder": "Haz una pregunta…",
+			"suggested": "Preguntas sugeridas",
+			"title": "Preguntar a Quayside"
+		},
+		"assist": {
+			"diagnose": "Diagnosticar",
+			"explain": "Explicar",
+			"fixWithAi": "Corregir con IA"
+		},
 		"gateway": {
 			"loading": "Cargando servidores MCP",
 			"locked": "Tu organización desactivó la puerta de enlace MCP.",
@@ -254,10 +390,115 @@
 			"title": "Servidores MCP",
 			"turnOn": "Activar en Labs"
 		},
+		"history": {
+			"askAgain": "Volver a preguntar",
+			"background": "Quayside lo preguntó por su cuenta al detectar el problema, con herramientas de solo lectura, así que no se cambió nada.",
+			"copied": "Respuesta copiada",
+			"copy": "Copiar",
+			"disclaimer": "Escrito por {{model}} a partir de los datos de Quayside. Compruébalo antes de actuar.",
+			"forget": "Olvidar",
+			"forgetLabel": "Olvidar esta respuesta sobre {{subject}}",
+			"goTo": "Ir a {{subject}}",
+			"inBackground": "En segundo plano",
+			"truncated": "La respuesta completa era más larga; Quayside guarda la primera parte.",
+			"used": "Uso: {{usage}}"
+		},
+		"meta": {
+			"runtime": "Descargar el entorno de ejecución de Copilot",
+			"settings": "Completar la configuración",
+			"signIn": "Iniciar sesión en GitHub"
+		},
+		"off": {
+			"body": "Activa la IA y bastará un clic para averiguar por qué se detuvo un contenedor, falló una compilación o no llega una solicitud; Optimizar Dockerfile, Reforzar esta aplicación, Liberar espacio y ¿Por qué va lento? mejoran las cosas; y Preguntar a Quayside responde a cualquier pregunta, en cualquier lugar. El asistente parte de los datos que Quayside ya encontró, lee registros, archivos y comprobaciones mediante las herramientas de Quayside, y propone el cambio. No cambia nada hasta que lo apruebes, y los secretos se ocultan antes de que nada salga de este equipo.",
+			"title": "Un asistente que averigua qué falla, mejora las cosas y te pregunta primero",
+			"waiting": "Ahora mismo hay {{waiting}} que podría investigar."
+		},
+		"page": {
+			"loading": "Cargando la configuración de IA",
+			"provider": "Proveedor",
+			"title": "IA"
+		},
+		"readiness": {
+			"loading": "Comprobando…",
+			"off": "Desactivada",
+			"ready": "Lista",
+			"setup": "Casi lista"
+		},
+		"recent": {
+			"clear": {
+				"action": "Borrar",
+				"body": {
+					"one": "Quayside olvida {{count}} respuesta de esta lista. No cambia nada más.",
+					"other": "Quayside olvida las {{count}} respuestas de esta lista. No cambia nada más."
+				},
+				"confirm": "Borrar",
+				"title": "¿Borrar las sesiones recientes?"
+			},
+			"empty": "Las respuestas aparecen aquí en cuanto pides una, incluidas las preguntas adicionales, para que puedas volver a leerlas más tarde. Quayside guarda las últimas 20, sin los datos ni los resultados de herramientas que se enviaron.",
+			"title": "Sesiones recientes"
+		},
 		"stateLine": {
 			"almostReady": "Casi lista",
 			"off": "Desactivada",
 			"ready": "Lista: {{provider}}"
+		}
+	},
+	"aiPage": {
+		"agent": {
+			"answered": "Respondida",
+			"cancelled": "Cancelada",
+			"denied": "Denegada",
+			"failed": "Con error",
+			"notAnswered": "Sin respuesta",
+			"toolOn": "{{tool}} en {{server}}",
+			"unknown": "Un agente"
+		},
+		"fact": {
+			"buildFailed": "La compilación falló.",
+			"exitCode": "Código de salida {{code}}",
+			"inApp": "en {{app}}",
+			"moreProblems": {
+				"one": "{{title}} y {{count}} problema más",
+				"other": "{{title}} y {{count}} problemas más"
+			},
+			"noMessage": "Falló sin ningún mensaje.",
+			"servicesRunning": {
+				"one": "{{up}} de {{count}} servicio en ejecución",
+				"other": "{{up}} de {{count}} servicios en ejecución"
+			},
+			"stepFailed": "Falló el paso {{instruction}}",
+			"stepFailedWith": "Falló el paso {{instruction}}: {{error}}",
+			"unhealthy": "No supera su comprobación de estado · {{status}}",
+			"vulnerability": {
+				"fixed": "{{package}} {{installed}} en {{image}} · corregido en {{fixed}}",
+				"other": "{{package}} {{installed}} en {{image}} · aún sin corrección"
+			}
+		},
+		"lamp": {
+			"failed": "Con error",
+			"problems": {
+				"one": "{{count}} problema",
+				"other": "{{count}} problemas"
+			}
+		},
+		"summary": {
+			"and": "{{rest}} y {{last}}",
+			"apps": {
+				"one": "{{count}} aplicación con problemas",
+				"other": "{{count}} aplicaciones con problemas"
+			},
+			"containers": {
+				"one": "{{count}} contenedor con problemas",
+				"other": "{{count}} contenedores con problemas"
+			},
+			"failures": {
+				"one": "{{count}} trabajo o compilación con errores",
+				"other": "{{count}} trabajos y compilaciones con errores"
+			},
+			"vulnerabilities": {
+				"one": "{{count}} vulnerabilidad grave",
+				"other": "{{count}} vulnerabilidades graves"
+			}
 		}
 	},
 	"aiSettings": {
@@ -494,6 +735,28 @@
 			"unknownRegistry": "Quayside no puede determinar de qué registro procede {{reference}}, y tu organización limita los registros que usa ({{key}}).",
 			"wslContainers": "Windows no permite que WSL Containers use imágenes de {{registry}} ({{key}})."
 		}
+	},
+	"app": {
+		"connection": {
+			"chooseAnother": "Elegir otro motor",
+			"outOfDate": "Puede que las listas no estén actualizadas; Quayside sigue intentándolo.",
+			"restart": "Reiniciar motor",
+			"restarting": {
+				"other": "Reiniciando {{name}}…",
+				"unnamed": "Reiniciando el motor…"
+			},
+			"restartingHint": "Los contenedores con directiva de reinicio se vuelven a iniciar solos.",
+			"stillDown": {
+				"other": "{{name}} sigue sin responder",
+				"unnamed": "El motor sigue sin responder"
+			},
+			"tryAgain": "Reintentar",
+			"unreachable": {
+				"other": "No se puede acceder a {{name}}",
+				"unnamed": "No se puede acceder al motor"
+			}
+		},
+		"skipToContent": "Saltar al contenido"
 	},
 	"appChecks": {
 		"again": "Volver a comprobar",
@@ -766,6 +1029,17 @@
 			"workloads": {
 				"one": "{{count}} carga de trabajo",
 				"other": "{{count}} cargas de trabajo"
+			}
+		},
+		"list": {
+			"failed": {
+				"named": "No se pudieron enumerar las aplicaciones de {{engine}}",
+				"other": "No se pudieron enumerar las aplicaciones del motor"
+			},
+			"loading": "Cargando aplicaciones",
+			"noResults": {
+				"filters": "Ninguna aplicación coincide con estos filtros.",
+				"query": "Ninguna aplicación coincide con “{{query}}”."
 			}
 		},
 		"noAppsYet": "Aún no hay aplicaciones",
@@ -1964,7 +2238,11 @@
 			},
 			"loadingLog": "Cargando el registro",
 			"logFillsBuildPrints": "El registro se va llenando a medida que la compilación imprime.",
-			"noOutputYet": "Aún no hay salida"
+			"noOutputYet": "Aún no hay salida",
+			"noResults": {
+				"filters": "Ninguna línea coincide con estos filtros.",
+				"query": "Ninguna línea coincide con “{{query}}”."
+			}
 		},
 		"cache": {
 			"everyStage": "{{cache}} (todas las fases)",
@@ -2030,6 +2308,17 @@
 		"filterBuilds": "Filtrar compilaciones",
 		"filterImageFolderStatus": "Filtrar por imagen, carpeta o estado…",
 		"isntDockerfile": "Eso no es un Dockerfile",
+		"list": {
+			"failed": {
+				"named": "No se pudieron enumerar las compilaciones de {{engine}}",
+				"other": "No se pudieron enumerar las compilaciones del motor"
+			},
+			"loading": "Cargando compilaciones",
+			"noResults": {
+				"filters": "Ninguna compilación coincide con estos filtros.",
+				"query": "Ninguna compilación coincide con “{{query}}”."
+			}
+		},
 		"moreActions": "Más acciones para {{name}}",
 		"noBuildsYet": "Aún no hay compilaciones",
 		"openBake": "Abrir en Bake",
@@ -2071,7 +2360,21 @@
 	},
 	"calls": {
 		"kind": {
-			"extension": "Extensión"
+			"command": "Motor",
+			"dockerApi": "Cliente de Docker",
+			"extension": "Extensión",
+			"http": "Red",
+			"ipc": "Aplicación",
+			"mcp": "Agente",
+			"stream": "Secuencia"
+		},
+		"outcome": {
+			"cancelled": "Cancelada",
+			"exit": "Salida {{code}}",
+			"failed": "Con error",
+			"ok": "Correcta",
+			"rejected": "Rechazada",
+			"timedOut": "Tiempo agotado"
 		}
 	},
 	"cli": {
@@ -2368,6 +2671,10 @@
 			"filterPath": "Filtrar por ruta",
 			"filterPathPlaceholder": "Filtrar por ruta…",
 			"listLabel": "Archivos que difieren entre {{a}} y {{b}}, por carpeta",
+			"noResults": {
+				"filters": "Ninguna diferencia coincide con estos filtros.",
+				"query": "Ninguna diferencia coincide con “{{query}}”."
+			},
 			"removed": "Quitados: {{count}} ({{size}})",
 			"same": "Iguales: {{count}}",
 			"show": "Mostrar"
@@ -2428,6 +2735,10 @@
 				"other": "{{name}} tiene {{count}} paquetes enumerados."
 			},
 			"loadingPackages": "Cargando paquetes",
+			"noResults": {
+				"filters": "Ningún paquete coincide con estos filtros.",
+				"query": "Ningún paquete coincide con “{{query}}”."
+			},
 			"notInstalled": "No instalado",
 			"package": "Paquete",
 			"packages": "Paquetes",
@@ -2593,6 +2904,10 @@
 		"engines": "Motores",
 		"filterWorkflows": "Filtrar flujos de trabajo",
 		"filterWorkflowsPlaceholder": "Filtrar flujos de trabajo…",
+		"noResults": {
+			"filters": "Ningún flujo de trabajo coincide con estos filtros.",
+			"query": "Ningún flujo de trabajo coincide con “{{query}}”."
+		},
 		"notVerifiedEverywhere": "No verificados en todos",
 		"openDocs": "Abrir en la documentación",
 		"show": "Mostrar",
@@ -2886,6 +3201,95 @@
 			"portability": "Portabilidad"
 		}
 	},
+	"containerDetail": {
+		"about": "Acerca de {{name}}",
+		"backContainers": "Volver a Contenedores",
+		"command": "Comando",
+		"compose": "Compose",
+		"containerActions": "Acciones del contenedor",
+		"containerId": "ID del contenedor",
+		"containerNoLongerExists": "Este contenedor ya no existe",
+		"containerViews": "Vistas del contenedor",
+		"containerWritableLayerDeleted": "Se eliminan el contenedor y su capa grabable. Los volúmenes con nombre y la imagen se conservan.",
+		"containers": "Contenedores",
+		"copyContainerId": "Copiar ID del contenedor",
+		"created": "Creado {{when}}",
+		"edit": "Editar…",
+		"editGpus": "Editar GPU",
+		"editLimits": "Editar límites",
+		"editPorts": "Editar puertos",
+		"editRestartPolicy": "Editar directiva de reinicio",
+		"endpoints": "Puntos de conexión",
+		"files": "Archivos",
+		"gpus": "GPU",
+		"image": "Imagen",
+		"imageDefault": "Predeterminado de la imagen",
+		"inspect": "Inspeccionar",
+		"inspectPanel": {
+			"couldntLoadDetails": "No se pudieron cargar los detalles",
+			"detailsJson": "Detalles de {{name}} en JSON",
+			"loadingDetails": "Cargando detalles",
+			"showDetails": "Mostrar detalles como",
+			"summary": "Resumen",
+			"tryAgain": "Reintentar"
+		},
+		"lifecycle": "Ciclo de vida",
+		"limits": "Límites",
+		"limitsCpus": {
+			"one": "{{cpus}} CPU",
+			"other": "{{cpus}} CPU"
+		},
+		"loadingContainer": "Cargando el contenedor",
+		"loadingTimeline": "Cargando la escala de tiempo",
+		"logs": "Registros",
+		"mayHaveBeenRemoved": "Puede que se haya quitado desde otra ventana o desde el terminal.",
+		"more": "Más",
+		"moreActions": "Más acciones para {{name}}",
+		"network": "Red",
+		"noLimits": "Sin límites",
+		"pod": "Pod",
+		"remove": "Quitar {{name}}",
+		"removeContainer": "Quitar contenedor",
+		"removeContainerTooltip": "Quitar contenedor",
+		"removeTitle": "¿Quitar {{name}}?",
+		"restart": "Reiniciar",
+		"restartPolicy": "Directiva de reinicio",
+		"runningQuaysideStopsDeletes": "Está en ejecución. Quayside lo detiene y luego elimina el contenedor y su capa grabable. Los volúmenes con nombre y la imagen se conservan.",
+		"sharesNetwork": "comparte su red",
+		"start": "Iniciar",
+		"stats": "Estadísticas",
+		"statsPanel": {
+			"cpu": "CPU",
+			"cpuPeak": "Pico de {{peak}}",
+			"liveUsageUnavailable": "El uso en tiempo real no está disponible",
+			"loadingUsage": "Cargando el uso",
+			"memory": "Memoria",
+			"memoryPeak": "Pico de {{peak}}",
+			"memoryPeakOfLimit": "Pico de {{peak}} de los {{limit}} disponibles",
+			"networkIn": "Entrada de red",
+			"networkOut": "Salida de red",
+			"networkTotal": "{{size}} en total",
+			"notRunning": "No está en ejecución",
+			"processes": {
+				"one": "{{count}} proceso en ejecución.",
+				"other": "{{count}} procesos en ejecución."
+			},
+			"sampled": "Se mide cada {{seconds}} segundos mientras Quayside está visible.",
+			"startContainerSeeLive": "Inicia el contenedor para ver el uso de CPU, memoria y red en tiempo real.",
+			"whySlow": "¿Por qué va lento?"
+		},
+		"stop": "Detener",
+		"stopRemove": "Detener y quitar",
+		"storage": "Almacenamiento",
+		"terminal": "Terminal",
+		"timeline": "Escala de tiempo",
+		"toggle": {
+			"start": "Iniciar {{name}}",
+			"stop": "Detener {{name}}"
+		},
+		"update": "Actualizar",
+		"updateAvailableReview": "Actualización disponible para {{reference}}, revísala"
+	},
 	"containerOps": {
 		"duplicate": {
 			"change": {
@@ -2906,9 +3310,171 @@
 			"showInFolder": "Mostrar en la carpeta",
 			"task": "Exportar {{name}}"
 		},
+		"menu": {
+			"commit": "Confirmar en una imagen…",
+			"duplicate": "Duplicar…",
+			"export": "Exportar sistema de archivos…",
+			"rename": "Cambiar nombre…"
+		},
 		"opsMenu": {
 			"notOn": "No disponible en {{engine}}",
 			"notOnThisEngine": "No disponible en este motor"
+		},
+		"palette": {
+			"label": {
+				"commit": "Confirmar {{name}} en una imagen…",
+				"duplicate": "Duplicar {{name}}…",
+				"other": "Exportar el sistema de archivos de {{name}}…",
+				"rename": "Cambiar el nombre de {{name}}…"
+			}
+		}
+	},
+	"containerOpsDialogs": {
+		"commit": {
+			"author": {
+				"label": "Autor",
+				"placeholder": "Nombre <you@example.com>…"
+			},
+			"done": "Se confirmó {{name}} en {{reference}}",
+			"job": "Confirmar {{name}} en {{reference}}",
+			"lede": "Guarda los archivos de {{name}} como una imagen nueva que puedes ejecutar, etiquetar o insertar. Los volúmenes y las carpetas montadas quedan fuera.",
+			"message": {
+				"label": "Mensaje",
+				"placeholder": "Qué cambió…"
+			},
+			"pause": {
+				"hint": "así sus archivos no cambian a medio guardar",
+				"label": "Pausar {{name}} mientras se guarda"
+			},
+			"reference": "Nombre de la imagen",
+			"submit": "Confirmar",
+			"taken": "Ya hay una imagen con este nombre. El nombre pasa a la imagen nueva, y la antigua se queda con su ID.",
+			"title": "Confirmar {{name}} en una imagen",
+			"view": "Ver imagen"
+		},
+		"duplicate": {
+			"cancel": "Cancelar",
+			"done": "Se duplicó {{name}} como {{copy}}",
+			"job": "Duplicar {{name}}",
+			"name": "Nombre",
+			"readFailed": "No se pudo leer la configuración de {{name}}",
+			"reading": "Leyendo la configuración de {{name}}",
+			"start": {
+				"label": "Iniciarlo después de crearlo",
+				"running": "{{name}} está en ejecución",
+				"stopped": "{{name}} está detenido"
+			},
+			"submit": "Duplicar",
+			"theCopy": "La copia",
+			"title": "Duplicar {{name}}",
+			"view": "Ver contenedor"
+		},
+		"kept": {
+			"title": "Incluido"
+		},
+		"leftOut": {
+			"title": "Omitido"
+		},
+		"mount": {
+			"anonymous": "Un volumen nuevo propio, vacío",
+			"copyName": "Volumen nuevo, copia de {{source}}",
+			"emptyName": "Volumen nuevo vacío",
+			"how": "Cómo recibe {{copy}} {{source}}",
+			"mode": {
+				"copy": "Copiar",
+				"empty": "Vacío",
+				"share": "Compartir"
+			},
+			"new": "Nuevo",
+			"shareWarning": "Ambos contenedores escriben en él. Para una base de datos, elige Copiar o Vacío.",
+			"shared": "Compartido",
+			"sharedReadOnly": "Compartido, solo lectura",
+			"tmpfs": "En memoria, empieza vacío"
+		},
+		"mounts": {
+			"legend": "Volúmenes y carpetas"
+		},
+		"ports": {
+			"any": "Cualquiera…",
+			"hint": "Cada uno conserva su dirección y pasa a un puerto libre del host. Deja uno vacío para usar cualquier puerto libre.",
+			"host": "Puerto del host para {{port}}",
+			"legend": "Puertos",
+			"picked": "Lo elige el motor",
+			"was": "{{name}} tiene {{port}}"
+		},
+		"rename": {
+			"app": {
+				"body": "{{app}} lo busca por su nombre, así que al volver a iniciar {{app}} se crea otro {{name}}.",
+				"title": "Parte de {{app}}"
+			},
+			"done": "Se cambió el nombre de {{name}} a {{next}}",
+			"failed": "No se pudo cambiar el nombre de {{name}}",
+			"keeps": "Conserva su ID, su configuración y sus archivos.",
+			"keepsRunning": "Sigue en ejecución, con el mismo ID, la misma configuración y los mismos archivos.",
+			"name": "Nombre nuevo",
+			"submit": "Cambiar nombre",
+			"title": "Cambiar el nombre de {{name}}"
+		}
+	},
+	"containerOpsForm": {
+		"containerName": {
+			"empty": "Escribe un nombre.",
+			"format": "Empieza por una letra o un número y luego usa letras, números, _ . y -.",
+			"same": "Ese ya es su nombre.",
+			"taken": "Ya existe un contenedor llamado {{name}}.",
+			"tooLong": "Usa como máximo 128 caracteres."
+		},
+		"keptFacts": {
+			"cpus": {
+				"one": "{{cpus}} CPU",
+				"other": "{{cpus}} CPU"
+			},
+			"interactive": "Interactivo",
+			"labels": {
+				"one": "{{count}} etiqueta",
+				"other": "{{count}} etiquetas"
+			},
+			"on": "Activado",
+			"variables": {
+				"one": "{{count}} variable",
+				"other": "{{count}} variables"
+			}
+		},
+		"keptLabel": {
+			"capabilities": "Capacidades",
+			"command": "Comando",
+			"dns": "DNS",
+			"entrypoint": "Punto de entrada",
+			"env": "Entorno",
+			"gpus": "GPU",
+			"health": "Comprobación de estado",
+			"hostname": "Nombre de host",
+			"hosts": "Hosts",
+			"image": "Imagen",
+			"init": "Proceso init",
+			"labels": "Etiquetas",
+			"limits": "Límites",
+			"networks": "Redes",
+			"privileged": "Con privilegios",
+			"readOnly": "Archivos de solo lectura",
+			"restart": "Directiva de reinicio",
+			"runtime": "Entorno de ejecución",
+			"terminal": "Terminal",
+			"user": "Usuario",
+			"workdir": "Carpeta de trabajo"
+		},
+		"portProblem": {
+			"inUse": "{{container}} usa {{port}}. Elige otro.",
+			"range": "Usa un puerto del 1 al 65535 o déjalo vacío para usar cualquiera libre.",
+			"twice": "{{otherPort}} también usa {{port}}. Asigna uno distinto a cada puerto."
+		},
+		"volumeName": {
+			"empty": "Escribe un nombre para el volumen nuevo.",
+			"format": "Empieza por una letra o un número y luego usa letras, números, _ . y -.",
+			"taken": "Ya existe un volumen llamado {{name}}."
+		},
+		"volumeProblem": {
+			"duplicate": "Otro volumen de aquí tiene este nombre. Usa un nombre distinto para cada uno."
 		}
 	},
 	"containerSummary": {
@@ -3278,6 +3844,10 @@
 		"liveUsageUnavailableRight": "El uso en tiempo real no está disponible ahora mismo.",
 		"loadingContainers": "Cargando contenedores",
 		"noContainersYet": "Aún no hay contenedores",
+		"noResults": {
+			"filters": "Ningún contenedor coincide con estos filtros.",
+			"query": "Ningún contenedor coincide con “{{query}}”."
+		},
 		"pending": {
 			"kill": "Forzando detención…",
 			"pause": "Pausando…",
@@ -4138,6 +4708,10 @@
 			"live": "En directo",
 			"narrowFilters": "Restringe los filtros o abre la carpeta de registros para verlo todo.",
 			"network": "Red",
+			"noResults": {
+				"filters": "Ninguna llamada coincide con estos filtros.",
+				"query": "Ninguna llamada coincide con “{{query}}”."
+			},
 			"operation": "Operación",
 			"result": "Resultado",
 			"show": "Mostrar",
@@ -5490,6 +6064,10 @@
 			},
 			"inApp": "{{image}} · en {{app}}",
 			"label": "Buscar en todos los motores",
+			"noResults": {
+				"filters": "Ningún contenedor ni imagen coincide con estos filtros.",
+				"query": "Ningún contenedor ni imagen coincide con “{{query}}”."
+			},
 			"notSearched": "Sin consultar",
 			"placeholder": "Buscar contenedores e imágenes…",
 			"pullHere": "Extraer aquí",
@@ -5563,6 +6141,10 @@
 			"filterTypeRepositoryLike": "Filtra o escribe un repositorio, como team/app…",
 			"loading": "Cargando…",
 			"noRepositoriesYet": "Aún no hay repositorios",
+			"noResults": {
+				"filters": "Ningún repositorio de {{registry}} coincide con estos filtros.",
+				"query": "Ningún repositorio de {{registry}} coincide con “{{query}}”."
+			},
 			"open": "Abrir",
 			"pushImageTypeRepository": "Inserta una imagen en {{server}} o escribe un repositorio arriba para abrirlo.",
 			"registryOnlyListsRepositories": "Este registro solo muestra sus repositorios a cuentas con la sesión iniciada. Aun así, puedes abrir un repositorio público por su nombre.",
@@ -5853,6 +6435,10 @@
 			},
 			"windowsBuild": "La compilación de Windows a la que se destina esta imagen"
 		},
+		"noResults": {
+			"filters": "Ningún repositorio de {{registry}} coincide con estos filtros.",
+			"query": "Ningún repositorio de {{registry}} coincide con “{{query}}”."
+		},
 		"notGithubOwner": "{{name}} no es un nombre de usuario u organización de GitHub. Prueba uno de estos:",
 		"popular": {
 			"alpine": "Una imagen base de Linux diminuta",
@@ -5953,6 +6539,10 @@
 			"filterTagsPlaceholder": "Filtrar etiquetas…",
 			"loadingTags": "Cargando etiquetas",
 			"moreActions": "Más acciones para {{name}}",
+			"noResults": {
+				"filters": "Ninguna etiqueta coincide con estos filtros.",
+				"query": "Ninguna etiqueta coincide con “{{query}}”."
+			},
 			"noTagsShow": "No hay etiquetas que mostrar",
 			"pull": "Extraer",
 			"registryDidntListAny": "Este registro no mostró ninguna etiqueta para el repositorio.",
@@ -6559,6 +7149,170 @@
 		"loading": "Buscando en este equipo…",
 		"option": "{{model}} en {{server}}",
 		"placeholder": "Elige un modelo"
+	},
+	"gateway": {
+		"add": {
+			"browse": {
+				"clear": "Borrar búsqueda",
+				"error": "No se pudo acceder al registro de MCP",
+				"foundList": "Servidores encontrados",
+				"intro": "Servidores del registro de MCP. Elige uno para ver qué supone agregarlo: no se guarda ni se ejecuta nada hasta que lo agregues, y solo se inicia cuando un agente llama por primera vez a una de sus herramientas.",
+				"matching": "Servidores que coinciden con {{query}}",
+				"more": "Más resultados",
+				"noResults": {
+					"filters": "Ningún servidor del registro de MCP coincide con estos filtros.",
+					"hint": "Prueba con una palabra más corta o con el nombre del servicio con el que funciona el servidor.",
+					"query": "Ningún servidor del registro de MCP coincide con “{{query}}”."
+				},
+				"recommended": "Recomendados",
+				"recommendedList": "Servidores recomendados",
+				"search": "Buscar en el registro de MCP",
+				"searchPlaceholder": "Buscar servidores, como github o postgres…",
+				"searching": "Buscando en el registro de MCP",
+				"title": "Agregar un servidor MCP"
+			},
+			"cancel": "Cancelar",
+			"catalog": {
+				"added": "Agregado como {{name}}",
+				"cantRun": "No se puede ejecutar aquí"
+			},
+			"retry": "Reintentar",
+			"review": {
+				"added": "Se agregó {{name}}",
+				"addedDescription": "Los agentes conectados con {{command}} pueden cargarlo como {{name}}. Se inicia con su primera llamada.",
+				"back": "Atrás",
+				"blocked": "Este motor no puede ejecutarlo",
+				"changes": "Qué supone agregarlo",
+				"error": "No se pudo leer la entrada del servidor",
+				"failed": "No se pudo agregar",
+				"hosts": "Hosts a los que puede acceder",
+				"hostsHint": "Según su entrada: de dónde procede su paquete y los servicios con los que funciona. Su espacio aislado no accede a nada más.",
+				"hostsPlaceholder": "Ninguno: sin red",
+				"ignored": "Lo que Quayside omite de su entrada",
+				"loading": "Leyendo la entrada de {{title}}",
+				"missing": "Rellena primero {{settings}}.",
+				"publisher": "Publicado por {{publisher}}, versión {{version}}.",
+				"repository": "Abrir su repositorio",
+				"sharedKernel": "Comparte el kernel del motor. Su red y sus carpetas están limitadas como se indica arriba, pero un fallo en el kernel podría ir más allá de esos límites.",
+				"submit": "Agregar servidor",
+				"title": "Agregar {{title}}",
+				"toolset": "Nombre del conjunto de herramientas",
+				"toolsetHint": "Los agentes lo cargan con este nombre y llaman a sus herramientas como {{call}}.",
+				"unsupported": "Quayside no puede ejecutar {{title}}",
+				"verified": "El registro de MCP comprobó que el editor es el propietario de este nombre.",
+				"way": "Cómo se ejecuta",
+				"wayRemote": "Remoto",
+				"waySandbox": {
+					"npm": "npm en un espacio aislado",
+					"oci": "Imagen en un espacio aislado",
+					"other": "Otro en un espacio aislado",
+					"pypi": "PyPI en un espacio aislado"
+				}
+			},
+			"setting": {
+				"choose": "Elegir…",
+				"chooseFolder": "Elige la carpeta para {{setting}}",
+				"folderHint": "Compartida con su espacio aislado, con lectura y escritura.",
+				"optional": "(opcional)",
+				"secretHint": "Se guarda en tu almacén de credenciales y solo se da a este servidor."
+			}
+		},
+		"kind": {
+			"image": "Imagen",
+			"otherType": "Otro",
+			"remote": "Remoto"
+		},
+		"lamp": {
+			"failed": "No se inició",
+			"needsSecret": "Requiere un secreto",
+			"notConnected": "No conectado",
+			"off": "Desactivado",
+			"running": "En ejecución",
+			"signIn": "Requiere iniciar sesión",
+			"starting": "Iniciando",
+			"stopped": "Detenido"
+		},
+		"level": {
+			"allow": "Permitir",
+			"ask": "Preguntar antes",
+			"off": "Desactivado"
+		},
+		"line": {
+			"calls": {
+				"one": "{{count}} llamada",
+				"other": "{{count}} llamadas"
+			},
+			"catalogSize": "{{size}} de herramientas",
+			"idle": {
+				"one": "Se detiene tras {{count}} minuto sin llamadas",
+				"other": "Se detiene tras {{count}} minutos sin llamadas"
+			},
+			"noTools": "Sin herramientas",
+			"toolsAll": {
+				"one": "{{count}} herramienta, ofrecida",
+				"other": "{{count}} herramientas, todas ofrecidas"
+			},
+			"toolsSome": {
+				"one": "{{offered}} de {{count}} herramienta ofrecida",
+				"other": "{{offered}} de {{count}} herramientas ofrecidas"
+			},
+			"toolsUnknown": "Las herramientas se conocerán tras su primer inicio"
+		},
+		"name": {
+			"empty": "Ponle un nombre que los agentes verán delante de cada herramienta.",
+			"invalid": "Hasta 32 letras minúsculas, dígitos y guiones, empezando por una letra.",
+			"taken": "Ya hay un servidor llamado {{name}}."
+		},
+		"review": {
+			"asks": "Todas las herramientas empiezan en Preguntar antes, así que nada se ejecuta hasta que lo permitas.",
+			"kernel": {
+				"anyEngine": "Quayside crea un espacio aislado para él en el motor que uses.",
+				"own": "Quayside crea un espacio aislado para él en {{engine}}, con su propio kernel mediante {{runtime}}.",
+				"shared": "Quayside crea un espacio aislado para él en {{engine}}, sobre el propio kernel del motor: {{reason}}",
+				"vm": "Quayside crea un espacio aislado para él en {{engine}}, en una VM propia."
+			},
+			"leaves": "Sus herramientas se ejecutan allí, no en este equipo, así que lo que un agente les envíe sale de este equipo.",
+			"network": {
+				"hosts": "Puede acceder a {{hosts}} y a nada más.",
+				"none": "No puede acceder a la red."
+			},
+			"remote": {
+				"named": "Quayside se conecta a {{url}} cuando un agente llama por primera vez a una de las herramientas de {{name}}, y solo le envía los encabezados que configures aquí o tu inicio de sesión.",
+				"unnamed": "Quayside se conecta a {{url}} cuando un agente llama por primera vez a una de sus herramientas, y solo le envía los encabezados que configures aquí o tu inicio de sesión."
+			},
+			"secrets": "Los secretos van al almacén de credenciales y solo llegan a este servidor.",
+			"starts": "Se inicia cuando un agente llama por primera vez a una de sus herramientas, desde {{source}}, y se detiene tras 10 minutos sin llamadas."
+		},
+		"servers": {
+			"add": "Agregar servidor…",
+			"empty": "Aún no hay servidores. Agrega uno del registro de MCP, como GitHub o Playwright: Quayside muestra a qué puede acceder antes de ejecutar nada, y solo lo inicia cuando un agente llama por primera vez a una de sus herramientas.",
+			"error": "No se pudieron leer los servidores MCP",
+			"hint": "Servidores del registro de MCP, cada uno en su propio espacio aislado o con acceso remoto. Los agentes conectados con {{command}} cargan cada uno como un conjunto de herramientas, y cada herramienta está desactivada, te pregunta antes o se ejecuta.",
+			"loading": "Cargando servidores MCP",
+			"retry": "Reintentar",
+			"row": {
+				"addSecret": "Agregar secreto",
+				"offer": "Ofrecer {{name}} a los agentes",
+				"remote": "Remoto",
+				"sandbox": "Espacio aislado",
+				"signIn": "Iniciar sesión",
+				"signInFailed": "No se pudo iniciar sesión en {{name}}",
+				"start": "Iniciar {{name}} ahora",
+				"startFailed": "No se pudo iniciar {{name}}",
+				"startToRead": "Inícialo ahora para leer sus herramientas",
+				"startTooltip": "Iniciar ahora",
+				"stop": "Detener {{name}}",
+				"stopFailed": "No se pudo detener {{name}}",
+				"stopTooltip": "Detener",
+				"toolset": "Los agentes llaman a sus herramientas como {{call}}",
+				"turnOffFailed": "No se pudo desactivar {{name}}",
+				"turnOnFailed": "No se pudo activar {{name}}"
+			},
+			"title": "Servidores MCP"
+		},
+		"source": {
+			"image": "imagen {{image}}"
+		}
 	},
 	"gpuCheck": {
 		"job": {
@@ -7349,6 +8103,10 @@
 		"listAgain": "Volver a enumerar",
 		"listed": "Enumerados {{when}} con Syft {{version}}",
 		"loading": "Cargando paquetes",
+		"noResults": {
+			"filters": "Ningún paquete coincide con estos filtros.",
+			"query": "Ningún paquete coincide con “{{query}}”."
+		},
 		"notListed": {
 			"list": "Enumerar paquetes",
 			"title": "Paquetes aún sin enumerar",
@@ -7435,6 +8193,10 @@
 			"scan": "Examinar {{image}}",
 			"scanned": "Se examinó {{image}}",
 			"viewReport": "Ver informe"
+		},
+		"noResults": {
+			"filters": "Ninguna vulnerabilidad coincide con estos filtros.",
+			"query": "Ninguna vulnerabilidad coincide con “{{query}}”."
 		},
 		"report": {
 			"fixable": {
@@ -7901,6 +8663,15 @@
 				"body": "Extrae una imagen de Docker Hub o de cualquier registro, o compila una con {{command}}.",
 				"title": "Aún no hay imágenes"
 			},
+			"failed": {
+				"named": "No se pudieron enumerar las imágenes de {{engine}}",
+				"other": "No se pudieron enumerar las imágenes del motor"
+			},
+			"loading": "Cargando imágenes",
+			"noResults": {
+				"filters": "Ninguna imagen coincide con estos filtros.",
+				"query": "Ninguna imagen coincide con “{{query}}”."
+			},
 			"selectAll": "Seleccionar todas las imágenes"
 		},
 		"menu": {
@@ -8185,6 +8956,19 @@
 		}
 	},
 	"isolation": {
+		"appleVm": "VM de Apple container",
+		"kernel": {
+			"apple": "El de su propia VM (todo contenedor de Apple tiene una)",
+			"own": "Propio, mediante {{runtime}}",
+			"shared": {
+				"other": "Compartido con el motor",
+				"wslc": "Compartido con la VM de WSL"
+			},
+			"sharedRuntime": {
+				"other": "Compartido con el motor ({{runtime}})",
+				"wslc": "Compartido con la VM de WSL ({{runtime}})"
+			}
+		},
 		"plain": "Kernel compartido"
 	},
 	"kube": {
@@ -10102,6 +10886,10 @@
 					"wsl": "Distribuciones de WSL"
 				},
 				"new": "Nueva máquina…",
+				"noResults": {
+					"filters": "Ninguna máquina coincide con estos filtros.",
+					"query": "Ninguna máquina coincide con “{{query}}”."
+				},
 				"row": {
 					"lastSnapshot": "Última {{when}}",
 					"noSnapshots": "Ninguna",
@@ -10185,21 +10973,383 @@
 		}
 	},
 	"mcp": {
+		"agents": {
+			"claude": {
+				"where": "Agrégalo a {{file}} (Configuración › Desarrollador › Editar configuración) y luego reinicia Claude."
+			},
+			"cli": {
+				"where": "Agrégalo a {{file}} (en {{folder}} en Windows) o usa {{command}} en la CLI."
+			},
+			"vscode": {
+				"where": "Agrégalo a {{file}} en un área de trabajo o ejecuta {{command}} para todas las áreas de trabajo."
+			}
+		},
 		"confirm": {
+			"allow": "Permitir",
+			"allowSession": "Permitir en esta sesión",
+			"deny": "Denegar",
 			"host": {
 				"label": "Accede a este equipo"
 			},
 			"note": {
+				"destructive": "Quayside pregunta cada vez que un agente quiere eliminar o sobrescribir algo.",
 				"engine": "Motor: {{engine}}.",
+				"expiry": "Las solicitudes sin respuesta se deniegan a los 2 minutos.",
 				"reaching": "Quayside pregunta cada vez que un agente quiere acceder a este equipo más allá de sus contenedores.",
-				"server": "Establece {{tool}} en Permitir o Desactivado en la página del servidor para que no se te vuelva a preguntar."
+				"server": "Establece {{tool}} en Permitir o Desactivado en la página del servidor para que no se te vuelva a preguntar.",
+				"session": "Permitir en esta sesión deja que {{client}} vuelva a hacerlo sin preguntar hasta que se desconecte."
 			},
 			"server": {
 				"arguments": "Argumentos que se le enviarán",
 				"remote": "Remoto",
 				"sandbox": "Espacio aislado",
 				"who": "{{tool}} de {{server}}, publicado por {{publisher}}"
+			},
+			"waiting": {
+				"one": "{{count}} más en espera después de esta.",
+				"other": "{{count}} más en espera después de esta."
+			},
+			"who": "{{client}} lo pide a través del servidor MCP de Quayside."
+		},
+		"notice": {
+			"body": "Abre Quayside para permitirlo o denegarlo.",
+			"title": "{{agent}} quiere {{action}}"
+		},
+		"policy": {
+			"allowChanges": "Permitir cambios",
+			"ask": "Preguntar antes",
+			"readOnly": "Solo lectura"
+		},
+		"policyTarget": {
+			"kube": "Kubernetes: {{context}}",
+			"sandbox": "Espacio aislado: {{name}}"
+		},
+		"state": {
+			"error": "El servidor MCP se detuvo con un error",
+			"off": "Servidor MCP desactivado",
+			"on": {
+				"=0": "Servidor MCP activado, sin agentes conectados",
+				"one": "Servidor MCP activado, {{count}} agente conectado",
+				"other": "Servidor MCP activado, {{count}} agentes conectados"
 			}
+		}
+	},
+	"mcpServer": {
+		"actions": {
+			"signIn": "Iniciar sesión",
+			"signInFailed": "No se pudo iniciar sesión en {{name}}",
+			"signOutFailed": "No se pudo cerrar sesión en {{name}}",
+			"start": "Iniciar",
+			"startFailed": "No se pudo iniciar {{name}}",
+			"stop": "Detener",
+			"stopFailed": "No se pudo detener {{name}}",
+			"turnOffFailed": "No se pudo desactivar {{name}}",
+			"turnOnFailed": "No se pudo activar {{name}}"
+		},
+		"crumbs": {
+			"ai": "IA"
+		},
+		"facts": {
+			"callCount": {
+				"one": "{{count}} llamada",
+				"other": "{{count}} llamadas"
+			},
+			"calls": "Llamadas",
+			"idle": "Inactividad",
+			"idleLastStart": "{{idle}}{{#subtle}}. Su último inicio tardó {{seconds}} s{{/subtle}}",
+			"kernel": "Kernel",
+			"kernelShared": "Compartido con {{engine}}",
+			"label": "Acerca de {{name}}",
+			"noCalls": "Aún ninguna",
+			"runs": "Ejecución",
+			"size": "Tamaño de la lista de herramientas",
+			"sizeUnknown": "Se sabrá tras su primer inicio",
+			"tools": "Herramientas"
+		},
+		"failed": {
+			"retry": "Reintentar",
+			"title": "{{name}} no se inició"
+		},
+		"header": {
+			"actions": "Acciones de {{name}}",
+			"more": "Más acciones para {{name}}",
+			"remote": "Remoto",
+			"sandbox": "Espacio aislado",
+			"toolset": "Los agentes llaman a sus herramientas como {{name}}.<herramienta>",
+			"version": "Versión {{version}}"
+		},
+		"loading": "Cargando el servidor MCP",
+		"menu": {
+			"remove": "Quitar servidor…",
+			"repository": "Abrir su repositorio",
+			"signOut": "Cerrar sesión",
+			"turnOff": "Desactivar",
+			"turnOn": "Activar"
+		},
+		"missing": {
+			"back": "Volver a Agentes",
+			"body": "Puede que se haya quitado en otra ventana.",
+			"title": "Este servidor MCP no está en la puerta de enlace"
+		},
+		"needsSecret": {
+			"body": "Los agentes ven sus herramientas, y cada llamada indica lo que falta hasta que se configure.",
+			"open": "Abrir configuración",
+			"title": "Necesita un secreto antes de poder iniciarse"
+		},
+		"off": {
+			"body": "Si la activas, Quayside ejecuta servidores MCP del registro de MCP en espacios aislados y ofrece sus herramientas a los agentes, cada una desactivada, con confirmación previa o permitida.",
+			"lockedBody": "La directiva de tu organización la administra, así que no se puede activar aquí.",
+			"lockedTitle": "Tu organización desactivó la puerta de enlace MCP",
+			"title": "La puerta de enlace MCP está desactivada",
+			"turnOn": "Activar en Labs"
+		},
+		"record": {
+			"empty": {
+				"body": "Aquí aparece cada llamada que un agente hace a las herramientas de {{name}}, con quién la hizo y cómo la permitiste.",
+				"title": "Aún no hay nada registrado"
+			},
+			"failed": "Con error",
+			"label": "Lo que ocurrió con {{name}}, lo más reciente primero",
+			"notRun": "No ejecutada",
+			"ran": "Ejecutada",
+			"readFailed": "No se pudo leer el registro de vuelo",
+			"reading": "Leyendo el registro de vuelo"
+		},
+		"remove": {
+			"body": "Los agentes pierden sus herramientas. Quayside elimina su espacio aislado y su registro de vuelo, y olvida su configuración y sus secretos. Las carpetas que compartiste se quedan como están.",
+			"bodyRemote": "Los agentes pierden sus herramientas, y Quayside olvida su configuración, sus secretos y tu inicio de sesión.",
+			"confirm": "Quitar servidor",
+			"done": "Se quitó {{name}}",
+			"failed": "No se pudo quitar {{name}}",
+			"title": "¿Quitar {{name}}?"
+		},
+		"serverOff": {
+			"body": "Sus herramientas desaparecen de la lista de todos los agentes y nada lo inicia. Actívalo desde el menú o en la página IA.",
+			"title": "Desactivado: los agentes no lo ven"
+		},
+		"settings": {
+			"discard": "Descartar",
+			"field": {
+				"needed": "Obligatorio",
+				"saved": "Guardado"
+			},
+			"hosts": {
+				"hint": "Separa los hosts con comas o espacios. {{example}} permite todos los nombres que tiene debajo. Su espacio aislado no accede a nada más.",
+				"label": "Hosts a los que puede acceder",
+				"placeholder": "Ninguno: sin red"
+			},
+			"idle": {
+				"label": "Detener tras estos minutos sin llamadas",
+				"range": "Entre {{min}} y {{max}} minutos."
+			},
+			"ignored": "Lo que Quayside omite de su entrada",
+			"none": "{{name}} no tiene configuración propia.",
+			"restartHint": "Un cambio en lo que usa para ejecutarse lo detiene; se inicia con la nueva configuración en su próxima llamada.",
+			"save": "Guardar",
+			"saveFailed": "No se pudo guardar la configuración de {{name}}",
+			"saved": "Se guardó la configuración de {{name}}",
+			"savedRestart": "Se iniciará con ella en su próxima llamada.",
+			"secret": {
+				"given": "Solo se da a este servidor, desde tu almacén de credenciales.",
+				"kept": "Se guarda en tu almacén de credenciales",
+				"replace": "Escribe un valor nuevo para reemplazarlo"
+			},
+			"toolset": {
+				"emptyName": "nombre",
+				"hint": "Los agentes lo cargan con este nombre y llaman a sus herramientas como {{name}}.herramienta. Al cambiar el nombre se olvida lo que permitiste en esta sesión.",
+				"label": "Nombre del conjunto de herramientas"
+			}
+		},
+		"tabs": {
+			"label": "Vistas del servidor MCP",
+			"record": "Registrador de vuelo",
+			"settings": "Configuración",
+			"tools": "Herramientas",
+			"toolsCount": "Herramientas ({{count}})"
+		},
+		"tool": {
+			"average": "{{ms}} ms de media",
+			"calls": {
+				"one": "{{count}} llamada",
+				"other": "{{count}} llamadas"
+			},
+			"destructive": {
+				"label": "Destructiva, según indica",
+				"title": "El servidor indica que esta herramienta puede eliminar o sobrescribir. Con Preguntar antes, Quayside pregunta cada vez."
+			},
+			"failed": {
+				"one": "{{count}} con error",
+				"other": "{{count}} con error"
+			},
+			"lastCall": "última: {{when}}",
+			"notCalled": "Aún sin llamadas",
+			"readOnly": {
+				"label": "De solo lectura, según indica",
+				"title": "El servidor indica que esta herramienta solo lee. Quayside no se fía de eso: Preguntar antes sigue preguntando."
+			},
+			"schema": "{{size}} de argumentos"
+		},
+		"tools": {
+			"catalogSize": "los agentes reciben {{size}} al cargarlo",
+			"changeAllFailed": "No se pudieron cambiar las herramientas de {{name}}",
+			"changeFailed": "No se pudo cambiar {{tool}}",
+			"filter": {
+				"label": "Filtrar herramientas",
+				"placeholder": "Filtrar herramientas…"
+			},
+			"label": "Herramientas de {{name}}",
+			"levelCount": "{{level}}: {{count}}",
+			"levelsHint": "Desactivado oculta una herramienta a los agentes y la rechaza. Preguntar antes te pregunta en Quayside cada vez, o una vez por sesión. Permitir la ejecuta sin preguntar. Lo que un servidor diga de sus propias herramientas nunca cambia eso.",
+			"listed": "Enumeradas {{when}}, la última vez que se inició.",
+			"noResults": {
+				"filters": "Ninguna herramienta coincide con estos filtros.",
+				"query": "Ninguna herramienta coincide con “{{query}}”."
+			},
+			"setEvery": {
+				"label": "Establecer todas las herramientas",
+				"to": {
+					"allow": "Establecer todas las herramientas en Permitir",
+					"ask": "Establecer todas las herramientas en Preguntar antes",
+					"off": "Establecer todas las herramientas en Desactivado",
+					"other": "Establecer todas las herramientas en {{level}}"
+				},
+				"trigger": "Establecer todas las herramientas…"
+			},
+			"skipped": {
+				"one": "{{count}} herramienta que Quayside omite",
+				"other": "{{count}} herramientas que Quayside omite"
+			},
+			"unknown": {
+				"body": "Un agente que cargue el conjunto de herramientas de {{name}} también lo inicia. Todas las herramientas empiezan en Preguntar antes; cuando aparezcan aquí, desactiva las que los agentes no deban usar y permite las que puedan ejecutarse sin preguntar.",
+				"start": "Iniciar ahora",
+				"title": "Quayside lee sus herramientas la primera vez que se inicia"
+			}
+		},
+		"where": {
+			"openSandbox": "Abrir su espacio aislado",
+			"plain": {
+				"body": "Su red y sus carpetas están limitadas como se indica arriba, pero un fallo en el kernel podría ir más allá de esos límites.",
+				"title": "Comparte el kernel del motor"
+			},
+			"remote": "En otro lugar, en {{address}}. Quayside le envía los argumentos de cada llamada que permitas, y solo los encabezados que configures o tu inicio de sesión.",
+			"title": "Dónde se ejecuta"
+		}
+	},
+	"mcpSettings": {
+		"add": {
+			"addInsiders": "Agregar a VS Code Insiders",
+			"addTo": "Agregar a {{agent}}",
+			"addVscode": "Agregar a VS Code",
+			"added": "Se agregó Quayside a {{agent}}",
+			"addedTo": "Agregado a {{agent}}",
+			"after": {
+				"claude": "Reinicia Claude Desktop para conectarte.",
+				"cli": "Inicia una nueva sesión de Copilot CLI para conectarte."
+			},
+			"failed": "No se pudo agregar Quayside a {{agent}}",
+			"hint": {
+				"added": {
+					"other": "Quayside está en su archivo de configuración.",
+					"path": "Quayside está en {{file}}."
+				},
+				"adds": {
+					"other": "Agrega Quayside a su archivo de configuración y conserva todo lo demás.",
+					"path": "Agrega Quayside a {{file}} y conserva todo lo demás."
+				},
+				"notInstalled": {
+					"other": "Parece que {{agent}} no está instalado. Al agregarlo se crea su archivo de configuración.",
+					"path": "Parece que {{agent}} no está instalado. Al agregarlo se crea {{file}}."
+				},
+				"unreadable": {
+					"other": "Su archivo de configuración no es un JSON válido, así que Quayside no lo cambiará. Corrige el archivo o copia la configuración de abajo.",
+					"path": "{{file}} no es un JSON válido, así que Quayside no lo cambiará. Corrige el archivo o copia la configuración de abajo."
+				}
+			},
+			"openFailed": "No se pudo abrir VS Code",
+			"openInsidersFailed": "No se pudo abrir VS Code Insiders",
+			"outdated": "{{agent}} ejecuta Quayside desde otra ubicación. Actualizar lo dirige a esta copia.",
+			"outdatedGateway": "{{agent}} ejecuta Quayside desde otra ubicación o sin la puerta de enlace MCP. Actualizar lo dirige a esta copia con {{command}}.",
+			"update": "Actualizar {{agent}}",
+			"updateVscode": "Actualizar en VS Code",
+			"updated": "Se actualizó Quayside en {{agent}}",
+			"vscodeAdded": "Ya está en tu configuración de usuario de VS Code.",
+			"vscodeHint": "VS Code abre el servidor para que lo revises e instales."
+		},
+		"effects": {
+			"change": {
+				"hint": "Iniciar, detener, extraer, compilar",
+				"title": "Cambios"
+			},
+			"destroy": {
+				"hint": "Quitar, editar archivos, ejecutar comandos",
+				"title": "Cambios arriesgados"
+			},
+			"read": {
+				"hint": "Listas, registros, inspeccionar",
+				"title": "Lecturas"
+			}
+		},
+		"policies": {
+			"agentsOn": "Agentes en {{target}}",
+			"failed": "No se pudo cambiar la directiva de {{target}}",
+			"label": "Directivas de agentes"
+		},
+		"setup": {
+			"agent": "Agente",
+			"copy": "Copiar configuración de {{agent}}",
+			"copyYourself": "Copiar la configuración manualmente",
+			"snippet": "Configuración para {{agent}}"
+		},
+		"skill": {
+			"add": "Agregar aptitud",
+			"added": "Se agregó la aptitud de Quayside para {{agent}}",
+			"buttonAdded": "Aptitud agregada",
+			"failed": "No se pudo agregar la aptitud de Quayside para {{agent}}",
+			"hint": {
+				"added": "La aptitud de Quayside está en {{file}}.",
+				"adds": "Indica a {{agent}} cómo usar las herramientas de Quayside: empezar por las observaciones, leer antes de cambiar y no tocar los secretos enmascarados. Agrega {{file}}.",
+				"modified": "{{file}} cambió desde que Quayside lo escribió. Actualizar lo reemplaza y guarda tu copia como {{backup}}.",
+				"outdated": "Esta versión de Quayside tiene una aptitud más reciente."
+			},
+			"newChat": "Inicia un chat nuevo para usarla.",
+			"update": "Actualizar aptitud",
+			"updated": "Se actualizó la aptitud de Quayside para {{agent}}"
+		},
+		"status": {
+			"connected": "Conectados:",
+			"connecting": {
+				"one": "Escuchando. Se está conectando un agente…",
+				"other": "Escuchando. Se están conectando {{count}} agentes…"
+			},
+			"connections": {
+				"one": ", {{count}} conexión",
+				"other": ", {{count}} conexiones"
+			},
+			"listening": "Escuchando.",
+			"moreConnecting": {
+				"one": "{{count}} más conectándose…",
+				"other": "{{count}} más conectándose…"
+			},
+			"noAgents": "Escuchando. No hay agentes conectados.",
+			"off": "Desactivado. A los agentes que intentan conectarse se les indica que lo activen aquí.",
+			"starting": "Iniciando…"
+		},
+		"switch": {
+			"failed": "No se pudo cambiar el servidor MCP",
+			"label": "Servidor MCP"
+		},
+		"tools": {
+			"caption": "Qué hace cada opción",
+			"hint": "Con Preguntar antes puedes permitir un cambio durante el resto de la sesión. Leer o extraer de un registro del que no procede ninguna de tus imágenes siempre pregunta, igual que el propio asistente de Quayside.",
+			"seeAll": {
+				"one": "Ver {{count}} herramienta",
+				"other": "Ver las {{count}} herramientas"
+			}
+		},
+		"verdict": {
+			"asks": "Te pregunta",
+			"refused": "Se rechaza",
+			"runs": "Se ejecuta"
 		}
 	},
 	"microvm": {
@@ -10700,10 +11850,116 @@
 		}
 	},
 	"move": {
+		"again": "Mover más",
+		"apps": {
+			"empty": "No hay aplicaciones de Compose.",
+			"running": {
+				"one": "{{count}} servicio · en ejecución",
+				"other": "{{count}} servicios · en ejecución"
+			},
+			"services": {
+				"one": "{{count}} servicio",
+				"other": "{{count}} servicios"
+			},
+			"title": "Aplicaciones"
+		},
+		"cancel": "Cancelar",
+		"comesWith": "Se mueve con {{name}}",
+		"confirm": {
+			"anyway": "Mover de todos modos",
+			"apps": {
+				"one": "{{count}} aplicación",
+				"other": "{{count}} aplicaciones"
+			},
+			"blocked": {
+				"one": "{{names}} no se iniciará en {{engine}} tal como está.",
+				"other": "{{names}} no se iniciarán en {{engine}} tal como están."
+			},
+			"body": "Quayside detiene en {{from}} lo que se mueve y lo inicia en {{to}}. No se elimina nada de {{from}}: vuelve a iniciarlo allí para volver atrás.",
+			"containers": {
+				"one": "{{count}} contenedor",
+				"other": "{{count}} contenedores"
+			},
+			"images": {
+				"one": "{{count}} imagen",
+				"other": "{{count}} imágenes"
+			},
+			"move": "Mover",
+			"title": "¿Mover {{items}} a {{engine}}?",
+			"volumes": {
+				"one": "{{count}} volumen",
+				"other": "{{count}} volúmenes"
+			}
+		},
+		"containers": {
+			"empty": "No hay contenedores fuera de aplicaciones.",
+			"running": "{{image}} · en ejecución",
+			"title": "Contenedores"
+		},
+		"done": {
+			"moved": {
+				"one": "Se movió {{count}} elemento.",
+				"other": "Se movieron {{count}} elementos."
+			},
+			"movedFailed": {
+				"one": "Se movió {{count}} elemento. Con error: {{failed}}.",
+				"other": "Se movieron {{count}} elementos. Con error: {{failed}}."
+			},
+			"movedFailedSkipped": {
+				"one": "Se movió {{count}} elemento. Con error: {{failed}}. Omitidos: {{skipped}}.",
+				"other": "Se movieron {{count}} elementos. Con error: {{failed}}. Omitidos: {{skipped}}."
+			},
+			"movedSkipped": {
+				"one": "Se movió {{count}} elemento. Omitidos: {{skipped}}.",
+				"other": "Se movieron {{count}} elementos. Omitidos: {{skipped}}."
+			},
+			"stillThere": "Todo sigue en {{name}}, detenido; quítalo de allí cuando estés conforme."
+		},
 		"empty": {
-			"remote": "Un motor remoto también sirve."
+			"body": "Quayside mueve elementos entre motores a los que puede acceder a la vez, como el motor de Docker Desktop y Podman. Inicia el motor de origen y el de destino desde Configuración > Motores.",
+			"openEngines": "Abrir Motores",
+			"remote": "Un motor remoto también sirve.",
+			"title": "Para mover se necesitan dos motores listos"
+		},
+		"footer": {
+			"choose": "Elige qué mover. Una aplicación o un contenedor se lleva consigo los volúmenes y las imágenes que usa.",
+			"selected": {
+				"one": "{{count}} elemento. Lo que se mueve se detiene en {{from}} y se inicia en {{to}}; no se elimina nada.",
+				"other": "{{count}} elementos. Lo que se mueve se detiene en {{from}} y se inicia en {{to}}; no se elimina nada."
+			},
+			"selectedWithImages": {
+				"one": "{{count}} elemento, {{size}} de imágenes. Lo que se mueve se detiene en {{from}} y se inicia en {{to}}; no se elimina nada.",
+				"other": "{{count}} elementos, {{size}} de imágenes. Lo que se mueve se detiene en {{from}} y se inicia en {{to}}; no se elimina nada."
+			}
 		},
 		"from": "Mover desde",
+		"goToContainers": "Ir a Contenedores",
+		"images": {
+			"empty": "No hay imágenes etiquetadas.",
+			"title": "Imágenes",
+			"usedBy": "usada por {{names}}"
+		},
+		"items": {
+			"label": "Lo que se mueve",
+			"loading": "Preparando el traslado"
+		},
+		"job": {
+			"done": "Movido a {{name}}",
+			"title": "Mover a {{name}}"
+		},
+		"kind": {
+			"app": "Aplicación",
+			"container": "Contenedor",
+			"image": "Imagen",
+			"volume": "Volumen"
+		},
+		"plan": {
+			"error": "No se pudo leer {{name}}",
+			"reading": "Leyendo lo que hay en {{name}}",
+			"retry": "Reintentar"
+		},
+		"refresh": "Actualizar",
+		"running": "Moviendo. Puedes salir de esta página; el traslado continúa en Actividad.",
 		"ssh": {
 			"atLeast": "Al menos {{size}} en total, mientras Quayside cuenta los volúmenes.",
 			"between": "Las imágenes y los volúmenes viajan por SSH entre este equipo y {{name}}, así que los grandes tardan un rato.",
@@ -10715,7 +11971,26 @@
 			"uncounted": "No se pudo contar",
 			"unknown": "Tamaño desconocido"
 		},
-		"to": "Mover a"
+		"status": {
+			"done": "Movido",
+			"failed": "Error",
+			"pending": "En espera",
+			"running": "Moviendo",
+			"skipped": "Omitido"
+		},
+		"stopped": "El traslado se detuvo",
+		"submit": "Mover a {{name}}",
+		"subtitle": "Lleva aplicaciones, contenedores, volúmenes e imágenes de un motor a otro",
+		"theEngine": "el motor",
+		"title": "Mover a otro motor",
+		"to": "Mover a",
+		"use": "Usar {{name}}",
+		"volumes": {
+			"empty": "No hay volúmenes.",
+			"title": "Volúmenes",
+			"unused": "Sin usar",
+			"usedBy": "Usado por {{names}}"
+		}
 	},
 	"nav": {
 		"ai": {
@@ -11895,6 +13170,50 @@
 		}
 	},
 	"palette": {
+		"actions": {
+			"activity": "Mostrar la actividad",
+			"addRemote": "Agregar un motor remoto…",
+			"ask": "Preguntar a Quayside…",
+			"build": "Compilar una imagen…",
+			"checkDockerfile": "Comprobar un Dockerfile…",
+			"checkPort": "Comprobar un puerto…",
+			"chooseDockerfile": "Elegir un Dockerfile",
+			"collapseSidebar": "Contraer barra lateral",
+			"containerize": "Contenerizar una carpeta…",
+			"createNetwork": "Crear una red…",
+			"createPod": "Crear un pod…",
+			"expandSidebar": "Expandir barra lateral",
+			"kubernetes": "Vista previa de {{app}} para Kubernetes…",
+			"networkDoctor": "Ejecutar Doctor de red…",
+			"newMachine": "Nueva máquina Linux…",
+			"newSecret": "Nuevo secreto…",
+			"newUnit": "Ejecutar un contenedor como servicio de systemd…",
+			"notDockerfile": "Eso no es un Dockerfile",
+			"playKube": "Ejecutar YAML de Kubernetes…",
+			"pull": "Extraer una imagen…",
+			"pullModel": "Extraer un modelo…",
+			"signIn": "Iniciar sesión en un registro…",
+			"switchFailed": "No se pudo cambiar a {{engine}}",
+			"switchTo": "Cambiar a {{engine}}",
+			"themeDark": "Usar tema oscuro",
+			"themeLight": "Usar tema claro",
+			"themeSystem": "Usar el tema de {{os}}",
+			"trace": "Rastrear una solicitud…"
+		},
+		"ai": {
+			"label": "{{assist}}: {{subject}}"
+		},
+		"ask": {
+			"label": "Preguntar a Quayside: {{question}}"
+		},
+		"containers": {
+			"debug": "Abrir shell de depuración en {{name}}",
+			"open": "Abrir {{name}}",
+			"start": "Iniciar {{name}}",
+			"startFailed": "No se pudo iniciar {{name}}",
+			"stop": "Detener {{name}}",
+			"stopFailed": "No se pudo detener {{name}}"
+		},
 		"extensions": {
 			"openPage": "Abrir {{page}}",
 			"title": "Extensiones"
@@ -11904,8 +13223,68 @@
 			"title": "Todos los motores"
 		},
 		"go": {
+			"about": "Acerca de Quayside",
+			"ai": "Ir a IA",
+			"apps": "Ir a Aplicaciones",
+			"builds": "Ir a Compilaciones",
+			"compatibility": "Abrir Compatibilidad de motores",
+			"containers": "Ir a Contenedores",
+			"deploy": "Implementar con Aspire",
 			"devices": "Ir a Dispositivos",
-			"engines": "Ir a Motores"
+			"diagnostics": "Abrir Diagnóstico",
+			"engines": "Ir a Motores",
+			"explore": "Explorar registros",
+			"extensions": "Ir a Extensiones",
+			"images": "Ir a Imágenes",
+			"kubernetes": "Examinar Kubernetes",
+			"machines": "Ir a Máquinas",
+			"models": "Ir a Modelos",
+			"move": "Mover a otro motor…",
+			"networks": "Ir a Redes",
+			"pods": "Ir a Pods",
+			"ports": "Ir a Puertos",
+			"secrets": "Ir a Secretos",
+			"security": "Ir a Seguridad",
+			"settings": "Abrir Configuración",
+			"storage": "Ir a Almacenamiento",
+			"templates": "Ir a Plantillas",
+			"tests": "Ir a Pruebas",
+			"units": "Ir a Unidades de systemd",
+			"volumes": "Ir a Volúmenes"
+		},
+		"labs": {
+			"off": "{{feature}} está desactivado",
+			"on": "{{feature}} está activado",
+			"reviewKept": "Revisar lo que conservó",
+			"turnOffFailed": "No se pudo desactivar {{feature}}",
+			"turnOnFailed": "No se pudo activar {{feature}}"
+		},
+		"list": {
+			"label": "Comandos"
+		},
+		"noResults": {
+			"filters": "Ningún comando coincide con estos filtros.",
+			"query": "Ningún comando coincide con “{{query}}”."
+		},
+		"search": {
+			"label": "Buscar comandos",
+			"placeholder": "Escribe un comando o el nombre de un contenedor…"
+		},
+		"sections": {
+			"actions": "Acciones",
+			"ai": "IA",
+			"containers": "Contenedores",
+			"go": "Ir a",
+			"labs": "Labs",
+			"templates": "Plantillas"
+		},
+		"templates": {
+			"launch": "Iniciar {{name}}…"
+		},
+		"updates": {
+			"available": "Actualizar a {{version}}",
+			"check": "Buscar actualizaciones",
+			"restart": "Reiniciar para actualizar"
 		},
 		"watchCommand": {
 			"start": "Iniciar la observación de {{app}}",
@@ -12447,10 +13826,15 @@
 					"body": "Un pod ejecuta contenedores que comparten una red, así que se comunican entre sí en localhost, y Podman los inicia y detiene juntos. Crea uno a partir de tus contenedores o ejecuta un YAML de Kubernetes.",
 					"title": "Aún no hay pods"
 				},
+				"failed": {
+					"named": "No se pudieron enumerar los pods de {{engine}}",
+					"other": "No se pudieron enumerar los pods del motor"
+				},
 				"filter": {
 					"label": "Filtrar pods",
 					"placeholder": "Filtrar por pod o contenedor…"
 				},
+				"loading": "Cargando pods",
 				"members": {
 					"none": "Aún ninguno"
 				},
@@ -12461,6 +13845,10 @@
 					"restart": "Reiniciar",
 					"start": "Iniciar",
 					"stop": "Detener"
+				},
+				"noResults": {
+					"filters": "Ningún pod coincide con estos filtros.",
+					"query": "Ningún pod coincide con “{{query}}”."
 				},
 				"row": {
 					"actions": "Acciones para {{name}}",
@@ -12499,11 +13887,20 @@
 					"body": "Un secreto mantiene una contraseña o una clave fuera de las imágenes, los archivos de Compose y la salida de inspect. Un contenedor lo recibe como archivo en {{path}} o como variable de entorno, desde el cuadro de diálogo Ejecutar.",
 					"title": "Aún no hay secretos"
 				},
+				"failed": {
+					"named": "No se pudieron enumerar los secretos de {{engine}}",
+					"other": "No se pudieron enumerar los secretos del motor"
+				},
 				"filter": {
 					"label": "Filtrar secretos",
 					"placeholder": "Filtrar por nombre…"
 				},
+				"loading": "Cargando secretos",
 				"new": "Nuevo secreto…",
+				"noResults": {
+					"filters": "Ningún secreto coincide con estos filtros.",
+					"query": "Ningún secreto coincide con “{{query}}”."
+				},
 				"remove": {
 					"body": "Podman elimina su valor. Puede que los contenedores que lo usan no vuelvan a iniciarse sin él.",
 					"confirm": "Quitar secreto",
@@ -12553,6 +13950,10 @@
 					"body": "Convierte un contenedor en una unidad y systemd lo ejecutará desde entonces: se inicia {{when}} y se reinicia según indique su directiva de reinicio, esté Quayside abierto o no.",
 					"title": "Aún no hay unidades"
 				},
+				"failed": {
+					"named": "No se pudieron enumerar las unidades de {{engine}}",
+					"other": "No se pudieron enumerar las unidades del motor"
+				},
 				"kept": {
 					"body": {
 						"one": "{{names}}, detenido. Quítalo cuando el servicio funcione.",
@@ -12564,6 +13965,7 @@
 					},
 					"what": "Ahora los ejecutan sus unidades."
 				},
+				"loading": "Cargando unidades",
 				"menu": {
 					"remove": "Quitar…",
 					"restart": "Reiniciar",
@@ -12663,9 +14065,28 @@
 		"view": "Ver directiva"
 	},
 	"portability": {
+		"app": {
+			"error": "No se pudo comprobar {{name}}",
+			"intro": "Quayside leyó {{file}} y comprobó las {{count}} opciones que sabe que los motores tratan de forma distinta, en {{ms}} ms. No se ejecutó nada en ningún motor.",
+			"introFast": "Quayside leyó {{file}} y comprobó las {{count}} opciones que sabe que los motores tratan de forma distinta, en menos de un milisegundo. No se ejecutó nada en ningún motor.",
+			"loading": "Comprobando {{name}} con todos los motores",
+			"noFile": {
+				"body": "Quayside comprueba una aplicación a partir de su archivo de Compose. Abre el archivo para ver cómo se ejecuta {{name}} en cada motor.",
+				"title": "Aún no hay nada que comprobar"
+			},
+			"retry": "Reintentar"
+		},
+		"blockers": {
+			"item": "{{app}}: {{finding}}"
+		},
 		"checkAgain": "Volver a comprobar",
 		"chip": {
-			"remote": "{{name}}, {{engine}} en {{host}}: {{counts}}."
+			"elsewhere": "{{engine}}: {{counts}}. No se ejecuta en este equipo; esto es lo que encontraría un equipo que lo ejecute.",
+			"group": "Cómo se ejecuta {{name}} en cada motor",
+			"here": "{{engine}}: {{counts}}.",
+			"lamp": "{{engine}}: {{status}}",
+			"remote": "{{name}}, {{engine}} en {{host}}: {{counts}}.",
+			"runsOn": "Se ejecuta en"
 		},
 		"column": {
 			"remote": "{{name}}, {{engine}} en {{host}}"
@@ -12679,8 +14100,36 @@
 			"retry": "Reintentar",
 			"table": "Las opciones de {{name}} que los motores tratan de forma distinta. Todo lo demás es igual en todos los motores."
 		},
+		"engines": {
+			"elsewhere": "No está en este equipo",
+			"label": "Motores"
+		},
+		"finding": {
+			"copy": "Copiar",
+			"fix": "Solución:",
+			"snippet": "Compose que copiar para {{title}}"
+		},
 		"findings": {
+			"clean": "{{engine}} ejecuta todo lo de {{file}} tal como está escrito.",
+			"makeAll": "Aplicar los {{count}} cambios…",
 			"title": "{{name}} en {{engine}}"
+		},
+		"fix": {
+			"blocked": "Quayside no puede aplicar este cambio",
+			"blockedBody": "{{reason}} La solución de cada hallazgo indica qué cambiar a mano.",
+			"failed": "No se pudo cambiar el archivo de Compose",
+			"intro": "Quayside solo escribe estas líneas. Los comentarios, las comillas y el resto del archivo se quedan como están, y puedes deshacerlo después.",
+			"leftOut": {
+				"one": "{{count}} cambio excluido",
+				"other": "{{count}} cambios excluidos"
+			},
+			"previewFailed": "No se pudo determinar el cambio",
+			"refused": "{{change}}: {{reason}}",
+			"submitMany": "Aplicar {{count}} cambios",
+			"submitOne": "Aplicar cambio",
+			"titleMany": "¿Aplicar {{count}} cambios a {{file}}?",
+			"titleOne": "¿Cambiar {{file}}?",
+			"working": "Determinando el cambio"
 		},
 		"images": {
 			"check": "Comprobar imágenes",
@@ -12688,15 +14137,42 @@
 			"failed": {
 				"one": "No se pudieron leer las plataformas de {{count}} imagen",
 				"other": "No se pudieron leer las plataformas de {{count}} imágenes"
-			}
+			},
+			"failedItem": "{{image}}: {{error}}"
+		},
+		"matrix": {
+			"caption": "Qué hace cada motor con las opciones que usa {{name}}",
+			"file": "Las opciones que usa {{name}} y que los motores tratan de forma distinta. Todo lo demás del archivo es igual en todos los motores.",
+			"setting": "Opción",
+			"title": "Todos los motores"
+		},
+		"move": {
+			"hint": "Lo que encuentra la selección en {{engine}}. Los impedimentos evitan que se inicie allí tal como está; los problemas cambian cómo se ejecuta.",
+			"open": "Abrir Portabilidad",
+			"ready": "Todo listo en {{engine}}",
+			"status": "{{status}} en {{engine}}",
+			"title": "En {{engine}}"
+		},
+		"names": {
+			"list": "{{names}} y {{last}}"
 		},
 		"remote": {
 			"test": "Probar conexión…"
 		},
 		"switch": {
+			"confirm": "Cambiar de todos modos",
+			"lead": {
+				"one": "{{names}} no se iniciará en {{engine}} tal como está. Cambiar de motor no modifica sus archivos; la pestaña Portabilidad de cada aplicación muestra qué cambiar.",
+				"other": "{{names}} no se iniciarán en {{engine}} tal como están. Cambiar de motor no modifica sus archivos; la pestaña Portabilidad de cada aplicación muestra qué cambiar."
+			},
 			"title": "¿Cambiar a {{name}}?"
 		},
-		"title": "Portabilidad"
+		"title": "Portabilidad",
+		"undo": {
+			"failed": "No se pudo deshacer el cambio",
+			"hint": "Deshacer devuelve {{file}} a su estado anterior, salvo que otra cosa lo haya cambiado desde entonces.",
+			"label": "Deshacer"
+		}
 	},
 	"portabilityView": {
 		"counts": {
@@ -12817,7 +14293,11 @@
 				"title": "No hay puertos publicados"
 			},
 			"label": "Puertos publicados",
-			"loading": "Cargando puertos"
+			"loading": "Cargando puertos",
+			"noResults": {
+				"filters": "Ningún puerto coincide con estos filtros.",
+				"query": "Ningún puerto coincide con “{{query}}”."
+			}
 		},
 		"localDomains": "Dominios locales",
 		"menu": {
@@ -13016,6 +14496,14 @@
 			"hint": "Busca en Docker Hub, Quay y Microsoft; escribe {{prefix}} para explorar paquetes de GitHub. Para otros registros, extrae por el nombre completo.",
 			"label": "Imagen",
 			"placeholder": "Busca o escribe un nombre completo, como ghcr.io/org/app:1.2"
+		},
+		"noResults": {
+			"imagesFilters": "Ninguna imagen coincide con estos filtros.",
+			"imagesQuery": "Ninguna imagen coincide con “{{query}}”.",
+			"packagesFilters": "Ningún paquete coincide con estos filtros.",
+			"packagesQuery": "Ningún paquete coincide con “{{query}}”.",
+			"tagsFilters": "Ninguna etiqueta coincide con estos filtros.",
+			"tagsQuery": "Ninguna etiqueta coincide con “{{query}}”."
 		},
 		"pull": "Extraer",
 		"pullTarget": "Extraer {{target}}",
@@ -13428,6 +14916,14 @@
 			}
 		}
 	},
+	"remoteEngineParts": {
+		"add": "Agregar motor remoto…",
+		"inUse": "En uso",
+		"notChecked": "Sin comprobar",
+		"switchFailed": "No se pudo cambiar a {{name}}",
+		"title": "Motores remotos",
+		"use": "Usar"
+	},
 	"remoteEngineSettings": {
 		"check": {
 			"button": "Comprobar ahora",
@@ -13452,6 +14948,20 @@
 		},
 		"use": {
 			"label": "Usar {{#more}}{{name}}{{/more}}"
+		}
+	},
+	"remoteEngines": {
+		"latency": {
+			"measuring": "Midiendo",
+			"near": "{{ms}} ms",
+			"noAnswer": "Sin respuesta",
+			"slow": "Lento, {{ms}} ms"
+		},
+		"sentence": {
+			"lost": "{{name}} no respondió a la última comprobación.",
+			"measuring": "Midiendo el tiempo de ida y vuelta a {{name}}.",
+			"roundTrip": "La ida y vuelta a {{name}} tarda {{ms}} ms.",
+			"slow": "Las listas se actualizan más despacio a esa distancia."
 		}
 	},
 	"remoteForm": {
@@ -13605,6 +15115,52 @@
 			}
 		}
 	},
+	"resourceSaver": {
+		"hours": {
+			"one": "{{count}} hora",
+			"other": "{{count}} horas"
+		},
+		"lamp": {
+			"awake": "Activo",
+			"didntWake": "No se reactivó",
+			"resting": "En reposo",
+			"stopping": "Entrando en reposo",
+			"waking": "Reactivándose"
+		},
+		"minutes": {
+			"one": "{{count}} minuto",
+			"other": "{{count}} minutos"
+		},
+		"notify": {
+			"awake": "{{engine}} está activo",
+			"didntWake": "{{engine}} no se reactivó",
+			"resting": "{{engine}} está en reposo",
+			"staysAwake": "{{engine}} sigue activo"
+		},
+		"rest": {
+			"freed": {
+				"asked": "Quayside lo detuvo a las {{time}} cuando {{by}} lo pidió y liberó {{size}}.",
+				"idle": "Quayside lo detuvo a las {{time}} tras {{idle}} de inactividad y liberó {{size}}.",
+				"other": "Quayside lo detuvo a las {{time}} y liberó {{size}}.",
+				"you": "Quayside lo detuvo a las {{time}} cuando lo pediste y liberó {{size}}."
+			},
+			"stopped": {
+				"asked": "Quayside lo detuvo a las {{time}} cuando {{by}} lo pidió.",
+				"idle": "Quayside lo detuvo a las {{time}} tras {{idle}} de inactividad.",
+				"other": "Quayside lo detuvo a las {{time}}.",
+				"you": "Quayside lo detuvo a las {{time}} cuando lo pediste."
+			},
+			"whileIdle": "Quayside lo detuvo mientras estaba inactivo."
+		},
+		"wake": {
+			"for": "Se reactivó en {{seconds}} s para {{by}}.",
+			"text": "Se reactivó en {{seconds}} s."
+		},
+		"waking": {
+			"for": "Reactivando {{engine}} para {{waker}}",
+			"title": "Reactivando {{engine}}"
+		}
+	},
 	"resources": {
 		"networks": {
 			"access": {
@@ -13635,13 +15191,22 @@
 				"body": "El motor no informó de ninguna red, ni siquiera de las integradas. Comprueba el estado del motor.",
 				"title": "No hay redes"
 			},
+			"failed": {
+				"named": "No se pudieron enumerar las redes de {{engine}}",
+				"other": "No se pudieron enumerar las redes del motor"
+			},
 			"filter": {
 				"label": "Filtrar redes",
 				"placeholder": "Filtrar por nombre, controlador o identificador…"
 			},
+			"loading": "Cargando redes",
 			"menu": {
 				"copyName": "Copiar nombre",
 				"remove": "Quitar…"
+			},
+			"noResults": {
+				"filters": "Ninguna red coincide con estos filtros.",
+				"query": "Ninguna red coincide con “{{query}}”."
 			},
 			"prune": {
 				"body": "Se quitan las redes personalizadas que no tienen ningún contenedor conectado. Las redes integradas se conservan.",
@@ -13725,15 +15290,24 @@
 				"body": "Los volúmenes conservan los datos cuando se quitan o se vuelven a crear los contenedores. Monta uno con {{command}}.",
 				"title": "Aún no hay volúmenes"
 			},
+			"failed": {
+				"named": "No se pudieron enumerar los volúmenes de {{engine}}",
+				"other": "No se pudieron enumerar los volúmenes del motor"
+			},
 			"filter": {
 				"label": "Filtrar volúmenes",
 				"placeholder": "Filtrar por nombre o controlador…"
 			},
+			"loading": "Cargando volúmenes",
 			"menu": {
 				"backUp": "Hacer copia de seguridad…",
 				"copyName": "Copiar nombre",
 				"delete": "Eliminar…",
 				"takeSavePoint": "Crear punto de guardado…"
+			},
+			"noResults": {
+				"filters": "Ningún volumen coincide con estos filtros.",
+				"query": "Ningún volumen coincide con “{{query}}”."
 			},
 			"prune": {
 				"body": "Los volúmenes que ningún contenedor usa se eliminan con todos sus datos. No se puede deshacer.",
@@ -13913,15 +15487,91 @@
 		}
 	},
 	"sandboxDetail": {
+		"actions": {
+			"delete": "Eliminar espacio aislado",
+			"label": "Acciones de {{name}}",
+			"more": "Más acciones para {{name}}",
+			"review": "A qué puede acceder",
+			"reviewAndStart": "Revisar e iniciar",
+			"runAgent": "Ejecutar {{agent}}",
+			"snapshots": "Instantáneas",
+			"start": "Iniciar",
+			"stop": "Detener"
+		},
+		"crumbs": {
+			"sandboxes": "Espacios aislados"
+		},
+		"delete": {
+			"confirm": "Eliminar espacio aislado",
+			"failed": "No se pudo eliminar {{name}}",
+			"title": "¿Eliminar {{name}}?"
+		},
+		"devcontainer": {
+			"made": "Creado a partir de {{file}}.",
+			"madeAndBuilt": "Creado a partir de {{file}}, compilado desde {{dockerfile}}."
+		},
 		"facts": {
+			"about": "Acerca de {{name}}",
+			"agent": "Agente",
 			"disk": "Disco",
 			"diskNew": "Se crea la primera vez que se inicia",
 			"diskUsed": "{{used}} escritos de {{size}} GB",
+			"folderReadOnly": "{{folder}} (solo lectura)",
+			"folders": "Carpetas",
+			"foldersNone": "Ninguna",
+			"handedOver": "Entregado {{when}}",
+			"image": "Imagen",
+			"kernel": "Kernel",
 			"kernelVm": "{{kernel}}, en su propia microVM",
+			"keyNotSaved": "{{key}} (sin guardar)",
+			"keys": "Claves",
 			"limits": "Límites",
 			"limitsEngine": "Los del motor",
-			"machine": "Máquina"
+			"machine": "Máquina",
+			"network": "Red",
+			"notHandedOver": "Sin entregar",
+			"ports": "Puertos",
+			"portsNone": "Ninguno abierto"
 		},
+		"gone": {
+			"back": "Volver a Espacios aislados",
+			"body": "Puede que se haya eliminado desde otra ventana o desde la línea de comandos.",
+			"title": "Este espacio aislado ya no existe"
+		},
+		"install": {
+			"failed": "El comando de instalación no terminó",
+			"installed": "Se instaló {{agent}} en {{name}}",
+			"notFinished": "Su comando de instalación no ha terminado",
+			"notInstalled": "{{agent}} aún no está instalado",
+			"ran": "Se ejecutó el comando de instalación de {{name}}",
+			"run": "Ejecutar instalación"
+		},
+		"keys": {
+			"hint": "El espacio aislado recibe cada clave guardada en su entorno cuando se crea su contenedor, y su terminal recibe las claves guardadas en ese momento cada vez que se abre, así que, si reemplazas una clave, el agente la recibe allí. Quayside nunca las escribe en un archivo, una imagen ni un registro.",
+			"list": "Claves que recibe {{name}}",
+			"title": "Claves",
+			"unsupported": "Aquí no se pasan claves"
+		},
+		"limits": {
+			"apply": "Aplicar límites",
+			"changed": "Se cambiaron los límites de {{name}}",
+			"cpus": "CPU",
+			"cpusHint": "Por ejemplo, 2 o 0.5",
+			"form": "Límites",
+			"hint": "Los valores nuevos se aplican al momento, o en el siguiente inicio si su entorno de ejecución no puede cambiarlos mientras se ejecuta. Un cuadro que vacíes conserva su límite anterior hasta que el espacio aislado reciba un contenedor nuevo, a partir de una instantánea.",
+			"memory": "Memoria (MB)",
+			"memoryHint": "Por ejemplo, 4096",
+			"none": "Sin límite",
+			"pending": "El entorno de ejecución de {{name}} no pudo cambiarlos mientras se ejecuta. Detenlo e inícialo para aplicarlos.",
+			"pendingTitle": "Aplica estos límites la próxima vez que se inicie",
+			"pids": "Procesos",
+			"pidsHint": "Máximo a la vez",
+			"swap": "Intercambio (MB)",
+			"swapHint": "Además de la memoria; 0 para ninguno",
+			"title": "Límites",
+			"unchanged": "Los límites no cambiaron"
+		},
+		"loading": "Cargando el espacio aislado",
 		"machine": {
 			"apply": "Aplicar",
 			"changed": "Se cambió la máquina de {{name}}",
@@ -13938,21 +15588,97 @@
 		},
 		"meta": {
 			"booted": "Arrancó en {{seconds}} s",
-			"bootedTitle": "Desde que se inicia su VM hasta que responde su agente invitado"
+			"bootedTitle": "Desde que se inicia su VM hasta que responde su agente invitado",
+			"made": "Creado {{when}}"
+		},
+		"ports": {
+			"close": "Cerrar el puerto {{port}}",
+			"closeFailed": "No se pudo cerrar el puerto {{port}}",
+			"closeTooltip": "Cerrar puerto",
+			"form": "Abrir un puerto",
+			"hint": "Solo este equipo puede acceder a él, en 127.0.0.1. Para que se pueda acceder a un servidor del espacio aislado, tiene que escuchar en 0.0.0.0, no en 127.0.0.1.",
+			"hostPort": "En 127.0.0.1 de este equipo",
+			"hostPortSame": "El mismo",
+			"lamp": {
+				"closed": "Cerrado",
+				"open": "Abierto",
+				"opensOnStart": "Se abre al iniciarse"
+			},
+			"list": "Puertos de {{name}}",
+			"openFailed": "No se pudo abrir el puerto {{port}}",
+			"opened": "El puerto {{port}} de {{name}} responde en 127.0.0.1:{{hostPort}}",
+			"port": "Puerto en el espacio aislado",
+			"submit": "Abrir puerto",
+			"title": "Puertos",
+			"unsupported": "Aquí no se abren puertos"
 		},
 		"snapshots": {
+			"current": "Actual",
 			"delete": "Eliminar instantánea",
 			"deleteContainer": "Se elimina su imagen. El espacio aislado se queda como está ahora.",
+			"deleteFailed": "No se pudo eliminar la instantánea {{id}}",
+			"deleteLabel": "Eliminar la instantánea {{id}}",
 			"deleteTitle": "¿Eliminar la instantánea {{id}}?",
+			"deleteTooltip": "Eliminar instantánea",
 			"deleteVm": "Se elimina su copia del disco. El espacio aislado se queda como está ahora.",
+			"empty": {
+				"body": "Crea una antes de dar rienda suelta a un agente y podrás devolver su disco al estado anterior.",
+				"title": "Aún no hay instantáneas"
+			},
+			"intro": "Una instantánea guarda todo lo que hay en el disco propio del espacio aislado. Las carpetas compartidas se quedan en este equipo y no se incluyen.",
+			"list": "Instantáneas de {{name}}",
+			"note": "Nota",
+			"noteHint": "Opcional. Una línea, para distinguirla después.",
+			"notePlaceholder": "Antes de la refactorización…",
+			"restoreButton": "Restaurar…",
+			"restoreConfirm": "Restaurar",
 			"restoreContainer": "Quayside vuelve a crear su contenedor a partir de la instantánea. Se pierde todo lo que haya en su disco desde entonces. Las carpetas compartidas de este equipo se quedan como están.",
+			"restoreFailed": "No se pudo restaurar la instantánea {{id}}",
+			"restoreTitle": "¿Restaurar {{name}} a la instantánea {{id}}?",
 			"restoreVm": "Quayside devuelve su disco al estado de la instantánea y luego lo inicia. Se pierde todo lo escrito en su disco desde entonces. Las carpetas compartidas de este equipo se quedan como están.",
+			"restored": "Se restauró {{name}} a la instantánea {{id}}",
+			"restoring": "Restaurando la instantánea {{id}}…",
+			"restoringStep": "Volviendo a crear su contenedor.",
+			"row": "Instantánea {{id}}",
+			"sizeUnknown": "Tamaño desconocido",
 			"startFirst": "Inicia {{name}} para crear una instantánea: se lee desde dentro.",
 			"startOnce": "Inicia {{name}} una vez antes, para crear su disco.",
 			"stopFirst": "Detén {{name}} para crear una instantánea: la de una microVM es una copia de su disco, hecha mientras está apagada.",
 			"take": "Crear instantánea…",
 			"takeContainer": "Copia su disco en una imagen de {{engine}}. Sigue en ejecución mientras se copia; su progreso se muestra en Actividad.",
-			"takeVm": "Copia su disco, solo lo que se ha escrito en él. Su progreso se muestra en Actividad."
+			"takeSubmit": "Crear instantánea",
+			"takeTask": "Crear una instantánea de {{name}}",
+			"takeTitle": "Crear una instantánea de {{name}}",
+			"takeVm": "Copia su disco, solo lo que se ha escrito en él. Su progreso se muestra en Actividad.",
+			"took": "Se creó una instantánea de {{name}}",
+			"unsupported": "Aquí no hay instantáneas"
+		},
+		"status": {
+			"needsReview": "Requiere revisión",
+			"notStarted": "Sin iniciar",
+			"otherEngine": "En {{engine}}",
+			"recording": "Grabando",
+			"running": "En ejecución",
+			"stopped": "Detenido"
+		},
+		"tabs": {
+			"flight": "Registrador de vuelo",
+			"label": "Vistas del espacio aislado",
+			"settings": "Puertos y límites",
+			"snapshots": {
+				"=0": "Instantáneas",
+				"other": "Instantáneas ({{count}})"
+			},
+			"terminal": "Terminal"
+		},
+		"terminal": {
+			"agentIn": "Ejecuta {{command}} en {{folder}} y luego un shell.",
+			"agentInItsFolder": "Ejecuta {{command}} en su carpeta y luego un shell.",
+			"open": "Abrir",
+			"otherEngine": "Cambia a {{engine}} para abrir su terminal.",
+			"shell": "Shell",
+			"shellIn": "Un shell en {{folder}}.",
+			"shellInSandbox": "Un shell en el espacio aislado."
 		}
 	},
 	"sandboxEgress": {
@@ -13965,6 +15691,82 @@
 			}
 		},
 		"waiting": "La puerta de enlace lo rechazó y espera tu respuesta: permítelo una vez o siempre para este espacio aislado, o deniégalo."
+	},
+	"sandboxFlight": {
+		"empty": {
+			"body": "Mientras {{name}} se ejecuta, su registrador de vuelo guarda los comandos que se ejecutan en él, cada solicitud que pasa por su puerta de enlace de salida, los archivos que cambian en sus carpetas con escritura y su uso de CPU y memoria.",
+			"title": "Aún no se ha grabado nada"
+		},
+		"error": {
+			"retry": "Reintentar",
+			"title": "No se pudo leer el registro de vuelo"
+		},
+		"events": {
+			"label": "Lo que ocurrió en {{name}}, primero lo más reciente",
+			"none": "Ningún evento coincide."
+		},
+		"export": {
+			"failed": "No se guardó el registro de vuelo",
+			"json": "Exportar JSON…",
+			"markdown": "Exportar Markdown…",
+			"saved": "Se guardó el registro de vuelo de {{name}}",
+			"title": "Exportar el registro de vuelo de {{name}}"
+		},
+		"filter": {
+			"all": "Todo",
+			"label": "Mostrar",
+			"use": "Uso"
+		},
+		"hosts": {
+			"data": "Datos",
+			"host": "Host",
+			"label": "Hosts a los que accedió a través de su puerta de enlace",
+			"refused": "Rechazadas",
+			"requests": "Solicitudes"
+		},
+		"lamp": {
+			"exit": "Salió con {{code}}",
+			"failed": "Error",
+			"refused": "Rechazada",
+			"unfinished": "No terminó"
+		},
+		"lanes": {
+			"label": "De {{from}} a {{to}}: {{summary}}."
+		},
+		"loading": "Leyendo el registro de vuelo",
+		"recording": {
+			"off": "Sin grabar: no está en ejecución",
+			"on": "Grabando",
+			"starting": "Empezando a grabar"
+		},
+		"search": {
+			"label": "Filtrar eventos",
+			"placeholder": "Filtrar eventos…"
+		},
+		"summary": {
+			"commands": {
+				"one": "{{count}} comando",
+				"other": "{{count}} comandos"
+			},
+			"commandsFailed": {
+				"one": "{{count}} comando ({{failed}} con error)",
+				"other": "{{count}} comandos ({{failed}} con error)"
+			},
+			"fileChanges": {
+				"one": "{{count}} cambio de archivo",
+				"other": "{{count}} cambios de archivo"
+			},
+			"peakCpu": "pico de CPU del {{percent}} %",
+			"requests": {
+				"one": "{{count}} solicitud",
+				"other": "{{count}} solicitudes"
+			},
+			"requestsRefused": {
+				"one": "{{count}} solicitud, {{refused}} rechazada",
+				"other": "{{count}} solicitudes, rechazadas: {{refused}}"
+			}
+		},
+		"truncated": "Aquí solo se muestran los {{limit}} eventos más recientes. Las exportaciones los incluyen todos."
 	},
 	"sandboxParts": {
 		"egress": {
@@ -14063,7 +15865,10 @@
 	},
 	"sandboxes": {
 		"delete": {
+			"confirm": "Eliminar espacio aislado",
 			"container": "Se eliminan su contenedor, su disco, sus instantáneas y su registro de vuelo, y la clave de cualquier agente deja de funcionar. Las carpetas compartidas de este equipo se quedan como están.",
+			"failed": "No se pudo eliminar {{name}}",
+			"title": "¿Eliminar {{name}}?",
 			"vm": "Se eliminan su VM, su disco, sus instantáneas y su registro de vuelo, y la clave de cualquier agente deja de funcionar. Las carpetas compartidas de este equipo se quedan como están."
 		},
 		"detail": {
@@ -14079,7 +15884,8 @@
 		"empty": {
 			"make": "Crea uno con Nuevo espacio aislado: para Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI o Aider, desde un devcontainer.json o vacío.",
 			"needs": "Los espacios aislados necesitan un entorno de ejecución que dé a los contenedores su propio kernel.",
-			"needsVm": "Los espacios aislados necesitan un entorno de ejecución que dé a los contenedores su propio kernel, o las microVM configuradas arriba."
+			"needsVm": "Los espacios aislados necesitan un entorno de ejecución que dé a los contenedores su propio kernel, o las microVM configuradas arriba.",
+			"title": "Aún no hay espacios aislados"
 		},
 		"eventText": {
 			"called": "Llamó a {{tool}}",
@@ -14100,14 +15906,60 @@
 			"network": "Red",
 			"use": "CPU y memoria"
 		},
+		"handOff": {
+			"agent": "Agente",
+			"changes": "Cambios dentro de él",
+			"changesHint": "Permitir cambios deja que el agente inicie, detenga, abra puertos y ejecute comandos sin un cuadro de diálogo. Solo se aplica a este espacio aislado.",
+			"changesLabel": "Agentes en {{name}}",
+			"configuration": "Configuración de {{name}}",
+			"copy": "Copiar configuración",
+			"done": "Listo",
+			"failed": "No se pudo entregar {{name}} a un agente",
+			"intro": "El agente recibe seis herramientas para este espacio aislado (leerlo, iniciarlo, detenerlo, ejecutar comandos en él, abrir sus puertos y leer su registro de vuelo) y nada más de Quayside. Su clave reemplaza a cualquier clave anterior.",
+			"keyHint": "{{where}} La configuración contiene una clave que solo se muestra ahora: guárdala en tu configuración privada y no la confirmes en un repositorio ni la pegues en una indicación.",
+			"makeKey": "Crear una clave",
+			"newKey": "Crear una clave nueva",
+			"policyFailed": "No se cambió la directiva",
+			"revoke": "Revocar acceso",
+			"revokeFailed": "No se revocó el acceso",
+			"revoked": "Se revocó el acceso del agente a {{name}}",
+			"serverOff": "El servidor MCP está desactivado",
+			"serverOffHint": "Actívalo en la página de IA o el agente no podrá conectarse.",
+			"title": "Entregar {{name}} a un agente"
+		},
 		"hostProblem": {
 			"everyAddress": "{{entry}} permitiría todas las direcciones.",
 			"invalid": "{{entry}} no es un nombre de host, *.dominio ni una dirección.",
 			"range": "{{entry}} no es un intervalo de direcciones."
 		},
+		"isolation": {
+			"check": "Comprobar",
+			"checkAgain": "Volver a comprobar",
+			"checkFailed": "La comprobación de aislamiento no se ejecutó",
+			"checkHint": "Comprobar inicia un contenedor pequeño con él y otro sin él, y compara sus kernels.",
+			"list": "Entornos de ejecución que dan a los contenedores su propio kernel",
+			"loading": "Leyendo los entornos de ejecución del motor",
+			"notChecked": "Sin comprobar",
+			"notIsolated": "No aisló",
+			"ownKernel": "Kernel propio",
+			"title": "Aislamiento",
+			"unavailable": "{{engine}} no puede ejecutar espacios aislados aquí",
+			"unread": "Quayside no pudo leer los entornos de ejecución del motor."
+		},
+		"join": {
+			"and": "{{a}} y {{b}}",
+			"or": "{{a}} o {{b}}"
+		},
 		"keysRefusal": {
 			"apple": "Los contenedores de Apple solo aceptan valores de entorno como argumentos, donde otros programas pueden leerlos, así que Quayside no les pasa claves. Inicia la sesión del agente dentro del espacio aislado.",
 			"remote": "Las claves se quedan en este equipo, así que Quayside no se las pasa a un motor de otro equipo. Inicia la sesión del agente dentro del espacio aislado."
+		},
+		"lamp": {
+			"needsReview": "Requiere revisión",
+			"notStarted": "Sin iniciar",
+			"otherEngine": "En {{engine}}",
+			"running": "En ejecución",
+			"stopped": "Detenido"
 		},
 		"lede": {
 			"containers": "Un espacio aislado es un contenedor con su propio kernel, sin red a menos que indiques hosts, y solo con las carpetas que elijas. Inicia uno para un agente de programación, revisa a qué puede acceder y su registrador de vuelo guarda lo que ocurre en él.",
@@ -14140,6 +15992,13 @@
 			"pids": "{{count}} procesos",
 			"swap": "{{size}} de intercambio"
 		},
+		"list": {
+			"failed": "No se pudieron enumerar los espacios aislados",
+			"label": "Espacios aislados",
+			"loading": "Cargando espacios aislados",
+			"retry": "Reintentar",
+			"title": "Espacios aislados"
+		},
 		"megabytes": {
 			"gb": "{{size}} GB",
 			"mb": "{{size}} MB"
@@ -14167,32 +16026,109 @@
 			"off": "Sin red"
 		},
 		"new": {
+			"addFolder": "Agregar carpeta",
+			"addPort": "Agregar puerto",
+			"allowedHosts": "Hosts permitidos",
+			"back": "Atrás",
+			"cancel": "Cancelar",
+			"checkMore": "Revisa Más: hay algo que corregir.",
+			"choose": "Elegir…",
+			"devcontainerFolder": "Proyecto con un devcontainer.json",
+			"devcontainerHint": "Quayside lee su {{file}}. La carpeta se comparte con lectura y escritura.",
 			"disk": "Disco (GB)",
 			"diskHint": "Solo ocupa lo escrito",
+			"folderHint": "Se comparte con lectura y escritura en {{path}}, donde se inicia {{agent}}. Déjalo en blanco para no compartir nada.",
+			"folderHintAgent": "Se comparte con lectura y escritura en {{path}}, donde se inicia el agente. Déjalo en blanco para no compartir nada.",
+			"folders": "Más carpetas",
+			"foldersHint": "Comparte una carpeta como {{path}}. Es de solo lectura salvo que marques Con escritura.",
+			"hostPort": "Puerto en este equipo",
+			"hostPortSame": "El mismo",
 			"hostsGateway": "Uno por línea: un nombre de host, *.dominio para ese dominio y todos sus subdominios, una dirección o un intervalo. Solo los puertos 80 y 443, a través de la puerta de enlace de salida de Quayside. Si intenta llegar a un host y no puede, se te pregunta mientras se ejecuta.",
 			"hostsVm": "Uno por línea: un nombre de host, *.dominio para ese dominio y todos sus subdominios, una dirección o un intervalo. Solo los puertos 80 y 443, a través del proxy de Quayside en este equipo. Si intenta llegar a un host y no puede, se te pregunta mientras se ejecuta.",
 			"image": "Imagen",
 			"imageHint": "Cualquier imagen con /bin/sh. El espacio aislado conserva su propio disco hasta que lo elimines.",
 			"inVm": "En una microVM de este equipo.",
+			"install": "Comando de instalación",
+			"installHint": "Se ejecuta una vez dentro del espacio aislado, la primera vez que se inicia, a través de su red.",
 			"kernel": "Kernel",
+			"keys": "Claves",
+			"keysHint": "{{agent}} lee {{keys}} de su entorno. Una clave que guardes aquí se queda en tu almacén de credenciales y llega al espacio aislado cuando se inicia. Sin ninguna, {{agent}} te pide que inicies sesión.",
+			"keysList": "Claves que lee",
+			"keysRefused": "Aquí {{agent}} inicia sesión dentro del espacio aislado",
 			"limits": "Límites",
+			"loadingPresets": "Leyendo los agentes predefinidos",
 			"machine": "Su máquina",
 			"memoryRange": "De 256 a 65536",
 			"more": "Más: puertos, límites y carpetas",
 			"moreVm": "Más: puertos, su máquina y carpetas",
+			"name": "Nombre",
+			"nameProblem": "Usa hasta 40 letras, números, espacios, _ . o -, empezando por una letra o un número.",
+			"network": "Red",
+			"networkAllow": "Solo hosts de la lista",
+			"networkOff": "Desactivada",
+			"next": "Siguiente",
+			"noDevcontainer": "Elige una carpeta con un devcontainer.json.",
+			"noFolder": "Elige una carpeta de este equipo.",
+			"noHosts": "Indica al menos un host o desactiva la red.",
 			"noImage": "Escribe una imagen.",
 			"noKernel": "Nada aquí da a este espacio aislado su propio kernel.",
+			"noPort": "Indica el puerto en el que escucha un programa del espacio aislado.",
+			"notFullPath": "Usa una ruta completa en el espacio aislado, como {{path}}.",
 			"onEngine": "En {{engine}}.",
 			"pickHint": "Empieza desde un agente, un devcontainer.json o desde cero.",
+			"portAt": "en 127.0.0.1:",
+			"ports": "Puertos en 127.0.0.1",
+			"projectFolder": "Carpeta del proyecto",
+			"read": "Leer",
+			"removeFolder": "Quitar carpeta",
+			"removePort": "Quitar puerto",
+			"review": "Revisar",
 			"reviewHint": "Revisas a qué puede acceder antes de que se inicie.",
 			"runtime": "Entorno de ejecución",
+			"sandboxPort": "Puerto en el espacio aislado",
+			"saveFailed": "No se guardó el espacio aislado",
+			"shareHost": "Carpeta de este equipo",
+			"shareHostPlaceholder": "Carpeta…",
+			"shareTarget": "Ruta en el espacio aislado",
+			"title": "Nuevo espacio aislado",
+			"titleDevcontainer": "Nuevo espacio aislado desde devcontainer.json",
+			"titlePreset": "Nuevo espacio aislado para {{agent}}",
 			"vmImage": "Una microVM parte del {{userland}} de NVX con {{kernel}} y guarda lo que escribe en un disco propio.",
 			"vmKernel": "Una pequeña VM propia sobre la Plataforma del hipervisor de Windows, con su propio disco y sin motor de contenedores.",
-			"vmRefused": "{{kernel}} no se ofrece: {{reason}}"
+			"vmRefused": "{{kernel}} no se ofrece: {{reason}}",
+			"writable": "Con escritura"
+		},
+		"page": {
+			"checkFirst": "Comprueba un entorno de ejecución arriba antes de crear un espacio aislado con él.",
+			"count": {
+				"one": "{{count}} espacio aislado",
+				"other": "{{count}} espacios aislados"
+			},
+			"new": "Nuevo espacio aislado",
+			"refresh": "Actualizar",
+			"title": "Espacios aislados"
 		},
 		"picker": {
 			"devcontainer": "Elige una carpeta con un devcontainer.json",
 			"project": "Elige la carpeta del proyecto del espacio aislado"
+		},
+		"plan": {
+			"builds": "Compila {{file}}",
+			"features": "Pide {{features}}. Los espacios aislados aún no instalan características de Dev Container, así que se inicia sin ellas.",
+			"featuresTitle": "Las características aún no se instalan",
+			"hosts": "La red incluye {{hosts}}, de donde descarga {{command}}. Agrega cualquier otro host que necesite.",
+			"image": "Parte de {{image}}",
+			"install": "ejecuta {{command}} una vez",
+			"ports": {
+				"one": "abre el puerto {{ports}}",
+				"other": "abre los puertos {{ports}}"
+			},
+			"skipped": "Tampoco se incluye lo siguiente: {{items}}.",
+			"summary": "{{name}}: {{facts}}. La carpeta del proyecto aparece en {{path}}.",
+			"variables": {
+				"one": "establece {{count}} variable",
+				"other": "establece {{count}} variables"
+			}
 		},
 		"portProblem": {
 			"range": "Los números de puerto van del 1 al 65535.",
@@ -14202,8 +16138,44 @@
 			"apple": "Cada contenedor de Apple se ejecuta en una VM con su propia dirección, así que Quayside no les abre puertos. Accede al espacio aislado en su dirección."
 		},
 		"row": {
+			"actions": "Acciones de {{name}}",
+			"askingHost": "Pide acceso a {{host}}",
+			"askingHosts": {
+				"one": "Pide acceso a {{count}} host",
+				"other": "Pide acceso a {{count}} hosts"
+			},
+			"delete": "Eliminar espacio aislado",
+			"folders": {
+				"=0": "Sin carpetas",
+				"one": "{{count}} carpeta",
+				"other": "{{count}} carpetas"
+			},
+			"handOff": "Entregar a un agente",
+			"handedOff": "Entregado a un agente {{when}}",
+			"more": "Más acciones para {{name}}",
+			"open": "Abrir espacio aislado",
 			"openServer": "Abrir servidor MCP",
-			"serverChip": "Servidor MCP"
+			"reach": "A qué puede acceder",
+			"recording": "Grabando",
+			"reviewStart": "Revisar e iniciar",
+			"runAgent": "Ejecutar {{agent}}",
+			"serverChip": "Servidor MCP",
+			"snapshots": "Instantáneas",
+			"start": "Iniciar",
+			"stop": "Detener",
+			"terminal": "Abrir terminal"
+		},
+		"start": {
+			"blank": "Un espacio aislado vacío",
+			"blankHint": "Ubuntu 24.04 sin red ni carpetas, para código en el que no confías.",
+			"devcontainer": "Desde un devcontainer.json",
+			"devcontainerHint": "El Dev Container de un proyecto: su imagen o Dockerfile, puertos y comando posterior a la creación.",
+			"label": "Empezar desde",
+			"preset": {
+				"=0": "{{vendor}}. Accede a {{host}}; lee {{keys}}.",
+				"one": "{{vendor}}. Accede a {{host}} y a {{count}} host más; lee {{keys}}.",
+				"other": "{{vendor}}. Accede a {{host}} y a {{count}} hosts más; lee {{keys}}."
+			}
 		},
 		"steps": {
 			"boot": "Arrancar su microVM",
@@ -14634,7 +16606,16 @@
 					"body": "Extrae o compila una imagen y luego examínala aquí en busca de vulnerabilidades conocidas.",
 					"title": "No hay imágenes para examinar"
 				},
-				"label": "Imágenes y sus vulnerabilidades"
+				"failed": {
+					"named": "No se pudieron enumerar las imágenes de {{engine}}",
+					"other": "No se pudieron enumerar las imágenes del motor"
+				},
+				"label": "Imágenes y sus vulnerabilidades",
+				"loading": "Cargando imágenes",
+				"noResults": {
+					"filters": "Ninguna imagen coincide con estos filtros.",
+					"query": "Ninguna imagen coincide con “{{query}}”."
+				}
 			},
 			"row": {
 				"actions": "Acciones de {{image}}",
@@ -15262,7 +17243,9 @@
 		},
 		"noResults": {
 			"clear": "Borrar búsqueda",
-			"hint": "Prueba otra palabra, como “tema”, “fuente” o “notificaciones”."
+			"filters": "Ninguna opción coincide con estos filtros.",
+			"hint": "Prueba otra palabra, como “tema”, “fuente” o “notificaciones”.",
+			"query": "Ninguna opción coincide con “{{query}}”."
 		},
 		"notifications": {
 			"desktopNotifications": {
@@ -15814,6 +17797,10 @@
 		},
 		"groups": "Métodos abreviados",
 		"hint": "Presiona {{key}} en cualquier lugar para abrir esto.",
+		"noResults": {
+			"filters": "Ningún método abreviado coincide con estos filtros.",
+			"query": "Ningún método abreviado coincide con “{{query}}”."
+		},
 		"search": {
 			"label": "Buscar métodos abreviados",
 			"placeholder": "Buscar métodos abreviados…"
@@ -16230,6 +18217,10 @@
 			},
 			"lede": "Bases de datos, intermediarios de mensajes, emuladores de la nube y paneles, cada uno fijado a una imagen que Quayside ha probado. Inicia uno y Quayside lo descarga, crea sus contraseñas y te da la cadena de conexión cuando está listo.",
 			"loading": "Cargando plantillas",
+			"noResults": {
+				"filters": "Ninguna plantilla coincide con estos filtros.",
+				"query": "Ninguna plantilla coincide con “{{query}}”."
+			},
 			"platform": {
 				"only": "Solo {{platforms}}"
 			},
@@ -16315,7 +18306,15 @@
 			"startingDebug": "Iniciando un shell de depuración…"
 		},
 		"stopped": {
-			"start": "Iniciar"
+			"body": {
+				"machine": "Un shell se ejecuta dentro de la propia máquina, así que primero tiene que estar en ejecución.",
+				"other": "Un shell se ejecuta dentro del propio contenedor, así que primero tiene que estar en ejecución."
+			},
+			"start": "Iniciar",
+			"title": {
+				"machine": "Inicia la máquina para abrir un shell",
+				"other": "Inicia el contenedor para abrir un shell"
+			}
 		},
 		"title": "Shell en {{name}}"
 	},
@@ -16518,6 +18517,11 @@
 				},
 				"label": "Sesiones de prueba",
 				"lede": "Cada ejecución de Testcontainers a través de la API de Docker de Quayside: los contenedores que creó, cuánto tardó cada uno en estar listo y si quedó algo atrás.",
+				"loading": "Cargando sesiones de prueba",
+				"noResults": {
+					"filters": "Ninguna sesión de prueba coincide con estos filtros.",
+					"query": "Ninguna sesión de prueba coincide con “{{query}}”."
+				},
 				"row": {
 					"actions": "Acciones de {{session}}",
 					"containers": {
@@ -16883,7 +18887,9 @@
 		},
 		"noResults": {
 			"changes": "Solo se muestran cambios.",
-			"problems": "Solo se muestran problemas."
+			"filters": "Ninguna entrada coincide con estos filtros.",
+			"problems": "Solo se muestran problemas.",
+			"query": "Ninguna entrada coincide con “{{query}}”."
 		},
 		"off": {
 			"body": "Si la activas, Quayside graba lo que le pasa a {{name}} a partir de ese momento: bloqueos y reinicios, Aplicar cambios y lo que volvió a crear, cambios de imagen, recompilaciones de la observación y lo que hacen los agentes, cada uno con quién lo hizo.",
@@ -17337,6 +19343,12 @@
 		}
 	},
 	"windowsContainers": {
+		"fitWord": {
+			"hypervOnly": "Solo Hyper-V",
+			"needsHyperv": "Necesita Hyper-V",
+			"runsHere": "Se ejecuta aquí",
+			"wontRun": "No se ejecuta aquí"
+		},
 		"page": {
 			"approval": {
 				"admin": "Administrador",
@@ -17425,6 +19437,20 @@
 				"failed": "No se pudo cambiar a los contenedores de Windows",
 				"label": "Usar contenedores de Windows"
 			}
+		},
+		"verdictLamp": {
+			"broken": "No se puede usar",
+			"notAvailable": "No disponible",
+			"notSetUp": "Sin configurar",
+			"restartNeeded": "Requiere reinicio",
+			"running": "En ejecución",
+			"stopped": "Detenido"
+		},
+		"verdictSentence": {
+			"ready": "El motor de Windows de Docker {{version}} está en ejecución. Los contenedores de Windows se ejecutan junto a tu motor de Linux.",
+			"restart": "Reinicia Windows para terminar de activar su característica Contenedores. Después, el motor se inicia al usar contenedores de Windows.",
+			"setup": "Configurar hace los cambios de abajo, con una sola solicitud de administrador de Windows.",
+			"stopped": "Configurado. Su servicio está detenido y Quayside lo inicia cuando usas contenedores de Windows."
 		}
 	},
 	"windowsFit": {
