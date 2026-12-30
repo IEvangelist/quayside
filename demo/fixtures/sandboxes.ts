@@ -6,7 +6,6 @@
  */
 import type { EngineErrorPayload, EngineKind, NewSandbox, Sandbox, SandboxIsolation, SandboxLimits, SandboxSnapshot } from "../../src/lib/api";
 import { isolationLabels } from "../../src/lib/isolation";
-import { MICROVM_DEFAULTS } from "../../src/lib/microvm";
 import type { SandboxStep } from "../../src/lib/sandboxes";
 import { demoOs } from "./params";
 import { sender, timeline, type Args } from "./plumbing";
@@ -170,7 +169,7 @@ function reach(s: Saved): string[] {
   for (const p of s.ports ?? []) lines.push(`Programs on this computer reach its port ${p.port} at 127.0.0.1:${p.hostPort}.`);
   if (vm) {
     const cpus = s.limits?.cpus ?? 2;
-    lines.push(`It has ${cpus} CPU${cpus === 1 ? "" : "s"}, ${megabytes(s.limits?.memoryMb ?? MICROVM_DEFAULTS.memoryMb)} of memory and a ${s.vm?.diskGb ?? 16} GB disk of its own.`);
+    lines.push(`It has ${cpus} CPU${cpus === 1 ? "" : "s"}, ${megabytes(s.limits?.memoryMb ?? 1024)} of memory and a ${s.vm?.diskGb ?? 16} GB disk of its own.`);
   } else {
     const limits = limitsSentence(s.limits ?? {});
     if (limits) lines.push(limits);
@@ -235,7 +234,7 @@ export function view(s: Saved, engine: EngineKind = s.engine): Sandbox {
       vm && s.vm
         ? {
             processors: s.limits?.cpus ?? 2,
-            memoryMb: s.limits?.memoryMb ?? MICROVM_DEFAULTS.memoryMb,
+            memoryMb: s.limits?.memoryMb ?? 1024,
             diskGb: s.vm.diskGb,
             diskBytes: status === "notCreated" ? null : (s.vm.diskBytes ?? null),
             bootMs: status === "running" ? (s.vm.bootMs ?? null) : null,
