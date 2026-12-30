@@ -5,7 +5,7 @@ use std::{
 };
 
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::{Child, Command},
 };
 
@@ -192,6 +192,76 @@ async fn read_tail(pipe: Option<impl AsyncRead + Unpin>, keep: usize) -> EngineR
 async fn capture_untimed(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<(Captured, Option<i32>)> {
     crate::programs::check(exe).await?;
     let output = finish(command(exe, args).spawn()?, timeout, None).await?;
+    Ok((
+        Captured {
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            success: output.status.success(),
+        },
+        output.status.code(),
+    ))
+}
+
+/// The most the first line may hold to be read as a PID.
+const PID_LINE: u64 = 24;
+
+/// A PID as a shell's `echo $$` says it. PID 1 is the container's own first process, never a
+/// command's, and isn't taken: signalling `-1` would reach every process.
+pub fn pid_of(line: &[u8]) -> Option<u32> {
+    std::str::from_utf8(line).ok()?.trim().parse::<u32>().ok().filter(|pid| *pid > 1)
+}
+
+/// `capture_with_code` for a process whose first line of output is a PID: a command started
+/// through `sh -c 'echo $$; exec "$@"'` (`engine::stoppable`). The output comes back without that
+/// line, and the PID with it as soon as it was said, even when the time limit cut the process short.
+pub async fn capture_with_pid(exe: &Path, args: &[String], timeout: Duration) -> (Option<u32>, EngineResult<(Captured, Option<i32>)>) {
+    let started = crate::telemetry::start();
+    let mut pid = None;
+    let result = capture_pid_untimed(exe, args, timeout, &mut pid).await;
+    let kind = crate::telemetry::CallKind::Command;
+    match &result {
+        Ok((captured, code)) if !captured.success => crate::telemetry::process_failed(kind, exe, args, started, *code, &captured.stderr, &captured.stdout),
+        Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
+        Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
+    }
+    (pid, result)
+}
+
+async fn capture_pid_untimed(exe: &Path, args: &[String], timeout: Duration, pid: &mut Option<u32>) -> EngineResult<(Captured, Option<i32>)> {
+    crate::programs::check(exe).await?;
+    let mut child = command(exe, args).spawn()?;
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    let work = async {
+        let out = async {
+            let mut bytes = Vec::new();
+            if let Some(pipe) = stdout {
+                let mut pipe = tokio::io::BufReader::new(pipe);
+                (&mut pipe).take(PID_LINE).read_until(b'\n', &mut bytes).await?;
+                if let Some(said) = pid_of(&bytes) {
+                    *pid = Some(said);
+                    bytes.clear();
+                }
+                // One byte past the cap tells "exactly at the cap" from "over it".
+                let left = (MAX_STDOUT_BYTES + 1).saturating_sub(bytes.len());
+                (&mut pipe).take(left as u64).read_to_end(&mut bytes).await?;
+            }
+            if bytes.len() > MAX_STDOUT_BYTES {
+                return Err(EngineError::Io(format!("The command printed more than {} MB, so Quayside stopped it.", MAX_STDOUT_BYTES.div_ceil(1 << 20))));
+            }
+            Ok(bytes)
+        };
+        let (stdout, stderr) = tokio::try_join!(out, read_tail(stderr, STDERR_TAIL_BYTES))?;
+        let status = child.wait().await?;
+        Ok::<_, EngineError>(Output { stdout, stderr, status })
+    };
+    let result = match tokio::time::timeout(timeout, work).await {
+        Ok(result) => result,
+        Err(_) => Err(EngineError::Timeout(timeout.as_secs())),
+    };
+    if result.is_err() {
+        let _ = tokio::time::timeout(REAP_TIMEOUT, child.kill()).await;
+    }
+    let output = result?;
     Ok((
         Captured {
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),

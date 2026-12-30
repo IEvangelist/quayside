@@ -5029,32 +5029,22 @@ async fn exec_in_container(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Op
         detail.push_str(&format!("{} ", plan.description));
     }
     detail.push_str(&format!(
-        "It can read, change or delete anything the container can reach, including its volumes. Quayside stops waiting for it after {} seconds, but it may keep running in the container.",
+        "It can read, change or delete anything the container can reach, including its volumes. If it's still running after {} seconds, Quayside stops it, unless the container has no shell to stop it with.",
         timeout.as_secs()
     ));
     ask(ctx, spec, engine, format!("Run a command in {}?", c.name), detail, consent).await?;
     let backend = still_active(ctx, engine)?;
     let job = Job::start(ctx, engine, "task", format!("Run a command in {}", c.name), format!("Ran a command in {}", c.name))?;
-    let result = match &plan {
+    let ran = match &plan {
         Some(plan) => crate::engine::debug::run_command(&backend, &ctx.host.data_dir(), plan, &command, workdir.as_deref(), timeout, &job.token).await,
         None => {
-            let mut args = vec!["exec".to_string()];
-            if let Some(w) = workdir {
-                args.extend(["-w".into(), w]);
-            }
-            if let Some(u) = user {
-                args.extend(["-u".into(), u]);
-            }
-            args.push(c.id.clone());
-            args.extend(command.iter().cloned());
-            crate::engine::cli::capture_with_code(&backend.exe, &backend.argv(args), timeout).await
+            let target = crate::engine::stoppable::Target { container: &c.id, user: user.as_deref(), workdir: workdir.as_deref() };
+            crate::engine::stoppable::run(&backend, &target, &command, timeout).await
         }
     };
-    job.finish(&result);
-    let (out, code) = match result {
-        Err(EngineError::Timeout(secs)) => {
-            return Err(Stop::Invalid(format!("Quayside stopped waiting after {secs} seconds. The command may still be running in {}; check with exec_in_container and ps, or restart it.", c.name)));
-        }
+    job.finish(&ran.result);
+    let (out, code) = match ran.result {
+        Err(EngineError::Timeout(secs)) => return Err(Stop::Invalid(overran(secs, ran.stopped, &c.name))),
         other => other?,
     };
     let (stdout, stderr) = (exec_output(&out.stdout), exec_output(&out.stderr));
@@ -5064,10 +5054,28 @@ async fn exec_in_container(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Op
     }
     if stdout.1 || stderr.1 {
         value["note"] = json!(format!("Only the last {} KB of each stream is shown.", MAX_EXEC_OUTPUT >> 10));
-    } else if plan.is_none() && matches!(code, Some(126 | 127)) && out.stderr.contains("executable file not found") {
+    } else if plan.is_none() && matches!(code, Some(126 | 127)) && missing_program(&out.stderr, &command[0]) {
         value["note"] = json!(format!("{} doesn't have {}. Run it again with debug: true to use BusyBox's tools.", c.name, command[0]));
     }
     Ok(render(value))
+}
+
+/// Whether a command failed because the container doesn't have its program: the engine says so
+/// when it starts the program itself, and the shell Quayside starts it through says "not found".
+fn missing_program(stderr: &str, program: &str) -> bool {
+    stderr.contains("executable file not found") || stderr.contains(&format!("{program}: not found"))
+}
+
+/// What an agent hears when a command ran past its time limit, in `place` ("shop-web-1", "the
+/// sandbox claude-shop"), and whether Quayside stopped it there.
+pub(super) fn overran(secs: u64, stopped: bool, place: &str) -> String {
+    if stopped {
+        format!("The command was still running after {secs} seconds, so Quayside stopped it in {place}.")
+    } else {
+        format!(
+            "Quayside stopped waiting after {secs} seconds but couldn't stop the command, so it may still be running in {place}. Restarting {place} stops it."
+        )
+    }
 }
 
 #[derive(Deserialize)]

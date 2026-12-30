@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::{Consent, Ctx, Job, MAX_EXEC_OUTPUT, Spec, Stop, ask_with, command_args, confirm, exec_output, operand, render, shell_word, still_active};
+use super::{Consent, Ctx, Job, MAX_EXEC_OUTPUT, Spec, Stop, ask_with, command_args, confirm, exec_output, operand, overran, render, shell_word, still_active};
 use crate::{
     engine::{Backend, error::EngineError},
     features::{self, FeatureId},
@@ -208,18 +208,16 @@ pub(super) async fn exec(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Opti
     let backend = still_on(ctx, &s)?;
     let job = Job::start(ctx, s.engine, "task", format!("Run a command in the sandbox {}", s.name), format!("Ran a command in the sandbox {}", s.name))?;
     let began = Instant::now();
-    let result = sbx::exec_on(backend.as_ref(), &s, &command, workdir.as_deref(), timeout).await;
-    job.finish(&result);
-    let failure = result.as_ref().err().map(ToString::to_string).unwrap_or_default();
-    let (code, stdout, stderr) = match &result {
+    let ran = sbx::exec_on(backend.as_ref(), &s, &command, workdir.as_deref(), timeout).await;
+    job.finish(&ran.result);
+    let failure = ran.result.as_ref().err().map(ToString::to_string).unwrap_or_default();
+    let (code, stdout, stderr) = match &ran.result {
         Ok((out, code)) => (*code, out.stdout.as_str(), out.stderr.as_str()),
         Err(_) => (None, "", failure.as_str()),
     };
     sbx::record_command(&ctx.host.data_dir(), &s, sbx::Ran { by: &ctx.client, command: &command, exit_code: code, began, stdout, stderr });
-    let (out, code) = match result {
-        Err(EngineError::Timeout(secs)) => {
-            return Err(Stop::Invalid(format!("Quayside stopped waiting after {secs} seconds. The command may still be running in {}.", s.name)));
-        }
+    let (out, code) = match ran.result {
+        Err(EngineError::Timeout(secs)) => return Err(Stop::Invalid(overran(secs, ran.stopped, &format!("the sandbox {}", s.name)))),
         other => other?,
     };
     let (stdout, cut_out) = exec_output(&out.stdout);

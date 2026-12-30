@@ -35,6 +35,7 @@ use super::{
     files::container_path,
     model::{EngineEvent, EngineKind, PullProgress, Support},
     parse::apply_pull_line,
+    stoppable,
     volumes::HELPER_PREFIX,
 };
 use crate::{
@@ -161,8 +162,10 @@ const COPY_SHELL: &str = r#"d="$1"
 export PATH="${PATH:+$PATH:}$d/bin" HISTFILE="$d/.history" PS1="$2"
 exec "$d/busybox" sh"#;
 
-/// `COPY_SHELL` for one command (`$1` the folder, `$2…` the command).
-const COPY_RUN: &str = r#"d="$1"
+/// `COPY_SHELL` for one command (`$1` the folder, `$2…` the command). It says its PID first, so a
+/// time limit can stop the command where it runs (`engine::stoppable`).
+const COPY_RUN: &str = r#"echo $$
+d="$1"
 shift
 "$d/busybox" mkdir -p "$d/bin" && "$d/busybox" --install -s "$d/bin" 2>/dev/null
 export PATH="${PATH:+$PATH:}$d/bin"
@@ -1120,7 +1123,9 @@ pub async fn plan_command(backend: &Backend, id: &str) -> EngineResult<CommandPl
 }
 
 /// Runs one command the planned way and returns its output and exit code, removing the toolbox or
-/// BusyBox afterwards. Pulling the toolbox or downloading BusyBox stops with `cancel`.
+/// BusyBox afterwards. Pulling the toolbox or downloading BusyBox stops with `cancel`. Past
+/// `timeout` the command is stopped too: removing a toolbox ends what runs in it, and a command
+/// run with the copied BusyBox is stopped through BusyBox's shell before BusyBox goes.
 pub async fn run_command(
     backend: &Backend,
     data_dir: &Path,
@@ -1129,36 +1134,61 @@ pub async fn run_command(
     workdir: Option<&str>,
     timeout: Duration,
     cancel: &CancellationToken,
-) -> EngineResult<(cli::Captured, Option<i32>)> {
+) -> stoppable::Ran {
     match plan.strategy {
         Strategy::Toolbox => {
-            let workdir = workdir.map(container_path).transpose()?.filter(|w| w != "/").unwrap_or_default();
+            let workdir = match workdir.map(container_path).transpose() {
+                Ok(w) => w.filter(|w| w != "/").unwrap_or_default(),
+                Err(e) => return stoppable::Ran::waited(Err(e)),
+            };
             let mut quiet = |_: String| {};
             let pull = ensure_toolbox(backend, Toolbox::Busybox, cancel, &mut quiet);
-            tokio::time::timeout(ACTION_TIMEOUT, pull).await.map_err(|_| EngineError::Timeout(ACTION_TIMEOUT.as_secs()))??;
+            match tokio::time::timeout(ACTION_TIMEOUT, pull).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => return stoppable::Ran::waited(Err(e)),
+                Err(_) => return stoppable::Ran::waited(Err(EngineError::Timeout(ACTION_TIMEOUT.as_secs()))),
+            }
             let helper = helper_name();
             let leftover = Leftover::Toolbox { engine: backend.kind, helper: helper.clone(), since_ms: now_ms() };
             remember(data_dir, &leftover);
-            let args = backend.argv(toolbox_args(&plan.container, &helper, Toolbox::Busybox, Some((&workdir, command)))?);
+            let args = match toolbox_args(&plan.container, &helper, Toolbox::Busybox, Some((&workdir, command))) {
+                Ok(args) => backend.argv(args),
+                Err(e) => return stoppable::Ran::waited(Err(e)),
+            };
             let result = cli::capture_with_code(&backend.exe, &args, timeout).await;
             tidy(backend, data_dir, &leftover).await;
-            result
+            let stopped = matches!(result, Err(EngineError::Timeout(_)));
+            stoppable::Ran { result, stopped }
         }
         Strategy::Copy => {
             let (Some(dir), Some(pin)) = (plan.dir.clone(), plan.pin) else {
-                return Err(EngineError::Unsupported(format!("Quayside can't copy BusyBox into {}.", plan.name)));
+                return stoppable::Ran::waited(Err(EngineError::Unsupported(format!("Quayside can't copy BusyBox into {}.", plan.name))));
             };
             let leftover = Leftover::Copy { engine: backend.kind, container: plan.container.clone(), dir: dir.clone(), since_ms: now_ms() };
-            copy_in(backend, data_dir, &leftover, pin, cancel, &mut |_| {}).await?;
-            let args = copy_args(&plan.container, &dir, Some((workdir, command)));
-            let result = match args {
-                Ok(args) => cli::capture_with_code(&backend.exe, &backend.argv(args), timeout).await,
-                Err(e) => Err(e),
+            if let Err(e) = copy_in(backend, data_dir, &leftover, pin, cancel, &mut |_| {}).await {
+                return stoppable::Ran::waited(Err(e));
+            }
+            let ran = match copy_args(&plan.container, &dir, Some((workdir, command))) {
+                Ok(args) => {
+                    let (pid, result) = cli::capture_with_pid(&backend.exe, &backend.argv(args), timeout).await;
+                    let stopped = match (pid, &result) {
+                        (Some(pid), Err(EngineError::Timeout(_))) => stoppable::stop(backend, &copy_stop_args(&plan.container, &dir, pid)).await,
+                        _ => false,
+                    };
+                    stoppable::Ran { result, stopped }
+                }
+                Err(e) => stoppable::Ran::waited(Err(e)),
             };
             finish(backend, data_dir, &leftover).await;
-            result
+            ran
         }
     }
+}
+
+/// `exec` that stops a command started with the copied BusyBox, through BusyBox's own shell.
+fn copy_stop_args(container: &str, dir: &str, pid: u32) -> Vec<String> {
+    let (busybox, pid) = (format!("{dir}/busybox"), pid.to_string());
+    ["exec", "-u", "0", container, busybox.as_str(), "sh", "-c", stoppable::STOP, "sh", pid.as_str()].map(String::from).to_vec()
 }
 
 #[cfg(test)]
@@ -1530,7 +1560,29 @@ mod tests {
         .unwrap()
     }
 
-    crate::live::on_every_engine!(debug_toolbox, debug_copy_in, debug_read_only_root, debug_command);
+    crate::live::on_every_engine!(debug_toolbox, debug_copy_in, debug_read_only_root, debug_command, debug_command_timeout);
+
+    /// Past its time limit, a command in a container without a shell can only be waited for (#71),
+    /// and one run with BusyBox's tools is stopped, whichever way BusyBox got in.
+    async fn debug_command_timeout(b: Backend) {
+        let pause = pause_dir(&b).await;
+        let name = &crate::live::name();
+        distroless(&b, name, &pause, &[]).await;
+        let target = stoppable::Target { container: name, user: None, workdir: None };
+        let waited = stoppable::run(&b, &target, &args(&["/q/pause"]), Duration::from_secs(2)).await;
+        assert!(matches!(waited.result, Err(EngineError::Timeout(2))) && !waited.stopped, "without a shell it's only waited for: {:?}", waited.result.err());
+
+        let data = temp_dir("data");
+        let plan = plan_command(&b, name).await.unwrap();
+        let ran = run_command(&b, &data, &plan, &args(&["sleep", "600"]), None, Duration::from_secs(3), &CancellationToken::new()).await;
+        assert!(matches!(ran.result, Err(EngineError::Timeout(3))) && ran.stopped, "{:?} stopped {}", ran.result.err(), ran.stopped);
+        let (ps, _) =
+            run_command(&b, &data, &plan, &args(&["ps", "-o", "args"]), None, Duration::from_secs(60), &CancellationToken::new()).await.result.unwrap();
+        assert!(!ps.stdout.contains("sleep 600"), "nothing it started is left:\n{}", ps.stdout);
+        assert!(leftovers(&data, b.kind, None).is_empty(), "nothing left behind");
+        clear(&b, name).await;
+        let _ = std::fs::remove_dir_all(&data);
+    }
 
     async fn debug_toolbox(b: Backend) {
         let pause = pause_dir(&b).await;
@@ -1668,7 +1720,7 @@ mod tests {
         let plan = plan_command(&b, name).await.unwrap();
         assert_eq!(plan.strategy, if toolbox_support(b.kind) == Support::Available { Strategy::Toolbox } else { Strategy::Copy });
         let command = args(&["ls", "q"]);
-        let (out, code) = run_command(&b, &data, &plan, &command, None, Duration::from_secs(60), &CancellationToken::new()).await.unwrap();
+        let (out, code) = run_command(&b, &data, &plan, &command, None, Duration::from_secs(60), &CancellationToken::new()).await.result.unwrap();
         assert_eq!(code, Some(0), "{}", out.stderr);
         assert!(out.stdout.contains("pause"), "relative paths start at the container's root: {}", out.stdout);
         assert!(leftovers(&data, b.kind, None).is_empty(), "nothing left behind");

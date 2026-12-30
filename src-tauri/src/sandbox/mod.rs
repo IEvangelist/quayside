@@ -48,6 +48,7 @@ use crate::{
         ACTION_TIMEOUT, Backend, ContainerAction, EnvVar, ObjectType, PULL_TIMEOUT, RunSpec, VolumeSpec, cli,
         error::{EngineError, EngineResult},
         model::{Container, ContainerState, EngineKind},
+        stoppable,
     },
     locks::LockExt,
     persist,
@@ -1433,9 +1434,15 @@ pub fn exec_args(s: &Sandbox, command: &[String], workdir: Option<&str>) -> Vec<
     args
 }
 
-pub async fn exec(backend: &Backend, s: &Sandbox, command: &[String], workdir: Option<&str>, timeout: Duration) -> EngineResult<(cli::Captured, Option<i32>)> {
-    engine_of(backend, s)?;
-    cli::capture_with_code(&backend.exe, &backend.argv(exec_args(s, command, workdir)), timeout).await
+/// Runs one command in a sandbox's container, within `timeout`; past it, the command is stopped in
+/// the container too (`engine::stoppable`). Without a folder, it starts in the sandbox's own.
+pub async fn exec(backend: &Backend, s: &Sandbox, command: &[String], workdir: Option<&str>, timeout: Duration) -> stoppable::Ran {
+    if let Err(e) = engine_of(backend, s) {
+        return stoppable::Ran::waited(Err(e));
+    }
+    let container = container_name(&s.id);
+    let target = stoppable::Target { container: &container, user: None, workdir: workdir.or(s.workdir.as_deref()) };
+    stoppable::run(backend, &target, command, timeout).await
 }
 
 // ───────────── On the engine or in a microVM ─────────────
@@ -1488,21 +1495,21 @@ pub async fn remove_on(backend: Option<&Backend>, dir: &Path, s: &Sandbox) -> En
     if s.is_microvm() { microvm::remove(dir, s).await } else { remove(needs(backend)?, s).await }
 }
 
-/// Runs one command in a running sandbox. A microVM's command gets the sandbox's keys in its
-/// environment, as a container got them when it was made.
-pub async fn exec_on(
-    backend: Option<&Backend>,
-    s: &Sandbox,
-    command: &[String],
-    workdir: Option<&str>,
-    timeout: Duration,
-) -> EngineResult<(cli::Captured, Option<i32>)> {
+/// Runs one command in a running sandbox, which its time limit stops. A microVM's command gets the
+/// sandbox's keys in its environment, as a container got them when it was made.
+pub async fn exec_on(backend: Option<&Backend>, s: &Sandbox, command: &[String], workdir: Option<&str>, timeout: Duration) -> stoppable::Ran {
     if !s.is_microvm() {
-        return exec(needs(backend)?, s, command, workdir, timeout).await;
+        return match needs(backend) {
+            Ok(backend) => exec(backend, s, command, workdir, timeout).await,
+            Err(e) => stoppable::Ran::waited(Err(e)),
+        };
     }
     let names = s.keys.clone();
     let values = tokio::task::spawn_blocking(move || keys::values(&names)).await.unwrap_or_default();
-    microvm::exec(s, &values, command, workdir, timeout).await
+    let result = microvm::exec(s, &values, command, workdir, timeout).await;
+    // A microVM's command ends when nothing follows it any more (`microvm::exec_following`).
+    let stopped = matches!(result, Err(EngineError::Timeout(_)));
+    stoppable::Ran { result, stopped }
 }
 
 /// Where a sandbox stands, from the engine's containers or its microVM.

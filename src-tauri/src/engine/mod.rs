@@ -31,6 +31,7 @@ pub mod remote;
 pub mod resources;
 pub mod reset;
 pub mod location;
+pub mod stoppable;
 pub mod versions;
 pub mod volumes;
 pub mod windows;
