@@ -9,8 +9,8 @@ import { Banner, Button, EmptyState, SkeletonRows } from "../components/ui";
 import { api, type EngineErrorPayload, type EngineKind, type MoveItemStatus, type MovePlan, type MoveRequest } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
-import { formatBytes, pluralize } from "../lib/format";
-import { useT } from "../lib/i18n";
+import { formatBytes } from "../lib/format";
+import { useT, type Translate } from "../lib/i18n";
 import { askedPicks, moveAsk, moveSelection, setMoveState, useMoveState } from "../lib/move";
 import { blockersOn, namesList } from "../lib/portability";
 import { activeColumn, portabilityRemoteApi, remoteColumnId } from "../lib/portabilityRemote";
@@ -82,8 +82,20 @@ const statusIcon: Record<MoveItemStatus, ReactNode> = {
   failed: <CircleX size={16} aria-hidden="true" />,
 };
 
-const statusLabel: Record<MoveItemStatus, string> = { pending: "Waiting", running: "Moving", done: "Moved", skipped: "Skipped", failed: "Failed" };
-const kindLabel = { app: "App", container: "Container", volume: "Volume", image: "Image" } as const;
+const statusLabel = (t: Translate): Record<MoveItemStatus, string> => ({
+  pending: t("move.status.pending", "Waiting"),
+  running: t("move.status.running", "Moving"),
+  done: t("move.status.done", "Moved"),
+  skipped: t("move.status.skipped", "Skipped"),
+  failed: t("move.status.failed", "Failed"),
+});
+const kindLabel = (t: Translate) =>
+  ({
+    app: t("move.kind.app", "App"),
+    container: t("move.kind.container", "Container"),
+    volume: t("move.kind.volume", "Volume"),
+    image: t("move.kind.image", "Image"),
+  }) as const;
 
 /** An engine a move reads from or writes to: one on this computer by kind, or a remote engine (`remote:<id>`). */
 interface Place {
@@ -206,7 +218,7 @@ export function MovePage() {
   const placeOf = (id: string | null | undefined) => places.find((p) => p.id === id) ?? null;
   const current = activeColumn(active);
   const nameOf = (kind: EngineKind | null, remote?: string | null) =>
-    (remote ? remotes.find((r) => r.id === remote)?.name : engines.find((e) => e.kind === kind)?.displayName) ?? "the engine";
+    (remote ? remotes.find((r) => r.id === remote)?.name : engines.find((e) => e.kind === kind)?.displayName) ?? t("move.theEngine", "the engine");
 
   // Move Here on the Engines page opens this page with the engines and what to move in the query.
   // From another engine into the one in use is the usual move, so start there. The engines asked
@@ -261,10 +273,14 @@ export function MovePage() {
 
   const start = async (data: MovePlan) => {
     if (!source || !target || !selection) return;
-    const parts = [pluralize(apps.size, "app"), pluralize(containers.size, "container"), pluralize(selection.volumes.size, "volume"), pluralize(selection.images.size, "image")].filter(
-      (p) => !p.startsWith("0 "),
-    );
-    const body = `Quayside stops what moves on ${source.name} and starts it on ${target.name}. Nothing is deleted from ${source.name}: start it there again to go back.`;
+    const parts = [
+      apps.size ? t("move.confirm.apps", { one: "{{count}} app", other: "{{count}} apps" }, { count: apps.size }) : null,
+      containers.size ? t("move.confirm.containers", { one: "{{count}} container", other: "{{count}} containers" }, { count: containers.size }) : null,
+      selection.volumes.size ? t("move.confirm.volumes", { one: "{{count}} volume", other: "{{count}} volumes" }, { count: selection.volumes.size }) : null,
+      selection.images.size ? t("move.confirm.images", { one: "{{count}} image", other: "{{count}} images" }, { count: selection.images.size }) : null,
+    ].filter((p): p is string => !!p);
+    const title = t("move.confirm.title", "Move {{items}} to {{engine}}?", { items: parts.join(", "), engine: target.name });
+    const body = t("move.confirm.body", "Quayside stops what moves on {{from}} and starts it on {{to}}. Nothing is deleted from {{from}}: start it there again to go back.", { from: source.name, to: target.name });
     const blocked = blockersOn(
       chosen.map((c) => ({ ...c.report, name: c.name })),
       target.id,
@@ -273,20 +289,25 @@ export function MovePage() {
     const ssh = (source.remote || target.remote) && selection.images.size + selection.volumes.size > 0 && (
       <OverSsh source={source} target={target} plan={data} images={[...selection.images]} volumes={[...selection.volumes]} />
     );
+    const lead = t(
+      "move.confirm.blocked",
+      { one: "{{names}} won't start on {{engine}} as it's written.", other: "{{names}} won't start on {{engine}} as they're written." },
+      { count: blocked.length, names: namesList(blocked.map((b) => b.name)), engine: target.name },
+    );
     const ok = await confirm(
       blocked.length
         ? {
-            title: `Move ${parts.join(", ")} to ${target.name}?`,
+            title,
             body: (
               <>
-                <PortabilityBlockers lead={`${namesList(blocked.map((b) => b.name))} won't start on ${target.name} as ${blocked.length === 1 ? "it's" : "they're"} written. ${body}`} apps={blocked} />
+                <PortabilityBlockers lead={`${lead} ${body}`} apps={blocked} />
                 {ssh}
               </>
             ),
-            confirmLabel: "Move Anyway",
+            confirmLabel: t("move.confirm.anyway", "Move Anyway"),
           }
         : {
-            title: `Move ${parts.join(", ")} to ${target.name}?`,
+            title,
             body: ssh ? (
               <div className="move-confirm">
                 <p>{body}</p>
@@ -295,7 +316,7 @@ export function MovePage() {
             ) : (
               body
             ),
-            confirmLabel: "Move",
+            confirmLabel: t("move.confirm.move", "Move"),
           },
     );
     if (!ok) return;
@@ -312,7 +333,7 @@ export function MovePage() {
     setMoveState({ request, progress: null, running: true, error: null, jobId: null });
     runTask(
       target.kind,
-      `Move to ${target.name}`,
+      t("move.job.title", "Move to {{name}}", { name: target.name }),
       async (jobId, onOutput) => {
         setMoveState({ jobId });
         try {
@@ -329,20 +350,20 @@ export function MovePage() {
           void queryClient.invalidateQueries({ queryKey: ["move-plan", source.id] });
         }
       },
-      { title: `Moved to ${target.name}`, invalidate: ["containers", "apps", "images", "volumes", "networks"] },
+      { title: t("move.job.done", "Moved to {{name}}", { name: target.name }), invalidate: ["containers", "apps", "images", "volumes", "networks"] },
     );
   };
 
   const header = (
     <header className="page-header">
       <div className="page-title">
-        <PageHeading>Move to Another Engine</PageHeading>
-        <span className="page-meta">Bring apps, containers, volumes and images from one engine to another</span>
+        <PageHeading>{t("move.title", "Move to Another Engine")}</PageHeading>
+        <span className="page-meta">{t("move.subtitle", "Bring apps, containers, volumes and images from one engine to another")}</span>
       </div>
       {plan.data && !move.request && (
         <div className="header-actions">
           <Button variant="quiet" icon={RefreshCw} isPending={plan.isRefetching} onPress={() => void plan.refetch()}>
-            Refresh
+            {t("move.refresh", "Refresh")}
           </Button>
         </div>
       )}
@@ -354,6 +375,18 @@ export function MovePage() {
     const counts = (s: MoveItemStatus) => items.filter((i) => i.status === s).length;
     const { source: fromKind, target: to, sourceRemote, targetRemote } = move.request;
     const toColumn = targetRemote ? remoteColumnId(targetRemote) : to;
+    const statuses = statusLabel(t);
+    const kinds = kindLabel(t);
+    const [moved, failed, skipped] = [counts("done"), counts("failed"), counts("skipped")];
+    const result =
+      failed && skipped
+        ? t("move.done.movedFailedSkipped", { one: "{{count}} item moved, {{failed}} failed, {{skipped}} skipped.", other: "{{count}} items moved, {{failed}} failed, {{skipped}} skipped." }, { count: moved, failed, skipped })
+        : failed
+          ? t("move.done.movedFailed", { one: "{{count}} item moved, {{failed}} failed.", other: "{{count}} items moved, {{failed}} failed." }, { count: moved, failed })
+          : skipped
+            ? t("move.done.movedSkipped", { one: "{{count}} item moved, {{skipped}} skipped.", other: "{{count}} items moved, {{skipped}} skipped." }, { count: moved, skipped })
+            : t("move.done.moved", { one: "{{count}} item moved.", other: "{{count}} items moved." }, { count: moved });
+    const stillThere = t("move.done.stillThere", "Everything is still on {{name}}, stopped; remove it there once you're happy.", { name: nameOf(fromKind, sourceRemote) });
     return (
       <div className="page">
         {header}
@@ -361,42 +394,39 @@ export function MovePage() {
           {nameOf(fromKind, sourceRemote)} <ArrowRight size={14} aria-hidden="true" /> {nameOf(to, targetRemote)}
         </p>
         {move.error && (
-          <Banner tone="danger" icon={TriangleExclamationPoint} title="The move stopped">
+          <Banner tone="danger" icon={TriangleExclamationPoint} title={t("move.stopped", "The move stopped")}>
             {move.error}
           </Banner>
         )}
-        <ul className="move-items" aria-label="What's moving">
+        <ul className="move-items" aria-label={t("move.items.label", "What's moving")}>
           {items.map((i) => (
             <li key={`${i.kind}-${i.name}`} className="move-item" data-status={i.status}>
               {statusIcon[i.status]}
               <span className="move-item-text">
                 <span>
-                  <span className="subtle">{kindLabel[i.kind]}</span> <span className="mono">{i.name}</span>
+                  <span className="subtle">{kinds[i.kind]}</span> <span className="mono">{i.name}</span>
                 </span>
                 {i.detail && <span className="move-pick-note">{i.detail}</span>}
               </span>
-              <span className="move-item-status">{statusLabel[i.status]}</span>
+              <span className="move-item-status">{statuses[i.status]}</span>
             </li>
           ))}
-          {!items.length && <SkeletonRows rows={3} label="Getting ready to move" />}
+          {!items.length && <SkeletonRows rows={3} label={t("move.items.loading", "Getting ready to move")} />}
         </ul>
         {move.running && move.progress?.line && <p className="move-line mono">{move.progress.line}</p>}
         <div className="move-footer">
           {move.running ? (
             <>
-              <span className="subtle">Moving. You can leave this page; the move continues in Activity.</span>
+              <span className="subtle">{t("move.running", "Moving. You can leave this page; the move continues in Activity.")}</span>
               <Button isDisabled={!move.jobId} onPress={() => move.jobId && void api.cancelJob(move.jobId)}>
-                Cancel
+                {t("move.cancel", "Cancel")}
               </Button>
             </>
           ) : (
             <>
-              <span className="subtle">
-                {move.error ? "" : `${pluralize(counts("done"), "item")} moved${counts("failed") ? `, ${counts("failed")} failed` : ""}${counts("skipped") ? `, ${counts("skipped")} skipped` : ""}. `}
-                Everything is still on {nameOf(fromKind, sourceRemote)}, stopped; remove it there once you're happy.
-              </span>
+              <span className="subtle">{move.error ? stillThere : `${result} ${stillThere}`}</span>
               <Button variant="quiet" onPress={() => setMoveState({ request: null, progress: null, error: null, jobId: null })}>
-                Move More
+                {t("move.again", "Move More")}
               </Button>
               {current !== toColumn ? (
                 <Button
@@ -406,11 +436,11 @@ export function MovePage() {
                     navigate("/containers");
                   }}
                 >
-                  Use {nameOf(to, targetRemote)}
+                  {t("move.use", "Use {{name}}", { name: nameOf(to, targetRemote) })}
                 </Button>
               ) : (
                 <Button variant="primary" onPress={() => navigate("/containers")}>
-                  Go to Containers
+                  {t("move.goToContainers", "Go to Containers")}
                 </Button>
               )}
             </>
@@ -425,15 +455,18 @@ export function MovePage() {
       <div className="page">
         {header}
         <EmptyState
-          title="Moving needs two engines that are ready"
+          title={t("move.empty.title", "Moving needs two engines that are ready")}
           actions={
             <Button size="sm" onPress={() => navigate("/settings?section=engines")}>
-              Open Engines
+              {t("move.empty.openEngines", "Open Engines")}
             </Button>
           }
         >
-          Quayside moves things between engines it can reach at the same time, like Docker Desktop's engine and Podman. Start the engine you're moving from, and the one you're moving to, from Settings &gt;
-          Engines. {t("move.empty.remote", "A remote engine counts too.")}
+          {t(
+            "move.empty.body",
+            "Quayside moves things between engines it can reach at the same time, like Docker Desktop's engine and Podman. Start the engine you're moving from, and the one you're moving to, from Settings > Engines.",
+          )}{" "}
+          {t("move.empty.remote", "A remote engine counts too.")}
         </EmptyState>
       </div>
     );
@@ -450,15 +483,15 @@ export function MovePage() {
       </div>
 
       {plan.isPending ? (
-        <SkeletonRows rows={5} label={`Reading what's on ${source?.name ?? "the engine"}`} />
+        <SkeletonRows rows={5} label={t("move.plan.reading", "Reading what's on {{name}}", { name: source?.name ?? t("move.theEngine", "the engine") })} />
       ) : plan.error ? (
         <Banner
           tone="danger"
           icon={TriangleExclamationPoint}
-          title={`Couldn't read ${source?.name ?? "the engine"}`}
+          title={t("move.plan.error", "Couldn't read {{name}}", { name: source?.name ?? t("move.theEngine", "the engine") })}
           actions={
             <Button size="sm" onPress={() => void plan.refetch()}>
-              Try Again
+              {t("move.plan.retry", "Try Again")}
             </Button>
           }
         >
@@ -467,12 +500,16 @@ export function MovePage() {
       ) : data && selection ? (
         <>
           <div className="move-grid">
-            <Section icon={Blocks} title="Apps" empty="No Compose apps.">
+            <Section icon={Blocks} title={t("move.apps.title", "Apps")} empty={t("move.apps.empty", "No Compose apps.")}>
               {data.apps.map((a) => (
                 <Pick
                   key={a.name}
                   name={a.name}
-                  detail={`${pluralize(a.services.length, "service")}${a.running ? " · running" : ""}`}
+                  detail={
+                    a.running
+                      ? t("move.apps.running", { one: "{{count}} service · running", other: "{{count}} services · running" }, { count: a.services.length })
+                      : t("move.apps.services", { one: "{{count}} service", other: "{{count}} services" }, { count: a.services.length })
+                  }
                   note={a.skip}
                   verdict={a.skip ? null : <MoveVerdict report={reports.get(`app:${a.name}`)} target={target?.id ?? null} />}
                   isDisabled={!!a.skip}
@@ -481,12 +518,12 @@ export function MovePage() {
                 />
               ))}
             </Section>
-            <Section icon={Boxes} title="Containers" empty="No containers outside apps.">
+            <Section icon={Boxes} title={t("move.containers.title", "Containers")} empty={t("move.containers.empty", "No containers outside apps.")}>
               {data.containers.map((c) => (
                 <Pick
                   key={c.name}
                   name={c.name}
-                  detail={`${c.image}${c.running ? " · running" : ""}`}
+                  detail={c.running ? t("move.containers.running", "{{image}} · running", { image: c.image }) : c.image}
                   note={c.skip}
                   verdict={c.skip ? null : <MoveVerdict report={reports.get(`container:${c.name}`)} target={target?.id ?? null} />}
                   isDisabled={!!c.skip}
@@ -495,15 +532,15 @@ export function MovePage() {
                 />
               ))}
             </Section>
-            <Section icon={HardDrive} title="Volumes" empty="No volumes.">
+            <Section icon={HardDrive} title={t("move.volumes.title", "Volumes")} empty={t("move.volumes.empty", "No volumes.")}>
               {data.volumes.map((v) => {
                 const with_ = selection.volumesWith.get(v.name);
                 return (
                   <Pick
                     key={v.name}
                     name={v.name}
-                    detail={v.usedBy.length ? `Used by ${v.usedBy.join(", ")}` : "Not in use"}
-                    note={with_ ? `Comes with ${with_}` : null}
+                    detail={v.usedBy.length ? t("move.volumes.usedBy", "Used by {{names}}", { names: v.usedBy.join(", ") }) : t("move.volumes.unused", "Not in use")}
+                    note={with_ ? t("move.comesWith", "Comes with {{name}}", { name: with_ }) : null}
                     isDisabled={!!with_}
                     isSelected={selection.volumes.has(v.name)}
                     onChange={(on) => setVolumes(toggle(volumes, v.name, on))}
@@ -511,15 +548,15 @@ export function MovePage() {
                 );
               })}
             </Section>
-            <Section icon={Layers} title="Images" empty="No tagged images.">
+            <Section icon={Layers} title={t("move.images.title", "Images")} empty={t("move.images.empty", "No tagged images.")}>
               {data.images.map((i) => {
                 const with_ = selection.imagesWith.get(i.reference);
                 return (
                   <Pick
                     key={i.reference}
                     name={i.reference}
-                    detail={[i.sizeBytes != null ? formatBytes(i.sizeBytes) : null, i.usedBy.length ? `used by ${i.usedBy.join(", ")}` : null].filter(Boolean).join(" · ")}
-                    note={with_ ? `Comes with ${with_}` : null}
+                    detail={[i.sizeBytes != null ? formatBytes(i.sizeBytes) : null, i.usedBy.length ? t("move.images.usedBy", "used by {{names}}", { names: i.usedBy.join(", ") }) : null].filter(Boolean).join(" · ")}
+                    note={with_ ? t("move.comesWith", "Comes with {{name}}", { name: with_ }) : null}
                     isDisabled={!!with_}
                     isSelected={selection.images.has(i.reference)}
                     onChange={(on) => setImages(toggle(images, i.reference, on))}
@@ -532,11 +569,27 @@ export function MovePage() {
           <div className="move-footer">
             <span className="subtle">
               {total
-                ? `${pluralize(total, "item")}${selection.bytes ? `, ${formatBytes(selection.bytes)} of images` : ""}. What moves is stopped on ${source?.name} and started on ${target?.name}; nothing is deleted.`
-                : "Choose what to move. Volumes and images an app or container uses come with it."}
+                ? selection.bytes
+                  ? t(
+                      "move.footer.selectedWithImages",
+                      {
+                        one: "{{count}} item, {{size}} of images. What moves is stopped on {{from}} and started on {{to}}; nothing is deleted.",
+                        other: "{{count}} items, {{size}} of images. What moves is stopped on {{from}} and started on {{to}}; nothing is deleted.",
+                      },
+                      { count: total, size: formatBytes(selection.bytes), from: source?.name ?? "", to: target?.name ?? "" },
+                    )
+                  : t(
+                      "move.footer.selected",
+                      {
+                        one: "{{count}} item. What moves is stopped on {{from}} and started on {{to}}; nothing is deleted.",
+                        other: "{{count}} items. What moves is stopped on {{from}} and started on {{to}}; nothing is deleted.",
+                      },
+                      { count: total, from: source?.name ?? "", to: target?.name ?? "" },
+                    )
+                : t("move.footer.choose", "Choose what to move. Volumes and images an app or container uses come with it.")}
             </span>
             <Button variant="primary" icon={Truck} isDisabled={!total || !target} onPress={() => void start(data)}>
-              Move to {target?.name}
+              {t("move.submit", "Move to {{name}}", { name: target?.name ?? "" })}
             </Button>
           </div>
         </>

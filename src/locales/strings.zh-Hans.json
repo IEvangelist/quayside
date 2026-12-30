@@ -5441,8 +5441,6 @@
 			},
 			"moveHere": "移到此处",
 			"moveHereName": "移到此处：{{name}}",
-			"moveRemoteSource": "移动仅适用于此电脑上的引擎之间，因此 {{engine}} 上的内容会保留在原处。",
-			"moveRemoteTarget": "移动仅适用于此电脑上的引擎之间，而 {{engine}} 位于另一台电脑上。",
 			"moveToWindows": "{{engine}} 仅运行 Windows 镜像，因此这些内容无法移到该引擎。",
 			"noChange": "暂无",
 			"noContainers": "无容器。",

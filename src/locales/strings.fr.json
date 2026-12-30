@@ -5441,8 +5441,6 @@
 			},
 			"moveHere": "Déplacer ici",
 			"moveHereName": "Déplacer ici : {{name}}",
-			"moveRemoteSource": "Le déplacement fonctionne entre les moteurs de cet ordinateur, donc ce qui se trouve sur {{engine}} y reste.",
-			"moveRemoteTarget": "Le déplacement fonctionne entre les moteurs de cet ordinateur, et {{engine}} se trouve sur un autre.",
 			"moveToWindows": "{{engine}} n'exécute que des images Windows, celles-ci ne peuvent donc pas y être déplacées.",
 			"noChange": "Rien pour l'instant",
 			"noContainers": "Aucun conteneur.",

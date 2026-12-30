@@ -15,7 +15,7 @@ import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { openAddRemote } from "../lib/remoteEngines";
 import { featureCommands, featuresApi, FEATURES_KEY, isOn, KEEPS_AFTER_OFF, useFeatures } from "../lib/features";
-import { useT } from "../lib/i18n";
+import { T, useT } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
@@ -83,98 +83,108 @@ export function PaletteBody({ close }: { close: () => void }) {
 
   const sections = useMemo((): Section[] => {
     const go: Command[] = [
-      { id: "go-containers", label: "Go to Containers", icon: Boxes, hint: "Ctrl+1", run: () => navigate("/containers") },
-      { id: "go-images", label: "Go to Images", icon: Layers, hint: "Ctrl+2", run: () => navigate("/images") },
-      { id: "go-apps", label: "Go to Apps", icon: Blocks, run: () => navigate("/apps") },
-      { id: "go-explore", label: "Explore Registries", icon: Telescope, run: () => navigate("/explore") },
-      { id: "go-templates", label: "Go to Templates", icon: LayoutTemplate, run: () => navigate("/templates") },
-      ...(isOn(features, "local-models") ? [{ id: "go-models", label: "Go to Models", icon: BrainCircuit, run: () => navigate("/models") }] : []),
-      { id: "go-tests", label: "Go to Tests", icon: TestTubeDiagonal, run: () => navigate("/tests") },
-      { id: "go-deploy", label: "Deploy with Aspire", icon: Rocket, run: () => navigate("/deploy") },
-      { id: "go-security", label: "Go to Security", icon: ShieldCheck, run: () => navigate("/security") },
-      { id: "go-kubernetes", label: "Browse Kubernetes", icon: ShipWheel, run: () => navigate("/kubernetes") },
-      { id: "go-extensions", label: "Go to Extensions", icon: Puzzle, run: () => navigate("/extensions") },
-      { id: "go-builds", label: "Go to Builds", icon: Hammer, run: () => navigate("/builds") },
-      { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
-      { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
-      { id: "go-ports", label: "Go to Ports", icon: EthernetPort, run: () => navigate("/ports") },
+      { id: "go-containers", label: t("palette.go.containers", "Go to Containers"), icon: Boxes, hint: "Ctrl+1", run: () => navigate("/containers") },
+      { id: "go-images", label: t("palette.go.images", "Go to Images"), icon: Layers, hint: "Ctrl+2", run: () => navigate("/images") },
+      { id: "go-apps", label: t("palette.go.apps", "Go to Apps"), icon: Blocks, run: () => navigate("/apps") },
+      { id: "go-explore", label: t("palette.go.explore", "Explore Registries"), icon: Telescope, run: () => navigate("/explore") },
+      { id: "go-templates", label: t("palette.go.templates", "Go to Templates"), icon: LayoutTemplate, run: () => navigate("/templates") },
+      ...(isOn(features, "local-models") ? [{ id: "go-models", label: t("palette.go.models", "Go to Models"), icon: BrainCircuit, run: () => navigate("/models") }] : []),
+      { id: "go-tests", label: t("palette.go.tests", "Go to Tests"), icon: TestTubeDiagonal, run: () => navigate("/tests") },
+      { id: "go-deploy", label: t("palette.go.deploy", "Deploy with Aspire"), icon: Rocket, run: () => navigate("/deploy") },
+      { id: "go-security", label: t("palette.go.security", "Go to Security"), icon: ShieldCheck, run: () => navigate("/security") },
+      { id: "go-kubernetes", label: t("palette.go.kubernetes", "Browse Kubernetes"), icon: ShipWheel, run: () => navigate("/kubernetes") },
+      { id: "go-extensions", label: t("palette.go.extensions", "Go to Extensions"), icon: Puzzle, run: () => navigate("/extensions") },
+      { id: "go-builds", label: t("palette.go.builds", "Go to Builds"), icon: Hammer, run: () => navigate("/builds") },
+      { id: "go-volumes", label: t("palette.go.volumes", "Go to Volumes"), icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
+      { id: "go-networks", label: t("palette.go.networks", "Go to Networks"), icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
+      { id: "go-ports", label: t("palette.go.ports", "Go to Ports"), icon: EthernetPort, run: () => navigate("/ports") },
       // The Devices page, while its Labs flag is on.
       ...(isOn(features, "usb-devices") ? [{ id: "go-devices", label: t("palette.go.devices", "Go to Devices"), icon: Usb, run: () => navigate("/devices") }] : []),
       ...(active?.kind === "podman"
         ? [
-            { id: "go-pods", label: "Go to Pods", icon: Group, run: () => navigate("/pods") },
-            { id: "go-secrets", label: "Go to Secrets", icon: KeyRound, run: () => navigate("/pods?tab=secrets") },
-            { id: "go-units", label: "Go to systemd Units", icon: ServerCog, run: () => navigate("/pods?tab=units") },
+            { id: "go-pods", label: t("palette.go.pods", "Go to Pods"), icon: Group, run: () => navigate("/pods") },
+            { id: "go-secrets", label: t("palette.go.secrets", "Go to Secrets"), icon: KeyRound, run: () => navigate("/pods?tab=secrets") },
+            { id: "go-units", label: t("palette.go.units", "Go to systemd Units"), icon: ServerCog, run: () => navigate("/pods?tab=units") },
           ]
         : []),
-      { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
+      { id: "go-storage", label: t("palette.go.storage", "Go to Storage"), icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
       { id: "go-engines", label: t("palette.go.engines", "Go to Engines"), icon: Gauge, run: () => navigate("/engines") },
-      ...(isOn(features, "linux-machines") ? [{ id: "go-machines", label: "Go to Machines", icon: Server, run: () => navigate("/machines") }] : []),
-      { id: "go-ai", label: "Go to AI", icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
-      { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
-      { id: "go-compatibility", label: "Open Engine Compatibility", icon: ListChecks, run: () => navigate("/compatibility") },
-      { id: "go-settings", label: "Open Settings", icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
-      { id: "move", label: "Move to Another Engine…", icon: Truck, run: () => navigate("/move") },
-      { id: "about", label: "About Quayside", icon: Info, run: () => navigate("/settings?section=about") },
-      { id: "updates", label: updates.status === "ready" ? "Restart to Update" : updates.status === "available" ? `Update to ${updates.info?.version}` : "Check for Updates", icon: RefreshCw, run: () => (updates.status === "available" || updates.status === "ready" ? updates.setDialogOpen(true) : void updates.check(true)) },
+      ...(isOn(features, "linux-machines") ? [{ id: "go-machines", label: t("palette.go.machines", "Go to Machines"), icon: Server, run: () => navigate("/machines") }] : []),
+      { id: "go-ai", label: t("palette.go.ai", "Go to AI"), icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
+      { id: "go-diagnostics", label: t("palette.go.diagnostics", "Open Diagnostics"), icon: Stethoscope, run: () => navigate("/diagnostics") },
+      { id: "go-compatibility", label: t("palette.go.compatibility", "Open Engine Compatibility"), icon: ListChecks, run: () => navigate("/compatibility") },
+      { id: "go-settings", label: t("palette.go.settings", "Open Settings"), icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
+      { id: "move", label: t("palette.go.move", "Move to Another Engine…"), icon: Truck, run: () => navigate("/move") },
+      { id: "about", label: t("palette.go.about", "About Quayside"), icon: Info, run: () => navigate("/settings?section=about") },
+      {
+        id: "updates",
+        label:
+          updates.status === "ready"
+            ? t("palette.updates.restart", "Restart to Update")
+            : updates.status === "available"
+              ? t("palette.updates.available", "Update to {{version}}", { version: updates.info?.version ?? "" })
+              : t("palette.updates.check", "Check for Updates"),
+        icon: RefreshCw,
+        run: () => (updates.status === "available" || updates.status === "ready" ? updates.setDialogOpen(true) : void updates.check(true)),
+      },
     ];
     const actions: Command[] = [
       ...(active && app && watchLabel
         ? [{ id: "watch-toggle", label: watchLabel, icon: watchOn ? Eye : EyeOff, run: () => void setWatching(active.kind, app, !!watchOn, { notify, queryClient }) }]
         : []),
-      ...(app?.provider === "compose" && app.file ? [{ id: "app-kubernetes", label: `Preview ${app.name} for Kubernetes…`, icon: ShipWheel, run: () => navigate(convertHref(app.name)) }] : []),
-      ...(active && aiOn ? [{ id: "ask-open", label: "Ask Quayside…", icon: Sparkles, hint: "Ctrl+J", run: openAsk }] : []),
-      ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
-      ...(isOn(features, "local-models") ? [{ id: "pull-model", label: "Pull a Model…", icon: BrainCircuit, run: () => navigate("/models?pull=1") }] : []),
-      ...(active ? [{ id: "build", label: "Build an Image…", icon: Hammer, run: () => openBuild() }] : []),
+      ...(app?.provider === "compose" && app.file ? [{ id: "app-kubernetes", label: t("palette.actions.kubernetes", "Preview {{app}} for Kubernetes…", { app: app.name }), icon: ShipWheel, run: () => navigate(convertHref(app.name)) }] : []),
+      ...(active && aiOn ? [{ id: "ask-open", label: t("palette.actions.ask", "Ask Quayside…"), icon: Sparkles, hint: "Ctrl+J", run: openAsk }] : []),
+      ...(active ? [{ id: "pull", label: t("palette.actions.pull", "Pull an Image…"), icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
+      ...(isOn(features, "local-models") ? [{ id: "pull-model", label: t("palette.actions.pullModel", "Pull a Model…"), icon: BrainCircuit, run: () => navigate("/models?pull=1") }] : []),
+      ...(active ? [{ id: "build", label: t("palette.actions.build", "Build an Image…"), icon: Hammer, run: () => openBuild() }] : []),
       {
         id: "check-dockerfile",
-        label: "Check a Dockerfile…",
+        label: t("palette.actions.checkDockerfile", "Check a Dockerfile…"),
         icon: FileCode,
         run: () =>
-          void open({ multiple: false, title: "Choose a Dockerfile" }).then((picked) => {
+          void open({ multiple: false, title: t("palette.actions.chooseDockerfile", "Choose a Dockerfile") }).then((picked) => {
             if (typeof picked !== "string") return;
             void api.buildResolveDrop(picked).then(
-              (t) => navigate(workbenchHref(t.file, t.context)),
-              (e: { message: string }) => notify({ tone: "danger", title: "That isn't a Dockerfile", description: e.message }, "failure"),
+              (target) => navigate(workbenchHref(target.file, target.context)),
+              (e: { message: string }) => notify({ tone: "danger", title: t("palette.actions.notDockerfile", "That isn't a Dockerfile"), description: e.message }, "failure"),
             );
           }),
       },
-      { id: "containerize", label: "Containerize a Folder…", icon: PackageOpen, run: () => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked))) },
-      ...(active ? [{ id: "sign-in", label: "Sign In to a Registry…", icon: KeyRound, run: () => openSignIn() }] : []),
-      ...(active ? [{ id: "trace", label: "Trace a Request…", icon: Route, run: () => navigate("/networks?trace=1") }] : []),
-      ...(active ? [{ id: "network-doctor", label: "Run Network Doctor…", icon: Stethoscope, run: () => navigate("/diagnostics?tab=network") }] : []),
-      ...(active ? [{ id: "create-network", label: "Create a Network…", icon: Network, run: () => navigate("/networks?create=1") }] : []),
-      ...(active ? [{ id: "check-port", label: "Check a Port…", icon: ScanSearch, run: () => navigate("/ports?check=1") }] : []),
+      { id: "containerize", label: t("palette.actions.containerize", "Containerize a Folder…"), icon: PackageOpen, run: () => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked))) },
+      ...(active ? [{ id: "sign-in", label: t("palette.actions.signIn", "Sign In to a Registry…"), icon: KeyRound, run: () => openSignIn() }] : []),
+      ...(active ? [{ id: "trace", label: t("palette.actions.trace", "Trace a Request…"), icon: Route, run: () => navigate("/networks?trace=1") }] : []),
+      ...(active ? [{ id: "network-doctor", label: t("palette.actions.networkDoctor", "Run Network Doctor…"), icon: Stethoscope, run: () => navigate("/diagnostics?tab=network") }] : []),
+      ...(active ? [{ id: "create-network", label: t("palette.actions.createNetwork", "Create a Network…"), icon: Network, run: () => navigate("/networks?create=1") }] : []),
+      ...(active ? [{ id: "check-port", label: t("palette.actions.checkPort", "Check a Port…"), icon: ScanSearch, run: () => navigate("/ports?check=1") }] : []),
       ...(active?.kind === "podman"
         ? [
-            { id: "create-pod", label: "Create a Pod…", icon: Group, run: () => openPodmanDialog({ kind: "createPod" }) },
-            { id: "play-kube", label: "Play Kubernetes YAML…", icon: FileCode, run: () => openPodmanDialog({ kind: "play" }) },
-            { id: "new-secret", label: "New Secret…", icon: KeyRound, run: () => openPodmanDialog({ kind: "secret" }) },
-            { id: "new-unit", label: "Run a Container as a systemd Service…", icon: ServerCog, run: () => openPodmanDialog({ kind: "quadlet" }) },
+            { id: "create-pod", label: t("palette.actions.createPod", "Create a Pod…"), icon: Group, run: () => openPodmanDialog({ kind: "createPod" }) },
+            { id: "play-kube", label: t("palette.actions.playKube", "Play Kubernetes YAML…"), icon: FileCode, run: () => openPodmanDialog({ kind: "play" }) },
+            { id: "new-secret", label: t("palette.actions.newSecret", "New Secret…"), icon: KeyRound, run: () => openPodmanDialog({ kind: "secret" }) },
+            { id: "new-unit", label: t("palette.actions.newUnit", "Run a Container as a systemd Service…"), icon: ServerCog, run: () => openPodmanDialog({ kind: "quadlet" }) },
           ]
         : []),
-      { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
-      ...(isOn(features, "linux-machines") ? [{ id: "new-machine", label: "New Linux Machine…", icon: Server, run: () => navigate("/machines?create=1") }] : []),
-      { id: "sidebar", label: sidebarRail ? "Expand Sidebar" : "Collapse Sidebar", icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
+      { id: "activity", label: t("palette.actions.activity", "Show Activity"), icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
+      ...(isOn(features, "linux-machines") ? [{ id: "new-machine", label: t("palette.actions.newMachine", "New Linux Machine…"), icon: Server, run: () => navigate("/machines?create=1") }] : []),
+      { id: "sidebar", label: sidebarRail ? t("palette.actions.expandSidebar", "Expand Sidebar") : t("palette.actions.collapseSidebar", "Collapse Sidebar"), icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
       ...engines
         .filter((e) => (!!active?.remote || e.kind !== active?.kind) && e.state.kind === "ready")
         .map((e) => ({
           id: `engine-${e.kind}`,
-          label: `Switch to ${e.displayName}`,
+          label: t("palette.actions.switchTo", "Switch to {{engine}}", { engine: e.displayName }),
           icon: Monitor,
           run: () =>
             void askBeforeSwitch(e.kind)
               .then(async (go) => {
                 if (go) await select(e.kind);
               })
-              .catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't switch to ${e.displayName}`, description: err.message }, "failure")),
+              .catch((err: { message: string }) => notify({ tone: "danger", title: t("palette.actions.switchFailed", "Couldn't switch to {{engine}}", { engine: e.displayName }), description: err.message }, "failure")),
         })),
       ...remotes
         .filter((r) => r.id !== active?.remote?.id)
         .map((r) => ({
           id: `remote-${r.id}`,
-          label: `Switch to ${r.name}`,
+          label: t("palette.actions.switchTo", "Switch to {{engine}}", { engine: r.name }),
           icon: Server,
           hint: r.label,
           run: () =>
@@ -183,16 +193,16 @@ export function PaletteBody({ close }: { close: () => void }) {
                 if (go) await selectRemote(r.id);
               })
               .catch((err: { message: string; detail?: string | null }) =>
-                notify({ tone: "danger", title: `Couldn't switch to ${r.name}`, description: err.detail ?? err.message }, "failure"),
+                notify({ tone: "danger", title: t("palette.actions.switchFailed", "Couldn't switch to {{engine}}", { engine: r.name }), description: err.detail ?? err.message }, "failure"),
               ),
         })),
-      { id: "remote-add", label: "Add a Remote Engine…", icon: Server, run: () => openAddRemote() },
+      { id: "remote-add", label: t("palette.actions.addRemote", "Add a Remote Engine…"), icon: Server, run: () => openAddRemote() },
       ...(themeLocked
         ? []
         : [
-            { id: "theme-light", label: "Use Light Theme", icon: Sun, run: () => update({ theme: "light" }) },
-            { id: "theme-dark", label: "Use Dark Theme", icon: Moon, run: () => update({ theme: "dark" }) },
-            { id: "theme-system", label: `Match ${osName} Theme`, icon: Monitor, run: () => update({ theme: "system" }) },
+            { id: "theme-light", label: t("palette.actions.themeLight", "Use Light Theme"), icon: Sun, run: () => update({ theme: "light" }) },
+            { id: "theme-dark", label: t("palette.actions.themeDark", "Use Dark Theme"), icon: Moon, run: () => update({ theme: "dark" }) },
+            { id: "theme-system", label: t("palette.actions.themeSystem", "Match {{os}} Theme", { os: osName }), icon: Monitor, run: () => update({ theme: "system" }) },
           ]),
     ];
     // Turn On sends a flag that's never been on to Labs first, so its card says what it changes.
@@ -209,32 +219,49 @@ export function PaletteBody({ close }: { close: () => void }) {
                 notify(
                   {
                     tone: "ok",
-                    title: `${c.title} is ${c.on ? "on" : "off"}`,
-                    action: !c.on && KEEPS_AFTER_OFF.includes(c.id) ? { label: "Review What It Kept", href: `/settings?section=labs&kept=${c.id}` } : undefined,
+                    title: c.on ? t("palette.labs.on", "{{feature}} is on", { feature: c.title }) : t("palette.labs.off", "{{feature}} is off", { feature: c.title }),
+                    action: !c.on && KEEPS_AFTER_OFF.includes(c.id) ? { label: t("palette.labs.reviewKept", "Review What It Kept"), href: `/settings?section=labs&kept=${c.id}` } : undefined,
                   },
                   "info",
                 );
               },
-              (err: EngineErrorPayload) => notify({ tone: "danger", title: `Couldn't turn ${c.on ? "on" : "off"} ${c.title}`, description: err.message }, "failure"),
+              (err: EngineErrorPayload) =>
+                notify(
+                  {
+                    tone: "danger",
+                    title: c.on ? t("palette.labs.turnOnFailed", "Couldn't turn on {{feature}}", { feature: c.title }) : t("palette.labs.turnOffFailed", "Couldn't turn off {{feature}}", { feature: c.title }),
+                    description: err.message,
+                  },
+                  "failure",
+                ),
             ),
     }));
     const containerCommands: Command[] = containers.flatMap((c) => {
       const running = c.state === "running";
       return [
-        { id: `open-${c.id}`, label: `Open ${c.name}`, icon: Boxes, hint: c.image, run: () => navigate(`/containers/${encodeURIComponent(c.id)}`) },
+        { id: `open-${c.id}`, label: t("palette.containers.open", "Open {{name}}", { name: c.name }), icon: Boxes, hint: c.image, run: () => navigate(`/containers/${encodeURIComponent(c.id)}`) },
         {
           id: `toggle-${c.id}`,
-          label: `${running ? "Stop" : "Start"} ${c.name}`,
+          label: running ? t("palette.containers.stop", "Stop {{name}}", { name: c.name }) : t("palette.containers.start", "Start {{name}}", { name: c.name }),
           icon: running ? StopIcon : PlayIcon,
           run: () => {
             if (!active) return;
             api
               .containerAction(active.kind, c.id, running ? "stop" : "start")
               .then(() => queryClient.invalidateQueries({ queryKey: [active.kind, "containers"] }))
-              .catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't ${running ? "stop" : "start"} ${c.name}`, description: err.message }, "failure"));
+              .catch((err: { message: string }) =>
+                notify(
+                  {
+                    tone: "danger",
+                    title: running ? t("palette.containers.stopFailed", "Couldn't stop {{name}}", { name: c.name }) : t("palette.containers.startFailed", "Couldn't start {{name}}", { name: c.name }),
+                    description: err.message,
+                  },
+                  "failure",
+                ),
+              );
           },
         },
-        ...(running ? [{ id: `debug-${c.id}`, label: `Open Debug Shell in ${c.name}`, icon: Bug, run: () => navigate(`/containers/${encodeURIComponent(c.id)}?tab=terminal&debug=1`) }] : []),
+        ...(running ? [{ id: `debug-${c.id}`, label: t("palette.containers.debug", "Open Debug Shell in {{name}}", { name: c.name }), icon: Bug, run: () => navigate(`/containers/${encodeURIComponent(c.id)}?tab=terminal&debug=1`) }] : []),
       ];
     });
     // What AI can look into right now: assists on screen, then the latest failed jobs.
@@ -244,7 +271,7 @@ export function PaletteBody({ close }: { close: () => void }) {
           ...jobs
             .filter((j) => j.status === "failed")
             .slice(0, 3)
-            .map((j) => ({ label: "Diagnose", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
+            .map((j) => ({ label: t("palette.ai.diagnose", "Diagnose"), subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
         ]
       : [];
     const seen = new Set<string>();
@@ -254,16 +281,16 @@ export function PaletteBody({ close }: { close: () => void }) {
         return !seen.has(key) && (seen.add(key), true);
       })
       .slice(0, 8)
-      .map((r, i) => ({ id: `explain-${i}`, label: `${r.label}: ${r.subject}`, icon: Sparkles, run: () => openAssist(r) }));
+      .map((r, i) => ({ id: `explain-${i}`, label: t("palette.ai.label", "{{assist}}: {{subject}}", { assist: r.label, subject: r.subject }), icon: Sparkles, run: () => openAssist(r) }));
     const templateCommands: Command[] = active
       ? (templates?.templates ?? [])
-          .filter((t) => t.support === "available")
-          .map((t) => ({
-            id: `template-${t.id}`,
-            label: `Launch ${t.name}…`,
+          .filter((template) => template.support === "available")
+          .map((template) => ({
+            id: `template-${template.id}`,
+            label: t("palette.templates.launch", "Launch {{name}}…", { name: template.name }),
             icon: LayoutTemplate,
-            hint: templates?.categories.find((c) => c.id === t.category)?.name,
-            run: () => navigate(`/templates?template=${encodeURIComponent(t.id)}`),
+            hint: templates?.categories.find((c) => c.id === template.category)?.name,
+            run: () => navigate(`/templates?template=${encodeURIComponent(template.id)}`),
           }))
       : [];
     const extensionItems: Command[] = [
@@ -283,18 +310,19 @@ export function PaletteBody({ close }: { close: () => void }) {
       })),
     ];
     return [
-      ...(explain.length ? [{ id: "explain", title: "AI", items: explain }] : []),
-      { id: "go", title: "Go to", items: go },
-      { id: "actions", title: "Actions", items: actions },
+      ...(explain.length ? [{ id: "explain", title: t("palette.sections.ai", "AI"), items: explain }] : []),
+      { id: "go", title: t("palette.sections.go", "Go to"), items: go },
+      { id: "actions", title: t("palette.sections.actions", "Actions"), items: actions },
       ...(extensionItems.length ? [{ id: "extensions", title: t("palette.extensions.title", "Extensions"), items: extensionItems }] : []),
-      ...(labs.length ? [{ id: "labs", title: "Labs", items: labs }] : []),
-      ...(templateCommands.length ? [{ id: "templates", title: "Templates", items: templateCommands }] : []),
-      ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
+      ...(labs.length ? [{ id: "labs", title: t("palette.sections.labs", "Labs"), items: labs }] : []),
+      ...(templateCommands.length ? [{ id: "templates", title: t("palette.sections.templates", "Templates"), items: templateCommands }] : []),
+      ...(containerCommands.length ? [{ id: "containers", title: t("palette.sections.containers", "Containers"), items: containerCommands }] : []),
     ];
   }, [active, aiOn, app, askBeforeSwitch, containers, engines, extensions, features, jobs, navigate, notify, onScreen, openPull, queryClient, remotes, select, selectRemote, setActivityOpen, sidebarRail, t, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.
+  // `t` is a dependency because paletteOps' labels are in the window's language.
   const typedAny = query.trim() !== "";
   const containerOps = useMemo(() => {
     const onScreenId = containerOnScreen(pathname);
@@ -306,7 +334,7 @@ export function PaletteBody({ close }: { close: () => void }) {
     }));
     const here = typedAny ? undefined : containers.find((c) => c.id === onScreenId || c.name === onScreenId || (!!onScreenId && c.id.startsWith(onScreenId)));
     return { items, onScreen: here?.name ?? null };
-  }, [activeInfo, containers, pathname, typedAny]);
+  }, [activeInfo, containers, pathname, typedAny, t]);
 
   const shown = useMemo(() => {
     const filtered = filterSections(withContainerOps(sections, containerOps.items, containerOps.onScreen), query, contains);
@@ -317,7 +345,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       : [];
     return withAsk([...filtered, ...find], query, aiOn, (q): Command => ({
       id: "ask-quayside",
-      label: `Ask Quayside: ${q}`,
+      label: t("palette.ask.label", "Ask Quayside: {{question}}", { question: q }),
       icon: Sparkles,
       run: () => askQuestion(q),
     }));
@@ -326,15 +354,28 @@ export function PaletteBody({ close }: { close: () => void }) {
 
   return (
     <Autocomplete inputValue={typed} onInputChange={setTyped}>
-      <SearchField aria-label="Search commands" className="palette-search" autoFocus>
+      <SearchField aria-label={t("palette.search.label", "Search commands")} className="palette-search" autoFocus>
         <Search size={18} className="subtle" aria-hidden="true" />
-        <Input className="input" placeholder="Type a command or container name…" spellCheck={false} autoComplete="off" />
+        <Input className="input" placeholder={t("palette.search.placeholder", "Type a command or container name…")} spellCheck={false} autoComplete="off" />
       </SearchField>
       <Menu
         className="palette-list"
-        aria-label="Commands"
+        aria-label={t("palette.list.label", "Commands")}
         items={shown}
-        renderEmptyState={() => <NoResults what="commands" query={query} compact />}
+        renderEmptyState={() => (
+          <NoResults
+            what="commands"
+            fact={
+              query.trim() ? (
+                <T id="palette.noResults.query" message="No commands match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} />
+              ) : (
+                t("palette.noResults.filters", "No commands match these filters.")
+              )
+            }
+            query={query}
+            compact
+          />
+        )}
         onAction={(key) => {
           const command = byId.get(String(key));
           close();

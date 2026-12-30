@@ -5441,8 +5441,6 @@
 			},
 			"moveHere": "ここに移動",
 			"moveHereName": "ここに移動: {{name}}",
-			"moveRemoteSource": "移動はこのコンピューター上のエンジン間でのみ機能するため、{{engine}} 上のものはそのまま残ります。",
-			"moveRemoteTarget": "移動はこのコンピューター上のエンジン間でのみ機能しますが、{{engine}} は別のコンピューター上にあります。",
 			"moveToWindows": "{{engine}} は Windows イメージのみを実行するため、これらを移動できません。",
 			"noChange": "まだありません",
 			"noContainers": "コンテナーはありません。",
