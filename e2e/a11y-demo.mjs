@@ -14,7 +14,7 @@ import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { axeFor, launchBrowser, repo, serveDemo } from "./lib/demo.mjs";
-import { pseudoName } from "./lib/pseudoName.mjs";
+import { hasTextParts, pseudoName } from "./lib/pseudoName.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => {
@@ -608,7 +608,12 @@ function inPageFocus(forced) {
 // ───────────── Run ─────────────
 
 function locate(page, target, pseudo = false) {
-  if (typeof target === "string") return page.locator(target).first();
+  if (typeof target === "string") {
+    // In the pseudo-locale a selector's English text matches its accented form too.
+    const parts = pseudo && hasTextParts(target);
+    if (parts) return page.locator(parts[0]).filter({ hasText: pseudoName(parts[1]) }).first();
+    return page.locator(target).first();
+  }
   // In the pseudo-locale the English name matches its accented form too.
   const name = pseudo ? pseudoName(target.name, target.exact) : target.name;
   return page.getByRole(target.role, { name, exact: target.exact }).first();

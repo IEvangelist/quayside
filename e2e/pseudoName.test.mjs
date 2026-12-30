@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pseudo } from "../src/lib/pseudo";
-import { pseudoName } from "./lib/pseudoName.mjs";
+import { hasTextParts, pseudoName } from "./lib/pseudoName.mjs";
 
 describe("a step's name in the pseudo-locale", () => {
   it("finds a control by its English name, through the catalog or not", () => {
@@ -21,5 +21,13 @@ describe("a step's name in the pseudo-locale", () => {
     expect(pseudoName(/^copy [a-z]+$/i).test(pseudo("Copy digest"))).toBe(true);
     expect(pseudoName(/(?<verb>Stop)\s\w+/).test(pseudo("Stop web"))).toBe(true);
     expect([pseudo("Stop all"), pseudo("Stopped")].map((n) => pseudoName(/\bStop\b/).test(n))).toEqual([true, false]);
+  });
+
+  it("splits a :has-text selector, so its English text matches the accented form too", () => {
+    const [base, text] = hasTextParts('.choice:has-text("In place of Ubuntu-24.04")');
+    expect(base).toBe(".choice");
+    expect(pseudoName(text).test(pseudo("In place of {{name}}").replace("{{name}}", "Ubuntu-24.04"))).toBe(true);
+    expect(hasTextParts('button:has-text("Say \\"hi\\"")')).toEqual(["button", 'Say "hi"']);
+    expect(hasTextParts(".choice")).toBeNull();
   });
 });
