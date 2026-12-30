@@ -190,6 +190,8 @@ export interface LogLine {
   seq?: number;
   /** While the view has a query: whether the entry this line starts or continues matches it. */
   q?: boolean;
+  /** Not a line: the follow skipped this many lines here to keep up with a flood, keeping the newest. */
+  skipped?: number;
 }
 
 export type ObjectType = "container" | "image" | "volume" | "network";

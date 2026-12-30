@@ -3393,12 +3393,14 @@ input[type="search"]::-webkit-search-cancel-button {
 
 /* On a detail page the Logs box fills what the header leaves, with the tabs kept at least 16rem
    tall. The query bar and the summary add rows to the box, so the tabs' floor grows by the same
-   amount and the lines keep their room; in a short window the page scrolls instead. */
-.page-detail .tabs:has(.logs-querybar) {
+   amount and the lines keep their room; in a short window the page scrolls instead. Each step is a
+   child combinator: a :has() that looked through all of the tabs' descendants ran again for every
+   line added to the log, walking every row when the summary was closed. */
+.page-detail .tabs:has(> .tab-panel > .logs > .logs-querybar) {
   min-height: 18.5rem;
 }
 
-.page-detail .tabs:has(.log-summary) {
+.page-detail .tabs:has(> .tab-panel > .logs > .log-summary) {
   min-height: 30rem;
 }
 
@@ -4124,9 +4126,62 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 /* Entries: a line, with its stack trace, fields and raw text folded beneath it. Errors and
-   warnings carry a faint wash so they stand out while scrolling; the lamp and word say which. */
+   warnings carry a faint wash so they stand out while scrolling; the lamp and word say which.
+   The list places each row itself (its transform), one line tall unless it wraps or opens. The
+   rows are placed in the scroller, whose size stays put as lines arrive, so a new line lays out
+   only its own row; the list's height sets how far it scrolls. */
+.logs-scroller {
+  position: relative;
+}
+
 .log-entry {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 100%;
   outline: none;
+}
+
+.logs[data-wrap="true"] .log-entry {
+  right: 0;
+}
+
+/* One line of log text, measured so the rows that don't wrap or open never need measuring. */
+.log-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 1lh;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Where a follow skipped lines to keep up with a flood: how many, between dashed rules. */
+.log-gap .log-line {
+  color: var(--ink-3);
+}
+
+.log-gap-text {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.log-gap-text::before,
+.log-gap-text::after {
+  content: "";
+  flex: 1 0 var(--s4);
+  border-top: var(--hairline) dashed var(--line-strong);
+}
+
+.log-gap-text svg {
+  flex: none;
 }
 
 .log-entry:focus-visible {
@@ -4199,8 +4254,11 @@ input[type="search"]::-webkit-search-cancel-button {
   white-space: nowrap;
 }
 
+/* Aligned to the top of the line rather than its baseline, so the lamp never makes a row taller
+   than one line, the height the list places rows at until they wrap or open. */
 .log-level .lamp {
   gap: var(--s1);
+  vertical-align: top;
 }
 
 .log-entry[data-level="errors"] .log-level {
@@ -4217,6 +4275,7 @@ input[type="search"]::-webkit-search-cancel-button {
   font-family: var(--font-ui);
   font-size: var(--text-xs);
   white-space: nowrap;
+  vertical-align: top;
 }
 
 .log-detail {

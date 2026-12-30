@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Trash2, Undo2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Form, Input, Label, Popover, TextField } from "react-aria-components";
 import { formatCount } from "../../lib/format";
 import { useT } from "../../lib/i18n";
@@ -21,9 +21,10 @@ interface Removed {
 /**
  * Saved queries for an app or a container: the Saved button in the Logs toolbar. An app's are
  * shared by its merged logs and each of its containers' Logs tabs. Removing one leaves Undo in its
- * place for 10 seconds, which puts it back where it was (WCAG 3.3.4).
+ * place for 10 seconds, which puts it back where it was (WCAG 3.3.4). Memoized: lines arriving in
+ * the tab don't render it.
  */
-export function SavedQueries({ scope, query, valid, onPick }: { scope: QueryScope; query: string; valid: boolean; onPick: (query: string) => void }) {
+export const SavedQueries = memo(function SavedQueries({ scope, query, valid, onPick }: { scope: QueryScope; query: string; valid: boolean; onPick: (query: string) => void }) {
   const t = useT();
   const client = useQueryClient();
   const key = savedKey(scope);
@@ -220,4 +221,4 @@ export function SavedQueries({ scope, query, valid, onPick }: { scope: QueryScop
       </Popover>
     </DialogTrigger>
   );
-}
+});

@@ -12,7 +12,7 @@ import { flatten, switchLanguage } from "../lib/i18n";
 import { trustLamp, trustSummary } from "../lib/imageUpdates";
 import { kubeSubject } from "../lib/kube";
 import { formatList, formatListParts } from "../lib/lists";
-import { formatSummary, mergeEntries } from "../lib/logs";
+import { formatSummary, LogBuffer } from "../lib/logs";
 import { intervalText } from "../lib/org";
 import { pseudo } from "../lib/pseudo";
 import { lanes, type TestContainer } from "../lib/tests";
@@ -117,8 +117,9 @@ describe("an image's signature", () => {
 
 describe("a log's formats", () => {
   it("are named in the language shown, though the entries came in before it changed", async () => {
-    const { entries } = mergeEntries([], [{ stream: "stdout", timestamp: null, text: "info: Started", flavor: ".NET" }], "c", 10, () => 1);
-    const counted = new Map([[entries[0].format!, 1]]);
+    const buffer = new LogBuffer(10);
+    buffer.add([{ stream: "stdout", timestamp: null, text: "info: Started", flavor: ".NET" }], "c");
+    const counted = new Map([[buffer.at(0)!.format!, 1]]);
     expect(formatSummary(counted, String)?.label).toBe("Text · .NET");
     await switchLanguage("pseudo");
     expect(formatSummary(counted, String)?.label).toBe(`${pseudo("Text")} · .NET`);

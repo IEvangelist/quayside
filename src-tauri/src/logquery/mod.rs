@@ -6,6 +6,8 @@
 //!   lines), plus where it came from and when.
 //! - [`views`] keeps what each open Logs tab holds, fed by the follows the tab starts, and answers a
 //!   query with a bitmap over what it holds; lines that arrive later say for themselves.
+//! - [`outbox`] sends a follow's lines on to the window through its view, at most `TICK_LINES` a
+//!   tick for each view, and says where it skipped lines to keep up with a flood.
 //! - [`summary`] adds up what matches, for the Summary panel and the query field's suggestions.
 //! - [`saved`] keeps saved queries per app or container.
 //!
@@ -14,6 +16,7 @@
 
 pub mod eval;
 pub mod lang;
+pub mod outbox;
 pub mod saved;
 pub mod summary;
 pub mod views;
@@ -26,7 +29,8 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
-pub use views::{Feed, FeedSpec};
+pub use outbox::Outbox;
+pub use views::FeedSpec;
 
 use crate::{
     engine::error::{EngineError, EngineResult},
@@ -36,15 +40,6 @@ use crate::{
 
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or_default()
-}
-
-/// Sends a batch of a follow's lines to the window, through the view it feeds first, so each line
-/// carries its number and, while the view has a query, whether its entry matches.
-pub fn send(feed: Option<&Feed>, channel: &tauri::ipc::Channel<Vec<crate::engine::logs::LogLine>>, batch: &mut Vec<crate::engine::logs::LogLine>) {
-    if let Some(feed) = feed {
-        feed.push(batch);
-    }
-    let _ = channel.send(std::mem::take(batch));
 }
 
 /// Whether a query reads, without running it.

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 use base64::Engine as _;
 use serde_json::{Value, json};
@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::{
     eval::{EntryRef, compile, time_ms},
     lang::{self, Expr, lex},
+    outbox::{Allowance, BATCH, Backlog, Outbox, TICK, TICK_LINES},
     saved::{self, Scope},
     summary,
     views::{self, FeedSpec, Matches, View},
@@ -705,4 +706,124 @@ fn the_shipped_saved_queries_file_still_reads() {
     for q in &store.queries {
         assert!(compile(&q.query, now()).unwrap().is_some(), "{}", q.query);
     }
+}
+
+// ───────────── Following a flood ─────────────
+
+fn numbered(from: usize, n: usize) -> Vec<LogLine> {
+    (from..from + n)
+        .map(|i| LogLine {
+            stream: "stdout",
+            timestamp: Some(format!("2026-12-21T16:{:02}:{:02}.{:06}Z", 30 + i / 6_000_000, (i / 100_000) % 60, i % 100_000)),
+            text: format!("line {i}"),
+            ..LogLine::default()
+        })
+        .collect()
+}
+
+/// A follow's sends, as the window would get them.
+type Sent = std::rc::Rc<std::cell::RefCell<Vec<Vec<LogLine>>>>;
+
+/// Reads `lines` as a follow does, `BATCH` at a time, all at `at`.
+fn read_all(backlog: &mut Backlog, allowance: &mut Allowance, lines: Vec<LogLine>, at: Instant, sent: &Sent) {
+    for chunk in lines.chunks(BATCH) {
+        let mut batch = chunk.to_vec();
+        backlog.read(&mut batch, &mut |want| allowance.take(want, at), &mut |lines| sent.borrow_mut().push(lines));
+    }
+}
+
+#[test]
+fn a_flood_sends_a_ticks_worth_and_keeps_the_newest_lines() {
+    let start = Instant::now();
+    let mut allowance = Allowance::new(start);
+    let mut backlog = Backlog::default();
+    let sent = Sent::default();
+    // 20,000 lines in one tick: the first 5,000 go as they're read, then the follow holds the newest.
+    read_all(&mut backlog, &mut allowance, numbered(0, 20_000), start, &sent);
+    assert_eq!(sent.borrow().iter().map(Vec::len).sum::<usize>(), TICK_LINES);
+    assert!(sent.borrow().iter().all(|b| b.len() <= BATCH), "lines under the allowance go in batches as before");
+    assert_eq!(backlog.len(), TICK_LINES);
+    // The tick before the allowance comes back sends nothing more.
+    backlog.tick(&mut |want| allowance.take(want, start + TICK / 2), &mut |lines| sent.borrow_mut().push(lines));
+    assert_eq!(sent.borrow().len(), TICK_LINES / BATCH);
+    // The next one sends how many were skipped, then the newest 5,000, oldest first.
+    let next = start + TICK;
+    backlog.tick(&mut |want| allowance.take(want, next), &mut |lines| sent.borrow_mut().push(lines));
+    let last = sent.borrow().last().cloned().unwrap();
+    assert_eq!(last.len(), TICK_LINES + 1);
+    let marker = &last[0];
+    assert_eq!(marker.skipped, Some(10_000));
+    assert_eq!(marker.timestamp, numbered(14_999, 1)[0].timestamp, "the gap sorts after the newest line it stands for");
+    assert_eq!((last[1].text.as_str(), last[TICK_LINES].text.as_str()), ("line 15000", "line 19999"));
+    assert!(backlog.is_empty());
+    // Once caught up, lines under the allowance go straight through again, without a marker.
+    let mut batch = numbered(20_000, 10);
+    backlog.read(&mut batch, &mut |want| allowance.take(want, next + TICK), &mut |lines| sent.borrow_mut().push(lines));
+    assert_eq!(sent.borrow().last().unwrap().iter().map(|l| l.skipped).collect::<Vec<_>>(), vec![None; 10]);
+}
+
+#[test]
+fn a_view_takes_its_allowance_from_every_follow_between_them() {
+    let spec = |source: &str| FeedSpec { id: "outbox-shared-allowance".into(), source: source.into(), name: source.into(), keep: 50_000 };
+    let (api, worker) = (views::attach(&spec("api")).unwrap(), views::attach(&spec("worker")).unwrap());
+    // After the view's first tick began, so `start + TICK` is past its end.
+    let start = Instant::now();
+    assert_eq!(api.allow(3_000, start), 3_000);
+    assert_eq!(worker.allow(3_000, start), 2_000, "what api took this tick is gone for worker too");
+    assert_eq!(api.allow(1, start + TICK / 2), 0);
+    assert_eq!(worker.allow(6_000, start + TICK), TICK_LINES, "a new tick, a new allowance");
+    drop((api, worker));
+    views::close("outbox-shared-allowance");
+}
+
+#[test]
+fn a_stack_frame_whose_entry_was_skipped_starts_an_entry_of_its_own() {
+    let start = Instant::now();
+    let mut allowance = Allowance::new(start);
+    assert_eq!(allowance.take(TICK_LINES, start), TICK_LINES, "this tick's allowance is spent");
+    let mut backlog = Backlog::default();
+    let sent = Sent::default();
+    // An exception on stderr, its frames, and a line on stdout, then enough more to push the exception out.
+    let mut lines = vec![LogLine { stream: "stderr", text: "Unhandled exception".into(), ..LogLine::default() }];
+    lines.extend((0..3).map(|i| LogLine { stream: "stderr", text: format!("   at Frame{i}()"), cont: true, ..LogLine::default() }));
+    lines.extend(numbered(0, TICK_LINES - 2));
+    read_all(&mut backlog, &mut allowance, lines, start, &sent);
+    backlog.tick(&mut |want| allowance.take(want, start + TICK), &mut |lines| sent.borrow_mut().push(lines));
+    let batch = sent.borrow().last().cloned().unwrap();
+    assert_eq!(batch[0].skipped, Some(2), "the exception and its first frame");
+    let frames: Vec<_> = batch.iter().filter(|l| l.stream == "stderr").map(|l| (l.text.as_str(), l.cont)).collect();
+    assert_eq!(frames, [("   at Frame1()", false), ("   at Frame2()", true)]);
+}
+
+#[test]
+fn the_outbox_numbers_what_it_sends_and_never_what_it_skips() {
+    let got: std::sync::Arc<std::sync::Mutex<Vec<Value>>> = Default::default();
+    let sink = got.clone();
+    let channel = tauri::ipc::Channel::new(move |body| {
+        if let tauri::ipc::InvokeResponseBody::Json(text) = body {
+            sink.lock().unwrap().extend(serde_json::from_str::<Vec<Value>>(&text).unwrap());
+        }
+        Ok(())
+    });
+    let spec = FeedSpec { id: "outbox-numbers".into(), source: "c1".into(), name: "api".into(), keep: 50_000 };
+    let feed = views::attach(&spec).unwrap();
+    let start = Instant::now();
+    let mut outbox = Outbox::new(Some(&feed), &channel);
+    for chunk in numbered(0, 12_000).chunks(BATCH) {
+        outbox.read(&mut chunk.to_vec(), start);
+    }
+    outbox.tick(start + TICK);
+    outbox.finish();
+    let got = got.lock().unwrap();
+    let markers: Vec<_> = got.iter().filter(|l| l.get("skipped").is_some()).collect();
+    assert_eq!(markers.len(), 1);
+    assert_eq!(markers[0]["skipped"], 2_000);
+    assert!(markers[0].get("seq").is_none(), "a gap isn't a line the view holds");
+    let seqs: Vec<u64> = got.iter().filter_map(|l| l.get("seq").and_then(Value::as_u64)).collect();
+    assert_eq!(seqs, (1..=10_000).collect::<Vec<_>>(), "every line sent, numbered in order, and nothing else");
+    let view = views::open("outbox-numbers").unwrap();
+    assert_eq!(view.lock().unwrap().len(), 10_000);
+    drop(view);
+    drop(feed);
+    views::close("outbox-numbers");
 }

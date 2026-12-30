@@ -5,6 +5,7 @@
  * most once per batch the backend sends (it sends one every 100 ms), and the Volumes page with 200
  * volumes doesn't commit at all while a confirmation opens over it. Settings is counted in section
  * hooks: a section's new data runs its own hook and no other.
+ * Following a log a line at a time renders that line's row and nothing else of the list, with 1,000 lines held or 50,000.
  */
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -34,6 +35,46 @@ vi.mock("../../settings/sections/logs", async (load) => hooks.counted(await load
 vi.mock("../../settings/sections/kubernetes", async (load) => hooks.counted(await load()));
 vi.mock("../../settings/sections/updates", async (load) => hooks.counted(await load()));
 vi.mock("../../settings/sections/appearance", async (load) => hooks.counted(await load()));
+
+/**
+ * Components that rendered, by name, counted the way React DevTools counts them: a commit's fibers
+ * that did work, walking only the parts of the tree that changed. React calls the hook on every
+ * commit once it's there before React loads, which `vi.hoisted` sees to.
+ */
+const renders = vi.hoisted(() => {
+  interface Fiber {
+    type: unknown;
+    flags: number;
+    child: Fiber | null;
+    sibling: Fiber | null;
+    alternate: Fiber | null;
+  }
+  const counts = new Map<string, number>();
+  // React's PerformedWork flag: the component's function ran in this render.
+  const PERFORMED_WORK = 1;
+  const walk = (fiber: Fiber, before: Fiber | null) => {
+    if (typeof fiber.type === "function" && fiber.flags & PERFORMED_WORK) {
+      const name = (fiber.type as { name: string }).name;
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    // Children that are the same fibers as before didn't render; neither did anything under them.
+    if (before && fiber.child === before.child) return;
+    for (let child = fiber.child; child; child = child.sibling) walk(child, child.alternate);
+  };
+  Object.assign(globalThis, {
+    __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+      supportsFiber: true,
+      renderers: new Map(),
+      inject: () => 1,
+      checkDCE: () => undefined,
+      onScheduleFiberRoot: () => undefined,
+      onCommitFiberUnmount: () => undefined,
+      onPostCommitFiberRoot: () => undefined,
+      onCommitFiberRoot: (_renderer: number, root: { current: Fiber }) => walk(root.current, root.current.alternate),
+    },
+  });
+  return counts;
+});
 
 let handlers: Record<string, Handler>;
 let Providers: (props: { children: ReactNode; entry?: string }) => ReactNode;
@@ -250,6 +291,10 @@ describe("render budgets", () => {
       text: n % 3 === 0 ? `{"level":"info","msg":"request ${n}","path":"/api/orders/${n % 50}","ms":${n % 40}}` : `${n % 11 === 0 ? "WARN" : "INFO"} worker handled job ${n} in ${n % 300} ms`,
       level: n % 11 === 0 ? "warn" : "info",
     });
+    let commits = 0;
+    // Commits from the first batch on; opening the tab (its first render, the saved queries and the
+    // query's answer arriving) is counted apart.
+    let opened = -1;
     const sources = [
       {
         id: "flood",
@@ -259,13 +304,13 @@ describe("render budgets", () => {
         follow: (_tail: number, _job: string, onLines: (lines: LogLine[]) => void, view?: unknown) =>
           new Promise<void>(() => {
             const timer = setInterval(() => {
+              if (opened < 0) opened = commits;
               onLines(feedLogView(view, Array.from({ length: PER_BATCH }, (_, i) => line(batches * PER_BATCH + i))));
               if (++batches === BATCHES) clearInterval(timer);
             }, BATCH_MS);
           }),
       },
     ];
-    let commits = 0;
     const from = last();
     render(
       <Providers entry={query ? `/containers/flood?tab=logs&q=${encodeURIComponent(query)}` : "/containers"}>
@@ -279,11 +324,69 @@ describe("render budgets", () => {
     const queries = calls().filter((c) => c.seq > from && c.cmd === "logs_query").length;
     expect(queries, "the query runs when the tab opens, not per batch").toBe(query ? 1 : 0);
     if (query) expect(document.body.textContent, "the footer counts the lines that match").toMatch(/of [\d,]+ lines/);
-    // Batches are rendered on the next frame, so at most one commit for the lines and one for the list
-    // following them to the newest, plus the query's answer arriving; a commit per line would be a
-    // hundred times that.
-    const allowed = 2 * BATCHES + (query ? 2 : 0);
-    expect(commits, `${commits} commits for ${BATCHES} batches of ${PER_BATCH} lines`).toBeLessThanOrEqual(allowed);
-    expect(commits, "The log viewer should show the stream as it arrives").toBeGreaterThanOrEqual(BATCHES / 2);
+    // Batches are rendered on the next frame, at most one commit each: following them to the newest
+    // writes the scroll position without rendering. The stream going live is one more, and so is
+    // the query's answer arriving. A commit per line would be a hundred times that.
+    const streaming = commits - opened;
+    const allowed = BATCHES + 1 + (query ? 1 : 0);
+    expect(streaming, `${streaming} commits for ${BATCHES} batches of ${PER_BATCH} lines, and ${opened} opening the tab`).toBeLessThanOrEqual(allowed);
+    expect(streaming, "The log viewer should show the stream as it arrives").toBeGreaterThanOrEqual(BATCHES / 2);
   }, 60_000);
+
+  // Each new line is a new row at the bottom: the rows already on screen, the query field, the
+  // saved queries and the rest of the toolbar stay as they are; only the level counts change. At
+  // 50,000 lines (the default cap) each new line also drops the oldest, moving every row up.
+  it.each([1_000, 50_000])("renders only the new row for each line it follows, with %i lines held", async (held) => {
+    const { Logs } = await import("../../components/LogViewer");
+    const start = Date.UTC(2026, 11, 21, 16, 30);
+    const line = (n: number): LogLine => ({ stream: "stdout", timestamp: new Date(start + n).toISOString(), text: `INFO worker handled job ${n} in ${n % 300} ms`, level: "info" });
+    let next = 0;
+    let send: (lines: LogLine[]) => void = () => undefined;
+    const sources = [
+      {
+        id: "steady",
+        name: "steady",
+        state: "running" as const,
+        follow: (_tail: number, _job: string, onLines: (lines: LogLine[]) => void, view?: unknown) =>
+          new Promise<void>(() => {
+            send = (lines) => onLines(feedLogView(view, lines));
+          }),
+      },
+    ];
+    let commits = 0;
+    render(
+      <Providers>
+        <Profiler id="logs" onRender={() => void commits++}>
+          <Logs sources={sources} label="steady" initialTail={1_000} emptyText="No logs yet." saved={{ kind: "container", name: "steady" }} />
+        </Profiler>
+      </Providers>,
+    );
+    await run(500);
+    // What the tab holds before it follows, in the backend's batches of 5,000.
+    for (let sent = 0; sent < held; sent += 5_000) {
+      send(Array.from({ length: Math.min(5_000, held - sent) }, () => line(next++)));
+      await run(100);
+    }
+    await run(1_000);
+    expect(document.querySelector(".logs-foot")?.textContent).toContain(`${held.toLocaleString("en-US")} lines`);
+
+    const LINES = 30;
+    const before = commits;
+    renders.clear();
+    for (let i = 0; i < LINES; i++) {
+      send([line(next++)]);
+      await run(1_000);
+    }
+    expect(document.body.textContent, "the newest line is on screen").toContain(`worker handled job ${next - 1} `);
+    const rowRenders = renders.get("LogRow") ?? 0;
+    const rendered = [...renders].map(([name, n]) => `${name} ×${n}`).join(", ");
+    expect(rowRenders, `${rowRenders} row renders for ${LINES} lines. Rendered: ${rendered}`).toBe(LINES);
+    expect(renders.get("QueryField") ?? 0, "the query field").toBe(0);
+    expect(renders.get("SavedQueries") ?? 0, "the saved queries").toBe(0);
+    expect(renders.get("LogActions") ?? 0, "Summary, Copy and Clear").toBe(0);
+    expect(renders.get("ErrorNav") ?? 0, "the error buttons").toBe(0);
+    expect(renders.get("LevelFilterControl") ?? 0, "the level filter, besides its counts").toBe(0);
+    expect(renders.get("LevelCount") ?? 0, "the level counts").toBeLessThanOrEqual(4 * LINES);
+    expect(commits - before, `${commits - before} commits for ${LINES} lines. Rendered: ${rendered}`).toBeLessThanOrEqual(LINES);
+  }, 120_000);
 });

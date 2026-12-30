@@ -120,6 +120,10 @@ pub struct LogLine {
     /// While the view has a query: whether the entry this line starts or continues matches it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub q: Option<bool>,
+    /// Not a line: the follow skipped this many lines here to keep up, keeping the newest
+    /// (`logquery::Outbox`). The window shows it as a row of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped: Option<u64>,
 }
 
 const MAX_FIELDS: usize = 50;
@@ -212,6 +216,7 @@ impl LogStream {
             cont: false,
             seq: None,
             q: None,
+            skipped: None,
         };
         if parsed.awaits_body {
             self.pending = Some(line);

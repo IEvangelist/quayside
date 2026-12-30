@@ -46,9 +46,9 @@ Tests: a Rust test per carried field, from an inspect fixture with every field s
 Following a log should cost a few milliseconds per line (W2), holding 50,000 lines shouldn't copy them all on every batch (W13), and the backend should cap a flood (E7).
 
 - Rows become a memoized component (`LogViewer.tsx:994`); `QueryField.tsx`'s layout effect gets `[value]` as its dependencies; the toolbar, query field and saved queries are memoized so a new line only updates the counts.
-- Following writes `scrollTop` directly (or react-virtual's `directDomUpdates`), the virtualizer's estimate is the real row height, and rows that aren't wrapped or opened skip `measureElement`.
-- An append-only path for followed lines: new entries extend what's shown and the counts without copying and rescanning everything held (`mergeEntries`, `viewEntries` in `src/lib/logs.ts`), with queries and filters still exact.
-- `logs_follow` sends at most 5,000 lines per 100 ms tick for each view. When it skips lines it keeps the newest, and sends a marker that the viewer shows as a row, "Skipped 12,345 lines to keep up".
+- Following writes `scrollTop` directly. The Logs tab places its rows itself rather than through react-virtual, which rebuilds its measurements of every row for each new one (0.81 ms a line with 50,000 held); a row's height is the measured line height, and rows that aren't wrapped or opened aren't measured.
+- An append-only path for followed lines (`LogBuffer` in `src/lib/logs.ts`, replacing `mergeEntries` and `viewEntries`): new entries extend what's shown, the counts and the row heights without copying and rescanning everything held, with queries and filters still exact.
+- `logs_follow` and `kube_logs_follow` send at most 5,000 lines per 100 ms tick for each view (`src-tauri/src/logquery/outbox.rs`). When they skip lines they keep the newest, and send a marker that the viewer shows as a row, "Skipped 12,345 lines to keep up".
 
 Budgets: in the demo's production build, following one line a second costs at most 3 ms of main thread per line, measured over 30 s as the retrospective did; a new line renders only the new row, and the render budget test says so; with 50,000 lines held, each line costs at most 0.1 ms. Tests: the render budget, the append path with a query and filters set, the cap and its marker in Rust, and a `logs/follow_cap` bench. Docs: performance.md's Logs numbers.
 

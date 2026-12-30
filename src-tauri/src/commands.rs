@@ -654,8 +654,6 @@ pub async fn image_file_job(
     state.finish_job(&job_id);
     result
 }
-const LOG_BATCH: usize = 500;
-
 #[crate::telemetry::command]
 pub async fn logs_follow(
     state: State<'_, AppState>,
@@ -672,28 +670,29 @@ pub async fn logs_follow(
     let feed = view.as_ref().map(crate::logquery::views::attach).transpose()?;
     let token = state.start_job(&job_id)?;
     let mut batch: Vec<LogLine> = Vec::new();
+    // A flood goes to the window a tick's allowance at a time, newest first, with what was skipped.
+    let mut outbox = crate::logquery::Outbox::new(feed.as_ref(), &on_lines);
     // Each pipe keeps its own reading state, so a stack trace only ever joins an entry from its own stream.
     let mut streams = [engine::logs::LogStream::default(), engine::logs::LogStream::default()];
     let result = stream_lines(&backend.exe, &args, token, |signal| match signal {
         Signal::Line { stderr, text } => {
             streams[usize::from(stderr)].push(if stderr { "stderr" } else { "stdout" }, &text, &mut batch);
-            if batch.len() >= LOG_BATCH {
-                crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
+            if batch.len() >= crate::logquery::outbox::BATCH {
+                outbox.read(&mut batch, std::time::Instant::now());
             }
         }
         Signal::Tick => {
             streams.iter_mut().for_each(|s| s.tick(&mut batch));
-            if !batch.is_empty() {
-                crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
-            }
+            let now = std::time::Instant::now();
+            outbox.read(&mut batch, now);
+            outbox.tick(now);
         }
         _ => {}
     })
     .await;
     streams.iter_mut().for_each(|s| s.finish(&mut batch));
-    if !batch.is_empty() {
-        crate::logquery::send(feed.as_ref(), &on_lines, &mut batch);
-    }
+    outbox.read(&mut batch, std::time::Instant::now());
+    outbox.finish();
     state.finish_job(&job_id);
     match result {
         Err(EngineError::Cancelled) => Ok(()),
