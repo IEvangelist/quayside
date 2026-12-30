@@ -64,6 +64,7 @@ Before you take an update, the image's Updates tab lists the containers it recre
 - Calls Quayside makes on its own, such as reads for metrics export, now show in Diagnostics' call log and the status bar's recent log with a **Background** chip. Both used to leave them out. Type `background` in the call log's filter to list them. They aren't sent to OpenTelemetry.
 - Automatic image update checks wait while live updates are paused, and a check that came due meanwhile runs once you resume.
 - After an update or a roll back, the notification about containers it couldn't recreate says "2 containers weren't recreated" rather than "wasn't".
+- On rootless Podman, **Duplicate** works for a container on a network you made. It used to stop and say the copy could only join that network when it was created.
 
 - While an agent calls an MCP gateway server's tools without a break, Quayside reads its sandbox's egress log at most every 10 seconds and once after the calls stop, instead of every 2 to 3 seconds. On WSL Containers each read is a process.
 ## [0.13.0] - 2026-12-30
