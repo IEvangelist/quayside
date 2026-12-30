@@ -13,7 +13,7 @@
   },
   {
     "id": "leftovers-volumes",
-    "alt": "Volumes list on Docker Engine: an anonymous volume shown by its first 12 digits says Anonymous, made by registry; two more say Anonymous; todo_db-data says Volume of the app todo with Its app has no containers; the k3d-quayside volumes say Part of Quayside's Kubernetes cluster; and the shop app's volumes name their app.",
+    "alt": "Volumes list on Docker Engine: an anonymous volume shown by its first 12 digits says Anonymous, made by registry; three more say Anonymous; todo_db-data says Volume of the app todo with Its app has no containers; the k3d-quayside volumes say Part of Quayside's Kubernetes cluster; and the shop app's volumes name their app.",
     "route": "?scenario=leftovers-left-behind&engine=docker#/volumes",
     "steps": [{ "wait": 900 }]
   }
