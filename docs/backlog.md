@@ -70,6 +70,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Finishing | [The command line for every feature](specs/w5-cli-sweep.md) |  | Done |
 | Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Done |
 | Finishing | [Accessibility gaps from the conformance report](specs/a11y-gaps.md) |  | Planned |
+| Finishing | [Startup without what the first paint doesn't use](specs/startup-diet.md) |  | Planned |
 | Finishing | [The final docs pass](specs/w5-docs-polish.md) |  | Planned |
 | After 0.12.1 | [The website in the Preview languages](specs/website-i18n.md) |  | Planned |
 
