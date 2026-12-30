@@ -1,0 +1,16 @@
+[
+  {
+    "id": "marketplace-pulls",
+    "alt": "Extensions on its Marketplace tab, with Most Pulled chosen beside Name. The cards run Disk Usage with 2.5M pulls, Portainer with 1.9M and Logs Explorer with 926.5K, then Aqua Trivy, Resource Usage and Grafana. The pointer rests on Disk Usage's count, and its tooltip reads 2,482,628 pulls.",
+    "route": "#/extensions?tab=marketplace",
+    "steps": [{ "wait": 500 }, { "hover": "[aria-label='Disk Usage'] .extension-pulls" }, { "wait": 900 }],
+    "settle": 400
+  },
+  {
+    "id": "marketplace-pulls-limited",
+    "alt": "The Marketplace on a first visit, after Docker Hub limited requests. Beside the Most Pulled and Name sort are Sort Again and a warning lamp that says Docker Hub is limiting requests, so some counts stay rounded for now. Aqua Trivy, Disk Usage, Logs Explorer and Portainer show exact counts such as 696.1K and 2.5M pulls, while Resource Usage still reads 100K+ pulls and Grafana 10K+ pulls, as Docker Hub's catalog writes them.",
+    "route": "?scenario=marketplace-pulls-limited#/extensions?tab=marketplace",
+    "steps": [{ "wait": 2600 }],
+    "settle": 400
+  }
+]

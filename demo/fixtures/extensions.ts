@@ -63,27 +63,39 @@ export const icons: Record<string, string> = {
   "portainer-portainer-docker-extension": logo("P", "#13bef9"),
 };
 
-const entry = (image: string, title: string, publisher: string, description: string, pulls: number, reviewed: boolean, color: string, categories: string[] = []): CatalogEntry => ({
+const entry = (image: string, title: string, publisher: string, description: string, rounded: string, pulls: number | null, reviewed: boolean, color: string, categories: string[] = []): CatalogEntry => ({
   image,
   title,
   publisher,
   description,
   logo: logo(title[0], color),
   pulls,
+  roundedPulls: { text: rounded, about: about(rounded) },
   reviewed,
   categories,
 });
 
+/** What the catalog's figure reads as: 100,000 for "100K+". */
+function about(text: string): number {
+  const n = parseFloat(text);
+  return Math.round(n * (/K/i.test(text) ? 1e3 : /M/i.test(text) ? 1e6 : 1));
+}
+
+/**
+ * The counts Docker Hub gave on 30 December 2026: its catalog's rounded figure, and the exact count
+ * from each repository, as a visit in the last day left them (src-tauri/src/extensions/pulls.rs).
+ * Redis Insight's repository isn't on Docker Hub, so it keeps the catalog's figure. Most pulled first.
+ */
 export const catalog: CatalogEntry[] = [
-  entry("portainer/portainer-docker-extension", "Portainer", "Portainer.io", "Manage containers, images, volumes and stacks with Portainer.", 6_200_000, true, "#13bef9", ["Container orchestration"]),
-  entry("docker/disk-usage-extension", "Disk Usage", "Docker Inc.", "Optimize disk space by removing what you don't need.", 3_100_000, true, "#1d63ed", ["Utility tools"]),
-  entry("docker/logs-explorer-extension", "Logs Explorer", "Docker Inc.", "Search and filter the logs of every container in one place.", 2_400_000, true, "#0b7a75", ["Utility tools"]),
-  entry("aquasec/trivy-docker-extension", "Aqua Trivy", "Aqua Security", "Scan images for vulnerabilities, secrets and misconfigurations.", 1_900_000, true, "#1904da", ["Security"]),
-  entry("docker/resource-usage-extension", "Resource Usage", "Docker Inc.", "See which containers use the most CPU and memory.", 1_300_000, true, "#7d2eff", ["Utility tools"]),
-  entry("redis/redis-for-docker-extension", "Redis Insight", "Redis", "Browse keys, run commands and watch your Redis databases.", 640_000, true, "#d82c20", ["Databases"]),
-  entry("grafana/docker-desktop-extension", "Grafana", "Grafana Labs", "Collect metrics and logs from containers and chart them in Grafana.", 410_000, true, "#f46800", ["Monitoring"]),
-  entry("ngrok/ngrok-docker-extension", "ngrok", "ngrok", "Put a container's port on the internet with a public URL.", 380_000, true, "#1f1e37", ["Networking"]),
-  entry("anchore/docker-desktop-extension", "Anchore", "Anchore", "Generate SBOMs and find vulnerabilities with Syft and Grype.", 210_000, false, "#2f7bf6", ["Security"]),
+  entry("docker/disk-usage-extension", "Disk Usage", "Docker Inc.", "Optimize disk space by removing what you don't need.", "100K+", 2_482_628, true, "#1d63ed", ["Utility tools"]),
+  entry("portainer/portainer-docker-extension", "Portainer", "Portainer.io", "Manage containers, images, volumes and stacks with Portainer.", "100K+", 1_921_830, true, "#13bef9", ["Container orchestration"]),
+  entry("docker/logs-explorer-extension", "Logs Explorer", "Docker Inc.", "Search and filter the logs of every container in one place.", "100K+", 926_511, true, "#0b7a75", ["Utility tools"]),
+  entry("aquasec/trivy-docker-extension", "Aqua Trivy", "Aqua Security", "Scan images for vulnerabilities, secrets and misconfigurations.", "100K+", 696_051, true, "#1904da", ["Security"]),
+  entry("docker/resource-usage-extension", "Resource Usage", "Docker Inc.", "See which containers use the most CPU and memory.", "100K+", 616_684, true, "#7d2eff", ["Utility tools"]),
+  entry("grafana/docker-desktop-extension", "Grafana", "Grafana Labs", "Collect metrics and logs from containers and chart them in Grafana.", "10K+", 87_538, true, "#f46800", ["Monitoring"]),
+  entry("ngrok/ngrok-docker-extension", "ngrok", "ngrok", "Put a container's port on the internet with a public URL.", "10K+", 81_776, true, "#1f1e37", ["Networking"]),
+  entry("anchore/docker-desktop-extension", "Anchore", "Anchore", "Generate SBOMs and find vulnerabilities with Syft and Grype.", "7.4K", 57_927, false, "#2f7bf6", ["Security"]),
+  entry("redis/redis-for-docker-extension", "Redis Insight", "Redis", "Browse keys, run commands and watch your Redis databases.", "10K+", null, true, "#d82c20", ["Databases"]),
 ];
 
 export function prepared(image: string): PreparedExtension {

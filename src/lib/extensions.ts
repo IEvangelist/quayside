@@ -52,13 +52,23 @@ export interface PreparedExtension {
   replaces: string | null;
 }
 
+/** The catalog's own figure for an extension's pulls, which Docker Hub rounds. */
+export interface RoundedPulls {
+  /** As Docker Hub writes it: "10K+". */
+  text: string;
+  /** What it reads as, for ordering: 10,000. */
+  about: number;
+}
+
 export interface CatalogEntry {
   image: string;
   title: string;
   publisher: string;
   description: string;
   logo: string | null;
+  /** The exact count from Docker Hub, when Quayside read it in the last day (src/lib/marketplacePulls.ts reads the rest). */
   pulls: number | null;
+  roundedPulls: RoundedPulls | null;
   reviewed: boolean;
   categories: string[];
 }

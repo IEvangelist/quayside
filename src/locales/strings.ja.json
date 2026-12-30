@@ -6118,7 +6118,6 @@
 			"installed": "インストール済み",
 			"noDescription": "説明なし",
 			"open": "開く",
-			"pulls": "{{pulls}}{{#hidden}} 回のプル{{/hidden}}",
 			"reviewedDocker": "Docker のレビュー済み"
 		},
 		"empty": {

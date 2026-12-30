@@ -1,12 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AppWindow, BadgeCheck, Download, ExternalLink, Package, Plug, Puzzle, RotateCw, Trash, TriangleExclamationPoint } from "lucide-react";
+import { AppWindow, ArrowDownWideNarrow, BadgeCheck, CloudOff, Download, ExternalLink, LoaderCircle, Package, Plug, Puzzle, RotateCw, Trash, TriangleExclamationPoint } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Breadcrumb, Breadcrumbs, Form, Input, Link, Tab, TabList, TabPanel, Tabs, TextField, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { PageHeading } from "../components/PageHeading";
-import { Banner, Button, EmptyState, SearchFilter } from "../components/ui";
+import { Lamp, type LampSpec } from "../components/status";
+import { Banner, Button, EmptyState, SearchFilter, Segmented } from "../components/ui";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { DOCKER_API_KEY, useDockerApi } from "../lib/dockerApi";
@@ -24,8 +25,11 @@ import {
   type ExecCall,
   type ExecTarget,
   type Extension,
+  type RoundedPulls,
 } from "../lib/extensions";
+import { formatCount } from "../lib/format";
 import { matches } from "../lib/list";
+import { exactPulls, useExactPulls, useMarketplaceOrder, type MarketplaceSort, type PullsState } from "../lib/marketplacePulls";
 import { useUi } from "../lib/ui";
 import { useQuaysideExtensions } from "../lib/quaysideExtensions";
 import { T, t, useT } from "../lib/i18n";
@@ -35,7 +39,7 @@ import { useReviewDialog } from "../components/extensions/Review";
 
 /** Extensions (docs/extensions.md): Docker Desktop extensions, installed from Docker Hub's catalog or any image, each shown in its own frame. With Quayside extensions on in Labs, Quayside's own (docs/extension-api.md) list beside them. */
 
-/** "12K", "3.4M", in the window's language. */
+/** "12.4K", "2.5M", in the window's language. */
 const compact = (n: number) => new Intl.NumberFormat(formatLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
 function ExtensionIcon({ ext, size = 20 }: { ext: Extension; size?: number }) {
@@ -207,7 +211,32 @@ function InstalledCard({ ext, kind }: { ext: Extension; kind?: boolean }) {
   );
 }
 
-function CatalogCard({ entry, installed, onInstall }: { entry: CatalogEntry; installed: Extension | undefined; onInstall: () => void }) {
+/** An extension's pulls: the exact count in the window's compact form, with the whole number in its tooltip and for screen readers, or the catalog's rounded figure as Docker Hub wrote it until then. Nothing when neither is known. */
+function Pulls({ exact, rounded }: { exact: number | null; rounded: RoundedPulls | null }) {
+  const t = useT();
+  if (exact == null && !rounded) return null;
+  const words = (pulls: string, count: number) => t("extensions.catalogCard.pullCount", { "=1": "{{pulls}} pull", other: "{{pulls}} pulls" }, { pulls, count });
+  if (exact == null) {
+    return (
+      <span className="repo-card-stats num">
+        <span className="extension-pulls" title={t("extensions.catalogCard.roundedTitle", "Docker Hub's catalog rounds this count")}>
+          <Download size={12} aria-hidden="true" /> {words(rounded!.text, rounded!.about)}
+        </span>
+      </span>
+    );
+  }
+  const whole = words(formatCount(exact), exact);
+  return (
+    <span className="repo-card-stats num">
+      <span className="extension-pulls" title={whole} data-exact="">
+        <Download size={12} aria-hidden="true" /> <span aria-hidden="true">{words(compact(exact), exact)}</span>
+        <span className="visually-hidden">{whole}</span>
+      </span>
+    </span>
+  );
+}
+
+function CatalogCard({ entry, exact, installed, onInstall }: { entry: CatalogEntry; exact: number | null; installed: Extension | undefined; onInstall: () => void }) {
   const t = useT();
   const navigate = useNavigate();
   return (
@@ -229,14 +258,7 @@ function CatalogCard({ entry, installed, onInstall }: { entry: CatalogEntry; ins
             {t("extensions.catalogCard.install", "Install")}
           </Button>
         )}
-        {entry.pulls != null && (
-          <span className="repo-card-stats num">
-            <span>
-              <Download size={12} aria-hidden="true" />{" "}
-              <T id="extensions.catalogCard.pulls" message="{{pulls}}{{#hidden}} pulls{{/hidden}}" values={{ pulls: compact(entry.pulls), hidden: (text) => <span className="visually-hidden">{text}</span> }} />
-            </span>
-          </span>
-        )}
+        <Pulls exact={exact} rounded={entry.roundedPulls} />
       </span>
     </article>
   );
@@ -273,22 +295,62 @@ function InstallFromImage({ onInstall, quayside }: { onInstall: (image: string) 
   );
 }
 
+/** What's happening to the exact counts, beside the sort: read in the background, so only a wait or a failure stays on screen. */
+function PullsStatus({ state }: { state: PullsState }) {
+  const t = useT();
+  const spec: LampSpec | null =
+    state.phase === "reading"
+      ? { tone: "idle", label: t("extensions.marketplace.readingPulls", "Reading exact pull counts from Docker Hub…"), icon: LoaderCircle, spin: true }
+      : state.phase === "limited"
+        ? { tone: "warn", label: t("extensions.marketplace.pullsLimited", "Docker Hub is limiting requests, so some counts stay rounded for now."), icon: TriangleExclamationPoint }
+        : state.phase === "unreachable"
+          ? { tone: "warn", label: t("extensions.marketplace.pullsUnreachable", "Couldn't reach Docker Hub for exact counts, so they stay rounded."), icon: CloudOff }
+          : null;
+  return (
+    <span role="status" className="marketplace-pulls-status">
+      {spec && <Lamp spec={spec} size={12} />}
+    </span>
+  );
+}
+
 function Marketplace({ installed, onInstallImage, quayside }: { installed: Extension[]; onInstallImage?: (image: string) => void; quayside?: boolean }) {
   const t = useT();
   const catalog = useExtensionCatalog();
   const install = useInstall();
   const [query, setQuery] = useState("");
-  const shown = (catalog.data ?? []).filter((e) => matches(query, e.title, e.image, e.publisher, e.description, ...e.categories));
+  const [sort, setSort] = useState<MarketplaceSort>("pulls");
+  const pulls = useExactPulls(catalog.data);
+  const { ordered, outOfOrder, sortAgain } = useMarketplaceOrder(catalog.data, sort, pulls);
+  const shown = ordered.filter((e) => matches(query, e.title, e.image, e.publisher, e.description, ...e.categories));
   const byRepo = useMemo(() => new Map(installed.map((x) => [x.image.replace(/:[^:/@]+$/, "").replace(/@.*$/, ""), x])), [installed]);
   return (
     <>
       <div className="explore-search" role="search">
         <SearchFilter label={t("extensions.marketplace.searchMarketplace", "Search the Marketplace")} value={query} onChange={setQuery} placeholder={t("extensions.marketplace.searchExtensions", "Search extensions…")} />
         <span className="subtle explore-status" aria-live="polite">
-          {catalog.data ? `${shown.length} ${shown.length === 1 ? "extension" : "extensions"}` : ""}
+          {catalog.data ? t("extensions.marketplace.count", { "=1": "{{count}} extension", other: "{{count}} extensions" }, { count: shown.length }) : ""}
         </span>
       </div>
       <InstallFromImage onInstall={onInstallImage ?? install} quayside={quayside} />
+      {catalog.data && catalog.data.length > 0 && (
+        <div className="marketplace-bar">
+          <Segmented<MarketplaceSort>
+            label={t("extensions.marketplace.sort", "Sort")}
+            value={sort}
+            onChange={setSort}
+            options={[
+              { id: "pulls", label: t("extensions.marketplace.sortPulls", "Most Pulled") },
+              { id: "name", label: t("extensions.marketplace.sortName", "Name") },
+            ]}
+          />
+          {outOfOrder && pulls.phase !== "reading" && (
+            <Button size="sm" variant="quiet" icon={ArrowDownWideNarrow} onPress={sortAgain}>
+              {t("extensions.marketplace.sortAgain", "Sort Again")}
+            </Button>
+          )}
+          <PullsStatus state={pulls} />
+        </div>
+      )}
       {catalog.error ? (
         <Banner tone="danger" icon={TriangleExclamationPoint} title={t("extensions.marketplace.couldntLoadMarketplace", "Couldn't load the Marketplace")}>
           {(catalog.error as unknown as EngineErrorPayload).message}
@@ -304,7 +366,7 @@ function Marketplace({ installed, onInstallImage, quayside }: { installed: Exten
       ) : (
         <div className="repo-grid">
           {shown.map((entry) => (
-            <CatalogCard key={entry.image} entry={entry} installed={byRepo.get(entry.image)} onInstall={() => install(entry.image)} />
+            <CatalogCard key={entry.image} entry={entry} exact={exactPulls(entry, pulls)} installed={byRepo.get(entry.image)} onInstall={() => install(entry.image)} />
           ))}
         </div>
       )}

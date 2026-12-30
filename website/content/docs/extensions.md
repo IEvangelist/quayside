@@ -12,7 +12,7 @@ Quayside has extensions of its own too, which you can build in a folder and whic
 
 ## Install an extension
 
-**Extensions** > **Marketplace** lists every extension in Docker Hub's catalog, most pulled first. A check mark means Docker reviewed it. **Install** pulls the image, copies its UI and settings out of it without running it, and shows what the extension gets before anything is kept:
+**Extensions** > **Marketplace** lists every extension in Docker Hub's catalog, most pulled first, with each one's [pull count](#pull-counts). A check mark means Docker reviewed it. **Install** pulls the image, copies its UI and settings out of it without running it, and shows what the extension gets before anything is kept:
 
 - whether it has a backend, and the images that backend runs
 - whether the backend mounts the engine's Docker socket, which lets it control every container
@@ -24,6 +24,20 @@ Quayside has extensions of its own too, which you can build in a folder and whic
 Quayside refuses to install an extension whose Compose file reads files on this PC (`build`, `env_file`, `include`, `extends` from another file, or `secrets` and `configs` with a `file`), whose backend socket or service names aren't plain names, or whose UI page is outside its UI folder.
 
 Extensions reach the engine through [Quayside's Docker API](/docs/docker-api), so it has to be on. The page offers to turn it on when it's off. The first install also downloads the docker CLI and Compose, if Quayside doesn't have them yet.
+
+## Pull counts
+
+Each card shows how many times the extension's image was pulled from Docker Hub. Docker Hub's catalog rounds these counts, and the most pulled extensions all read "100K+", so Quayside reads each extension's exact count from Docker Hub once the Marketplace loads, four at a time. For example, Disk Usage's card reads 2.5M pulls. Hover a count for the whole number, which is also what screen readers hear.
+
+::shot marketplace-pulls | Exact pull counts in the Marketplace, with the whole number for Disk Usage in its tooltip
+
+Until a card's exact count arrives, it shows the catalog's figure as Docker Hub writes it, such as "10K+ pulls". A card keeps that figure when Docker Hub has no count for the extension's repository, and shows no count when the catalog has none either. Quayside keeps the exact counts for a day, so opening the Marketplace again within a day shows them at once and asks Docker Hub nothing.
+
+**Most Pulled** orders the cards by their exact counts, and by the catalog's figure where there's no exact count yet. Cards keep their places while counts arrive, so nothing moves under the pointer. They reorder the next time you open the Marketplace or choose a sort, or when you select **Sort Again**, which appears once the counts that arrived would change the order. **Name** sorts them alphabetically.
+
+Docker Hub limits how many requests each network address makes in a minute. Quayside leaves 30 of them for searches in [Explore](/docs/explore), and when Docker Hub says the limit is reached, it reads no more counts until the time Docker Hub gives. The cards it didn't read keep the catalog's figure, and the Marketplace says so beside the sort. If Docker Hub can't be reached at all, every card keeps its rounded figure.
+
+::shot marketplace-pulls-limited | Docker Hub limiting requests: the counts Quayside read are exact, and the rest keep the catalog's rounded figure
 
 ## Use an extension
 

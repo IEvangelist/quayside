@@ -6118,7 +6118,6 @@
 			"installed": "Installiert",
 			"noDescription": "Keine Beschreibung",
 			"open": "Öffnen",
-			"pulls": "{{pulls}}{{#hidden}} Pulls{{/hidden}}",
 			"reviewedDocker": "Von Docker geprüft"
 		},
 		"empty": {

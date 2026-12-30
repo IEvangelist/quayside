@@ -568,6 +568,7 @@ pub fn run() {
             kube::convert::commands::kube_convert_save,
             extensions::extensions_list,
             extensions::extensions_catalog,
+            extensions::pulls::extensions_pull_counts,
             extensions::extension_prepare,
             extensions::extension_install,
             extensions::extension_discard,
