@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { JobFacts } from "./ai";
+import { useEffect, useSyncExternalStore } from "react";
 import { t } from "./i18n";
+import { liveUpdatesPaused, onLiveUpdatesChange, windowAway } from "./liveUpdates";
 
 /** What Quayside itself is doing: engine commands, streams and registry requests from the backend,
  * plus every IPC call the UI makes, timed here. It leaves the machine only when OpenTelemetry
@@ -27,6 +27,9 @@ export interface Call {
   traceId?: string;
   spanId?: string;
   parentId?: string;
+  /** Made by work Quayside does on its own, such as sampling the engine for metrics export, rather
+   * than for something on screen. These calls aren't exported. */
+  background?: boolean;
 }
 
 export type HealthStatus = "ok" | "warn" | "error" | "info";
@@ -254,163 +257,147 @@ function ipcSince(seq: number) {
 }
 
 const CAPACITY = 4000;
-const POLL_MS = 1000;
+/** How often the status bar's recent log reads the call log while its ledger is closed. */
+export const RECENT_LOG_INTERVAL = 15_000;
+/** How often Diagnostics, or the recent log's open ledger, reads it. */
+export const CALL_LOG_INTERVAL = 3_000;
+/** How often Diagnostics' call log reads it while Live is on. */
+export const LIVE_INTERVAL = 1_000;
 
-/** Live calls: everything buffered so far, then new ones every `intervalMs` until paused. */
-export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused: boolean, intervalMs = POLL_MS) {
-  const [calls, setCalls] = useState<Call[]>([]);
-  const cursor = useRef({ backend: 0, ipc: 0 });
+type FetchSince = (since: number) => Promise<Call[]>;
 
-  useEffect(() => {
-    if (paused) return;
-    let alive = true;
-    let timer: number | undefined;
-    // Each poll starts only after the last one settles, so a slow backend never gets two
-    // requests for the same cursor and the list never gains duplicates.
-    const tick = async () => {
-      try {
-        const fresh = await fetchSince(cursor.current.backend);
-        const local = ipcSince(cursor.current.ipc);
-        if (!alive) return;
-        if (fresh.length) cursor.current.backend = Number(fresh[fresh.length - 1].id);
-        if (local.length) cursor.current.ipc = Number(String(local[local.length - 1].id).slice(4));
-        if (fresh.length || local.length) {
-          setCalls((prev) => {
-            const next = prev.concat(fresh, local).sort((a, b) => a.at - b.at);
-            return next.length > CAPACITY ? next.slice(next.length - CAPACITY) : next;
-          });
-        }
-      } catch {
-        // The next tick tries again; a failed poll isn't worth interrupting the page for.
+interface Feed {
+  snapshot: () => Call[];
+  subscribe: (listener: () => void) => () => void;
+  /** Asks for a read every `every` ms until the returned function is called. */
+  want: (every: number) => () => void;
+  clear: () => void;
+}
+
+const feeds = new Map<FetchSince, Feed>();
+
+/** The first index in `list`, sorted by start time, of a call that started after `at`. */
+function after(list: Call[], at: number) {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid].at <= at) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * `added` merged into `prev` by start time. Most new calls started after every held one, so they go
+ * on the end; one that ran long, such as a stream, goes in where it started, without sorting
+ * everything held again.
+ */
+export function mergeCalls(prev: Call[], added: Call[], capacity = CAPACITY): Call[] {
+  const next = prev.slice();
+  for (const c of [...added].sort((a, b) => a.at - b.at)) {
+    if (!next.length || c.at >= next[next.length - 1].at) next.push(c);
+    else next.splice(after(next, c.at), 0, c);
+  }
+  return next.length > capacity ? next.slice(next.length - capacity) : next;
+}
+
+/**
+ * One reader of the call log for the whole window, shared by everything that shows it: it reads as
+ * often as the most eager of them asks, and not at all while the window is hidden, in the tray or
+ * minimized, or live updates are paused. Coming back reads at once.
+ */
+function feedOf(fetchSince: FetchSince): Feed {
+  const known = feeds.get(fetchSince);
+  if (known) return known;
+  let calls: Call[] = [];
+  const cursor = { backend: 0, ipc: 0 };
+  const wants = new Set<{ every: number }>();
+  const listeners = new Set<() => void>();
+  let timer: number | undefined;
+  let reading = false;
+  let last = 0;
+
+  const watched = () => document.visibilityState === "visible" && !liveUpdatesPaused() && !windowAway();
+  const changed = () => listeners.forEach((listener) => listener());
+  let watching = watched();
+
+  // Each read starts only after the last one settles, so a slow backend never gets two requests for
+  // the same cursor and the list never gains duplicates.
+  const schedule = () => {
+    window.clearTimeout(timer);
+    timer = undefined;
+    if (reading || !wants.size || !watched()) return;
+    const every = Math.min(...[...wants].map((w) => w.every));
+    timer = window.setTimeout(() => void read(), Math.max(0, last + every - Date.now()));
+  };
+
+  const read = async () => {
+    timer = undefined;
+    reading = true;
+    try {
+      const fresh = await fetchSince(cursor.backend);
+      const local = ipcSince(cursor.ipc);
+      if (fresh.length) cursor.backend = Number(fresh[fresh.length - 1].id);
+      if (local.length) cursor.ipc = Number(String(local[local.length - 1].id).slice(4));
+      if (fresh.length || local.length) {
+        calls = mergeCalls(calls, fresh.concat(local));
+        changed();
       }
-      if (alive) timer = window.setTimeout(tick, intervalMs);
-    };
-    void tick();
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [fetchSince, paused, intervalMs]);
-
-  const clear = useCallback(() => {
-    clearIpc();
-    setCalls([]);
-  }, []);
-
-  return { calls, clear };
-}
-
-/** Where a call sits in its trace: the call that made it, and the calls it made, oldest first. */
-/**
- * A call's parent and children within its trace. The command span between a window call and the
- * backend's calls only goes to the collector, so a call whose parent isn't in the log hangs off the
- * trace's root instead, and the root adopts it.
- */
-export function traceFamily(calls: Call[], c: Call): { parent: Call | null; children: Call[] } {
-  const inTrace = c.traceId ? calls.filter((k) => k.traceId === c.traceId) : [];
-  const spans = new Set(inTrace.map((k) => k.spanId));
-  const root = inTrace.find((k) => !k.parentId);
-  const orphan = (k: Call) => !!k.parentId && !spans.has(k.parentId);
-  const parent = c.parentId ? (inTrace.find((p) => p.spanId === c.parentId) ?? (root && root !== c ? root : null)) : null;
-  const children = c.spanId
-    ? inTrace.filter((k) => k !== c && (k.parentId === c.spanId || (c === root && orphan(k)))).sort((a, b) => a.at - b.at)
-    : [];
-  return { parent, children };
-}
-
-export interface WaterfallBar {
-  call: Call;
-  /** Milliseconds after the parent started. */
-  startMs: number;
-  /** Percent of the timeline, both kept inside 0 to 100 so a bar never runs off its track. */
-  left: number;
-  width: number;
-}
-
-/** A parent and its calls laid out on one timeline, from the parent's start to whichever ends last. */
-export function waterfall(parent: Call, children: Call[]): { spanMs: number; bars: WaterfallBar[] } {
-  const end = Math.max(parent.at + parent.durationMs, ...children.map((c) => c.at + c.durationMs));
-  const spanMs = Math.max(1, end - parent.at);
-  const bars = [parent, ...children].map((call) => {
-    const startMs = Math.max(0, call.at - parent.at);
-    const left = Math.min(100, (startMs / spanMs) * 100);
-    return { call, startMs, left, width: Math.max(0.5, Math.min(100 - left, (call.durationMs / spanMs) * 100)) };
-  });
-  return { spanMs, bars };
-}
-
-/** Nearest-rank percentile of already-sorted values. */
-export function percentile(sorted: number[], q: number) {
-  if (!sorted.length) return 0;
-  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))];
-}
-
-export interface OperationStats {
-  operation: string;
-  kind: CallKind;
-  count: number;
-  failed: number;
-  median: number;
-  p95: number;
-  slowest: number;
-}
-
-/** Groups calls the way the Performance table does: one row per kind and operation. */
-export const operationKey = (c: Pick<Call, "kind" | "operation">) => `${c.kind}\u0000${c.operation}`;
-
-export interface Trend {
-  /** The 95th percentile in each slice of time, oldest first; null where the operation didn't run. */
-  p95: (number | null)[];
-  /** Failed calls in each slice. */
-  failures: number[];
-}
-
-/**
- * How each operation's timings moved: the time from the oldest call to `now` cut into `slices`
- * equal parts, with each part's 95th percentile and failures.
- */
-export function operationTrends(calls: Call[], now: number, slices = 24): Map<string, Trend> {
-  const trends = new Map<string, Trend>();
-  if (!calls.length) return trends;
-  const start = Math.min(...calls.map((c) => c.at));
-  const width = Math.max(1, (now - start) / slices);
-  const grouped = new Map<string, number[][]>();
-  for (const c of calls) {
-    const key = operationKey(c);
-    let slots = grouped.get(key);
-    if (!slots) {
-      slots = Array.from({ length: slices }, () => []);
-      grouped.set(key, slots);
-      trends.set(key, { p95: [], failures: Array(slices).fill(0) });
+    } catch {
+      // The next read tries again; a failed one isn't worth interrupting the page for.
     }
-    const slot = Math.min(slices - 1, Math.max(0, Math.floor((c.at - start) / width)));
-    slots[slot].push(c.durationMs);
-    if (c.outcome === "error" || c.outcome === "timedOut") trends.get(key)!.failures[slot]++;
-  }
-  for (const [key, slots] of grouped) trends.get(key)!.p95 = slots.map((s) => (s.length ? percentile([...s].sort((a, b) => a - b), 0.95) : null));
-  return trends;
+    reading = false;
+    last = Date.now();
+    schedule();
+  };
+
+  // Coming back on screen, or resuming, reads at once rather than waiting out the interval.
+  const onWatchedChange = () => {
+    const now = watched();
+    if (now && !watching) last = 0;
+    watching = now;
+    schedule();
+  };
+  document.addEventListener("visibilitychange", onWatchedChange);
+  onLiveUpdatesChange(onWatchedChange);
+
+  const feed: Feed = {
+    snapshot: () => calls,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    want: (every) => {
+      const want = { every };
+      wants.add(want);
+      schedule();
+      return () => {
+        wants.delete(want);
+        schedule();
+      };
+    },
+    clear: () => {
+      clearIpc();
+      calls = [];
+      changed();
+    },
+  };
+  feeds.set(fetchSince, feed);
+  return feed;
 }
 
-export function operationStats(calls: Call[]): OperationStats[] {
-  const groups = new Map<string, Call[]>();
-  for (const c of calls) {
-    const key = `${c.kind}\u0000${c.operation}`;
-    const list = groups.get(key);
-    if (list) list.push(c);
-    else groups.set(key, [c]);
-  }
-  return [...groups.values()].map((list) => {
-    const durations = list.map((c) => c.durationMs).sort((a, b) => a - b);
-    return {
-      operation: list[0].operation,
-      kind: list[0].kind,
-      count: list.length,
-      failed: list.filter((c) => c.outcome === "error" || c.outcome === "timedOut").length,
-      median: percentile(durations, 0.5),
-      p95: percentile(durations, 0.95),
-      slowest: durations[durations.length - 1],
-    };
-  });
+/**
+ * Live calls: everything buffered so far, then new ones every `intervalMs` until paused. Everything
+ * that shows calls shares one reader, which reads as often as the most eager asks and stops while
+ * nobody can see the window; so `fetchSince` must be the same function each time
+ * (`api.diagnosticsCalls`).
+ */
+export function useCalls(fetchSince: FetchSince, paused: boolean, intervalMs = CALL_LOG_INTERVAL) {
+  const feed = feedOf(fetchSince);
+  const calls = useSyncExternalStore(feed.subscribe, feed.snapshot, feed.snapshot);
+  useEffect(() => (paused ? undefined : feed.want(intervalMs)), [feed, paused, intervalMs]);
+  return { calls, clear: feed.clear };
 }
 
 export function formatDuration(ms: number) {
@@ -419,68 +406,4 @@ export function formatDuration(ms: number) {
   const minutes = Math.floor(ms / 60_000);
   const seconds = Math.round((ms % 60_000) / 1000);
   return t("diagnostics.duration.minutes", "{{minutes}}m {{seconds}}s", { minutes: String(minutes), seconds: String(seconds).padStart(2, "0") });
-}
-
-/** A failed call as Diagnose's facts: what ran, how it ended and what it printed. */
-export function callFacts(c: Call): JobFacts {
-  const status = c.status ? t("diagnostics.facts.status", { command: "Exit code {{status}}", stream: "Exit code {{status}}", other: "Status {{status}}" }, { select: c.kind, status: c.status }) : null;
-  return {
-    kind: t(
-      "diagnostics.facts.kind",
-      { command: "engine command", stream: "engine stream", http: "network request", ipc: "app call", mcp: "agent request", dockerApi: "Docker client request", other: "extension call" },
-      { select: c.kind },
-    ),
-    title: c.operation,
-    error: c.error ?? t("diagnostics.facts.noMessage", "It failed without a message."),
-    detail: [c.detail !== c.operation ? c.detail : null, status].filter(Boolean).join("\n") || null,
-    output: (c.output ?? "").split("\n").slice(-60),
-    startedMs: c.at,
-    endedMs: c.at + c.durationMs,
-  };
-}
-
-/** GitHub refuses very long new-issue links, so the report carries the output's tail. */
-const ISSUE_OUTPUT_CHARS = 3000;
-
-/** The title and body for a GitHub issue about a failed call, details already masked. */
-export function callIssue(c: Call, about: { version: string | null; engine: string; platform: string }) {
-  const firstLine = (c.error ?? t("diagnostics.issue.failed", "failed")).split("\n")[0];
-  const title = `${c.operation}: ${firstLine}`.slice(0, 120);
-  const output = c.output ? (c.output.length > ISSUE_OUTPUT_CHARS ? `…${c.output.slice(-ISSUE_OUTPUT_CHARS)}` : c.output) : null;
-  const fence = (text: string) => ["```", text.replaceAll("```", "`\u200b``"), "```"];
-  const status = c.status ? t("diagnostics.issue.status", { command: "Exit code: {{status}}", stream: "Exit code: {{status}}", other: "Status: {{status}}" }, { select: c.kind, status: c.status }) : null;
-  const failedCall = t(
-    "diagnostics.issue.failedCall",
-    {
-      command: "The engine command that failed",
-      stream: "The engine stream that failed",
-      http: "The network request that failed",
-      ipc: "The app call that failed",
-      mcp: "The agent request that failed",
-      dockerApi: "The Docker client request that failed",
-      other: "The extension call that failed",
-    },
-    { select: c.kind },
-  );
-  const body = [
-    `**${t("diagnostics.issue.doing", "What were you doing?")}**`,
-    "",
-    "",
-    `**${t("diagnostics.issue.expected", "What did you expect to happen?")}**`,
-    "",
-    "",
-    `**${failedCall}**`,
-    ...fence(
-      [c.detail, status, t("diagnostics.issue.error", "Error: {{error}}", { error: c.error ?? t("diagnostics.issue.noError", "none") }), t("diagnostics.issue.took", "Took: {{ms}} ms", { ms: String(c.durationMs) })]
-        .filter(Boolean)
-        .join("\n"),
-    ),
-    ...(output ? ["", `**${t("diagnostics.issue.output", "Output")}**`, ...fence(output)] : []),
-    "",
-    "---",
-    `Quayside ${about.version || t("diagnostics.issue.unknownVersion", "(unknown version)")} · ${about.engine} · ${about.platform}`,
-    "",
-    t("diagnostics.issue.secrets", "Secrets are masked in the command and output. A diagnostics bundle (Diagnostics > Troubleshoot > Export) has more, if a maintainer asks."),
-  ].join("\n");
-  return { title, body };
 }

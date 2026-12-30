@@ -105,11 +105,17 @@ Narrow the list with the toolbar:
 
 | Control | Options |
 |---|---|
-| Filter | Matches the command, URL, error, status or output |
+| Filter | Matches the command, URL, error, status or output, and the word Background for the calls Quayside made on its own |
 | Kind | **All**, **Engine** (CLI commands), **Streams** (logs, events, pulls, builds), **Network** (registry and API requests), **App** (Quayside's own calls), **Agents** (requests through the [MCP server](/docs/mcp-server)) and, while [Quayside extensions](/docs/extension-api) are on, **Extensions** (calls from extensions' pages, allowed or refused) |
 | Show | **Everything**, **Failed** or **Slow** (a second or longer) |
 
 The list holds still while you read it. New calls wait behind **Show N New** in the header until you select it. Turn on **Live** to have them appear as they happen. The list shows the latest 50 calls that match, and **Show More** adds 50 at a time, up to 250. For older ones, narrow the filters or open the log folder.
+
+The page reads the log every 3 seconds, every second while **Live** is on, and not at all while Quayside is in the tray or minimized or [live updates are paused](/docs/accessibility#live-updates). Coming back reads what it missed at once.
+
+A call Quayside made on its own carries a **Background** chip, and opening it says so. These are the reads [metrics export](/docs/opentelemetry#metrics) makes when the window hasn't read what it needs, and the Ports page's look inside Podman's containers. Type `background` in the filter to list only them. They're kept in the call log and its files like every other call, and aren't sent to OpenTelemetry.
+
+::shot diagnostics-calls | The call log filtered to background calls, with a wslc volume list call opened to say Quayside made it on its own
 
 Quayside masks passwords, tokens, the value of every environment variable and build argument, passwords in URLs and connection strings, and URL parameters before it records a call, so commands keep their shape without the secrets. Output from failed calls is masked the same way, and your home folder reads as `~`.
 

@@ -49,6 +49,14 @@ Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs i
 
 - A microVM sandbox without an agent starts with 1 GB of memory instead of 2 GB, so an idle one holds about 82 MB of this computer's memory instead of about 102 MB. One made before this release whose memory you never set starts with 1 GB too. **Ports and Limits** still gives it more, and agents' sandboxes keep 4 GB.
 - A microVM's commands run through a small program of Quayside's own instead of a Perl script, which takes a few MB off an idle microVM of any size.
+- Turning on **Live** in Diagnostics' call log no longer stops the view with "This view hit a problem". New calls appear as they come, and turning Live off holds the list still again.
+- The status bar's recent log stops reading Quayside's call log while the window is in the tray or minimized and while live updates are paused, and reads it every 15 seconds while it's closed, down from every 4. Diagnostics reads it every 3 seconds unless **Live** is on, down from every second, and a new read no longer draws every row again.
+- Pages that sample CPU, memory, GPUs, energy or USB devices also stop while the window is in the tray or minimized, as do Insights' checks, the Models page's scan for model servers and the AI page's check for agents' calls.
+- With metrics export on, Quayside takes containers, stats, images and volumes from what the window already read, and reads the engine itself at most twice a minute, in the tray too. It read all four every 15 seconds before.
+
+### Other changes
+
+- Calls Quayside makes on its own, such as reads for metrics export, now show in Diagnostics' call log and the status bar's recent log with a **Background** chip. Both used to leave them out. Type `background` in the call log's filter to list them. They aren't sent to OpenTelemetry.
 
 - While an agent calls an MCP gateway server's tools without a break, Quayside reads its sandbox's egress log at most every 10 seconds and once after the calls stop, instead of every 2 to 3 seconds. On WSL Containers each read is a process.
 ## [0.13.0] - 2026-12-30

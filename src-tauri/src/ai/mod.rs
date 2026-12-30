@@ -677,14 +677,21 @@ pub struct Preview {
     confirm: bool,
 }
 
-/// The most recent failed engine command within a job's run, from the Diagnostics call log.
+/// The most recent failed engine command within a job's run, from the Diagnostics call log. Calls
+/// Quayside made in the background at the same time aren't the job's.
 fn failed_command(job: &JobFacts) -> Option<FailedCommand> {
     let start = job.started_ms?.saturating_sub(1_000);
     let end = job.ended_ms.unwrap_or(u64::MAX).saturating_add(1_000);
     telemetry::since(0)
         .into_iter()
         .rev()
-        .find(|c| matches!(c.kind, CallKind::Command | CallKind::Stream) && matches!(c.outcome, Outcome::Error | Outcome::TimedOut) && c.at >= start && c.at <= end)
+        .find(|c| {
+            !c.background
+                && matches!(c.kind, CallKind::Command | CallKind::Stream)
+                && matches!(c.outcome, Outcome::Error | Outcome::TimedOut)
+                && c.at >= start
+                && c.at <= end
+        })
         .map(|c| FailedCommand { command: c.detail, error: c.error, status: c.status })
 }
 
@@ -1228,6 +1235,7 @@ fn record_turn(plan: &Plan, kind: AssistKind, background: bool, sent: usize, hid
         error,
         output,
         trace: None,
+        background: false,
     });
 }
 

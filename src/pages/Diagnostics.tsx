@@ -21,13 +21,14 @@ import {
   TriangleExclamationPoint,
   type LucideIcon,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Cell, Column, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key, type SortDescriptor } from "react-aria-components";
 import { CopyButton } from "../components/DetailLayout";
 import { Banner, Button, SearchFilter, Segmented, SkeletonRows, SwitchControl } from "../components/ui";
 import { api } from "../lib/api";
-import { callFacts, callIssue, formatDuration, operationKey, operationStats, operationTrends, traceFamily, useCalls, waterfall, type Call, type Trend, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
+import { CALL_LOG_INTERVAL, formatDuration, LIVE_INTERVAL, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
+import { callFacts, callIssue, operationKey, operationStats, operationTrends, traceFamily, waterfall, type Trend } from "../lib/callLog";
 import { OtelSection } from "../components/OtelSection";
 import { useOtelStatus } from "../lib/otel";
 import { useAssist } from "../components/ai/Assist";
@@ -45,7 +46,7 @@ import { formatCount, formatDateTime } from "../lib/format";
 import { matches, SortableColumn, sortBy, TableFrame } from "../lib/list";
 import { Section } from "../components/Section";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
-import { callTime, failed, KIND, outcomeLabel, slow, SLOW_MS } from "../components/calls";
+import { BACKGROUND, callTime, failed, KIND, outcomeLabel, slow, SLOW_MS } from "../components/calls";
 import { PageHeading } from "../components/PageHeading";
 
 const PERF_COLUMNS: ColumnSpec[] = [
@@ -100,7 +101,12 @@ const NetworkDoctorPanel = lazy(() => import("../components/NetworkDoctor"));
 export function DiagnosticsPage() {
   const t = useT();
   const { activeInfo } = useEngine();
-  const { calls, clear } = useCalls(api.diagnosticsCalls, false);
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("tab") as DiagTab | null;
+  const tab: DiagTab = asked && TABS.includes(asked) ? asked : params.has("call") || params.has("calls") ? "calls" : "overview";
+  // Live shows new calls as they happen; otherwise the page reads the log every few seconds.
+  const [live, setLive] = useState(false);
+  const { calls, clear } = useCalls(api.diagnosticsCalls, false, live && tab === "calls" ? LIVE_INTERVAL : CALL_LOG_INTERVAL);
   const otel = useOtelStatus();
   const health = useQuery({
     queryKey: ["diagnostics", "health", activeInfo?.kind ?? null],
@@ -108,12 +114,9 @@ export function DiagnosticsPage() {
     staleTime: Infinity,
   });
   const failures = useMemo(() => calls.filter(failed).length, [calls]);
-  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const wanted = params.get("calls") as KindFilter | null;
   const initialKind = wanted && KINDS.includes(wanted) ? wanted : "all";
-  const asked = params.get("tab") as DiagTab | null;
-  const tab: DiagTab = asked && TABS.includes(asked) ? asked : params.has("call") || params.has("calls") ? "calls" : "overview";
   const since = calls[0]?.at;
   const sending = !!otel.data?.active;
 
@@ -220,7 +223,7 @@ export function DiagnosticsPage() {
           />
         </TabPanel>
         <TabPanel id="calls" className="tab-panel diag-panel">
-          <CallLog calls={calls} initialKind={initialKind} focusCall={params.get("call")} canOpen={!!otel.data?.canOpen} />
+          <CallLog calls={calls} live={live} onLiveChange={setLive} initialKind={initialKind} focusCall={params.get("call")} canOpen={!!otel.data?.canOpen} />
         </TabPanel>
         <TabPanel id="performance" className="tab-panel diag-panel">
           <Performance calls={calls} />
@@ -347,6 +350,8 @@ function Performance({ calls: live }: { calls: Call[] }) {
   );
   const layout = useColumnLayout("diagnostics-performance", PERF_COLUMNS, rows);
   const showTrend = layout.columns.some((c) => c.id === "trend");
+  // The same items from one render to the next, so React Aria reuses its rows.
+  const items = useMemo(() => rows.map((r) => ({ ...r, id: `${r.kind}:${r.operation}` })), [rows]);
 
   return (
     <Section
@@ -394,7 +399,7 @@ function Performance({ calls: live }: { calls: Call[] }) {
                 </Column>
               ) : null}
             </TableHeader>
-            <TableBody items={rows.map((r) => ({ ...r, id: `${r.kind}:${r.operation}` }))} dependencies={[showTrend, trends, t]}>
+            <TableBody items={items} dependencies={[showTrend, trends, t]}>
               {(s) => {
                 const Icon = KIND[s.kind].icon;
                 const trend = trends.get(operationKey(s));
@@ -431,17 +436,40 @@ function Performance({ calls: live }: { calls: Call[] }) {
   );
 }
 /** Links such as /diagnostics?call=42 (from the recent log) open that call, expanded and scrolled into view. */
-function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[]; initialKind: KindFilter; focusCall: string | null; canOpen: boolean }) {
-  // The list holds still while you read it: new calls wait behind a button unless Live is on.
-  const [live, setLive] = useState(false);
-  const [held, setHeld] = useState<Set<Call["id"]> | null>(null);
+function CallLog({
+  calls: all,
+  live,
+  onLiveChange,
+  initialKind,
+  focusCall,
+  canOpen,
+}: {
+  calls: Call[];
+  live: boolean;
+  onLiveChange: (live: boolean) => void;
+  initialKind: KindFilter;
+  focusCall: string | null;
+  canOpen: boolean;
+}) {
+  // The list holds still while you read it: new calls wait behind a button unless Live is on, which
+  // shows the log as it comes. What it holds is the log as it was when the view opened, when Live
+  // went off, or when you last showed the new calls.
+  const [held, setHeld] = useState<Call[] | null>(null);
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => {
-    if (live || (held === null && all.length)) setHeld(new Set(all.map((c) => c.id)));
-  }, [all, live, held]);
-  const calls = useMemo(() => (held ? all.filter((c) => held.has(c.id)) : all), [all, held]);
-  const waiting = all.length - calls.length;
-  const catchUp = () => setHeld(new Set(all.map((c) => c.id)));
+    // The first calls arrive a beat after the view opens: hold those rather than an empty list. A
+    // cleared log lets go of what was held.
+    if (held === null && all.length) setHeld(all);
+    else if (held?.length && !all.length) setHeld(null);
+  }, [all, held]);
+  const calls = live || !held ? all : held;
+  const heldIds = useMemo(() => new Set(held?.map((c) => c.id)), [held]);
+  const waiting = useMemo(() => (live || !held ? 0 : all.reduce((n, c) => (heldIds.has(c.id) ? n : n + 1), 0)), [all, held, heldIds, live]);
+  const catchUp = () => setHeld(all);
+  const changeLive = (on: boolean) => {
+    if (!on) setHeld(all);
+    onLiveChange(on);
+  };
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>(initialKind);
   const [show, setShow] = useState<Show>("all");
@@ -457,7 +485,7 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
     const target = all.find((c) => String(c.id) === focusCall);
     if (!target) return;
     handled.current = focusCall;
-    setHeld(new Set(all.map((c) => c.id)));
+    setHeld(all);
     setQuery("");
     setKind("all");
     setShow(failed(target) ? "failed" : "all");
@@ -486,12 +514,17 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
         (c) =>
           (kind === "all" || c.kind === kind) &&
           (show === "all" || (show === "failed" ? failed(c) : slow(c))) &&
-          matches(query, c.operation, c.detail, c.error, c.status, c.output),
+          matches(query, c.operation, c.detail, c.error, c.status, c.output, c.background ? BACKGROUND.label : null),
       ),
     [calls, kind, show, query],
   );
-  const shown = matching.slice(-Math.min(limit, LOG_LIMIT)).reverse();
+  const shown = useMemo(() => matching.slice(-Math.min(limit, LOG_LIMIT)).reverse(), [matching, limit]);
   const longest = Math.max(SLOW_MS * 2, ...shown.filter((c) => c.kind !== "stream").map((c) => c.durationMs));
+  // The calls the expanded row's call made, and the one that made it.
+  const family = useMemo(() => {
+    const expanded = open === null ? undefined : calls.find((c) => c.id === open);
+    return expanded ? traceFamily(calls, expanded) : null;
+  }, [calls, open]);
   // Opening a related call clears the filters so its row is on screen, then scrolls to it.
   const openCall = (target: Call) => {
     if (!calls.includes(target)) catchUp();
@@ -502,6 +535,13 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
     setOpen(target.id);
     setFocused(String(target.id));
   };
+  // Rows keep the same handlers from one read of the log to the next, so only rows that change render.
+  const openCallRef = useRef(openCall);
+  useLayoutEffect(() => {
+    openCallRef.current = openCall;
+  });
+  const onOpen = useCallback((target: Call) => openCallRef.current(target), []);
+  const onToggle = useCallback((id: Call["id"]) => setOpen((current) => (current === id ? null : id)), []);
 
   return (
     <Section
@@ -519,7 +559,7 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
             </Button>
           )}
           <span className="diag-live-switch">
-            <SwitchControl label={t("diagnostics.callLog.live", "Live")} isSelected={live} onChange={setLive} />
+            <SwitchControl label={t("diagnostics.callLog.live", "Live")} isSelected={live} onChange={changeLive} />
             <span aria-hidden="true">{t("diagnostics.callLog.live", "Live")}</span>
           </span>
         </span>
@@ -592,12 +632,12 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
                 <LogRow
                   key={c.id}
                   call={c}
-                  calls={calls}
+                  family={open === c.id ? family : null}
                   longest={longest}
                   expanded={open === c.id}
                   focused={focused === String(c.id)}
-                  onToggle={() => setOpen(open === c.id ? null : c.id)}
-                  onOpen={openCall}
+                  onToggle={onToggle}
+                  onOpen={onOpen}
                   canOpen={canOpen}
                 />
               ))}
@@ -714,9 +754,13 @@ function TraceLink({ call: c, onOpen }: { call: Call; onOpen: (c: Call) => void 
   );
 }
 
-function LogRow({
+/**
+ * One call in the log. Memoized: a new read of the log renders only rows whose call, width or state
+ * changed, rather than all fifty.
+ */
+const LogRow = memo(function LogRow({
   call: c,
-  calls,
+  family,
   longest,
   expanded,
   focused,
@@ -725,11 +769,12 @@ function LogRow({
   canOpen,
 }: {
   call: Call;
-  calls: Call[];
+  /** The calls this one made, and the one that made it: given while it's expanded. */
+  family: { parent: Call | null; children: Call[] } | null;
   longest: number;
   expanded: boolean;
   focused: boolean;
-  onToggle: () => void;
+  onToggle: (id: Call["id"]) => void;
   onOpen: (c: Call) => void;
   canOpen: boolean;
 }) {
@@ -739,7 +784,6 @@ function LogRow({
   const result = outcomeLabel(c);
   const ResultIcon = result.icon;
   const detailId = `call-${c.id}`;
-  const family = expanded ? traceFamily(calls, c) : null;
   return (
     <>
       <tr id={`call-row-${c.id}`} className="diag-row" data-outcome={c.outcome} data-expanded={expanded || undefined} data-focused={focused || undefined}>
@@ -747,10 +791,18 @@ function LogRow({
           {time.format(c.at)}
         </td>
         <td className="diag-col-op">
-          <button type="button" className="diag-toggle" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined} onClick={onToggle}>
+          <button type="button" className="diag-toggle" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined} onClick={() => onToggle(c.id)}>
             <ChevronRight size={14} className="diag-chevron" aria-hidden="true" />
             <Icon size={14} aria-label={k.label} className="subtle" />
             <span className="mono truncate">{c.operation}</span>
+            {c.background && (
+              <>
+                <span className="visually-hidden">, </span>
+                <span className="tag diag-background" title={BACKGROUND.hint}>
+                  {BACKGROUND.label}
+                </span>
+              </>
+            )}
           </button>
         </td>
         <td className="diag-col-ms num">
@@ -838,6 +890,12 @@ function LogRow({
                   </dd>
                 </>
               )}
+              {c.background && (
+                <>
+                  <dt>{BACKGROUND.label}</dt>
+                  <dd>{BACKGROUND.hint}</dd>
+                </>
+              )}
             </dl>
             {failed(c) && <CallHelp call={c} />}
           </td>
@@ -845,8 +903,7 @@ function LogRow({
       )}
     </>
   );
-}
-
+});
 
 /** Getting help: a shareable bundle, a clean log, or Quayside's own settings back to defaults. */
 function Troubleshoot({ onCleared }: { onCleared: () => void }) {

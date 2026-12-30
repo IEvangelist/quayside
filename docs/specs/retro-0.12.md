@@ -103,6 +103,8 @@ Live mustn't crash the call log (B2), Diagnostics and the status bar shouldn't p
 
 Tests: a DOM regression test that turns Live on and off; the polling test for Diagnostics' routes and the status bar while hidden and paused; the background marker in Rust. Docs: the diagnostics page and performance.md.
 
+As built: the window's container, stats, image and volume reads feed the exporter as they return (`otel::saw_*` in `commands.rs`), engine events mark what changed, and the exporter's own reads, at least 30 seconds apart, go through `Backend::containers` inside `telemetry::quietly`. Background calls stay out of the OpenTelemetry export. The tray state reaches `usePageVisible()` as well, so every poller that waits for it rests in the tray along with the recent log.
+
 ## retro-backend-fixes
 
 - B4: a stable test port keeps one listener for as long as any container wants the port. A handover points it at the new container's port, and connections already open finish on the old one. The flaky test passes 50 runs in a row on this PC, and on CI's macOS runner.

@@ -2381,6 +2381,10 @@
 		}
 	},
 	"calls": {
+		"background": {
+			"hint": "Quayside made this call on its own, such as a read for metrics export. Calls like this stay in this log and aren't sent to OpenTelemetry.",
+			"label": "Background"
+		},
 		"kind": {
 			"command": "Engine",
 			"dockerApi": "Docker client",

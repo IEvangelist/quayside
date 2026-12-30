@@ -467,6 +467,7 @@ fn record(name: &str, args: String, scope: &telemetry::Scope, result: &Result<St
         error: result.as_ref().err().map(|e| e.chars().take(300).collect()),
         output: result.as_ref().err().filter(|e| e.chars().count() > 300).and_then(|e| telemetry::output_text(e)),
         trace: None,
+        background: false,
     });
 }
 

@@ -61,6 +61,8 @@ When the Quayside window isn't in the foreground, it can also send a system noti
 
 The scroll icon beside the shortcuts button opens Quayside's recent log: the engine commands, registry requests and app calls it made, newest first, with each one's time, duration and result. Choose **Everything** or **Failed**. A red count on the icon marks failures since you last looked, and a failed app call and the engine command under it count once. **Open Log Folder** opens the log files, and **Open Diagnostics** opens the full call log in [Diagnostics](/docs/diagnostics).
 
+A call Quayside made on its own, such as a read for metrics export, carries a **Background** chip, and a failed one doesn't add to the red count. The recent log reads Quayside's call log every 15 seconds while it's closed and every 3 while it's open, and not at all while Quayside is in the tray or minimized or live updates are paused.
+
 ## The engine connection banner
 
 If Quayside loses the engine, a bar appears at the top of the page: "Can't reach" and the engine's name, with the reason and a note that lists may be out of date while Quayside keeps trying. **Try Again** reconnects now, and **Restart Engine** restarts it after you confirm. While the engine restarts, the bar says so and reminds you that containers with a restart policy come back on their own.

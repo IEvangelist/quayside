@@ -443,6 +443,7 @@ fn record(id: &str, method: &str, params: &Value, started: (u64, Instant), resul
         error,
         output: None,
         trace: None,
+        background: false,
     });
 }
 

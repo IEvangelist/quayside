@@ -265,7 +265,10 @@ pub async fn engine_install(
 pub async fn containers_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Container>> {
     let backend = state.backend_for(engine)?;
     let forwards = crate::engine::remote::ports::forwards().mark();
-    let list = backend.containers().await?;
+    let list = backend.containers().await;
+    // Metrics export reads the window's list rather than asking the engine again.
+    crate::otel::saw_containers(engine, list.as_deref());
+    let list = list?;
     crate::timeline::saw(engine, &list);
     crate::energy::saw(&backend, &list);
     crate::domains::saw(engine, &list);
@@ -275,7 +278,9 @@ pub async fn containers_list(state: State<'_, AppState>, engine: EngineKind) -> 
 
 #[crate::telemetry::command]
 pub async fn images_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Image>> {
-    state.backend_for(engine)?.images().await
+    let images = state.backend_for(engine)?.images().await?;
+    crate::otel::saw_images(engine, Some(&images));
+    Ok(images)
 }
 
 /// The engine's volumes, each with the app that made it: from its labels, or where the engine kept
@@ -283,6 +288,7 @@ pub async fn images_list(state: State<'_, AppState>, engine: EngineKind) -> Engi
 #[crate::telemetry::command]
 pub async fn volumes_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Volume>> {
     let mut list = state.backend_for(engine)?.volumes().await?;
+    crate::otel::saw_volumes(engine, Some(list.len()));
     let data = state.data_dir();
     engine::origin::fill_by_name(list.iter_mut().map(|v| (v.name.as_str(), &mut v.origin)), || crate::apps::remembered(&data, engine));
     Ok(list)
@@ -309,7 +315,9 @@ pub async fn volumes_used_by(
 
 #[crate::telemetry::command]
 pub async fn containers_stats(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<ContainerStats>> {
-    state.backend_for(engine)?.stats().await
+    let stats = state.backend_for(engine)?.stats().await?;
+    crate::otel::saw_stats(engine, &stats);
+    Ok(stats)
 }
 
 #[crate::telemetry::command]

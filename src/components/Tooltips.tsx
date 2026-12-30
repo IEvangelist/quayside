@@ -98,6 +98,9 @@ export function TooltipLayer() {
     let hideTimer = 0;
     let closedAt = 0;
     let watch: MutationObserver | null = null;
+    // While a tooltip shows, a check that its control is still there: a row can be removed under
+    // the pointer. Nothing runs while none shows.
+    let gone = 0;
 
     const show = (next: Shown | null) => {
       if (open && open.el !== next?.el) describedBy(open.el, id, false);
@@ -105,6 +108,11 @@ export function TooltipLayer() {
       if (!next || next.el !== open?.el) hovered = focused = false;
       open = next;
       if (next && (next.via === "pointer" || next.tip)) describedBy(next.el, id, true);
+      if (next && !gone) gone = window.setInterval(() => open && !open.el.isConnected && hide(), 500);
+      if (!next && gone) {
+        window.clearInterval(gone);
+        gone = 0;
+      }
       triggerRef.current = next?.el ?? null;
       setShown(next);
     };
@@ -260,8 +268,6 @@ export function TooltipLayer() {
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("scroll", onScroll, true);
     window.addEventListener("blur", hide);
-    // A row can be removed under the pointer.
-    const gone = window.setInterval(() => open && !open.el.isConnected && hide(), 500);
     return () => {
       document.removeEventListener("pointerover", onOver, true);
       document.removeEventListener("pointermove", onMove, true);

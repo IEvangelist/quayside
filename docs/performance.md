@@ -244,7 +244,8 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Idle CLI/min besides stats samples, any page, window visible | 16 | 4 to 16, checked per page in CI by the polling budget test |
 | Stats samples while a page shows CPU or memory | One per 3 s, so at most 20 a minute | 20 from an engine that answers at once; about 11 on WSL Containers, whose `stats` takes longer |
 | Idle CLI/min, window hidden or in the tray | 2 | 0, checked per page in CI by the polling budget test |
-| Reads a minute, any page, with live updates paused | 0 | 0, checked per page in CI by the polling budget test: no engine call, stats sample, glance, GPU or energy sample, model scan, machine list or USB read ([Live updates](../website/content/docs/accessibility.md#live-updates)) |
+| Reads a minute, any page, with live updates paused | 0 | 0, checked per page in CI by the polling budget test: no engine call, stats sample, glance, GPU or energy sample, model scan, machine list, USB read or call log read ([Live updates](../website/content/docs/accessibility.md#live-updates)) |
+| Call log reads a minute (`diagnostics_calls`), any page | 4 with the status bar's recent log closed, 20 on Diagnostics, 0 while hidden or paused | 4, 20 on Diagnostics and 16 on AI with an agent connected, and 0 while hidden or paused, checked per page in CI by the polling budget test ([Diagnostics and metrics export](#diagnostics-and-metrics-export)) |
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
 | Launch to the MCP server answering, on GitHub's runners | 30 s | 0.5 to 13.6 s, the high end a fresh Windows runner's first start; checked for every installer by `install.yml` ([Installing and starting](#installing-and-starting)) |
@@ -862,3 +863,25 @@ Some readers used to start a program each time they ran; these read the same thi
 | Measure | Budget | Now |
 |---|---|---|
 | Startup JavaScript | 900 KB, and no more than its base | 884 KB, 904,708 bytes against its base's 905,892 (`scripts/check-bundle.mjs`). Startup keeps the paused store and the status bar's live region (1 KB together), the single-key setting and the notification buttons' checks. The page-title list (2.3 KB) and the paused chip with the pages' buttons (0.9 KB) load when first needed, the time-limit warning with the MCP confirmation and the assistant's panel, and the shortcuts sheet (3.8 KB) left startup to load with Pull, Build and Sign In when the app is idle |
+
+## Diagnostics and metrics export
+
+The call log has one reader for the whole window (`useCalls` in `src/lib/diagnostics.ts`). It reads as often as the most eager page that shows calls asks: every 15 seconds for the status bar's recent log while it's closed, every 3 for Diagnostics or the open recent log, and every second for the call log with Live on. Nothing reads it while the window is hidden, in the tray or minimized, or while live updates are paused, and coming back reads at once. The call log holds what it showed until Live or Show New, so a read draws only rows that changed.
+
+Metrics export takes the container list, stats, images and volumes from the window's own reads as they return (`otel::saw_*`), and engine events mark what changed. It reads the engine itself only for what the window hasn't read lately, one read at least 30 seconds after its last: stats once a minute while a container runs, the container list, images and volumes after an event or every 5 minutes, and an engine that stopped answering once a minute. Those reads run inside `telemetry::quietly`, so the call log keeps them marked Background, `e2e/perf.mjs` counts them in its `backgroundPerMin` column, and they aren't exported.
+
+Window numbers are from the demo's production build in headless Edge on this PC, a minute on each page (the same way as the 0.12 retrospective), call log reads also from the polling budget test, and the exporter's from `otel::tests::with_the_window_hidden_metrics_export_reads_the_engine_at_most_twice_a_minute` and reading the code. The PC was shared with other builds, so the times are a guide.
+
+| Measure | Budget | Before | Now |
+|---|---|---|---|
+| Call log reads a minute, Containers, window showing | One every 15 s | 15 | 4 |
+| Call log reads a minute, in the tray or minimized | 0 | 15 | 0 |
+| Call log reads a minute, live updates paused | 0 | 15 | 0 |
+| Call log reads a minute on Diagnostics, Live off | One every 3 s | 74 (75 in the polling test) | 20 |
+| Call log rows drawn when a read finds new calls, Live off | 0 | 50, every read: 500 in 10 s | 0, checked by `src/test/diagnostics.dom.test.tsx` |
+| Main thread on Diagnostics' Calls tab, Live off | | 705 ms script and 1,184 ms of tasks a minute | 252 ms and 491 ms |
+| Turning on Live | Shows calls as they come | The view stopped with "This view hit a problem" | 50 rows, new ones as they come, checked by the `call-log-live` flow |
+| Tooltip layer's timer ticks a minute with no tooltip showing | 0 | 120 | 0 |
+| Metrics export's engine calls a minute, window hidden or in the tray | 2 | 12 to 16 | At most 2 in any minute, 1.6 on average: stats once a minute, and the container list, images and volumes every 5 minutes |
+| Metrics export's engine calls a minute, Containers showing | | 12 to 16 | 0.4, images and volumes every 5 minutes; the window's lists and stats samples cover the rest |
+| Startup JavaScript | 900 KB, and no more than its base | 906,182 bytes (885 KB) | 904,043 bytes (883 KB), `scripts/check-bundle.mjs`. The shared reader costs about 1.4 KB at startup; the trace, timing and report helpers only Diagnostics uses moved to `src/lib/callLog.ts`, which loads with the page |

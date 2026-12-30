@@ -99,6 +99,26 @@ describe("tooltip layer", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
     expect(frame.getAttribute("title")).toBe("Hello");
   });
+
+  // W11: a 500 ms check ran for the window's whole life, tooltip or not.
+  it("runs nothing on a timer while no tooltip shows", () => {
+    render(
+      <>
+        <span title="Engine: WSL Containers">engine</span>
+        <span>elsewhere</span>
+        <TooltipLayer />
+      </>,
+    );
+    expect(vi.getTimerCount(), "nothing waits before a tooltip shows").toBe(0);
+    hover(screen.getByText("engine"));
+    wait();
+    expect(screen.getByRole("tooltip")).toBeTruthy();
+    expect(vi.getTimerCount(), "the check that its control is still there").toBe(1);
+    hover(screen.getByText("elsewhere"));
+    wait(200);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(vi.getTimerCount(), "and nothing once it's gone").toBe(0);
+  });
 });
 
 describe("a tooltip stays while hover or focus is on its control (WCAG 1.4.13)", () => {

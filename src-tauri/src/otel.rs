@@ -13,7 +13,7 @@ use std::{
     collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{
-        Mutex, OnceLock,
+        LazyLock, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -24,7 +24,10 @@ use serde_json::{Value, json};
 
 use crate::{
     ai::secrets::{self, Secret},
-    engine::error::{EngineError, EngineResult},
+    engine::{
+        error::{EngineError, EngineResult},
+        model::EngineKind,
+    },
     locks::LockExt,
     telemetry::{Call, CallKind, Outcome, TraceIds},
 };
@@ -257,31 +260,320 @@ struct Aggregate {
     slowest: Option<Exemplar>,
 }
 
-/// What the engine last said about its containers, sampled while metrics are on.
+/// The containers for one metrics export: how many are in each state, and the stats the engine last
+/// gave for each running one, with its image.
 #[derive(Debug, Clone, Default)]
 struct ContainerSample {
-    at_ns: u64,
     engine: String,
     /// Container count by state.
     states: Vec<(String, u64)>,
     stats: Vec<(crate::engine::model::ContainerStats, String)>,
 }
 
-static CONTAINERS: Mutex<Option<ContainerSample>> = Mutex::new(None);
+/// How often the exporter looks at what it knows about the engine in use.
 const SAMPLE_EVERY: Duration = Duration::from_secs(15);
+/// The least time between the exporter's own reads, so it stays within a hidden window's budget of
+/// 2 engine calls a minute (docs/performance.md) even with the window in the tray.
+const OWN_READ_GAP_MS: u64 = 30_000;
+/// How often container stats are read for export while the window isn't reading them.
+const STATS_EVERY_MS: u64 = 60_000;
+/// How often the lists are read again when no engine event said they changed.
+const REFRESH_EVERY_MS: u64 = 5 * 60_000;
+/// How long an engine that stopped answering waits before the exporter asks it again.
+const RETRY_EVERY_MS: u64 = 60_000;
+/// How long a change waits for the window to read the list again before the exporter does.
+const CHANGE_GRACE_MS: u64 = 10_000;
 
-/// The active engine's images and volumes, and whether it answered, from the same sampling.
-#[derive(Debug, Clone, Default)]
+/// The active engine's images and volumes, and whether it answered, for one metrics export.
+#[derive(Debug, Clone, Default, PartialEq)]
 struct Inventory {
-    at_ns: u64,
     engine: String,
     up: bool,
-    images: u64,
-    image_bytes: u64,
-    volumes: u64,
+    /// How many images, and their total size in bytes.
+    images: Option<(u64, u64)>,
+    volumes: Option<u64>,
 }
 
-static INVENTORY: Mutex<Option<Inventory>> = Mutex::new(None);
+/// A read metrics export can make itself, when the window hasn't made it lately.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Read {
+    Containers,
+    Stats,
+    Images,
+    Volumes,
+}
+
+/// When something was read, by the window or the exporter, and when an engine event first said it
+/// changed since, in Unix milliseconds.
+#[derive(Debug, Clone, Copy, Default)]
+struct Seen {
+    at: Option<u64>,
+    changed: Option<u64>,
+}
+
+impl Seen {
+    fn read(&mut self, now: u64) {
+        *self = Seen { at: Some(now), changed: None };
+    }
+
+    fn change(&mut self, now: u64) {
+        if self.at.is_some() && self.changed.is_none() {
+            self.changed = Some(now);
+        }
+    }
+
+    /// Never read, changed long enough ago that the window had its chance to read it, or older than `every`.
+    fn due(&self, now: u64, every: u64) -> bool {
+        self.at.is_none_or(|at| self.changed.is_some_and(|c| now.saturating_sub(c) >= CHANGE_GRACE_MS) || now.saturating_sub(at) >= every)
+    }
+
+    fn within(&self, now: u64, window: u64) -> bool {
+        self.at.is_some_and(|at| now.saturating_sub(at) < window)
+    }
+}
+
+/// What metrics export knows about the engine in use. The window's own reads fill it in as they
+/// happen, engine events say what's out of date, and the exporter reads only what the window hasn't
+/// read lately (`next_read`), so with the window open it rarely asks the engine anything.
+#[derive(Debug, Clone, Default)]
+struct Picture {
+    engine: Option<EngineKind>,
+    /// Whether the engine answered its last container list.
+    up: Option<bool>,
+    /// Container count by state, from the last list.
+    states: Vec<(String, u64)>,
+    /// Each container's name, ID and image, to put an image on its stats.
+    containers: Vec<(String, String, String)>,
+    running: bool,
+    stats: Vec<crate::engine::model::ContainerStats>,
+    images: Option<(u64, u64)>,
+    volumes: Option<u64>,
+    seen_containers: Seen,
+    seen_stats: Seen,
+    seen_images: Seen,
+    seen_volumes: Seen,
+    /// When the exporter last read the engine itself.
+    own: Option<u64>,
+}
+
+impl Picture {
+    /// The picture for `engine`, started again when the engine in use changed.
+    fn of(&mut self, engine: EngineKind) -> &mut Self {
+        if self.engine != Some(engine) {
+            *self = Picture { engine: Some(engine), ..Picture::default() };
+        }
+        self
+    }
+
+    /// Takes in a container list, or the engine not answering for one. Returns whether the engine
+    /// started or stopped answering with it.
+    fn saw_containers(&mut self, now: u64, list: Option<&[crate::engine::model::Container]>) -> Option<bool> {
+        self.seen_containers.read(now);
+        let was = self.up;
+        self.up = Some(list.is_some());
+        let Some(list) = list else {
+            return (was != Some(false)).then_some(false);
+        };
+        let mut states: Vec<(String, u64)> = Vec::new();
+        for c in list {
+            let state = serde_json::to_value(c.state).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "unknown".into());
+            match states.iter_mut().find(|(s, _)| *s == state) {
+                Some((_, n)) => *n += 1,
+                None => states.push((state, 1)),
+            }
+        }
+        self.states = states;
+        self.containers = list.iter().map(|c| (c.name.clone(), c.id.clone(), c.image.clone())).collect();
+        self.running = list.iter().any(|c| c.state == crate::engine::model::ContainerState::Running);
+        (was == Some(false)).then_some(true)
+    }
+
+    fn saw_stats(&mut self, now: u64, stats: &[crate::engine::model::ContainerStats]) {
+        self.seen_stats.read(now);
+        self.stats = stats.to_vec();
+    }
+
+    fn saw_images(&mut self, now: u64, images: Option<&[crate::engine::model::Image]>) {
+        self.seen_images.read(now);
+        self.images = images.map(|list| (list.len() as u64, list.iter().filter_map(|i| i.size_bytes).sum()));
+    }
+
+    fn saw_volumes(&mut self, now: u64, count: Option<usize>) {
+        self.seen_volumes.read(now);
+        self.volumes = count.map(|n| n as u64);
+    }
+
+    /// Marks what an engine event changed. Exec, attach, health and mount events change nothing
+    /// exported. Docker and WSL Containers say "die" and "destroy", Podman "died" and "remove".
+    fn event(&mut self, now: u64, event: &crate::engine::model::EngineEvent) {
+        if self.engine != Some(event.engine) {
+            return;
+        }
+        let verb = event.action.split([':', ' ']).next().unwrap_or_default().to_ascii_lowercase();
+        match (event.object_type.as_str(), verb.as_str()) {
+            ("container", "create" | "start" | "restart" | "stop" | "die" | "died" | "kill" | "destroy" | "remove" | "pause" | "unpause" | "rename") => {
+                self.seen_containers.change(now)
+            }
+            ("image", "pull" | "delete" | "remove" | "untag" | "tag" | "import" | "load" | "loadfromarchive" | "prune" | "build") => {
+                self.seen_images.change(now)
+            }
+            ("volume", "create" | "destroy" | "remove" | "prune") => self.seen_volumes.change(now),
+            _ => {}
+        }
+    }
+
+    /// What the exporter should read itself now, if anything: one read at least `OWN_READ_GAP_MS`
+    /// after its last, and only what the window hasn't read lately. An engine that stopped
+    /// answering is asked for its containers once a minute, and nothing else.
+    fn next_read(&self, now: u64) -> Option<Read> {
+        if self.own.is_some_and(|at| now.saturating_sub(at) < OWN_READ_GAP_MS) {
+            return None;
+        }
+        if self.up == Some(false) {
+            return self.seen_containers.due(now, RETRY_EVERY_MS).then_some(Read::Containers);
+        }
+        if self.seen_containers.due(now, REFRESH_EVERY_MS) {
+            Some(Read::Containers)
+        } else if self.running && self.seen_stats.due(now, STATS_EVERY_MS) {
+            Some(Read::Stats)
+        } else if self.seen_images.due(now, REFRESH_EVERY_MS) {
+            Some(Read::Images)
+        } else if self.seen_volumes.due(now, REFRESH_EVERY_MS) {
+            Some(Read::Volumes)
+        } else {
+            None
+        }
+    }
+
+    /// The containers for an export, while the last list is recent enough to stand for now: within
+    /// two refreshes, and stats within two of their reads.
+    fn sample(&self, now: u64) -> Option<ContainerSample> {
+        let engine = self.engine?;
+        if self.up != Some(true) || !self.seen_containers.within(now, 2 * REFRESH_EVERY_MS) {
+            return None;
+        }
+        let image_of = |s: &crate::engine::model::ContainerStats| {
+            self.containers
+                .iter()
+                .find(|(name, id, _)| *name == s.name || (!s.id.is_empty() && (id.starts_with(&s.id) || s.id.starts_with(id.as_str()))))
+                .map(|(.., image)| image.clone())
+                .unwrap_or_default()
+        };
+        let stats = if self.seen_stats.within(now, 2 * STATS_EVERY_MS) { self.stats.iter().map(|s| (s.clone(), image_of(s))).collect() } else { Vec::new() };
+        Some(ContainerSample { engine: engine.display_name().to_string(), states: self.states.clone(), stats })
+    }
+
+    /// Whether the engine answered, and its images and volumes, for an export: each part while it's
+    /// within two refreshes of being read.
+    fn inventory(&self, now: u64) -> Option<Inventory> {
+        let engine = self.engine?;
+        let up = self.up?;
+        if !self.seen_containers.within(now, 2 * REFRESH_EVERY_MS) {
+            return None;
+        }
+        let fresh = |seen: &Seen| up && seen.within(now, 2 * REFRESH_EVERY_MS);
+        Some(Inventory {
+            engine: engine.display_name().to_string(),
+            up,
+            images: self.images.filter(|_| fresh(&self.seen_images)),
+            volumes: self.volumes.filter(|_| fresh(&self.seen_volumes)),
+        })
+    }
+}
+
+static PICTURE: LazyLock<Mutex<Picture>> = LazyLock::new(Default::default);
+
+/// Whether metrics are going out; the exporter keeps its picture only then.
+fn sampling() -> bool {
+    ENABLED.load(Ordering::Relaxed) && SIGNALS.load(Ordering::Relaxed) & METRICS != 0
+}
+
+fn now_ms() -> u64 {
+    now_ns() / 1_000_000
+}
+
+/// A container list the engine gave whoever asked, the window or the exporter, or its failure to
+/// give one. A change in whether the engine answers is also a log record.
+pub fn saw_containers(engine: EngineKind, list: Result<&[crate::engine::model::Container], &EngineError>) {
+    if !sampling() {
+        return;
+    }
+    let answering = PICTURE.lock_safe().of(engine).saw_containers(now_ms(), list.ok());
+    let name = engine.display_name();
+    match (answering, list) {
+        (Some(true), _) => crate::telemetry::event(
+            crate::telemetry::Level::Info,
+            "engine.answering",
+            format!("{name} is answering again."),
+            &[("quayside.engine", name.into())],
+        ),
+        (Some(false), Err(e)) => crate::telemetry::event(
+            crate::telemetry::Level::Error,
+            "engine.unreachable",
+            format!("{name} stopped answering: {e}"),
+            &[("quayside.engine", name.into())],
+        ),
+        _ => {}
+    }
+}
+
+/// The containers' stats the engine gave whoever asked; empty when it gave none.
+pub fn saw_stats(engine: EngineKind, stats: &[crate::engine::model::ContainerStats]) {
+    if sampling() {
+        PICTURE.lock_safe().of(engine).saw_stats(now_ms(), stats);
+    }
+}
+
+/// The images the engine listed for whoever asked, or `None` when it couldn't.
+pub fn saw_images(engine: EngineKind, images: Option<&[crate::engine::model::Image]>) {
+    if sampling() {
+        PICTURE.lock_safe().of(engine).saw_images(now_ms(), images);
+    }
+}
+
+/// How many volumes the engine listed for whoever asked, or `None` when it couldn't.
+pub fn saw_volumes(engine: EngineKind, count: Option<usize>) {
+    if sampling() {
+        PICTURE.lock_safe().of(engine).saw_volumes(now_ms(), count);
+    }
+}
+
+/// An engine event: what it changes is read again, by the window if it's open, else by the exporter.
+pub fn on_engine_event(event: &crate::engine::model::EngineEvent) {
+    if sampling() {
+        PICTURE.lock_safe().event(now_ms(), event);
+    }
+}
+
+/// What metrics export should read from `engine` itself now, if anything. Asking counts as reading,
+/// so the next read waits its turn even when this one fails.
+pub fn next_read(engine: EngineKind) -> Option<Read> {
+    if !sampling() {
+        return None;
+    }
+    let now = now_ms();
+    let mut picture = PICTURE.lock_safe();
+    let picture = picture.of(engine);
+    let read = picture.next_read(now)?;
+    picture.own = Some(now);
+    Some(read)
+}
+
+/// Reads from the engine in use what metrics export needs and the window hasn't read lately, if
+/// anything, and returns what it read. The engine command runs quietly, so the call log marks it as
+/// a background call; what it found is taken in outside, where a change in whether the engine
+/// answers is also a log record.
+pub async fn read_for_export(backend: &crate::engine::Backend) -> Option<Read> {
+    let kind = backend.kind;
+    let read = next_read(kind)?;
+    match read {
+        Read::Containers => saw_containers(kind, crate::telemetry::quietly(backend.containers()).await.as_deref()),
+        Read::Stats => saw_stats(kind, crate::telemetry::quietly(backend.stats()).await.as_deref().unwrap_or_default()),
+        Read::Images => saw_images(kind, crate::telemetry::quietly(backend.images()).await.as_deref().ok()),
+        Read::Volumes => saw_volumes(kind, crate::telemetry::quietly(backend.volumes()).await.ok().map(|v| v.len())),
+    }
+    Some(read)
+}
 
 /// What's connected to Quayside: Docker clients through its Docker API endpoint and agents through its MCP server.
 #[derive(Debug, Clone, Copy, Default)]
@@ -292,14 +584,6 @@ pub struct Activity {
 }
 
 static ACTIVITY: Mutex<Option<Activity>> = Mutex::new(None);
-
-/// Records whether the active engine answered, and what it holds when it did.
-pub fn observe_engine(engine: crate::engine::model::EngineKind, inventory: Option<(&[crate::engine::model::Image], usize)>) {
-    let (images, image_bytes, volumes) =
-        inventory.map_or((0, 0, 0), |(images, volumes)| (images.len() as u64, images.iter().filter_map(|i| i.size_bytes).sum(), volumes as u64));
-    *INVENTORY.lock_safe() =
-        Some(Inventory { at_ns: now_ns(), engine: engine.display_name().to_string(), up: inventory.is_some(), images, image_bytes, volumes });
-}
 
 pub fn observe_activity(activity: Activity) {
     *ACTIVITY.lock_safe() = Some(activity);
@@ -337,36 +621,10 @@ fn process_memory() -> Option<u64> {
 type Sampler = std::sync::Arc<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync>;
 static SAMPLER: OnceLock<Sampler> = OnceLock::new();
 
-/// How the exporter samples the active engine's containers; set once at startup by `lib.rs`.
+/// How the exporter reads what it needs from the engine in use (`next_read`); set once at startup
+/// by `lib.rs`.
 pub fn set_sampler(sampler: Sampler) {
     let _ = SAMPLER.set(sampler);
-}
-
-/// Keeps the newest picture of the active engine's containers for the next metrics export.
-pub fn observe(engine: crate::engine::model::EngineKind, containers: &[crate::engine::model::Container], stats: Vec<crate::engine::model::ContainerStats>) {
-    let mut states: Vec<(String, u64)> = Vec::new();
-    for c in containers {
-        let state = serde_json::to_value(c.state).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "unknown".into());
-        match states.iter_mut().find(|(s, _)| *s == state) {
-            Some((_, n)) => *n += 1,
-            None => states.push((state, 1)),
-        }
-    }
-    let image_of = |s: &crate::engine::model::ContainerStats| {
-        containers
-            .iter()
-            .find(|c| c.name == s.name || (!s.id.is_empty() && (c.id.starts_with(&s.id) || s.id.starts_with(&c.id))))
-            .map(|c| c.image.clone())
-            .unwrap_or_default()
-    };
-    let stats = stats
-        .into_iter()
-        .map(|s| {
-            let image = image_of(&s);
-            (s, image)
-        })
-        .collect();
-    *CONTAINERS.lock_safe() = Some(ContainerSample { at_ns: now_ns(), engine: engine.display_name().to_string(), states, stats });
 }
 
 fn now_ns() -> u64 {
@@ -689,6 +947,7 @@ pub fn diagnostics_ui_calls(calls: Vec<UiCall>) {
                     .and_then(|(t, s)| crate::telemetry::ids_from(t, s))
                     .unwrap_or_else(|| crate::telemetry::Scope::begin().ids()),
             ),
+            background: false,
         };
         enqueue(&call, Source::Ui, false);
     }
@@ -1073,7 +1332,7 @@ fn point(attributes: Vec<Value>, now: u64, value: f64) -> Value {
     json!({ "attributes": attributes, "timeUnixNano": now.to_string(), "asDouble": value })
 }
 
-fn metrics_body(data: &HashMap<MetricKey, Aggregate>, containers: Option<&ContainerSample>, start: u64, now: u64) -> Value {
+fn metrics_body(data: &HashMap<MetricKey, Aggregate>, containers: Option<&ContainerSample>, inventory: Option<&Inventory>, start: u64, now: u64) -> Value {
     let mut counts = Vec::new();
     let mut durations = Vec::new();
     for (key, agg) in data {
@@ -1111,10 +1370,9 @@ fn metrics_body(data: &HashMap<MetricKey, Aggregate>, containers: Option<&Contai
         json!({ "name": "quayside.call.duration", "description": "How long calls took (streams aren't timed).", "unit": "s",
           "histogram": { "dataPoints": durations, "aggregationTemporality": 2 } }),
     ];
-    metrics.extend(runtime_metrics(start, now));
+    metrics.extend(runtime_metrics(start, now, inventory));
     let mut resources = Vec::new();
-    // A sample older than two exports is stale: the engine stopped answering, or metrics paused.
-    if let Some(sample) = containers.filter(|s| now.saturating_sub(s.at_ns) < 2 * SAMPLE_EVERY.as_nanos() as u64) {
+    if let Some(sample) = containers {
         let engine = attr("quayside.engine", sample.engine.clone());
         let points = sample.states.iter().map(|(state, n)| point(vec![engine.clone(), attr("container.state", state.clone())], now, *n as f64)).collect();
         metrics.push(gauge("quayside.containers", "Containers on the active engine, by state.", "{container}", points));
@@ -1257,15 +1515,15 @@ fn counter(name: &str, description: &str, unit: &str, start: u64, now: u64, valu
 }
 
 /// Quayside itself, the active engine, what's connected, and the exporter: the context a chart of
-/// calls needs. Engine samples older than two rounds are left out rather than shown as current.
-fn runtime_metrics(start: u64, now: u64) -> Vec<Value> {
+/// calls needs. What Quayside hasn't heard from the engine lately is left out rather than shown as
+/// current (`Picture::inventory`).
+fn runtime_metrics(start: u64, now: u64, inventory: Option<&Inventory>) -> Vec<Value> {
     let mut metrics =
         vec![gauge("process.uptime", "How long Quayside has been running.", "s", vec![point(vec![], now, now.saturating_sub(start) as f64 / 1e9)])];
     if let Some(bytes) = process_memory() {
         metrics.push(gauge("process.memory.usage", "Memory Quayside itself is using.", "By", vec![point(vec![], now, bytes as f64)]));
     }
-    let stale = |at: u64| now.saturating_sub(at) >= 2 * SAMPLE_EVERY.as_nanos() as u64;
-    if let Some(inv) = INVENTORY.lock_safe().clone().filter(|i| !stale(i.at_ns)) {
+    if let Some(inv) = inventory {
         let engine = vec![attr("quayside.engine", inv.engine.clone())];
         metrics.push(gauge(
             "quayside.engine.up",
@@ -1273,15 +1531,12 @@ fn runtime_metrics(start: u64, now: u64) -> Vec<Value> {
             "1",
             vec![point(engine.clone(), now, if inv.up { 1.0 } else { 0.0 })],
         ));
-        if inv.up {
-            metrics.push(gauge("quayside.images", "Images on the active engine.", "{image}", vec![point(engine.clone(), now, inv.images as f64)]));
-            metrics.push(gauge(
-                "quayside.images.size",
-                "The total size of the active engine's images.",
-                "By",
-                vec![point(engine.clone(), now, inv.image_bytes as f64)],
-            ));
-            metrics.push(gauge("quayside.volumes", "Volumes on the active engine.", "{volume}", vec![point(engine, now, inv.volumes as f64)]));
+        if let Some((images, bytes)) = inv.images {
+            metrics.push(gauge("quayside.images", "Images on the active engine.", "{image}", vec![point(engine.clone(), now, images as f64)]));
+            metrics.push(gauge("quayside.images.size", "The total size of the active engine's images.", "By", vec![point(engine.clone(), now, bytes as f64)]));
+        }
+        if let Some(volumes) = inv.volumes {
+            metrics.push(gauge("quayside.volumes", "Volumes on the active engine.", "{volume}", vec![point(engine, now, volumes as f64)]));
         }
     }
     if let Some(a) = *ACTIVITY.lock_safe() {
@@ -1352,12 +1607,16 @@ pub fn event(level: crate::telemetry::Level, name: &str, message: &str, attribut
 
 async fn flush_metrics(client: &reqwest::Client) {
     let Some((endpoint, headers)) = CONFIG.lock_safe().as_ref().map(|c| (c.endpoint.clone(), c.headers.clone())) else { return };
-    let containers = CONTAINERS.lock_safe().clone();
+    let (containers, inventory) = {
+        let picture = PICTURE.lock_safe();
+        let now = now_ms();
+        (picture.sample(now), picture.inventory(now))
+    };
     let body = {
         let data = METRIC_DATA.lock_safe();
         let empty = HashMap::new();
         let d = data.as_ref().unwrap_or(&empty);
-        metrics_body(d, containers.as_ref(), *STARTED_NS.get().unwrap_or(&0), now_ns())
+        metrics_body(d, containers.as_ref(), inventory.as_ref(), *STARTED_NS.get().unwrap_or(&0), now_ns())
     };
     if outcome(post(client, &endpoint, &headers, "metrics", body).await) {
         METRIC_EXPORTS.fetch_add(1, Ordering::Relaxed);
@@ -1400,12 +1659,13 @@ fn start_exporter() {
                 if wait != FLUSH_EVERY || SIGNALS.load(Ordering::Relaxed) & METRICS == 0 {
                     continue;
                 }
-                // Containers are sampled quietly: the engine commands it takes stay out of the call log.
+                // What the window hasn't read lately, the exporter reads itself (`next_read`). Its
+                // engine commands run quietly, so the call log marks them as background calls.
                 if since_sample.is_none_or(|t| t.elapsed() >= SAMPLE_EVERY)
                     && let Some(sampler) = SAMPLER.get()
                 {
                     since_sample = Some(std::time::Instant::now());
-                    crate::telemetry::quietly(sampler()).await;
+                    sampler().await;
                 }
                 if since_metrics.elapsed() >= METRICS_EVERY {
                     since_metrics = std::time::Instant::now();
@@ -1439,6 +1699,7 @@ mod tests {
                 span_id: "b7ad6b7169203331".into(),
                 parent_id: Some("00f067aa0ba902b7".into()),
             }),
+            background: false,
         }
     }
 
@@ -1560,7 +1821,7 @@ mod tests {
         agg.buckets[4] = 1;
         agg.buckets[5] = 1;
         data.insert(MetricKey { kind: "stream", operation: "docker logs".into(), outcome: Outcome::Ok }, Aggregate { count: 1, ..Default::default() });
-        let body = metrics_body(&data, None, 1, 2);
+        let body = metrics_body(&data, None, None, 1, 2);
         let metrics = &body["resourceMetrics"][0]["scopeMetrics"][0]["metrics"];
         assert_eq!(metrics[0]["sum"]["dataPoints"].as_array().unwrap().len(), 2);
         let histogram = metrics[1]["histogram"]["dataPoints"].as_array().unwrap();
@@ -1607,6 +1868,9 @@ mod tests {
             c.headers = vec![("x-otlp-api-key".into(), "k3y".into())];
         }
         let scope = crate::telemetry::Scope::begin();
+        // A call made in the background, such as for metrics export, stays in the call log.
+        let background = call(CallKind::Command, "otel-e2e background", "docker stats --no-stream", Outcome::Error, Some("1"));
+        block_on(crate::telemetry::quietly(async { crate::telemetry::record(background) }));
         let mut child = call(CallKind::Command, "otel-e2e child", "docker ps", Outcome::Error, Some("1"));
         child.trace = None;
         block_on(scope.run(async { crate::telemetry::record(child) }));
@@ -1649,6 +1913,251 @@ mod tests {
         assert_eq!(child_service, "otel-e2e", "an engine command belongs to the CLI that ran it");
         assert_eq!(logs.len(), 1, "only the failure is a log record");
         assert_eq!(logs[0].0, "otel-e2e");
+        assert!(!spans.iter().any(|(_, s)| s["name"] == "background"), "a background call isn't exported: {spans:?}");
+    }
+
+    fn container(name: &str, state: crate::engine::model::ContainerState) -> crate::engine::model::Container {
+        crate::engine::model::Container {
+            id: format!("{name}0123456789abcdef"),
+            name: name.into(),
+            image: format!("shop/{name}:1.4"),
+            command: None,
+            state,
+            health: None,
+            status: String::new(),
+            created_at: None,
+            ports: Vec::new(),
+            compose_project: None,
+            compose_service: None,
+            compose_dir: None,
+            compose_file: None,
+            networks: Vec::new(),
+            devcontainer: None,
+        }
+    }
+
+    fn engine_event(object_type: &str, action: &str) -> crate::engine::model::EngineEvent {
+        crate::engine::model::EngineEvent {
+            engine: EngineKind::Docker,
+            generation: 1,
+            object_type: object_type.into(),
+            action: action.into(),
+            id: "api0123456789abcdef".into(),
+            name: Some("api".into()),
+            time: None,
+            details: Default::default(),
+        }
+    }
+
+    const MINUTE: u64 = 60_000;
+    /// How often the exporter looks, in milliseconds, as `start_exporter` calls the sampler.
+    const TICK: u64 = SAMPLE_EVERY.as_millis() as u64;
+
+    /// The exporter's loop for `minutes`, from `start`: each tick it reads what `next_read` asks for
+    /// and takes in the answer, with `window` reading what the window would first. Returns each read
+    /// the exporter made itself, with when.
+    fn run(picture: &mut Picture, start: u64, minutes: u64, mut window: impl FnMut(&mut Picture, u64)) -> Vec<(u64, Read)> {
+        let running = [container("api", crate::engine::model::ContainerState::Running), container("db", crate::engine::model::ContainerState::Exited)];
+        let stats = [crate::engine::model::ContainerStats { id: "api0123456789ab".into(), name: "api".into(), cpu_percent: Some(3.0), ..Default::default() }];
+        let mut reads = Vec::new();
+        let mut now = start;
+        while now < start + minutes * MINUTE {
+            window(picture, now);
+            if now.is_multiple_of(TICK)
+                && let Some(read) = picture.next_read(now)
+            {
+                picture.own = Some(now);
+                reads.push((now, read));
+                match read {
+                    Read::Containers => {
+                        picture.saw_containers(now, Some(&running));
+                    }
+                    Read::Stats => picture.saw_stats(now, &stats),
+                    Read::Images => picture.saw_images(now, Some(&[])),
+                    Read::Volumes => picture.saw_volumes(now, Some(3)),
+                }
+            }
+            now += 1_000;
+        }
+        reads
+    }
+
+    fn docker() -> Picture {
+        let mut picture = Picture::default();
+        picture.of(EngineKind::Docker);
+        picture
+    }
+
+    /// A picture of `engine` with everything read at `at`: one container running, with its stats.
+    fn known(engine: EngineKind, at: u64) -> Picture {
+        let mut picture = Picture::default();
+        picture.of(engine);
+        picture.saw_containers(at, Some(&[container("api", crate::engine::model::ContainerState::Running)]));
+        picture.saw_stats(at, &[crate::engine::model::ContainerStats { name: "api".into(), ..Default::default() }]);
+        picture.saw_images(at, Some(&[]));
+        picture.saw_volumes(at, Some(1));
+        picture
+    }
+
+    /// The hidden budget in docs/performance.md is 2 engine calls a minute. With the window in the
+    /// tray nothing else reads the engine, and the exporter still keeps every metric current.
+    #[test]
+    fn with_the_window_hidden_metrics_export_reads_the_engine_at_most_twice_a_minute() {
+        let mut picture = docker();
+        let reads = run(&mut picture, 0, 60, |_, _| {});
+        for from in (0..60 * MINUTE).step_by(TICK as usize) {
+            let inside = reads.iter().filter(|(at, _)| (from..from + MINUTE).contains(at)).count();
+            assert!(inside <= 2, "{inside} reads in the minute from {from} ms: {reads:?}");
+        }
+        let stats: Vec<u64> = reads.iter().filter(|(_, r)| *r == Read::Stats).map(|(at, _)| *at).collect();
+        assert!(stats.windows(2).all(|w| w[1] - w[0] <= MINUTE + 2 * TICK), "stats read about once a minute: {stats:?}");
+        for list in [Read::Containers, Read::Images, Read::Volumes] {
+            let at: Vec<u64> = reads.iter().filter(|(_, r)| *r == list).map(|(at, _)| *at).collect();
+            assert!(at.len() >= 11 && at.windows(2).all(|w| w[1] - w[0] <= REFRESH_EVERY_MS + 2 * TICK), "{list:?} every 5 minutes: {at:?}");
+        }
+        let now = 60 * MINUTE;
+        let sample = picture.sample(now).expect("containers are exported");
+        assert_eq!(sample.states, [("running".to_string(), 1), ("exited".to_string(), 1)]);
+        assert_eq!(sample.stats.len(), 1, "with their stats");
+        assert_eq!(sample.stats[0].1, "shop/api:1.4", "named by their image");
+        assert_eq!(picture.inventory(now), Some(Inventory { engine: "Docker Engine".into(), up: true, images: Some((0, 0)), volumes: Some(3) }));
+    }
+
+    /// The Containers page lists every 15 seconds and samples stats every 3; the exporter takes
+    /// those and reads only images and volumes, which the window doesn't keep fresh, every 5 minutes.
+    #[test]
+    fn with_the_window_open_metrics_export_reads_only_what_the_window_doesnt() {
+        let mut picture = docker();
+        let running = [container("api", crate::engine::model::ContainerState::Running)];
+        let stats = [crate::engine::model::ContainerStats { name: "api".into(), ..Default::default() }];
+        let reads = run(&mut picture, 0, 30, |p, now| {
+            if now % 15_000 == 0 {
+                p.saw_containers(now, Some(&running));
+            }
+            if now % 3_000 == 0 {
+                p.saw_stats(now, &stats);
+            }
+        });
+        assert!(reads.iter().all(|(_, r)| matches!(r, Read::Images | Read::Volumes)), "{reads:?}");
+        assert!(reads.len() <= 14, "images and volumes every 5 minutes: {reads:?}");
+    }
+
+    /// An engine event says what's out of date. The window's own refresh usually reads it again
+    /// first; when it doesn't, the exporter does, once the window has had 10 seconds.
+    #[test]
+    fn a_change_waits_for_the_window_then_the_exporter_reads_it_itself() {
+        let at = 10 * MINUTE;
+        let mut picture = known(EngineKind::Docker, at);
+        let running = [container("api", crate::engine::model::ContainerState::Running)];
+        assert_eq!(picture.next_read(at), None, "everything is fresh");
+        picture.event(at, &engine_event("container", "die"));
+        assert_eq!(picture.next_read(at + 5_000), None, "the window gets its chance");
+        picture.saw_containers(at + 3_000, Some(&running));
+        assert_eq!(picture.next_read(at + 15_000), None, "and took it");
+        picture.event(at + 20_000, &engine_event("container", "start"));
+        picture.event(at + 25_000, &engine_event("container", "die"));
+        assert_eq!(picture.next_read(at + 29_000), None);
+        assert_eq!(picture.next_read(at + 30_000), Some(Read::Containers), "10 seconds after the first change, though changes keep coming");
+        picture.saw_containers(at + 30_000, Some(&running));
+        picture.event(at + 30_000, &engine_event("image", "pull"));
+        picture.event(at + 30_000, &engine_event("volume", "create"));
+        assert_eq!(picture.next_read(at + 40_000), Some(Read::Images));
+        picture.saw_images(at + 40_000, Some(&[]));
+        assert_eq!(picture.next_read(at + 40_000), Some(Read::Volumes));
+    }
+
+    /// Health checks run `exec` every few seconds, and a running container mounts its volumes:
+    /// none of it changes what's exported, so none of it costs a read. Nor does another engine's event.
+    #[test]
+    fn exec_health_and_mount_events_change_nothing_exported() {
+        let at = 10 * MINUTE;
+        let mut picture = known(EngineKind::Docker, at);
+        for (kind, action) in [
+            ("container", "exec_create: sh -c curl -f http://localhost/health"),
+            ("container", "exec_start: sh -c curl -f http://localhost/health"),
+            ("container", "exec_die"),
+            ("container", "health_status: healthy"),
+            ("container", "attach"),
+            ("volume", "mount"),
+            ("volume", "unmount"),
+            ("network", "connect"),
+            ("image", "push"),
+        ] {
+            picture.event(at, &engine_event(kind, action));
+        }
+        assert_eq!(picture.next_read(at + 30_000), None);
+        let mut podman = known(EngineKind::Podman, at);
+        podman.event(at, &engine_event("container", "die"));
+        assert_eq!(podman.next_read(at + 30_000), None, "a Docker event changes nothing on Podman");
+    }
+
+    /// An engine that stops answering shows as down and is asked once a minute, for its containers
+    /// only, until it answers. Each change is said once.
+    #[test]
+    fn an_engine_that_stops_answering_is_asked_once_a_minute_until_it_answers() {
+        let at = 10 * MINUTE;
+        let mut picture = known(EngineKind::Docker, at);
+        let running = [container("api", crate::engine::model::ContainerState::Running)];
+        assert_eq!(picture.saw_containers(at + 1_000, None), Some(false), "stopped answering");
+        assert_eq!(picture.saw_containers(at + 2_000, None), None, "said once");
+        assert_eq!(picture.inventory(at + 2_000), Some(Inventory { engine: "Docker Engine".into(), up: false, images: None, volumes: None }));
+        assert!(picture.sample(at + 2_000).is_none(), "its containers aren't shown as current");
+        assert_eq!(picture.next_read(at + 30_000), None, "not every 30 seconds");
+        assert_eq!(picture.next_read(at + 62_000), Some(Read::Containers), "a minute later, and only its containers");
+        assert_eq!(picture.saw_containers(at + 62_000, Some(&running)), Some(true), "answering again");
+        assert_eq!(picture.saw_containers(at + 63_000, Some(&running)), None);
+    }
+
+    /// What Quayside hasn't heard lately isn't exported as if it were current: stats after two of
+    /// their reads, the rest after two refreshes. Another engine starts over.
+    #[test]
+    fn what_isnt_known_lately_isnt_exported() {
+        let at = 10 * MINUTE;
+        let mut picture = known(EngineKind::Docker, at);
+        assert_eq!(picture.sample(at + 2 * STATS_EVERY_MS - 1).unwrap().stats.len(), 1);
+        assert!(picture.sample(at + 2 * STATS_EVERY_MS).unwrap().stats.is_empty(), "stats too old");
+        assert!(picture.sample(at + 2 * REFRESH_EVERY_MS).is_none());
+        assert!(picture.inventory(at + 2 * REFRESH_EVERY_MS).is_none());
+        picture.of(EngineKind::Podman);
+        assert!(picture.sample(at).is_none() && picture.inventory(at).is_none(), "Podman's picture starts empty");
+        assert_eq!(picture.next_read(at), Some(Read::Containers));
+    }
+
+    crate::live::on_every_engine!(metrics_export_reads_the_engine_in_the_background);
+
+    /// What metrics export reads itself on a real engine (`cargo test --lib -- --ignored
+    /// metrics_export_reads ::docker --test-threads=1`): the container list first, the next read
+    /// only after its turn, and every call it made in the call log, marked as background.
+    async fn metrics_export_reads_the_engine_in_the_background(b: crate::engine::Backend) {
+        use crate::engine::{ObjectType, RunSpec};
+        let name = crate::live::name();
+        let _ = b.remove(ObjectType::Container, &name, true).await;
+        crate::live::ensure_image(&b, crate::live::ALPINE).await;
+        let spec = RunSpec { name: Some(name.clone()), image: crate::live::ALPINE.into(), command: Some("sleep 300".into()), ..Default::default() };
+        b.run_container(&spec).await.unwrap();
+        // Metrics on, sent nowhere: the exporter keeps its picture only while metrics go out.
+        apply(Settings { enabled: true, endpoint: "http://127.0.0.1:9".into(), ..Settings::default() });
+        *PICTURE.lock_safe() = Picture::default();
+        let from = crate::telemetry::since(0).last().map_or(0, |c| c.id);
+        // The reads run in a trace of their own, which tells their calls from the ones the start
+        // above still makes in a task of its own (WSL Containers writes the new container's hosts file).
+        let scope = crate::telemetry::Scope::begin();
+        let trace = scope.ids().trace_id;
+
+        assert_eq!(scope.run(read_for_export(&b)).await, Some(Read::Containers), "with nothing known, the container list first");
+        let sample = PICTURE.lock_safe().sample(now_ms()).expect("the engine answered");
+        assert!(sample.states.iter().any(|(state, n)| state == "running" && *n >= 1), "{:?}", sample.states);
+        assert_eq!(scope.run(read_for_export(&b)).await, None, "the next read waits its turn");
+        PICTURE.lock_safe().own = None;
+        assert_eq!(scope.run(read_for_export(&b)).await, Some(Read::Stats), "then stats, since a container runs");
+        let sample = PICTURE.lock_safe().sample(now_ms()).expect("still answering");
+        let (stats, image) = sample.stats.iter().find(|(s, _)| s.name == name).unwrap_or_else(|| panic!("{name} has stats: {:?}", sample.stats));
+        assert!(stats.memory_used_bytes > 0 && image.contains("alpine"), "{stats:?} {image}");
+
+        let made: Vec<Call> = crate::telemetry::since(from).into_iter().filter(|c| c.trace.as_ref().is_some_and(|t| t.trace_id == trace)).collect();
+        assert!(made.len() >= 2 && made.iter().all(|c| c.background), "a call or more for each read, every one marked: {made:?}");
+        apply(Settings::default());
+        b.remove(ObjectType::Container, &name, true).await.unwrap();
     }
 
     /// Runs a future to completion on a throwaway runtime.
@@ -1694,12 +2203,7 @@ mod tests {
             block_write_bytes: 1 << 20,
             pids: 9,
         };
-        let sample = ContainerSample {
-            at_ns: now_ns(),
-            engine: "Docker Engine".into(),
-            states: vec![("running".into(), 1)],
-            stats: vec![(stats, "shop/api:1.4".into())],
-        };
+        let sample = ContainerSample { engine: "Docker Engine".into(), states: vec![("running".into(), 1)], stats: vec![(stats, "shop/api:1.4".into())] };
         let client = client().unwrap();
         block_on(async {
             post(
@@ -1712,7 +2216,7 @@ mod tests {
             .await
             .unwrap();
             post(&client, &endpoint, &[], "logs", logs_body(vec![("docker".into(), log(&child, true))])).await.unwrap();
-            post(&client, &endpoint, &[], "metrics", metrics_body(&data, Some(&sample), now_ns() - 1_000_000_000, now_ns())).await.unwrap();
+            post(&client, &endpoint, &[], "metrics", metrics_body(&data, Some(&sample), None, now_ns() - 1_000_000_000, now_ns())).await.unwrap();
         });
     }
 

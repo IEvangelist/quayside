@@ -2,8 +2,9 @@
 // Usage: node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe [--idle 60] [--out perf.json]
 //        [--features all|<flag>,<flag>] [--pages containers,apps] [--engine docker]
 // It launches the exe with remote debugging, waits for the Containers list, then sits on each page for
-// --idle seconds and records engine calls (from Quayside's own call log), renderer CPU time, JS heap
-// and the process tree's CPU and memory. The app is closed at the end.
+// --idle seconds and records engine calls (from Quayside's own call log, with the calls it made in the
+// background, such as metrics export's, counted apart as well), renderer CPU time, JS heap and the
+// process tree's CPU and memory. The app is closed at the end.
 // --features turns Labs flags on through QUAYSIDE_FEATURES, so a feature's background work is measured
 // with it on. --out keeps each feature set's run under its own key ("none" without --features), so
 // running with and without a flag into the same file compares them. --engine names the engine a first
@@ -131,12 +132,17 @@ for (const [name, hash] of routes) {
   const p1 = tree(child.pid);
   const log = (await calls()).filter((c) => c.at >= t0);
   const byOp = {};
-  for (const c of log) byOp[c.operation] = (byOp[c.operation] ?? 0) + 1;
+  // Calls Quayside made on its own, such as metrics export's reads, count too, marked as background.
+  for (const c of log) {
+    const op = c.background ? `${c.operation} (background)` : c.operation;
+    byOp[op] = (byOp[op] ?? 0) + 1;
+  }
   const perMin = (n) => Math.round((n * 60000) / idle * 10) / 10;
   results.push({
     page: name,
     callsPerMin: perMin(log.length),
     cliPerMin: perMin(log.filter((c) => c.kind !== "http").length),
+    backgroundPerMin: perMin(log.filter((c) => c.background).length),
     operations: Object.fromEntries(Object.entries(byOp).map(([k, v]) => [k, perMin(v)])),
     rendererScriptMsPerMin: Math.round(((m1.ScriptDuration - m0.ScriptDuration) * 1000 * 60000) / idle),
     rendererTaskMsPerMin: Math.round(((m1.TaskDuration - m0.TaskDuration) * 1000 * 60000) / idle),
@@ -196,9 +202,9 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     "",
     `${idle / 1000} s on each page. Window ready in ${(connectedMs / 1000).toFixed(1)} s, first data in ${(dataMs / 1000).toFixed(1)} s, first contentful paint at ${nav.fcp} ms.${welcome ? ` A first launch: first data includes choosing ${engine} on the Welcome page.` : ""}`,
     "",
-    `| Page | CLI/min | CPU % | Memory MB | JS heap MB | Calls per minute |${base ? " Against no flags |" : ""}`,
-    `|---|---|---|---|---|---|${base ? "---|" : ""}`,
-    ...results.map((r) => `| ${title(r.page)} | ${r.cliPerMin} | ${r.cpuPct} | ${r.memMB} | ${r.jsHeapMB} | ${calls(r.operations)} |${base ? ` ${against(r)} |` : ""}`),
+    `| Page | CLI/min | In the background | CPU % | Memory MB | JS heap MB | Calls per minute |${base ? " Against no flags |" : ""}`,
+    `|---|---|---|---|---|---|---|${base ? "---|" : ""}`,
+    ...results.map((r) => `| ${title(r.page)} | ${r.cliPerMin} | ${r.backgroundPerMin} | ${r.cpuPct} | ${r.memMB} | ${r.jsHeapMB} | ${calls(r.operations)} |${base ? ` ${against(r)} |` : ""}`),
     "",
   ];
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md.join("\n")}\n`);
