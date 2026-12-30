@@ -36,7 +36,7 @@ On Windows, Quayside can run a sandbox in a small virtual machine of its own, wi
 | Needs | What Quayside does |
 |---|---|
 | Windows Hypervisor Platform | Checks that it's on and a hypervisor runs. **Turn On…** says first that it takes administrator rights and a restart, then runs `dism /Online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart` through Windows' permission prompt. Quayside doesn't restart Windows unless you choose **Restart Windows…**. If it still isn't ready after a restart, turn on virtualization in the PC's firmware settings |
-| The NVX runtime | **Download** fetches about 69 MB from GitHub once, through your [network settings](/docs/network-settings): OpenVMM, NVX's kernel and initramfs, and its Ubuntu image, about 118 MB once installed in Quayside's data folder. Each file is checked against the SHA-256 Quayside pins, and a file that doesn't match stops the download and keeps nothing, with both hashes shown. **Remove Runtime** deletes it; sandboxes keep their disks |
+| The NVX runtime | **Download** fetches about 69 MB from GitHub once, through your [network settings](/docs/network-settings): OpenVMM, NVX's kernel and initramfs, and its Ubuntu image. Each file is checked against the SHA-256 Quayside pins, and a file that doesn't match stops the download and keeps nothing, with both hashes shown. Quayside then makes a copy of the initramfs with only what a sandbox's boot runs, which boots faster, and checks it the same way. The runtime takes about 123 MB in Quayside's data folder. **Remove Runtime** deletes it; sandboxes keep their disks |
 
 In **New Sandbox**, choose **OpenVMM microVM** under **Kernel**. On WSL Containers and Docker Desktop, which have no isolating runtime, it's the only choice. Its image is NVX's Ubuntu, and it asks for a machine:
 
@@ -46,7 +46,7 @@ In **New Sandbox**, choose **OpenVMM microVM** under **Kernel**. On WSL Containe
 | Memory | 2 GB, or 4 GB for an agent | 256 MB to 64 GB |
 | Disk | 16 GB | 1 to 256 GB |
 
-The disk is a sparse file in Quayside's data folder, so it takes only what the sandbox writes. A microVM has no swap and no cap on processes. CPUs and memory change on **Ports and Limits**, and a running microVM takes them when it next starts. The first start makes the disk, and every start after that boots in a second or two. Stopping one shuts its Linux down and keeps the disk. Quitting Quayside stops every microVM, and none outlives it. Quayside's data folder can't move while one runs.
+The disk is a sparse file in Quayside's data folder, so it takes only what the sandbox writes. A microVM has no swap and no cap on processes. CPUs and memory change on **Ports and Limits**, and a running microVM takes them when it next starts. The first start makes the disk, and every start after that takes about half a second. An idle microVM holds about 105 MB of this computer's memory with 2 GB, and about 150 MB with 4 GB, nearly all of it memory its Linux has used. Task Manager shows OpenVMM's own 4 MB of that, without the VM's. Stopping one shuts its Linux down and keeps the disk. Quitting Quayside stops every microVM, and none outlives it. Quayside's data folder can't move while one runs.
 
 What's different from a sandbox on an engine:
 

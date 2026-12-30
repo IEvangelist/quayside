@@ -1,7 +1,8 @@
 //! One microVM on Windows Hypervisor Platform, through NVX's library: OpenVMM boots NVX's kernel
-//! and Alpine initramfs, whose init (nvx-init) layers the read-only Ubuntu image over the
-//! sandbox's own ext4 disk and serves NVX's guest agent on the VM's control console, a named pipe
-//! that the library reads and writes with overlapped I/O.
+//! and a copy of its Alpine initramfs with only what a sandbox's boot runs (`release`), whose init
+//! (nvx-init) layers the read-only Ubuntu image over the sandbox's own ext4 disk and serves NVX's
+//! guest agent on the VM's control console, a named pipe that the library reads and writes with
+//! overlapped I/O.
 //!
 //! The guest agent runs one workload at a time, so each VM runs Quayside's multiplexer (`mux`) as
 //! that workload and every command as a stream beside it. One thread per VM owns the agent: it
@@ -172,17 +173,18 @@ fn nvx_error(what: &str, e: impl std::fmt::Display) -> EngineError {
     EngineError::Command { message: format!("The microVM {what}."), detail: Some(e.to_string()) }
 }
 
-/// The runtime NVX's library launches, from the installed release.
+/// The runtime NVX's library launches, from the installed release: its OpenVMM and kernel, and the
+/// initramfs Quayside makes from NVX's for sandboxes.
 fn runtime(data_dir: &Path) -> EngineResult<Runtime> {
-    let id = |role: Role| ArtifactIdentity::sha256(release::file(role).sha256).map_err(|e| nvx_error("runtime isn't one Quayside can name", e));
+    let id = |pin: &release::Pinned| ArtifactIdentity::sha256(pin.sha256).map_err(|e| nvx_error("runtime isn't one Quayside can name", e));
     Ok(Runtime {
         openvmm: release::path_of(data_dir, Role::Vmm),
         kernel: release::path_of(data_dir, Role::Kernel),
-        initramfs: release::path_of(data_dir, Role::Initramfs),
+        initramfs: release::sandbox_initramfs_path(data_dir),
         identity: RuntimeIdentity::new(
-            id(Role::Vmm)?,
-            id(Role::Kernel)?,
-            id(Role::Initramfs)?,
+            id(release::file(Role::Vmm))?,
+            id(release::file(Role::Kernel))?,
+            id(&release::SANDBOX_INITRAMFS)?,
             compatibility().map_err(|e| nvx_error("runtime isn't compatible", e))?,
         ),
         hypervisor: Hypervisor::Whp,
@@ -237,10 +239,14 @@ pub fn config(data_dir: &Path, plan: &Plan) -> EngineResult<VmConfig> {
     Ok(config)
 }
 
-/// The guest's own part of the kernel command line: the workload's account, and a quiet console.
+/// The guest's own part of the kernel command line: the workload's account, a quiet console, and a
+/// bounce buffer of 256 KB rather than 64 MB. A VM of more than 3 GB has RAM past the 4 GB
+/// address, as OpenVMM puts what's above 3 GB past its MMIO hole, so Linux makes that buffer and
+/// zeroes it at boot, though the VM's virtio devices take 64-bit addresses and never bounce
+/// (docs/performance.md, "microVM sandboxes").
 fn boot_line() -> EngineResult<String> {
     let line = boot_command_line(UID, UID, true).map_err(|e| nvx_error("account isn't valid", e))?;
-    Ok(format!("{line} quiet"))
+    Ok(format!("{line} quiet swiotlb=128"))
 }
 
 // ───────────── The job that ends every VM with Quayside ─────────────
@@ -725,6 +731,23 @@ mod tests {
         assert!(plan.children[0].writable && !plan.children[1].writable);
         assert_eq!((plan.binds[1].child, plan.binds[1].target.as_str(), plan.binds[1].read_only), (1, "/data", true));
         assert!(plan.binds.iter().all(|b| b.source.is_empty()));
+    }
+
+    #[test]
+    fn a_vm_boots_quiet_with_a_small_bounce_buffer_and_nvx_takes_the_line() {
+        let plan = Plan {
+            data_dir: r"C:\data".into(),
+            vm_dir: r"C:\data\vm".into(),
+            disk: Some(r"C:\data\disk.ext4".into()),
+            processors: 2,
+            memory_mib: 4096,
+            hostname: "agent".into(),
+            proxy_port: Some(40_000),
+            shares: vec![Shared { host: r"C:\work".into(), target: "/workspace".into(), writable: true, file: false }],
+        };
+        let line = config(&plan.data_dir, &plan).unwrap().kernel_command_line().unwrap();
+        let tokens: Vec<&str> = line.split(' ').collect();
+        assert!(tokens.contains(&"quiet") && tokens.contains(&"swiotlb=128"), "{line}");
     }
 
     #[test]

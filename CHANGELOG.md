@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### microVM sandboxes
+
+- A microVM sandbox starts about 100 ms sooner, in about half a second, and an idle one holds 14 MB less of this computer's memory. One with more than 3 GB of memory, as every coding agent's sandbox has, holds about 60 MB less. Quayside makes a copy of NVX's initramfs with only what a sandbox's boot runs, which adds 5 MB to the runtime in its data folder.
+
 ## [0.12.0] - 2026-12-29
 
 Quayside 0.12.0 reaches past the engine on your computer: Docker Engine or Podman on another machine runs over SSH with its ports forwarded here, and a new Engines page shows every engine side by side. Coding agents get sandboxes with a flight recorder, image updates can be checked, verified and rolled back, and Compose apps convert to Kubernetes, which now runs on every OS. Windows containers, USB devices, microVM sandboxes and more arrive in Labs, off until you turn them on. It's the largest Quayside release so far, and [Quayside 0.12.0, the biggest release yet](https://ievangelist.github.io/quayside/blog/quayside-0-12-0) walks through it.

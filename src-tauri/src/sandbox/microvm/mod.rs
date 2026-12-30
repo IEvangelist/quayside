@@ -293,7 +293,8 @@ struct Live {
 
 static LIVE: LazyLock<Mutex<HashMap<String, Arc<Live>>>> = LazyLock::new(Default::default);
 static STARTING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
-/// The runtime's files are checked against their pins once a session, at the first start.
+/// The runtime's files are checked against their pins once a session, at the first start, and
+/// again by a start that finds no sandbox initramfs, which the check makes.
 static VERIFIED: AtomicBool = AtomicBool::new(false);
 
 fn live(id: &str) -> Option<Arc<Live>> {
@@ -448,7 +449,7 @@ async fn start_inner(data_dir: &Path, s: &Sandbox, progress: Progress<'_>, cance
     use tokio::sync::mpsc::unbounded_channel;
 
     use super::{StepKind, now_ms, step};
-    if !VERIFIED.load(Ordering::SeqCst) {
+    if !VERIFIED.load(Ordering::SeqCst) || !release::sandbox_initramfs_path(data_dir).is_file() {
         let dir = data_dir.to_path_buf();
         tokio::task::spawn_blocking(move || release::verify(&dir)).await.map_err(|e| EngineError::Io(e.to_string()))??;
         VERIFIED.store(true, Ordering::SeqCst);

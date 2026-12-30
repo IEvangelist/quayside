@@ -1,5 +1,6 @@
 //! The VM runtime a microVM sandbox runs on: OpenVMM, NVX's Linux kernel and Alpine initramfs, and
-//! NVX's Ubuntu userland as a read-only EROFS image, from one pinned NVX release.
+//! NVX's Ubuntu userland as a read-only EROFS image, from one pinned NVX release. VMs boot a copy of
+//! the initramfs with only what a sandbox's boot runs, which Quayside makes from NVX's and pins.
 //!
 //! The release's Windows package is a 152 MB zip that also carries other userlands Quayside doesn't
 //! use, so the download reads the zip's central directory with an HTTP range request and then only
@@ -181,7 +182,7 @@ pub fn file(role: Role) -> &'static Pinned {
 
 /// The bytes the installed runtime takes on disk.
 pub fn installed_bytes() -> u64 {
-    FILES.iter().map(|f| f.size).sum()
+    FILES.iter().map(|f| f.size).sum::<u64>() + SANDBOX_INITRAMFS.size
 }
 
 /// Where the runtimes live: beside the sandboxes' disks, in a folder that moves with Quayside's data.
@@ -217,6 +218,123 @@ pub fn installed(data_dir: &Path) -> Option<Installed> {
 
 pub fn path_of(data_dir: &Path, role: Role) -> PathBuf {
     dir(data_dir).join(file(role).path)
+}
+
+// ───────────── The initramfs a sandbox boots ─────────────
+
+/// The initramfs microVMs boot: NVX's, with only the entries a sandbox's boot uses. Quayside makes
+/// it from NVX's on this computer (`sandbox_initramfs`) and pins it as it pins what it downloads.
+/// NVX's unpacks 8.9 MB of gzip into 20 MB that stays in the guest's memory, most of it for NVX's
+/// other modes. This one isn't compressed, so the kernel doesn't spend 100 ms inflating it, and
+/// leaves the guest 14 MB more (docs/performance.md, "microVM sandboxes").
+pub const SANDBOX_INITRAMFS: Pinned = Pinned {
+    path: "guest/initramfs-sandbox.cpio",
+    size: 4_783_684,
+    sha256: "35e9314fd4cfb1382bbec81cab6dc176fde4bbdbd9e7be6111193e78c239045b",
+    role: Role::Initramfs,
+};
+
+/// The files of NVX's initramfs a sandbox's boot runs. `/init`, a shell script, runs BusyBox's
+/// commands, util-linux's `mount`, NVX's time daemon and its exit helper, then hands PID 1 to
+/// `nvx-init`, which assembles the root and starts `nvx-ingress` for a network that publishes the
+/// guest's ports. The rest (OpenSSL, apk, e2fsprogs, terminfo, and the helpers of NVX's snapshots,
+/// restores, benchmarks and console shell) serves NVX's other modes.
+const SANDBOX_FILES: &[&str] =
+    &["init", "dev/null", "bin/busybox", "bin/mount", "bin/umount", "sbin/nvx-init", "sbin/nvx-time", "sbin/nvx-exit", "sbin/nvx-ingress"];
+/// The libraries BusyBox, `mount` and `umount` load, by the start of their names.
+const SANDBOX_LIBRARIES: &[&str] = &["lib/ld-musl-", "usr/lib/libmount.so.", "usr/lib/libblkid.so.", "usr/lib/libeconf.so."];
+
+/// The kind of a `newc` entry that holds data, from the top four bits of its mode.
+const REGULAR: u32 = 0x8;
+
+/// Whether a sandbox's initramfs keeps an entry of NVX's: every one that holds no data, such as a
+/// folder or a link, the configuration in `etc` but for its certificates, and the files above.
+fn kept(name: &str, kind: u32) -> bool {
+    kind != REGULAR
+        || SANDBOX_FILES.contains(&name)
+        || SANDBOX_LIBRARIES.iter().any(|l| name.starts_with(l))
+        || (name.starts_with("etc/") && !name.starts_with("etc/ssl/"))
+}
+
+/// A sandbox's initramfs from NVX's gzipped one: the `newc` archive's entries that `kept` takes,
+/// each byte for byte and in order, then NVX's trailer and what follows it.
+pub fn sandbox_initramfs(gz: &[u8]) -> EngineResult<Vec<u8>> {
+    let bad = |what: String| EngineError::Command { message: "Quayside couldn't make a sandbox's initramfs from NVX's.".into(), detail: Some(what) };
+    let mut archive = Vec::new();
+    flate2::read::GzDecoder::new(gz).read_to_end(&mut archive).map_err(|e| bad(format!("It isn't gzip: {e}")))?;
+    let mut out = Vec::with_capacity(SANDBOX_INITRAMFS.size as usize);
+    let mut at = 0;
+    loop {
+        let header = archive.get(at..at + 110).ok_or_else(|| bad("The archive ends before its trailer.".into()))?;
+        if !matches!(&header[..6], b"070701" | b"070702") {
+            return Err(bad(format!("The entry at byte {at} isn't a newc header.")));
+        }
+        let field = |i: usize| {
+            std::str::from_utf8(&header[6 + 8 * i..14 + 8 * i])
+                .ok()
+                .and_then(|h| u32::from_str_radix(h, 16).ok())
+                .ok_or_else(|| bad(format!("The header at byte {at} has a field that isn't hexadecimal.")))
+        };
+        let (mode, links, size, name_len) = (field(1)?, field(4)?, field(6)? as usize, field(11)? as usize);
+        let name = archive.get(at + 110..at + 109 + name_len).filter(|_| name_len > 0).ok_or_else(|| bad(format!("The entry at byte {at} has no name.")))?;
+        if name == b"TRAILER!!!" {
+            out.extend_from_slice(&archive[at..]);
+            return Ok(out);
+        }
+        let name = std::str::from_utf8(name).map_err(|_| bad(format!("The name of the entry at byte {at} isn't UTF-8.")))?;
+        let end = ((at + 110 + name_len).next_multiple_of(4) + size).next_multiple_of(4);
+        if end > archive.len() {
+            return Err(bad(format!("{name} runs past the end of the archive.")));
+        }
+        let kind = (mode >> 12) & 0xF;
+        if kept(name, kind) {
+            if kind == REGULAR && links > 1 {
+                return Err(bad(format!("{name} is a hard link, which a sandbox's initramfs can't keep apart from its others.")));
+            }
+            out.extend_from_slice(&archive[at..end]);
+        }
+        at = end;
+    }
+}
+
+pub fn sandbox_initramfs_path(data_dir: &Path) -> PathBuf {
+    dir(data_dir).join(SANDBOX_INITRAMFS.path)
+}
+
+/// Makes a sandbox's initramfs from NVX's in a runtime's folder, unless it's there and matches
+/// `pin` already, as it does but for a runtime installed before Quayside made one. NVX's has been
+/// checked against its own pin first.
+fn make_sandbox_initramfs(dir: &Path, pin: &Pinned) -> EngineResult<()> {
+    let path = dir.join(pin.path);
+    if sha256_of(&path).is_ok_and(|h| h == pin.sha256) {
+        return Ok(());
+    }
+    let gz = fs::read(dir.join(file(Role::Initramfs).path)).map_err(io_err)?;
+    let bytes = sandbox_initramfs(&gz)?;
+    let actual = hex(&Sha256::digest(&bytes));
+    if actual != pin.sha256 {
+        return Err(EngineError::Command {
+            message: format!("The initramfs Quayside makes for sandboxes from NVX {TAG}'s didn't match its pinned SHA-256, so no microVM starts."),
+            detail: Some(format!("expected {}\ngot      {actual}", pin.sha256)),
+        });
+    }
+    let part = path.with_extension("cpio.part");
+    fs::write(&part, &bytes).map_err(io_err)?;
+    fs::rename(&part, &path).map_err(io_err)
+}
+
+/// A file's SHA-256, read a megabyte at a time.
+fn sha256_of(path: &Path) -> io::Result<String> {
+    let mut file = fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            return Ok(hex(&hasher.finalize()));
+        }
+        hasher.update(&buf[..n]);
+    }
 }
 
 fn io_err(e: impl std::fmt::Display) -> EngineError {
@@ -651,6 +769,8 @@ pub async fn install(data_dir: &Path, token: &CancellationToken, log: &mut (dyn 
             whole(&client, &part, signed, token, log).await?;
         }
         log("Every file matched its pin. Installing…".into());
+        let made = part.clone();
+        tokio::task::spawn_blocking(move || make_sandbox_initramfs(&made, &SANDBOX_INITRAMFS)).await.map_err(io_err)??;
         let marker = Installed {
             tag: TAG.into(),
             installed_ms: super::super::now_ms(),
@@ -686,7 +806,8 @@ pub fn remove(data_dir: &Path) -> EngineResult<()> {
 }
 
 /// Checks the installed files a VM runs against their pins again, as the first start of each
-/// session does: OpenVMM by its PE digest, the rest by their SHA-256.
+/// session does: OpenVMM by its PE digest, the rest by their SHA-256. Then makes a sandbox's
+/// initramfs from NVX's if it's missing or doesn't match its pin.
 pub fn verify(data_dir: &Path) -> EngineResult<()> {
     let dir = dir(data_dir);
     for pin in FILES.iter().filter(|f| f.role != Role::Notice) {
@@ -695,17 +816,7 @@ pub fn verify(data_dir: &Path) -> EngineResult<()> {
             let bytes = fs::read(dir.join(pin.path)).map_err(missing)?;
             pe_digest(&bytes).unwrap_or_else(|| "a file that isn't a Windows program".into())
         } else {
-            let mut file = fs::File::open(dir.join(pin.path)).map_err(missing)?;
-            let mut hasher = Sha256::new();
-            let mut buf = vec![0u8; 1 << 20];
-            loop {
-                let n = io::Read::read(&mut file, &mut buf).map_err(io_err)?;
-                if n == 0 {
-                    break;
-                }
-                hasher.update(&buf[..n]);
-            }
-            hex(&hasher.finalize())
+            sha256_of(&dir.join(pin.path)).map_err(missing)?
         };
         if actual != recorded(pin) {
             return Err(EngineError::Command {
@@ -714,7 +825,7 @@ pub fn verify(data_dir: &Path) -> EngineResult<()> {
             });
         }
     }
-    Ok(())
+    make_sandbox_initramfs(&dir, &SANDBOX_INITRAMFS)
 }
 
 #[cfg(test)]
@@ -919,5 +1030,119 @@ mod tests {
         assert_eq!((marker.tag.as_str(), marker.installed_ms, marker.files.len()), ("v0.1.0-dev.e5d6ef54c000", 1798499000000, 11));
         assert!(marker.files.iter().any(|(path, sha)| path == "guest/ubuntu-distro.erofs" && sha.len() == 64));
         assert!(marker.files.iter().any(|(path, digest)| path == "bin/openvmm.exe" && digest == OPENVMM_PE_SHA256), "OpenVMM by its PE digest");
+    }
+
+    /// One `newc` entry: its header, then its name and its data, each padded to four bytes.
+    fn newc(name: &str, mode: u32, links: u32, data: &[u8]) -> Vec<u8> {
+        let fields = [1, mode, 0, 0, links, 0, data.len() as u32, 0, 0, 0, 0, name.len() as u32 + 1, 0];
+        let mut out = b"070701".to_vec();
+        for field in fields {
+            out.extend(format!("{field:08X}").bytes());
+        }
+        out.extend(name.bytes().chain([0]));
+        out.resize(out.len().next_multiple_of(4), 0);
+        out.extend_from_slice(data);
+        out.resize(out.len().next_multiple_of(4), 0);
+        out
+    }
+
+    fn gzip(data: &[u8]) -> Vec<u8> {
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(data).unwrap();
+        gz.finish().unwrap()
+    }
+
+    /// An initramfs laid out like NVX's: its boot's files among those of its other modes, and a
+    /// trailer padded to a block.
+    fn initramfs() -> (Vec<(&'static str, Vec<u8>)>, Vec<u8>) {
+        let (dir, file, link, device) = (0o040755, 0o100755, 0o120777, 0o020600);
+        let entries = vec![
+            ("bin", newc("bin", dir, 2, b"")),
+            ("init", newc("init", file, 1, b"#!/bin/sh\nexec /sbin/nvx-init \"$@\"\n")),
+            ("bin/busybox", newc("bin/busybox", file, 1, b"\x7fELF busybox")),
+            ("bin/sh", newc("bin/sh", link, 1, b"/bin/busybox")),
+            ("bin/mount", newc("bin/mount", file, 1, b"\x7fELF util-linux mount")),
+            ("usr/bin/lsblk", newc("usr/bin/lsblk", file, 1, b"\x7fELF lsblk")),
+            ("usr/lib/libmount.so.1.1.0", newc("usr/lib/libmount.so.1.1.0", file, 1, b"\x7fELF libmount")),
+            ("usr/lib/libmount.so.1", newc("usr/lib/libmount.so.1", link, 1, b"libmount.so.1.1.0")),
+            ("usr/lib/libcrypto.so.3", newc("usr/lib/libcrypto.so.3", file, 1, &[3u8; 999])),
+            ("sbin/nvx-init", newc("sbin/nvx-init", file, 1, b"\x7fELF nvx-init")),
+            ("sbin/nvx-snapshot", newc("sbin/nvx-snapshot", file, 1, b"#!/bin/sh\n")),
+            ("etc/passwd", newc("etc/passwd", 0o100644, 1, b"root:x:0:0:root:/root:/bin/sh\n")),
+            ("etc/ssl/certs/ca-certificates.crt", newc("etc/ssl/certs/ca-certificates.crt", 0o100644, 1, b"-----BEGIN CERTIFICATE-----")),
+            ("dev/console", newc("dev/console", device, 1, b"")),
+        ];
+        let trailer = [newc("TRAILER!!!", 0, 1, b""), vec![0; 300]].concat();
+        (entries, trailer)
+    }
+
+    #[test]
+    fn a_sandbox_initramfs_keeps_what_its_boot_runs_byte_for_byte() {
+        let (entries, trailer) = initramfs();
+        let archive = [entries.iter().flat_map(|(_, bytes)| bytes.clone()).collect(), trailer.clone()].concat();
+        let made = sandbox_initramfs(&gzip(&archive)).unwrap();
+        let kept = [
+            "bin",
+            "init",
+            "bin/busybox",
+            "bin/sh",
+            "bin/mount",
+            "usr/lib/libmount.so.1.1.0",
+            "usr/lib/libmount.so.1",
+            "sbin/nvx-init",
+            "etc/passwd",
+            "dev/console",
+        ];
+        let expected: Vec<u8> = entries.iter().filter(|(name, _)| kept.contains(name)).flat_map(|(_, bytes)| bytes.clone()).chain(trailer).collect();
+        assert_eq!(made, expected, "the boot's entries in order, then the trailer; NVX's other programs, libraries and certificates stay behind");
+    }
+
+    #[test]
+    fn an_initramfs_quayside_cant_take_apart_is_refused() {
+        let refused = |archive: &[u8], says: &str| {
+            let error = sandbox_initramfs(&gzip(archive)).unwrap_err();
+            let EngineError::Command { message, detail } = &error else { panic!("{error:?}") };
+            assert!(message.contains("couldn't make a sandbox's initramfs") && detail.as_deref().is_some_and(|d| d.contains(says)), "{error:?}");
+        };
+        let (entries, _) = initramfs();
+        let body: Vec<u8> = entries.iter().flat_map(|(_, bytes)| bytes.clone()).collect();
+        refused(&body, "ends before its trailer");
+        refused(&[b'x'; 200], "isn't a newc header");
+        let busybox = newc("bin/busybox", 0o100755, 1, &[7u8; 64]);
+        refused(&busybox[..busybox.len() - 32], "runs past the end");
+        refused(&[newc("bin/busybox", 0o100755, 2, b"one of two names"), newc("TRAILER!!!", 0, 1, b"")].concat(), "hard link");
+        assert!(sandbox_initramfs(b"not gzip").is_err());
+    }
+
+    #[test]
+    fn a_sandbox_initramfs_is_made_once_and_made_again_when_it_changes() {
+        let dir = crate::live::temp_dir("microvm-initramfs");
+        let nvx = dir.join(file(Role::Initramfs).path);
+        fs::create_dir_all(nvx.parent().unwrap()).unwrap();
+        let (entries, trailer) = initramfs();
+        let gz = gzip(&[entries.iter().flat_map(|(_, bytes)| bytes.clone()).collect(), trailer].concat());
+        fs::write(&nvx, &gz).unwrap();
+        let made = sandbox_initramfs(&gz).unwrap();
+        let pin = Pinned { size: made.len() as u64, sha256: hex(&Sha256::digest(&made)).leak(), ..SANDBOX_INITRAMFS };
+        let path = dir.join(pin.path);
+
+        make_sandbox_initramfs(&dir, &pin).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), made);
+        // One that matches its pin is kept: NVX's isn't read again.
+        fs::remove_file(&nvx).unwrap();
+        make_sandbox_initramfs(&dir, &pin).unwrap();
+        // One that changed is made again.
+        fs::write(&nvx, &gz).unwrap();
+        fs::write(&path, b"changed").unwrap();
+        make_sandbox_initramfs(&dir, &pin).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), made);
+        // One that doesn't come out as pinned is refused, and nothing is left of it.
+        fs::remove_file(&path).unwrap();
+        let other = Pinned { sha256: "0".repeat(64).leak(), ..pin };
+        let error = make_sandbox_initramfs(&dir, &other).unwrap_err();
+        let EngineError::Command { detail, .. } = &error else { panic!("{error:?}") };
+        assert!(detail.as_deref().is_some_and(|d| d.contains(&"0".repeat(64)) && d.contains(pin.sha256)), "both hashes: {error:?}");
+        assert!(!path.exists() && !path.with_extension("cpio.part").exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
