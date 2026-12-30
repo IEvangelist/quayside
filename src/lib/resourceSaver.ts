@@ -15,7 +15,9 @@ import type { LampSpec } from "../components/status";
 import { useActivity } from "./activity";
 import { call, engineNames, setCallGate, type EngineKind } from "./api";
 import { formatBytes } from "./format";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
+import { formatLocale } from "./locale";
 
 export type SaverPhase = "awake" | "stopping" | "resting" | "waking";
 
@@ -276,12 +278,18 @@ export function useSaverActive(engine: EngineKind | undefined): SaverActive | nu
   return data?.on && data.active && data.active.engine === engine ? data.active : null;
 }
 
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
-export const timeText = (ms: number) => clock.format(new Date(ms));
+let clock: { locale: string | undefined; format: Intl.DateTimeFormat } | null = null;
+
+/** A time of day in the window's language, as the rest and wake lines say it. */
+export function timeText(ms: number): string {
+  const locale = formatLocale();
+  if (!clock || clock.locale !== locale) clock = { locale, format: new Intl.DateTimeFormat(locale, { timeStyle: "short" }) };
+  return clock.format.format(new Date(ms));
+}
 
 export function minutesText(minutes: number): string {
-  if (minutes >= 60 && minutes % 60 === 0) return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
-  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  if (minutes >= 60 && minutes % 60 === 0) return t("resourceSaver.hours", { one: "{{count}} hour", other: "{{count}} hours" }, { count: minutes / 60 });
+  return t("resourceSaver.minutes", { one: "{{count}} minute", other: "{{count}} minutes" }, { count: minutes });
 }
 
 /** The status bar's lamp while the engine isn't simply awake. */
@@ -291,36 +299,64 @@ export function saverLamp(active: SaverActive | null): LampSpec | null {
     case "awake":
       return null;
     case "stopping":
-      return { tone: "info", label: "Going to rest", icon: LoaderCircle, spin: true };
+      return { tone: "info", label: t("resourceSaver.lamp.stopping", "Going to rest"), icon: LoaderCircle, spin: true };
     case "waking":
-      return { tone: "info", label: "Waking", icon: LoaderCircle, spin: true };
+      return { tone: "info", label: t("resourceSaver.lamp.waking", "Waking"), icon: LoaderCircle, spin: true };
     case "resting":
-      return active.error ? { tone: "warn", label: "Didn't wake", icon: CircleExclamationPoint } : { tone: "info", label: "Resting", icon: Moon };
+      return active.error ? { tone: "warn", label: t("resourceSaver.lamp.didntWake", "Didn't wake"), icon: CircleExclamationPoint } : { tone: "info", label: t("resourceSaver.lamp.resting", "Resting"), icon: Moon };
   }
 }
 
 /** Settings' lamp for the engine in use. */
 export function phaseLamp(active: SaverActive): LampSpec {
-  return saverLamp(active) ?? { tone: "ok", label: "Awake", icon: Sun };
+  return saverLamp(active) ?? { tone: "ok", label: t("resourceSaver.lamp.awake", "Awake"), icon: Sun };
 }
 
 /** "Waking Docker Engine for docker". */
 export function wakingTitle(engine: EngineKind, waker: string | null): string {
-  return `Waking ${engineNames[engine]}${waker ? ` for ${waker}` : ""}`;
+  return waker
+    ? t("resourceSaver.waking.for", "Waking {{engine}} for {{waker}}", { engine: engineNames[engine], waker })
+    : t("resourceSaver.waking.title", "Waking {{engine}}", { engine: engineNames[engine] });
 }
 
-/** One line on a rest: "Quayside stopped it after 10 minutes idle and freed 1.2 GB." */
+/** One line on a rest: "Quayside stopped it at 10:42 after 10 minutes idle and freed 1.2 GB." */
 export function restText(note: RestNote | null): string {
-  if (!note) return "Quayside stopped it while it was idle.";
-  const why = note.idleMinutes != null ? `after ${minutesText(note.idleMinutes)} idle` : note.by ? `when ${note.by === "you" ? "you" : note.by} asked` : "";
-  const freed = note.freedBytes ? ` and freed ${formatBytes(note.freedBytes)}` : "";
-  return `Quayside stopped it at ${timeText(note.atMs)}${why ? ` ${why}` : ""}${freed}.`;
+  if (!note) return t("resourceSaver.rest.whileIdle", "Quayside stopped it while it was idle.");
+  const values = {
+    select: note.idleMinutes != null ? "idle" : note.by === "you" ? "you" : note.by ? "asked" : "other",
+    time: timeText(note.atMs),
+    idle: note.idleMinutes != null ? minutesText(note.idleMinutes) : "",
+    by: note.by ?? "",
+  };
+  if (!note.freedBytes) {
+    return t(
+      "resourceSaver.rest.stopped",
+      {
+        idle: "Quayside stopped it at {{time}} after {{idle}} idle.",
+        you: "Quayside stopped it at {{time}} when you asked.",
+        asked: "Quayside stopped it at {{time}} when {{by}} asked.",
+        other: "Quayside stopped it at {{time}}.",
+      },
+      values,
+    );
+  }
+  return t(
+    "resourceSaver.rest.freed",
+    {
+      idle: "Quayside stopped it at {{time}} after {{idle}} idle and freed {{size}}.",
+      you: "Quayside stopped it at {{time}} when you asked and freed {{size}}.",
+      asked: "Quayside stopped it at {{time}} when {{by}} asked and freed {{size}}.",
+      other: "Quayside stopped it at {{time}} and freed {{size}}.",
+    },
+    { ...values, size: formatBytes(note.freedBytes) },
+  );
 }
 
 /** One line on a wake: "It woke in 3.8 s for docker." */
 export function wakeText(note: WakeNote): string {
+  // A string, so it keeps its one decimal: "4.0 s".
   const seconds = (note.tookMs / 1000).toFixed(1);
-  return `It woke in ${seconds} s${note.by ? ` for ${note.by}` : ""}.`;
+  return note.by ? t("resourceSaver.wake.for", "It woke in {{seconds}} s for {{by}}.", { seconds, by: note.by }) : t("resourceSaver.wake.text", "It woke in {{seconds}} s.", { seconds });
 }
 
 /**
@@ -355,15 +391,15 @@ export function useResourceSaverBridge() {
             // Quayside's own window shows waking in its banner; a toast names anything else that woke it.
             if (now.waker) notify({ tone: "info", title: wakingTitle(now.engine, now.waker) }, "info");
           } else if (now.phase === "resting" && before.phase === "stopping") {
-            notify({ tone: "info", title: `${name} is resting`, description: restText(payload.lastRest) }, "info");
+            notify({ tone: "info", title: t("resourceSaver.notify.resting", "{{engine}} is resting", { engine: name }), description: restText(payload.lastRest) }, "info");
           } else if (now.phase === "awake" && before.phase === "waking") {
             void queryClient.invalidateQueries({ queryKey: [now.engine] });
-            notify({ tone: "ok", title: `${name} is awake`, description: payload.lastWake ? wakeText(payload.lastWake) : undefined }, "info");
+            notify({ tone: "ok", title: t("resourceSaver.notify.awake", "{{engine}} is awake", { engine: name }), description: payload.lastWake ? wakeText(payload.lastWake) : undefined }, "info");
           } else if (now.phase === "resting" && before.phase === "waking" && now.error) {
-            notify({ tone: "danger", title: `${name} didn't wake`, description: now.error }, "failure");
+            notify({ tone: "danger", title: t("resourceSaver.notify.didntWake", "{{engine}} didn't wake", { engine: name }), description: now.error }, "failure");
           } else if (now.phase === "awake" && before.phase === "stopping" && now.skipped && said.current !== now.skipped) {
             said.current = now.skipped;
-            notify({ tone: "info", title: `${name} stays awake`, description: now.skipped }, "info");
+            notify({ tone: "info", title: t("resourceSaver.notify.staysAwake", "{{engine}} stays awake", { engine: name }), description: now.skipped }, "info");
           }
         }),
         SAVER_EVENT,

@@ -229,13 +229,6 @@ function CargoList({ row, items, move }: { row: EngineRow; items: GlanceItem[]; 
           {all ? t("engines.overview.fewer", "Show Fewer") : t("engines.overview.all", "Show All {{count}}", { count: cargo.length })}
         </Button>
       )}
-      {refusal === "remote" && !row.inUse && (
-        <p className="engine-tile-note subtle">
-          {row.remote
-            ? t("engines.overview.moveRemoteSource", "Move works between engines on this computer, so what's on {{engine}} stays there.", { engine: row.name })
-            : t("engines.overview.moveRemoteTarget", "Move works between engines on this computer, and {{engine}} is on another one.", { engine: move.inUse?.name ?? "" })}
-        </p>
-      )}
       {refusal === "windows" && !row.inUse && move.inUse?.info.kind === "windows" && (
         <p className="engine-tile-note subtle">{t("engines.overview.moveToWindows", "{{engine}} runs Windows images only, so these can't move there.", { engine: move.inUse.name })}</p>
       )}

@@ -366,7 +366,7 @@ export interface Moving {
 }
 
 /** Why Move can't bring something from `from` to the engine in use now, or null when it can. */
-export type MoveRefusal = "noEngine" | "same" | "windows" | "remote" | "notRunning";
+export type MoveRefusal = "noEngine" | "same" | "windows" | "notRunning";
 
 /** Whether two engines run the same kind of image: Windows Containers runs Windows images, every other engine Linux ones. */
 export const sameImages = (a: EngineRow, b: EngineRow) => (a.info.kind === "windows") === (b.info.kind === "windows");

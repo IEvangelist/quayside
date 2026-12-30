@@ -5441,8 +5441,6 @@
 			},
 			"moveHere": "Hierher verschieben",
 			"moveHereName": "Hierher verschieben: {{name}}",
-			"moveRemoteSource": "Verschieben funktioniert zwischen Engines auf diesem Computer, daher bleibt alles auf {{engine}} dort.",
-			"moveRemoteTarget": "Verschieben funktioniert zwischen Engines auf diesem Computer, und {{engine}} ist auf einem anderen.",
 			"moveToWindows": "{{engine}} führt nur Windows-Images aus, daher können diese nicht dorthin verschoben werden.",
 			"noChange": "Noch nichts",
 			"noContainers": "Keine Container.",

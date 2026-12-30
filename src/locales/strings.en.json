@@ -3163,6 +3163,95 @@
 			"portability": "Portability"
 		}
 	},
+	"containerDetail": {
+		"about": "About {{name}}",
+		"backContainers": "Back to Containers",
+		"command": "Command",
+		"compose": "Compose",
+		"containerActions": "Container actions",
+		"containerId": "Container ID",
+		"containerNoLongerExists": "This container no longer exists",
+		"containerViews": "Container views",
+		"containerWritableLayerDeleted": "The container and its writable layer are deleted. Named volumes and the image are kept.",
+		"containers": "Containers",
+		"copyContainerId": "Copy container ID",
+		"created": "Created {{when}}",
+		"edit": "Edit…",
+		"editGpus": "Edit GPUs",
+		"editLimits": "Edit limits",
+		"editPorts": "Edit ports",
+		"editRestartPolicy": "Edit restart policy",
+		"endpoints": "Endpoints",
+		"files": "Files",
+		"gpus": "GPUs",
+		"image": "Image",
+		"imageDefault": "Image default",
+		"inspect": "Inspect",
+		"inspectPanel": {
+			"couldntLoadDetails": "Couldn't load details",
+			"detailsJson": "Details for {{name}} as JSON",
+			"loadingDetails": "Loading details",
+			"showDetails": "Show details as",
+			"summary": "Summary",
+			"tryAgain": "Try Again"
+		},
+		"lifecycle": "Lifecycle",
+		"limits": "Limits",
+		"limitsCpus": {
+			"one": "{{cpus}} CPU",
+			"other": "{{cpus}} CPUs"
+		},
+		"loadingContainer": "Loading container",
+		"loadingTimeline": "Loading the timeline",
+		"logs": "Logs",
+		"mayHaveBeenRemoved": "It may have been removed from another window or the terminal.",
+		"more": "More",
+		"moreActions": "More actions for {{name}}",
+		"network": "Network",
+		"noLimits": "No limits",
+		"pod": "Pod",
+		"remove": "Remove {{name}}",
+		"removeContainer": "Remove Container",
+		"removeContainerTooltip": "Remove container",
+		"removeTitle": "Remove {{name}}?",
+		"restart": "Restart",
+		"restartPolicy": "Restart policy",
+		"runningQuaysideStopsDeletes": "It's running. Quayside stops it, then deletes the container and its writable layer. Named volumes and the image are kept.",
+		"sharesNetwork": "shares its network",
+		"start": "Start",
+		"stats": "Stats",
+		"statsPanel": {
+			"cpu": "CPU",
+			"cpuPeak": "Peak {{peak}}",
+			"liveUsageUnavailable": "Live usage is unavailable",
+			"loadingUsage": "Loading usage",
+			"memory": "Memory",
+			"memoryPeak": "Peak {{peak}}",
+			"memoryPeakOfLimit": "Peak {{peak}} of {{limit}} available",
+			"networkIn": "Network in",
+			"networkOut": "Network out",
+			"networkTotal": "{{size}} total",
+			"notRunning": "Not running",
+			"processes": {
+				"one": "{{count}} process running.",
+				"other": "{{count}} processes running."
+			},
+			"sampled": "Sampled every {{seconds}} seconds while Quayside is visible.",
+			"startContainerSeeLive": "Start the container to see live CPU, memory and network usage.",
+			"whySlow": "Why Is It Slow?"
+		},
+		"stop": "Stop",
+		"stopRemove": "Stop and Remove",
+		"storage": "Storage",
+		"terminal": "Terminal",
+		"timeline": "Timeline",
+		"toggle": {
+			"start": "Start {{name}}",
+			"stop": "Stop {{name}}"
+		},
+		"update": "Update",
+		"updateAvailableReview": "Update available for {{reference}}, review it"
+	},
 	"containerOps": {
 		"duplicate": {
 			"change": {
@@ -5880,8 +5969,6 @@
 			},
 			"moveHere": "Move Here",
 			"moveHereName": "Move Here: {{name}}",
-			"moveRemoteSource": "Move works between engines on this computer, so what's on {{engine}} stays there.",
-			"moveRemoteTarget": "Move works between engines on this computer, and {{engine}} is on another one.",
 			"moveToWindows": "{{engine}} runs Windows images only, so these can't move there.",
 			"noChange": "Nothing yet",
 			"noContainers": "No containers.",
@@ -11691,10 +11778,116 @@
 		}
 	},
 	"move": {
+		"again": "Move More",
+		"apps": {
+			"empty": "No Compose apps.",
+			"running": {
+				"one": "{{count}} service · running",
+				"other": "{{count}} services · running"
+			},
+			"services": {
+				"one": "{{count}} service",
+				"other": "{{count}} services"
+			},
+			"title": "Apps"
+		},
+		"cancel": "Cancel",
+		"comesWith": "Comes with {{name}}",
+		"confirm": {
+			"anyway": "Move Anyway",
+			"apps": {
+				"one": "{{count}} app",
+				"other": "{{count}} apps"
+			},
+			"blocked": {
+				"one": "{{names}} won't start on {{engine}} as it's written.",
+				"other": "{{names}} won't start on {{engine}} as they're written."
+			},
+			"body": "Quayside stops what moves on {{from}} and starts it on {{to}}. Nothing is deleted from {{from}}: start it there again to go back.",
+			"containers": {
+				"one": "{{count}} container",
+				"other": "{{count}} containers"
+			},
+			"images": {
+				"one": "{{count}} image",
+				"other": "{{count}} images"
+			},
+			"move": "Move",
+			"title": "Move {{items}} to {{engine}}?",
+			"volumes": {
+				"one": "{{count}} volume",
+				"other": "{{count}} volumes"
+			}
+		},
+		"containers": {
+			"empty": "No containers outside apps.",
+			"running": "{{image}} · running",
+			"title": "Containers"
+		},
+		"done": {
+			"moved": {
+				"one": "{{count}} item moved.",
+				"other": "{{count}} items moved."
+			},
+			"movedFailed": {
+				"one": "{{count}} item moved, {{failed}} failed.",
+				"other": "{{count}} items moved, {{failed}} failed."
+			},
+			"movedFailedSkipped": {
+				"one": "{{count}} item moved, {{failed}} failed, {{skipped}} skipped.",
+				"other": "{{count}} items moved, {{failed}} failed, {{skipped}} skipped."
+			},
+			"movedSkipped": {
+				"one": "{{count}} item moved, {{skipped}} skipped.",
+				"other": "{{count}} items moved, {{skipped}} skipped."
+			},
+			"stillThere": "Everything is still on {{name}}, stopped; remove it there once you're happy."
+		},
 		"empty": {
-			"remote": "A remote engine counts too."
+			"body": "Quayside moves things between engines it can reach at the same time, like Docker Desktop's engine and Podman. Start the engine you're moving from, and the one you're moving to, from Settings > Engines.",
+			"openEngines": "Open Engines",
+			"remote": "A remote engine counts too.",
+			"title": "Moving needs two engines that are ready"
+		},
+		"footer": {
+			"choose": "Choose what to move. Volumes and images an app or container uses come with it.",
+			"selected": {
+				"one": "{{count}} item. What moves is stopped on {{from}} and started on {{to}}; nothing is deleted.",
+				"other": "{{count}} items. What moves is stopped on {{from}} and started on {{to}}; nothing is deleted."
+			},
+			"selectedWithImages": {
+				"one": "{{count}} item, {{size}} of images. What moves is stopped on {{from}} and started on {{to}}; nothing is deleted.",
+				"other": "{{count}} items, {{size}} of images. What moves is stopped on {{from}} and started on {{to}}; nothing is deleted."
+			}
 		},
 		"from": "Move from",
+		"goToContainers": "Go to Containers",
+		"images": {
+			"empty": "No tagged images.",
+			"title": "Images",
+			"usedBy": "used by {{names}}"
+		},
+		"items": {
+			"label": "What's moving",
+			"loading": "Getting ready to move"
+		},
+		"job": {
+			"done": "Moved to {{name}}",
+			"title": "Move to {{name}}"
+		},
+		"kind": {
+			"app": "App",
+			"container": "Container",
+			"image": "Image",
+			"volume": "Volume"
+		},
+		"plan": {
+			"error": "Couldn't read {{name}}",
+			"reading": "Reading what's on {{name}}",
+			"retry": "Try Again"
+		},
+		"refresh": "Refresh",
+		"running": "Moving. You can leave this page; the move continues in Activity.",
 		"ssh": {
 			"atLeast": "At least {{size}} in all, while Quayside counts the volumes.",
 			"between": "Images and volumes cross SSH between this computer and {{name}}, so large ones take a while.",
@@ -11706,7 +11899,26 @@
 			"uncounted": "Couldn't count",
 			"unknown": "Size not known"
 		},
-		"to": "Move to"
+		"status": {
+			"done": "Moved",
+			"failed": "Failed",
+			"pending": "Waiting",
+			"running": "Moving",
+			"skipped": "Skipped"
+		},
+		"stopped": "The move stopped",
+		"submit": "Move to {{name}}",
+		"subtitle": "Bring apps, containers, volumes and images from one engine to another",
+		"theEngine": "the engine",
+		"title": "Move to Another Engine",
+		"to": "Move to",
+		"use": "Use {{name}}",
+		"volumes": {
+			"empty": "No volumes.",
+			"title": "Volumes",
+			"unused": "Not in use",
+			"usedBy": "Used by {{names}}"
+		}
 	},
 	"nav": {
 		"ai": {
@@ -12890,6 +13102,51 @@
 		}
 	},
 	"palette": {
+		"actions": {
+			"activity": "Show Activity",
+			"addRemote": "Add a Remote Engine…",
+			"ask": "Ask Quayside…",
+			"build": "Build an Image…",
+			"checkDockerfile": "Check a Dockerfile…",
+			"checkPort": "Check a Port…",
+			"chooseDockerfile": "Choose a Dockerfile",
+			"collapseSidebar": "Collapse Sidebar",
+			"containerize": "Containerize a Folder…",
+			"createNetwork": "Create a Network…",
+			"createPod": "Create a Pod…",
+			"expandSidebar": "Expand Sidebar",
+			"kubernetes": "Preview {{app}} for Kubernetes…",
+			"networkDoctor": "Run Network Doctor…",
+			"newMachine": "New Linux Machine…",
+			"newSecret": "New Secret…",
+			"newUnit": "Run a Container as a systemd Service…",
+			"notDockerfile": "That isn't a Dockerfile",
+			"playKube": "Play Kubernetes YAML…",
+			"pull": "Pull an Image…",
+			"pullModel": "Pull a Model…",
+			"signIn": "Sign In to a Registry…",
+			"switchFailed": "Couldn't switch to {{engine}}",
+			"switchTo": "Switch to {{engine}}",
+			"themeDark": "Use Dark Theme",
+			"themeLight": "Use Light Theme",
+			"themeSystem": "Match {{os}} Theme",
+			"trace": "Trace a Request…"
+		},
+		"ai": {
+			"diagnose": "Diagnose",
+			"label": "{{assist}}: {{subject}}"
+		},
+		"ask": {
+			"label": "Ask Quayside: {{question}}"
+		},
+		"containers": {
+			"debug": "Open Debug Shell in {{name}}",
+			"open": "Open {{name}}",
+			"start": "Start {{name}}",
+			"startFailed": "Couldn't start {{name}}",
+			"stop": "Stop {{name}}",
+			"stopFailed": "Couldn't stop {{name}}"
+		},
 		"extensions": {
 			"openPage": "Open {{page}}",
 			"title": "Extensions"
@@ -12899,8 +13156,68 @@
 			"title": "Every engine"
 		},
 		"go": {
+			"about": "About Quayside",
+			"ai": "Go to AI",
+			"apps": "Go to Apps",
+			"builds": "Go to Builds",
+			"compatibility": "Open Engine Compatibility",
+			"containers": "Go to Containers",
+			"deploy": "Deploy with Aspire",
 			"devices": "Go to Devices",
-			"engines": "Go to Engines"
+			"diagnostics": "Open Diagnostics",
+			"engines": "Go to Engines",
+			"explore": "Explore Registries",
+			"extensions": "Go to Extensions",
+			"images": "Go to Images",
+			"kubernetes": "Browse Kubernetes",
+			"machines": "Go to Machines",
+			"models": "Go to Models",
+			"move": "Move to Another Engine…",
+			"networks": "Go to Networks",
+			"pods": "Go to Pods",
+			"ports": "Go to Ports",
+			"secrets": "Go to Secrets",
+			"security": "Go to Security",
+			"settings": "Open Settings",
+			"storage": "Go to Storage",
+			"templates": "Go to Templates",
+			"tests": "Go to Tests",
+			"units": "Go to systemd Units",
+			"volumes": "Go to Volumes"
+		},
+		"labs": {
+			"off": "{{feature}} is off",
+			"on": "{{feature}} is on",
+			"reviewKept": "Review What It Kept",
+			"turnOffFailed": "Couldn't turn off {{feature}}",
+			"turnOnFailed": "Couldn't turn on {{feature}}"
+		},
+		"list": {
+			"label": "Commands"
+		},
+		"noResults": {
+			"filters": "No commands match these filters.",
+			"query": "No commands match “{{query}}”."
+		},
+		"search": {
+			"label": "Search commands",
+			"placeholder": "Type a command or container name…"
+		},
+		"sections": {
+			"actions": "Actions",
+			"ai": "AI",
+			"containers": "Containers",
+			"go": "Go to",
+			"labs": "Labs",
+			"templates": "Templates"
+		},
+		"templates": {
+			"launch": "Launch {{name}}…"
+		},
+		"updates": {
+			"available": "Update to {{version}}",
+			"check": "Check for Updates",
+			"restart": "Restart to Update"
 		},
 		"watchCommand": {
 			"start": "Start Watching {{app}}",
@@ -14702,6 +15019,52 @@
 				"one": "{{count}} volume and its data ({{size}})",
 				"other": "{{count}} volumes and their data ({{size}})"
 			}
+		}
+	},
+	"resourceSaver": {
+		"hours": {
+			"one": "{{count}} hour",
+			"other": "{{count}} hours"
+		},
+		"lamp": {
+			"awake": "Awake",
+			"didntWake": "Didn't wake",
+			"resting": "Resting",
+			"stopping": "Going to rest",
+			"waking": "Waking"
+		},
+		"minutes": {
+			"one": "{{count}} minute",
+			"other": "{{count}} minutes"
+		},
+		"notify": {
+			"awake": "{{engine}} is awake",
+			"didntWake": "{{engine}} didn't wake",
+			"resting": "{{engine}} is resting",
+			"staysAwake": "{{engine}} stays awake"
+		},
+		"rest": {
+			"freed": {
+				"asked": "Quayside stopped it at {{time}} when {{by}} asked and freed {{size}}.",
+				"idle": "Quayside stopped it at {{time}} after {{idle}} idle and freed {{size}}.",
+				"other": "Quayside stopped it at {{time}} and freed {{size}}.",
+				"you": "Quayside stopped it at {{time}} when you asked and freed {{size}}."
+			},
+			"stopped": {
+				"asked": "Quayside stopped it at {{time}} when {{by}} asked.",
+				"idle": "Quayside stopped it at {{time}} after {{idle}} idle.",
+				"other": "Quayside stopped it at {{time}}.",
+				"you": "Quayside stopped it at {{time}} when you asked."
+			},
+			"whileIdle": "Quayside stopped it while it was idle."
+		},
+		"wake": {
+			"for": "It woke in {{seconds}} s for {{by}}.",
+			"text": "It woke in {{seconds}} s."
+		},
+		"waking": {
+			"for": "Waking {{engine}} for {{waker}}",
+			"title": "Waking {{engine}}"
 		}
 	},
 	"resources": {
