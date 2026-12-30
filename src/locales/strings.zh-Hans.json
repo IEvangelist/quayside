@@ -127,8 +127,7 @@
 			"ready": "{{engine}} 已就绪"
 		},
 		"pull": {
-			"done": "已拉取 {{reference}}",
-			"viewImages": "查看镜像"
+			"done": "已拉取 {{reference}}"
 		},
 		"push": {
 			"available": "现在可从 {{registry}} 获取它。",
@@ -3824,9 +3823,6 @@
 			"updateAvailable": "{{image}}，有可用更新",
 			"updateAvailableReview": "{{reference}} 有可用更新，请查看"
 		},
-		"empty": {
-			"body": "你使用 {{command}} 或 Compose 运行的容器会显示在这里，包括其状态、端口和实时使用情况。"
-		},
 		"filter": {
 			"all": "全部",
 			"running": "正在运行",
@@ -3866,7 +3862,6 @@
 			"unpause": "正在恢复…"
 		},
 		"projectTable": "{{project}} 的容器",
-		"pullImage": "拉取镜像",
 		"removeStopped": "删除已停止容器",
 		"selection": {
 			"remove": "删除…",

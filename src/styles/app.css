@@ -24132,6 +24132,69 @@ button.flight-row-head[data-focus-visible] {
   font-weight: var(--weight-semibold);
 }
 
+/* The Run dialog's More Options: past Name and Ports, a section waits here until it's opened or holds something. */
+.run-more {
+  display: grid;
+  gap: var(--s5);
+  min-width: 0;
+}
+
+.run-more:empty {
+  display: none;
+}
+
+.run-more-toggle {
+  max-width: 100%;
+}
+
+.run-more-toggle > .truncate {
+  min-width: 0;
+}
+
+.run-more-label {
+  flex: none;
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+/* How the pull that Pull and Run started is going, under the image's name. */
+.run-pull {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.run-pull > svg {
+  flex: none;
+  margin-top: var(--s0);
+}
+
+.run-pull-spinner {
+  color: var(--accent);
+  animation: spin var(--loop-spin) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-pull-spinner {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .run-pull-spinner {
+  animation: none;
+}
+
+.run-pull[data-state="pulled"] > svg {
+  color: var(--ok);
+}
+
+.run-pull[data-state="failed"] > svg {
+  color: var(--warn);
+}
+
 @media (forced-colors: active) {
   .engine-restart,
   .engine-changes,

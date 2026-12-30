@@ -16,7 +16,6 @@ import { useActiveKind } from "./engine";
 import { t, useT } from "./i18n";
 import { formatList } from "./lists";
 import { publishedText, readUpdates, seconds, updatesKey, type AppliedUpdate, type ImageUpdates, type UpdateCheck } from "./imageUpdateResults";
-import { formatList } from "./lists";
 import { savePoints } from "./savepoints";
 import { useUi } from "./ui";
 

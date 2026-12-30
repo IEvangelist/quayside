@@ -8,7 +8,9 @@ const IMAGE = "#/images/nginx%3A1.29-alpine";
 const at = (scenario, route) => `?scenario=w1-gpu-${scenario}${route}`;
 const gpuRows = { role: "list", name: "What each engine can give containers" };
 const dialog = { role: "dialog" };
-const openRun = [{ wait: 600 }, { click: { role: "button", name: /^Run/ } }, { wait: 400 }];
+// GPUs wait under the Run dialog's More Options until a container has some.
+const MORE = { role: "button", name: /^More Options/ };
+const openRun = [{ wait: 600 }, { click: { role: "button", name: /^Run/ } }, { wait: 400 }, { click: MORE }];
 const checked = (name) => ({ expect: { role: "radio", name, exact: true, within: { role: "radiogroup", name: "GPUs" } }, state: "checked" });
 
 /** Whether a target is partly under a pinned header or partly scrolled out of its pane, as in e2e/a11y-demo.mjs. */
@@ -75,6 +77,7 @@ export const flows = [
     route: IMAGE,
     steps: [
       { click: { role: "button", name: /^Run/ } },
+      { click: MORE },
       { waitFor: { within: dialog, text: "Containers get the AMD Radeon(TM) 860M Graphics through DirectX 12 with --gpus all. CUDA needs an NVIDIA GPU." } },
       checked("None"),
       { expect: { role: "radio", name: "Choose", within: { role: "radiogroup", name: "GPUs" } }, count: 0 },
@@ -238,6 +241,7 @@ export const flows = [
     scenario: "w1-gpu-none",
     steps: [
       { click: { role: "button", name: /^Run/ } },
+      { click: MORE },
       { waitFor: { within: dialog, text: "WSL has no GPU to give containers on this PC." } },
       { expect: { role: "radio", name: "All", exact: true }, state: "disabled" },
       { go: ENGINES },
@@ -257,6 +261,7 @@ export const flows = [
       { expect: { role: "list", name: "This computer's GPUs", text: "Apple M3 Pro GPU" } },
       { go: IMAGE },
       { click: { role: "button", name: /^Run/ } },
+      { click: MORE },
       { waitFor: { within: dialog, text: "Apple containers each run in their own VM" } },
       { expect: { role: "radio", name: "All", exact: true }, state: "disabled" },
     ],
@@ -269,6 +274,7 @@ export const flows = [
     os: "linux",
     steps: [
       { click: { role: "button", name: /^Run/ } },
+      { click: MORE },
       { waitFor: { role: "radio", name: "Choose" } },
       { click: { role: "radio", name: "Choose" } },
       { expect: { role: "checkbox", within: { role: "group", name: "GPUs to give the container" } }, count: 2 },
@@ -311,6 +317,7 @@ export const flows = [
       { shot: "small-dark-stats" },
       { go: IMAGE },
       { click: { role: "button", name: /^Run/ } },
+      { click: MORE },
       { waitFor: { within: dialog, text: "Containers get every GPU with --gpus all" } },
       { run: ({ page }) => page.locator("[data-section=gpus]").scrollIntoViewIfNeeded(), title: "Scroll to GPUs" },
       { shot: "small-dark-run" },

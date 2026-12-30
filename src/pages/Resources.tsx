@@ -1,5 +1,5 @@
 import { Bookmark, Copy, DatabaseBackup, Ellipsis, Eraser, Plus, Route, Trash } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button as AriaButton, Cell, FieldError, Input, Label, Link, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -547,6 +547,16 @@ export function NetworksPage() {
   );
 
   const openCreate = () => setParams((p) => (p.set("create", "1"), p), { replace: true });
+
+  // The command palette's Remove Unused Networks… starts the cleanup here with ?cleanup=unused, once both lists are in.
+  const cleanupAsked = params.get("cleanup") === "unused" && !!data && !!containers.data;
+  useEffect(() => {
+    if (!cleanupAsked) return;
+    setParams((p) => (p.delete("cleanup"), p), { replace: true });
+    if (unused.length === 0) notify({ tone: "info", title: t("resources.networks.prune.nothing", "No unused networks to remove") }, "info");
+    else void removeUnused.start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request; the param is gone after it.
+  }, [cleanupAsked]);
 
   const networkColumns = useMemo(() => networkColumnSpecs(t), [t]);
   const layout = useColumnLayout("networks", networkColumns, visible);

@@ -14,6 +14,16 @@ Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs i
 **Update and Recreate** and **Roll Back** put a container back on an empty anonymous volume and without its GPUs, devices, network aliases, host name and other settings, though the question before them said they kept its settings and volumes. A container recreated on its own now gets everything it was created with and mounts the same anonymous volumes, so a database run without `-v` keeps its data. The container Quayside puts back when a new one won't start gets the same. Compose services that Apply Changes recreates keep their anonymous volumes too, as `docker compose up` does.
 
 Before you take an update, the image's Updates tab lists the containers it recreates, with any setting a container can't keep, such as `--publish-all` or a fixed address. A sandbox stays on the image you reviewed. The question before the update lists them too.
+### Run a container from Containers, and a palette for everyday work
+
+Containers has a **Run…** button. It lists the images already on the engine, newest first, and searches Docker Hub, Quay and Microsoft's registry as you type, and choosing one opens the Run a Container dialog. With no containers yet, the page offers **Run…** and **Templates**.
+
+- The Pull an Image dialog has **Pull and Run**, which opens the Run dialog while the image downloads. **Run Container** waits for the pull to finish. A finished pull's notification offers **Run…** where it offered **View Images**.
+- The Run dialog shows the name and the ports, and keeps the variables, volumes, command, limits, GPUs, restart policy and the rest under **More Options**, which lists what it holds. A section with something in it shows on its own, so editing a container shows the settings it has. At the smallest window the dialog fits without scrolling; it held 811 pixels of fields in a 448-pixel frame.
+- With nothing typed, the command palette lists the commands you ran from it lately, then containers to open, images to run and apps, then its other commands. The first container used to be its 79th entry. Labs switches and templates join the list once what you type matches them.
+- The palette has Run a Container…, which opens the same list, Run and each image's name, and View Logs of, Restart and Remove… for each container. It also has Remove Stopped Containers…, Remove Unused Images…, Remove Unused Volumes…, Remove Unused Networks…, Clear Build Cache… and Open Labs, and each cleanup opens the confirmation its page shows. Commands answer to the words people use for them, so "prune" finds the cleanups and "docker run" finds Run a Container….
+- Images, an image's page and Explore no longer ask the engine for its sandbox runtimes until the Run dialog opens.
+
 ### Other changes
 
 - At startup, Quayside shows the engine you use as soon as it answers, rather than waiting until it has looked for every engine on the computer. The others join the engine switcher when they answer, and until then the switcher says Quayside is still looking for them.

@@ -65,7 +65,7 @@ export const a11y = [
   {
     id: "a11y2-run-rows",
     route: RUN,
-    steps: [{ click: { role: "button", name: "Run…" } }, { wait: 400 }, { click: { role: "button", name: "Add Variable" } }, { click: { role: "button", name: "Add Volume" } }, { wait: 300 }],
+    steps: [{ click: { role: "button", name: "Run…" } }, { wait: 400 }, { click: { role: "button", name: /^More Options/ } }, { click: { role: "button", name: "Add Variable" } }, { click: { role: "button", name: "Add Volume" } }, { wait: 300 }],
     probe: ".run-table",
   },
   {
@@ -170,6 +170,7 @@ export const flows = [
       { expect: { css: ".run-table-port .run-col", hasText: "Host port" } },
       { expect: { css: ".run-table-env" }, count: 0 },
       { click: { role: "button", name: "Add Port" } },
+      { click: { role: "button", name: /^More Options/ } },
       { click: { role: "button", name: "Add Variable" } },
       { click: { role: "button", name: "Add Volume" } },
       { fill: { role: "textbox", name: "Host port 1", exact: true }, value: "8088" },

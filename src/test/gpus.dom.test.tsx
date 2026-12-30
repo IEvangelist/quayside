@@ -113,6 +113,8 @@ describe("the Run dialog's GPUs", () => {
       </Providers>,
     );
     const dialog = await screen.findByRole("dialog");
+    // GPUs wait under More Options until the container has some.
+    if (!edit) await userEvent.setup({ delay: null }).click(await within(dialog).findByRole("button", { name: /^More Options/ }));
     await waitFor(() => expect(within(dialog).getByRole("radiogroup", { name: "GPUs" })).toBeTruthy(), { timeout: 10_000 });
     return dialog;
   }

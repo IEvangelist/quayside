@@ -335,6 +335,7 @@ describe("Run a Container's ports", () => {
     const user = userEvent.setup({ delay: null });
     // No variables yet, so no labels over them.
     expect(within(dialog).queryByText("Variable name")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: /^More Options/ }));
     for (const add of ["Add Port", "Add Port", "Add Variable", "Add Volume"]) await user.click(within(dialog).getByRole("button", { name: add }));
     for (const label of ["Host port", "Container port", "Protocol", "Variable name", "Value", "Volume or folder", "Path in container", "Read-only"]) {
       expect(within(dialog).getByText(label, { exact: true, selector: ".run-col" })).toBeTruthy();

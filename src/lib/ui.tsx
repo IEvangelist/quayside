@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SIGN_IN_EVENT } from "./registry";
+import { RUN_EVENT } from "./runRequest";
 import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
@@ -11,6 +12,8 @@ import { usePreferences } from "./preferences";
 /** Actions and settings that rarely change, so reading them doesn't re-render on every dialog toggle. */
 interface UiContextValue {
   openPull: (prefill?: string) => void;
+  /** Opens the Run dialog for `image`, or, without one, the picker that finds an image here or in a registry first. */
+  openRun: (image?: string) => void;
   setPaletteOpen: (open: boolean) => void;
   setActivityOpen: (open: boolean) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
@@ -51,6 +54,14 @@ function loadDialogs() {
     Shortcuts: s.ShortcutsSheet,
   }));
   return dialogs;
+}
+
+// The Run dialog loads on its own, being the largest of them, so the others never wait for it.
+type Run = typeof import("../components/RunDialog").RunDialog;
+let runDialog: Promise<Run> | null = null;
+function loadRunDialog() {
+  runDialog ??= import("../components/RunDialog").then((m) => m.RunDialog);
+  return runDialog;
 }
 
 const UiContext = createContext<UiContextValue | null>(null);
@@ -102,11 +113,15 @@ function useSidebarState() {
 }
 
 export function UiProvider({ children }: { children: ReactNode }) {
-  const { active } = useEngine();
+  const { active, activeInfo } = useEngine();
   const { sidebarRail, toggleSidebar } = useSidebarState();
   const { pull } = useActivity();
   const [pullOpen, setPullOpen] = useState(false);
   const [reference, setReference] = useState("");
+  // The Pull dialog either pulls, or, opened by Run…, picks the image to run.
+  const [pullIntent, setPullIntent] = useState<"pull" | "run">("pull");
+  // The image the Run dialog runs, and the pull Pull and Run started for it.
+  const [running, setRunning] = useState<{ image: string; pulling: Promise<boolean> | null } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
@@ -114,6 +129,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [buildOpen, setBuildOpen] = useState(false);
   const [Dialogs, setDialogs] = useState<Dialogs | null>(null);
   const showDialogs = useCallback(() => void loadDialogs().then(setDialogs), []);
+  const [RunDialog, setRunDialog] = useState<Run | null>(null);
+  const showRun = useCallback(() => void loadRunDialog().then((dialog) => setRunDialog(() => dialog)), []);
   const [shortcutsOpen, setShortcutsFlag] = useState(false);
   const setShortcutsOpen = useCallback(
     (open: boolean) => {
@@ -137,6 +154,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => whenIdle(showDialogs, 3000), [showDialogs]);
+  useEffect(() => whenIdle(showRun, 6000), [showRun]);
 
   // Toasts step aside while the Activity panel occupies their corner.
   useEffect(() => {
@@ -153,9 +171,31 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
   const openPull = useCallback((prefill = "") => {
     setReference(prefill);
+    setPullIntent("pull");
     setPullOpen(true);
     showDialogs();
   }, [showDialogs]);
+
+  const openRun = useCallback(
+    (image = "") => {
+      if (image) setRunning({ image, pulling: null });
+      else {
+        setReference("");
+        setPullIntent("run");
+        setPullOpen(true);
+        showDialogs();
+      }
+      // Asked for now, so it's there by the time an image is chosen.
+      showRun();
+    },
+    [showDialogs, showRun],
+  );
+
+  useEffect(() => {
+    const onRequest = (e: Event) => openRun((e as CustomEvent<string>).detail ?? "");
+    window.addEventListener(RUN_EVENT, onRequest);
+    return () => window.removeEventListener(RUN_EVENT, onRequest);
+  }, [openRun]);
 
   const confirm = useCallback((options: ConfirmOptions) => {
     resolver.current?.(false);
@@ -167,8 +207,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ openPull, setPaletteOpen, setActivityOpen, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen }),
-    [openPull, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen],
+    () => ({ openPull, openRun, setPaletteOpen, setActivityOpen, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen }),
+    [openPull, openRun, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen],
   );
   const flags = useMemo(() => ({ sidebarRail, paletteOpen, activityOpen, shortcutsOpen }), [sidebarRail, paletteOpen, activityOpen, shortcutsOpen]);
 
@@ -179,13 +219,20 @@ export function UiProvider({ children }: { children: ReactNode }) {
         <Dialogs.Pull
           isOpen={pullOpen}
           initial={reference}
+          intent={pullIntent}
+          engine={activeInfo}
           onClose={() => setPullOpen(false)}
           onPull={(r) => {
-            pull(active.kind, r);
+            void pull(active.kind, r);
             setActivityOpen(true);
+          }}
+          onRun={(r, pullFirst) => {
+            setRunning({ image: r, pulling: pullFirst ? pull(active.kind, r) : null });
+            showRun();
           }}
         />
       )}
+      {active && RunDialog && <RunDialog image={running?.image ?? null} pulling={running?.pulling ?? null} onClose={() => setRunning(null)} />}
       {active && Dialogs && <Dialogs.Build isOpen={buildOpen} initial={buildInitial.spec} onStarted={buildInitial.onStarted} onClose={() => setBuildOpen(false)} />}
       {Dialogs && <Dialogs.Shortcuts isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
       {active && Dialogs && <Dialogs.SignIn isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}

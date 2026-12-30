@@ -127,8 +127,7 @@
 			"ready": "{{engine}} の準備ができました"
 		},
 		"pull": {
-			"done": "{{reference}} をプルしました",
-			"viewImages": "イメージを表示"
+			"done": "{{reference}} をプルしました"
 		},
 		"push": {
 			"available": "{{registry}} から利用できるようになりました。",
@@ -3824,9 +3823,6 @@
 			"updateAvailable": "{{image}}、更新あり",
 			"updateAvailableReview": "{{reference}} の更新があります。確認してください"
 		},
-		"empty": {
-			"body": "{{command}} または Compose で実行したコンテナーが、状態、ポート、リアルタイムの使用状況とともにここに表示されます。"
-		},
 		"filter": {
 			"all": "すべて",
 			"running": "実行中",
@@ -3866,7 +3862,6 @@
 			"unpause": "再開しています…"
 		},
 		"projectTable": "{{project}} のコンテナー",
-		"pullImage": "イメージをプル",
 		"removeStopped": "停止済みを削除",
 		"selection": {
 			"remove": "削除…",

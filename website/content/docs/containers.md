@@ -4,7 +4,7 @@ description: The Containers list, with state lamps, ports, live CPU and memory, 
 share: Every container, its health and its ports in one list
 ---
 
-The Containers page lists every container on the active engine with its state, published ports and live CPU and memory use. Open it from **Containers** in the sidebar, with <kbd>Ctrl</kbd> <kbd>1</kbd>, or with **Go to Containers** in the [command palette](/docs/command-palette). Select a row to open that container's [details](/docs/container-details).
+The Containers page lists every container on the active engine with its state, published ports and live CPU and memory use. Open it from **Containers** in the sidebar, with <kbd>Ctrl</kbd> <kbd>1</kbd>, or with **Go to Containers** in the [command palette](/docs/command-palette). Select a row to open that container's [details](/docs/container-details). **Run…** at the top right starts a new container (see [Run a container](#run-a-container)).
 
 ::shot containers | The shop app's containers grouped together, with a standalone Aspire dashboard and a stopped container below
 
@@ -156,9 +156,19 @@ quayside container export web web.tar
 
 ## Run a container
 
-The **Run a Container** dialog starts a new container from an image. Open it with **Run…** in an image's row menu or on its page in [Images](/docs/images), or on a repository in [Explore](/docs/explore).
+**Run…** at the top right of Containers starts a new container. It lists the images already on the engine, newest first; type to narrow them, or to search Docker Hub, Quay and Microsoft's registry as the [Pull an Image](/docs/images#pull-an-image) dialog does. Choosing an image that's here opens the **Run a Container** dialog for it. For one that isn't, **Pull and Run** starts the pull in [Activity](/docs/activity) and opens the dialog at once; **Run Container** then waits for the pull to finish. With no containers yet, the middle of the page offers **Run…** and **Templates**.
 
-::shot run-dialog | Running nginx:1.29-alpine with published ports, environment variables, volumes and limits
+::shot run-picker | Run… on Containers, listing the images on WSL Containers, newest first
+
+::shot containers-empty | Containers with no containers yet, offering Run… and Templates
+
+The same dialog opens from **Run…** in an image's row menu or on its page in [Images](/docs/images), on a repository in [Explore](/docs/explore), on the notification a finished pull shows, and from **Run** and an image's name in the [command palette](/docs/command-palette).
+
+::shot run-dialog | Running nginx:1.29-alpine: a name, its published port, and More Options closed
+
+The dialog shows **Name** and **Ports**. **More Options** holds the other sections and, while it's closed, lists them. A section that holds something shows on its own and stays: editing a container that has variables or a restart policy shows those sections without opening More Options, and a variable you add stays in view when you close it again.
+
+::shot run-dialog-more | More Options open on the Run dialog, with environment variables, volumes, the command, limits, GPUs and the restart policy
 
 | Field | Notes |
 |---|---|

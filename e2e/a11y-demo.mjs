@@ -709,6 +709,19 @@ function underStickyHeader(page, selector) {
   }, selector);
 }
 
+/**
+ * Whether a scroller is the list a search field moves through by aria-activedescendant, as the
+ * command palette's is (`aria-controls` and `aria-autocomplete="list"` on the field). The arrow keys,
+ * Home, End and the page keys reach every item from the field, so the list isn't a tab stop; axe
+ * accepts that only when the field is a combobox.
+ */
+function listOfAField(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    return !!el?.id && !!document.querySelector(`input[aria-autocomplete="list"][aria-controls~="${CSS.escape(el.id)}"]`);
+  }, selector);
+}
+
 async function runSteps(page, steps = [], pseudo = false) {
   for (const step of steps) {
     if (step.wait) await page.waitForTimeout(step.wait);
@@ -810,6 +823,7 @@ async function auditPage(page, r, modeName, mode, report) {
       for (const n of v.nodes.slice(0, 4)) {
         // Scrolled content slides under the pinned page header; a target caught there isn't too small.
         if (v.id === "target-size" && /obscured/.test(n.failureSummary ?? "") && (await underStickyHeader(page, n.target[0]))) continue;
+        if (v.id === "scrollable-region-focusable" && (await listOfAField(page, n.target[0]))) continue;
         report(`axe:${v.id}`, n.target.join(" "), `${v.impact}: ${n.failureSummary?.split("\n").slice(1, 2).join(" ").trim() ?? v.help} ${n.html.slice(0, 120)}`);
       }
     }

@@ -171,6 +171,7 @@ export const a11y = [
     steps: [
       { click: { role: "button", name: /^Run/ } },
       { wait: 400 },
+      { click: { role: "button", name: /^More Options/ } },
       ...["Add Port", "Add Port", "Add Variable", "Add Variable", "Add Variable", "Add Volume", "Add Volume"].map((name) => ({ click: { role: "button", name } })),
       { wait: 300 },
     ],
@@ -227,6 +228,7 @@ export const flows = [
     steps: [
       { click: { role: "button", name: /^Run/ } },
       { expect: RUN },
+      { click: { role: "button", name: /^More Options/ } },
       ...["Add Port", "Add Port", "Add Port", "Add Variable", "Add Variable", "Add Variable", "Add Volume", "Add Volume", "Add Volume"].map((name) => ({ click: { role: "button", name } })),
       framed(),
       scrollBody,
