@@ -159,7 +159,14 @@ pub(super) fn specs(read: &crate::engine::ops::Source, from_id: &str, name: &str
 /// image; anything the container set itself stays. If the new one won't start, the old one is put
 /// back the same way. Inside an update, the named volumes it mounts get a save point first, with it
 /// stopped.
-async fn recreate_one(backend: &Backend, container: &Container, from_id: &str, name: &str, token: &CancellationToken, emit: &mut Emit<'_>) -> EngineResult<Taken> {
+async fn recreate_one(
+    backend: &Backend,
+    container: &Container,
+    from_id: &str,
+    name: &str,
+    token: &CancellationToken,
+    emit: &mut Emit<'_>,
+) -> EngineResult<Taken> {
     let (inspect, read) = backend.recreate_source(&container.id, from_id).await?;
     for line in &read.left_out {
         say(emit, format!("{}: left out: {line}", read.name));
@@ -239,7 +246,14 @@ pub(super) fn compose_file(c: &Container) -> Option<String> {
 /// Recreates the containers that used `from_id` now that `name` names another image: Compose
 /// apps service by service through Apply Changes, the rest one at a time. Says which were recreated
 /// and which weren't, with why.
-pub(super) async fn recreate(backend: &Backend, containers: &[Container], from_id: &str, name: &str, token: &CancellationToken, emit: &mut Emit<'_>) -> Recreated {
+pub(super) async fn recreate(
+    backend: &Backend,
+    containers: &[Container],
+    from_id: &str,
+    name: &str,
+    token: &CancellationToken,
+    emit: &mut Emit<'_>,
+) -> Recreated {
     let (mut done, mut failed, mut recreated_alone) = (Vec::new(), Vec::new(), Vec::new());
     let actor = crate::timeline::scope().map(|s| s.actor).unwrap_or_default();
     let mut apps: BTreeMap<String, Vec<&Container>> = BTreeMap::new();

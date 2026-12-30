@@ -125,7 +125,9 @@ impl Backend {
             // Rootless Podman starts containers on pasta or slirp4netns unless given a network.
             EngineError::Command { message, .. } if message.contains("invalid network mode") => {
                 let mode = message.split('"').nth(1).unwrap_or("its own networking");
-                EngineError::InvalidInput(format!("{container} uses rootless Podman's {mode} networking, so it can only join {network} when it's created. Recreate it on {network}."))
+                EngineError::InvalidInput(format!(
+                    "{container} uses rootless Podman's {mode} networking, so it can only join {network} when it's created. Recreate it on {network}."
+                ))
             }
             _ => e,
         })
