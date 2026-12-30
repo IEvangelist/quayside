@@ -11,7 +11,8 @@ import { useEffect } from "react";
 import type { LampSpec } from "../components/status";
 import { call, engineNames, type EngineKind, type IsolationKind, type SandboxShare } from "./api";
 import { useFeature } from "./features";
-import { formatBytes, formatCount, pluralize } from "./format";
+import { formatBytes } from "./format";
+import { t } from "./i18n";
 import { runtimeLabel } from "./isolation";
 import { bindListener } from "./listen";
 
@@ -258,46 +259,49 @@ export function useGatewayServer(id: string) {
 }
 
 export const TOOL_LEVELS: { id: ToolLevel; label: string }[] = [
-  { id: "off", label: "Off" },
-  { id: "ask", label: "Ask First" },
-  { id: "allow", label: "Allow" },
+  { id: "off", get label() { return t("gateway.level.off", "Off"); } },
+  { id: "ask", get label() { return t("gateway.level.ask", "Ask First"); } },
+  { id: "allow", get label() { return t("gateway.level.allow", "Allow"); } },
 ];
 
 /** A server's lamp, by the Lamp Rule: a word beside every color. */
 export function serverLamp(s: Pick<GatewayServer, "state" | "remote">): LampSpec {
   switch (s.state) {
     case "running":
-      return { tone: "ok", label: "Running", icon: CircleCheck, filled: true };
+      return { tone: "ok", label: t("gateway.lamp.running", "Running"), icon: CircleCheck, filled: true };
     case "starting":
-      return { tone: "info", label: "Starting", icon: LoaderCircle, spin: true };
+      return { tone: "info", label: t("gateway.lamp.starting", "Starting"), icon: LoaderCircle, spin: true };
     case "needsSecret":
-      return { tone: "warn", label: "Needs a Secret", icon: KeyRound };
+      return { tone: "warn", label: t("gateway.lamp.needsSecret", "Needs a Secret"), icon: KeyRound };
     case "signIn":
-      return { tone: "warn", label: "Needs Sign In", icon: LogIn };
+      return { tone: "warn", label: t("gateway.lamp.signIn", "Needs Sign In"), icon: LogIn };
     case "failed":
-      return { tone: "danger", label: "Didn't Start", icon: CircleAlert };
+      return { tone: "danger", label: t("gateway.lamp.failed", "Didn't Start"), icon: CircleAlert };
     case "off":
-      return { tone: "idle", label: "Off", icon: Power };
+      return { tone: "idle", label: t("gateway.lamp.off", "Off"), icon: Power };
     default:
-      return { tone: "idle", label: s.remote ? "Not Connected" : "Stopped", icon: s.remote ? CircleDashed : CirclePause };
+      return { tone: "idle", label: s.remote ? t("gateway.lamp.notConnected", "Not Connected") : t("gateway.lamp.stopped", "Stopped"), icon: s.remote ? CircleDashed : CirclePause };
   }
 }
 
 /** "12 of 41 tools on", or what's known before its first start. */
 export function toolsLine(s: Pick<GatewayServer, "tools" | "toolsOn" | "toolsKnown">): string {
-  if (!s.toolsKnown) return "Tools known after its first start";
-  if (s.tools === 0) return "No tools";
-  return s.toolsOn === s.tools ? `${pluralize(s.tools, "tool")}, all offered` : `${formatCount(s.toolsOn)} of ${pluralize(s.tools, "tool")} offered`;
+  if (!s.toolsKnown) return t("gateway.line.toolsUnknown", "Tools known after its first start");
+  if (s.tools === 0) return t("gateway.line.noTools", "No tools");
+  return s.toolsOn === s.tools
+    ? t("gateway.line.toolsAll", { one: "{{count}} tool, all offered", other: "{{count}} tools, all offered" }, { count: s.tools })
+    : t("gateway.line.toolsSome", { one: "{{offered}} of {{count}} tool offered", other: "{{offered}} of {{count}} tools offered" }, { count: s.tools, offered: s.toolsOn });
 }
 
 /** What loading its toolset costs an agent: "9.8 kB of tools". */
 export function catalogSize(s: Pick<GatewayServer, "catalogBytes" | "toolsKnown">): string | null {
-  return s.toolsKnown && s.catalogBytes > 0 ? `${formatBytes(s.catalogBytes)} of tools` : null;
+  return s.toolsKnown && s.catalogBytes > 0 ? t("gateway.line.catalogSize", "{{size}} of tools", { size: formatBytes(s.catalogBytes) }) : null;
 }
 
 /** The line under a server's name: its facts, joined. */
 export function serverFacts(s: GatewayServer): string {
-  return [toolsLine(s), catalogSize(s), s.calls ? pluralize(s.calls, "call") : null].filter(Boolean).join(" · ");
+  const calls = s.calls ? t("gateway.line.calls", { one: "{{count}} call", other: "{{count}} calls" }, { count: s.calls }) : null;
+  return [toolsLine(s), catalogSize(s), calls].filter(Boolean).join(" · ");
 }
 
 /** How a way runs, in a word or two, for the catalog's chips. */
@@ -308,11 +312,11 @@ export function sourceKind(source: ServerSource): string {
     case "pypi":
       return "PyPI";
     case "oci":
-      return "Image";
+      return t("gateway.kind.image", "Image");
     case "remote":
-      return "Remote";
+      return t("gateway.kind.remote", "Remote");
     default:
-      return "Other";
+      return t("gateway.kind.otherType", "Other");
   }
 }
 
@@ -335,9 +339,9 @@ export function askedSettings(settings: Setting[]): Setting[] {
 /** The name rule `plan::name_ok` checks, said before sending: lowercase letters, digits and hyphens. */
 export function nameProblem(name: string, taken: string[] = []): string | null {
   const n = name.trim();
-  if (!n) return "Give it a name agents will see before each tool.";
-  if (!/^[a-z][a-z0-9-]{0,31}$/.test(n) || n.endsWith("-")) return "Up to 32 lowercase letters, digits and hyphens, starting with a letter.";
-  if (taken.includes(n)) return `There's already a server named ${n}.`;
+  if (!n) return t("gateway.name.empty", "Give it a name agents will see before each tool.");
+  if (!/^[a-z][a-z0-9-]{0,31}$/.test(n) || n.endsWith("-")) return t("gateway.name.invalid", "Up to 32 lowercase letters, digits and hyphens, starting with a letter.");
+  if (taken.includes(n)) return t("gateway.name.taken", "There's already a server named {{name}}.", { name: n });
   return null;
 }
 
@@ -351,32 +355,49 @@ export function missingValues(settings: Setting[], values: Record<string, string
 
 export type AddLineKind = "kernel" | "network" | "starts" | "remote" | "leaves" | "secrets" | "asks";
 
-/** What adding a server does, a sentence a line with what each is about, for the review before Add. */
+/**
+ * What adding a server does, a sentence a line with what each is about, for the review before Add.
+ * `name` is the toolset name, empty while its field is.
+ */
 export function addSentences(preview: Pick<Preview, "isolating">, way: Way, name: string, hosts: string[]): { kind: AddLineKind; text: string }[] {
   const out: { kind: AddLineKind; text: string }[] = [];
   if (way.source.kind === "remote") {
-    out.push({ kind: "remote", text: `Quayside connects to ${way.source.url} when an agent first calls one of ${name}'s tools, and sends it only the headers you set here or your sign-in.` });
-    out.push({ kind: "leaves", text: "Its tools run there, not on this computer, so what an agent sends them leaves this computer." });
+    const url = way.source.url;
+    out.push({
+      kind: "remote",
+      text: name
+        ? t("gateway.review.remote.named", "Quayside connects to {{url}} when an agent first calls one of {{name}}'s tools, and sends it only the headers you set here or your sign-in.", { url, name })
+        : t("gateway.review.remote.unnamed", "Quayside connects to {{url}} when an agent first calls one of it's tools, and sends it only the headers you set here or your sign-in.", { url }),
+    });
+    out.push({ kind: "leaves", text: t("gateway.review.leaves", "Its tools run there, not on this computer, so what an agent sends them leaves this computer.") });
   } else {
     const iso = preview.isolating;
-    const engine = iso ? engineNames[iso.engine] : "the engine you use";
-    const kernel = iso?.plain
-      ? `Quayside makes a sandbox for it on ${engine}, on the engine's own kernel: ${iso.plain}`
-      : iso?.isolation === "appleVm"
-        ? `Quayside makes a sandbox for it on ${engine}, in a VM of its own.`
-        : iso
-          ? `Quayside makes a sandbox for it on ${engine}, with its own kernel through ${runtimeLabel(iso.isolation, iso.runtime)}.`
-          : "Quayside makes a sandbox for it on the engine you use.";
+    const kernel = !iso
+      ? t("gateway.review.kernel.anyEngine", "Quayside makes a sandbox for it on the engine you use.")
+      : iso.plain
+        ? t("gateway.review.kernel.shared", "Quayside makes a sandbox for it on {{engine}}, on the engine's own kernel: {{reason}}", { engine: engineNames[iso.engine], reason: iso.plain })
+        : iso.isolation === "appleVm"
+          ? t("gateway.review.kernel.vm", "Quayside makes a sandbox for it on {{engine}}, in a VM of its own.", { engine: engineNames[iso.engine] })
+          : t("gateway.review.kernel.own", "Quayside makes a sandbox for it on {{engine}}, with its own kernel through {{runtime}}.", {
+              engine: engineNames[iso.engine],
+              runtime: runtimeLabel(iso.isolation, iso.runtime),
+            });
     out.push({ kind: "kernel", text: kernel });
-    out.push({ kind: "network", text: hosts.length ? `It can reach ${hosts.join(", ")} and nothing else.` : "It can't reach the network." });
-    out.push({ kind: "starts", text: `It starts when an agent first calls one of its tools, from ${sourceLabelOf(way.source)}, and stops after 10 minutes without a call.` });
+    out.push({
+      kind: "network",
+      text: hosts.length ? t("gateway.review.network.hosts", "It can reach {{hosts}} and nothing else.", { hosts: hosts.join(", ") }) : t("gateway.review.network.none", "It can't reach the network."),
+    });
+    out.push({
+      kind: "starts",
+      text: t("gateway.review.starts", "It starts when an agent first calls one of its tools, from {{source}}, and stops after 10 minutes without a call.", { source: sourceLabelOf(way.source) }),
+    });
   }
-  if (way.settings.some((s) => s.secret)) out.push({ kind: "secrets", text: "Secrets go to the credential store and reach this server only." });
-  out.push({ kind: "asks", text: "Every tool starts at Ask First, so nothing runs until you allow it." });
+  if (way.settings.some((s) => s.secret)) out.push({ kind: "secrets", text: t("gateway.review.secrets", "Secrets go to the credential store and reach this server only.") });
+  out.push({ kind: "asks", text: t("gateway.review.asks", "Every tool starts at Ask First, so nothing runs until you allow it.") });
   return out;
 }
 
-/** `npm @scope/name 1.2.3`, as the backend labels a source. */
+/** `npm @scope/name 1.2.3`, as the backend labels a source, with "image" in the language shown. */
 export function sourceLabelOf(source: ServerSource): string {
   switch (source.kind) {
     case "npm":
@@ -384,7 +405,7 @@ export function sourceLabelOf(source: ServerSource): string {
     case "pypi":
       return `PyPI ${source.package} ${source.version}`;
     case "oci":
-      return `image ${source.image}`;
+      return t("gateway.source.image", "image {{image}}", { image: source.image });
     case "remote":
       return source.url;
     default:
@@ -399,5 +420,5 @@ export function mcpArgs(gateway: boolean): string[] {
 
 /** "Stops after 10 minutes without a call", for the server's page. */
 export function idleLine(minutes: number): string {
-  return `Stops after ${pluralize(minutes, "minute")} without a call`;
+  return t("gateway.line.idle", { one: "Stops after {{count}} minute without a call", other: "Stops after {{count}} minutes without a call" }, { count: minutes });
 }
