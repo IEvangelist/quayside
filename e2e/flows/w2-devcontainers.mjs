@@ -78,7 +78,7 @@ export const flows = [
       { click: { role: "button", name: "Rebuild…" } },
       { expect: { role: "dialog", name: "Rebuild storefront" } },
       { expect: { css: ".devc-plan-item", text: "Removes its container, with anything changed inside it outside /workspaces/storefront." } },
-      { expect: { css: ".devc-plan-item", text: "Adds 2 features: docker-outside-of-docker, github-cli." } },
+      { expect: { css: ".devc-plan-item", text: "Adds 2 features: docker-outside-of-docker and github-cli." } },
       { expect: { css: ".devc-plan-item", text: "Runs postCreateCommand and postStartCommand in the new container." } },
       { expect: { css: ".devc-plan-item", text: "Leaves your folder as it is." } },
       { expectIpc: { cmd: "devcontainer_tools" } },
