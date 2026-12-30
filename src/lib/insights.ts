@@ -248,8 +248,7 @@ export function insightFacts(i: Insight): InsightFacts {
 }
 
 export function insightRequest(engine: EngineKind, i: Insight): AssistRequest {
-  // i18n-ignore: the title of its answer in the AI history, which components/Insights.tsx matches on later by this English
-  return { label: "Fix with AI", subject: i.title, input: () => ({ assist: "insight", engine, insight: insightFacts(i) }) };
+  return { label: t("ai.assist.fixWithAi", "Fix with AI"), subject: i.title, input: () => ({ assist: "insight", engine, insight: insightFacts(i) }) };
 }
 
 /** Where an insight's subject lives in Quayside. */

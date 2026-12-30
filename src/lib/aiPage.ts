@@ -2,15 +2,17 @@ import { CircleX, TriangleExclamationPoint } from "lucide-react";
 import { containerLamp, statusText, type LampSpec } from "../components/status";
 import { buildFailureRequest, buildName, containerTrouble, jobFacts, TROUBLE_LABEL, type AssistRequest } from "./ai";
 import type { Job } from "./activity";
+import { OLD_TITLES, type AnswerQuestion, type AssistKind } from "./aiHistory";
 import type { AppModel, BuildRecord, Container, EngineKind, Preflight, ScanReport, Severity, Vulnerability } from "./api";
 import { appLamp } from "./apps";
 import type { Call } from "./diagnostics";
-import { pluralize } from "./format";
+import { t } from "./i18n";
 import type { Insight, InsightSeverity } from "./insights";
 
 /**
  * The AI page reads what Quayside already knows, from the lists and reports it keeps anyway, and
- * turns it into what can be explained right now. Nothing here asks the engine anything.
+ * turns it into what can be explained right now. Nothing here asks the engine anything. Text is read
+ * in the window's language when an item is made, so the page makes them again when it changes.
  */
 
 export type ExplainKind = "container" | "app" | "checks" | "job" | "build" | "vulnerability";
@@ -33,6 +35,8 @@ export interface ExplainItem {
   /** What it's about, to match an insight on the same thing: a container's ID, an app's name, an image's reference. */
   subject: string;
   request: AssistRequest;
+  /** What its earlier answers are found by in the AI history, whatever language they were asked in. */
+  question: AnswerQuestion;
 }
 
 export interface ExplainSources {
@@ -53,25 +57,56 @@ export const BUILD_WINDOW_MS = 7 * 24 * 3_600_000;
 export const MAX_JOBS = 5;
 export const MAX_VULNERABILITIES = 5;
 
-const FAILED: LampSpec = { tone: "danger", label: "Failed", icon: CircleX };
+const FAILED: LampSpec = {
+  tone: "danger",
+  get label() {
+    return t("aiPage.lamp.failed", "Failed");
+  },
+  icon: CircleX,
+};
 
 const firstLine = (text: string) => text.split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
+
+/** What an item's answers are found by: its assist, its subject, and the title 0.12.0 kept them under. */
+const question = (assist: AssistKind, request: AssistRequest, title: string): AnswerQuestion => ({ assist, subject: request.subject, titles: [title] });
+
+/**
+ * App actions' job titles, as pages/Apps.tsx names them in the window's language ("Start shop"), each
+ * as the text before and after the app's name.
+ */
+function appTaskTitles(): [string, string][] {
+  const app = "\u0000";
+  return [
+    t("apps.task.start", "Start {{app}}", { app }),
+    t("apps.task.stop", "Stop {{app}}", { app }),
+    t("apps.task.restart", "Restart {{app}}", { app }),
+    t("apps.task.remove", "Remove {{app}}", { app }),
+    t("apps.task.build", "Build {{app}}", { app }),
+    t("apps.task.pull", "Pull images for {{app}}", { app }),
+  ].flatMap((title) => {
+    const at = title.indexOf(app);
+    return at < 0 ? [] : [[title.slice(0, at), title.slice(at + app.length)] as [string, string]];
+  });
+}
 
 /** Running app actions say "Start shop"; an app that's busy explains itself once it settles. */
 function busyApps(jobs: Job[]): Set<string> {
   const busy = new Set<string>();
+  const titles = appTaskTitles();
   for (const j of jobs) {
     if (j.status !== "running" || j.kind !== "task") continue;
-    const m = /^(?:Start|Stop|Restart|Remove|Build|Pull images for) (.+)$/.exec(j.title);
-    if (m) busy.add(m[1]);
+    const found = titles.find(([before, after]) => j.title.length > before.length + after.length && j.title.startsWith(before) && j.title.endsWith(after));
+    if (found) busy.add(j.title.slice(found[0].length, j.title.length - found[1].length));
   }
   return busy;
 }
 
-/** "Exited (3) 8 minutes ago" says the state twice beside its lamp; the fact leads with the code. */
+/** "Exited (3) 8 minutes ago" says the state twice beside its lamp; the fact leads with the code. The status is the engine's own English. */
 function stoppedFact(status: string): string {
   const m = /^(?:Exited|Restarting) \((-?\d+)\)\s*(.*)$/i.exec(status.trim());
-  return m ? [`Exit code ${m[1]}`, m[2]].filter(Boolean).join(" · ") : status;
+  if (!m) return status;
+  const code = t("aiPage.fact.exitCode", "Exit code {{code}}", { code: m[1] });
+  return m[2] ? `${code} · ${m[2]}` : code;
 }
 
 function containerItems(engine: EngineKind, containers: Container[]): ExplainItem[] {
@@ -79,7 +114,8 @@ function containerItems(engine: EngineKind, containers: Container[]): ExplainIte
     const trouble = containerTrouble(c);
     if (!trouble) return [];
     const ongoing = trouble === "unhealthy" || c.state === "restarting" || c.state === "dead";
-    const state = trouble === "unhealthy" ? `Failing its health check · ${statusText(c.status)}` : stoppedFact(statusText(c.status));
+    const state = trouble === "unhealthy" ? t("aiPage.fact.unhealthy", "Failing its health check · {{status}}", { status: statusText(c.status) }) : stoppedFact(statusText(c.status));
+    const request: AssistRequest = { label: TROUBLE_LABEL[trouble], subject: c.name, input: () => ({ assist: "container", engine, id: c.id, trouble }) };
     return [
       {
         key: `container:${c.id}`,
@@ -87,11 +123,12 @@ function containerItems(engine: EngineKind, containers: Container[]): ExplainIte
         name: c.name,
         href: `/containers/${encodeURIComponent(c.id)}`,
         status: { lamp: containerLamp(c) },
-        fact: [state, c.composeProject ? `in ${c.composeProject}` : c.image].filter(Boolean).join(" · "),
+        fact: [state, c.composeProject ? t("aiPage.fact.inApp", "in {{app}}", { app: c.composeProject }) : c.image].filter(Boolean).join(" · "),
         rank: ongoing ? 0 : 1,
         at: (c.createdAt ?? 0) * 1000,
         subject: c.id,
-        request: { label: TROUBLE_LABEL[trouble], subject: c.name, input: () => ({ assist: "container", engine, id: c.id, trouble }) },
+        request,
+        question: question("container", request, OLD_TITLES.diagnose),
       },
     ];
   });
@@ -104,7 +141,10 @@ function appItems(engine: EngineKind, apps: AppModel[], busy: Set<string>, prefl
     const phase = app.status.phase;
     if ((phase === "unhealthy" || phase === "failed" || phase === "partial") && !busy.has(app.name)) {
       const lamp = appLamp(app);
-      const counts = app.status.longRunning ? `${app.status.longRunningUp} of ${pluralize(app.status.longRunning, "service")} running` : null;
+      const counts = app.status.longRunning
+        ? t("aiPage.fact.servicesRunning", { one: "{{up}} of {{count}} service running", other: "{{up}} of {{count}} services running" }, { up: app.status.longRunningUp, count: app.status.longRunning })
+        : null;
+      const request: AssistRequest = { label: t("ai.assist.diagnose", "Diagnose"), subject: app.name, input: () => ({ assist: "app", engine, name: app.name }) };
       items.push({
         key: `app:${app.name}`,
         kind: "app",
@@ -115,7 +155,8 @@ function appItems(engine: EngineKind, apps: AppModel[], busy: Set<string>, prefl
         rank: phase === "partial" ? 1 : 0,
         at: app.openedMs ?? 0,
         subject: app.name,
-        request: { label: "Diagnose", subject: app.name, input: () => ({ assist: "app", engine, name: app.name }) },
+        request,
+        question: question("app", request, OLD_TITLES.diagnose),
       });
     }
     const report = app.file ? preflights.get(app.file) : undefined;
@@ -123,17 +164,22 @@ function appItems(engine: EngineKind, apps: AppModel[], busy: Set<string>, prefl
     if (app.file && problems.length > 0) {
       const file = app.file;
       const first = problems[0];
+      const request: AssistRequest = { label: t("ai.assist.fixWithAi", "Fix with AI"), subject: first.title, input: () => ({ assist: "fix", engine, file, finding: first }) };
       items.push({
         key: `checks:${app.name}`,
         kind: "checks",
         name: app.name,
         href: `${href}?tab=checks`,
-        status: { lamp: { tone: "danger", label: pluralize(problems.length, "problem"), icon: TriangleExclamationPoint } },
-        fact: problems.length > 1 ? `${first.title}, and ${pluralize(problems.length - 1, "more problem")}` : first.title,
+        status: { lamp: { tone: "danger", label: t("aiPage.lamp.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: problems.length }), icon: TriangleExclamationPoint } },
+        fact:
+          problems.length > 1
+            ? t("aiPage.fact.moreProblems", { one: "{{title}}, and {{count}} more problem", other: "{{title}}, and {{count}} more problems" }, { title: first.title, count: problems.length - 1 })
+            : first.title,
         rank: 1,
         at: report?.checkedMs ?? 0,
         subject: app.name,
-        request: { label: "Fix with AI", subject: first.title, input: () => ({ assist: "fix", engine, file, finding: first }) },
+        request,
+        question: question("fix", request, OLD_TITLES.fix),
       });
     }
   }
@@ -146,18 +192,22 @@ function jobItems(jobs: Job[], builds: BuildRecord[]): ExplainItem[] {
     .filter((j) => j.status === "failed" && !recorded.has(j.id))
     .sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt))
     .slice(0, MAX_JOBS)
-    .map((j) => ({
-      key: `job:${j.id}`,
-      kind: "job" as const,
-      name: j.title,
-      href: null,
-      status: { lamp: FAILED },
-      fact: firstLine(j.error?.message ?? "") || "It failed without a message.",
-      rank: 1,
-      at: j.endedAt ?? j.startedAt,
-      subject: j.id,
-      request: { label: "Diagnose", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) },
-    }));
+    .map((j) => {
+      const request: AssistRequest = { label: t("ai.assist.diagnose", "Diagnose"), subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) };
+      return {
+        key: `job:${j.id}`,
+        kind: "job" as const,
+        name: j.title,
+        href: null,
+        status: { lamp: FAILED },
+        fact: firstLine(j.error?.message ?? "") || t("aiPage.fact.noMessage", "It failed without a message."),
+        rank: 1,
+        at: j.endedAt ?? j.startedAt,
+        subject: j.id,
+        request,
+        question: question("failure", request, OLD_TITLES.diagnose),
+      };
+    });
 }
 
 function buildItems(builds: BuildRecord[], now: number): ExplainItem[] {
@@ -171,17 +221,25 @@ function buildItems(builds: BuildRecord[], now: number): ExplainItem[] {
     .filter((b) => b.status === "failed" && now - (b.finishedMs ?? b.startedMs) <= BUILD_WINDOW_MS)
     .map((b) => {
       const step = b.progress.steps.find((s) => s.status === "failed");
+      const instruction = step ? step.instruction.split(/\s+/)[0] : null;
+      const error = firstLine(b.error ?? b.progress.error ?? "");
+      const request = buildFailureRequest(b);
       return {
         key: `build:${b.id}`,
         kind: "build" as const,
         name: buildName(b),
         href: `/builds/${encodeURIComponent(b.id)}`,
         status: { lamp: FAILED },
-        fact: [step ? `${step.instruction.split(/\s+/)[0]} step failed` : null, firstLine(b.error ?? b.progress.error ?? "")].filter(Boolean).join(": ") || "The build failed.",
+        fact: instruction
+          ? error
+            ? t("aiPage.fact.stepFailedWith", "{{instruction}} step failed: {{error}}", { instruction, error })
+            : t("aiPage.fact.stepFailed", "{{instruction}} step failed", { instruction })
+          : error || t("aiPage.fact.buildFailed", "The build failed."),
         rank: 1,
         at: b.finishedMs ?? b.startedMs,
         subject: b.id,
-        request: buildFailureRequest(b),
+        request,
+        question: question("failure", request, OLD_TITLES.diagnose),
       };
     });
 }
@@ -214,22 +272,31 @@ export function topVulnerabilities(reports: ScanReport[], inUse: Set<string>, li
 
 function vulnerabilityItems(engine: EngineKind, reports: ScanReport[], containers: Container[]): ExplainItem[] {
   const inUse = new Set(containers.map((c) => c.image));
-  return topVulnerabilities(reports, inUse).map(({ report, vulnerability: v }) => ({
-    key: `vulnerability:${report.image}:${v.id}:${v.package}`,
-    kind: "vulnerability" as const,
-    name: v.id,
-    href: `/images/${encodeURIComponent(report.image)}?tab=security`,
-    status: { severity: v.severity },
-    fact: `${v.package} ${v.installed} in ${report.image} · ${v.fixed ? `fixed in ${v.fixed}` : "no fix yet"}`,
-    rank: SEVERITY_RANK[v.severity]!,
-    at: report.scannedMs,
-    subject: report.image,
-    request: {
-      label: "Explain",
+  return topVulnerabilities(reports, inUse).map(({ report, vulnerability: v }) => {
+    const request: AssistRequest = {
+      label: t("ai.assist.explain", "Explain"),
+      // The subject its answer is kept under in the AI history, so it reads the same in every language.
       subject: `${v.id} in ${v.package}`,
       input: () => ({ assist: "vulnerability", engine, image: report.image, vulnerability: { id: v.id, severity: v.severity, package: v.package, installed: v.installed, fixed: v.fixed, title: v.title, url: v.url } }),
-    },
-  }));
+    };
+    return {
+      key: `vulnerability:${report.image}:${v.id}:${v.package}`,
+      kind: "vulnerability" as const,
+      name: v.id,
+      href: `/images/${encodeURIComponent(report.image)}?tab=security`,
+      status: { severity: v.severity },
+      fact: t(
+        "aiPage.fact.vulnerability",
+        { fixed: "{{package}} {{installed}} in {{image}} · fixed in {{fixed}}", other: "{{package}} {{installed}} in {{image}} · no fix yet" },
+        { select: v.fixed ? "fixed" : "unfixed", package: v.package, installed: v.installed, image: report.image, fixed: v.fixed ?? "" },
+      ),
+      rank: SEVERITY_RANK[v.severity]!,
+      at: report.scannedMs,
+      subject: report.image,
+      request,
+      question: question("vulnerability", request, OLD_TITLES.explain),
+    };
+  });
 }
 
 /** Everything on this engine an assist could explain right now, most urgent first. */
@@ -298,17 +365,17 @@ export function attentionList(shown: Insight[], all: Insight[], items: ExplainIt
     .map(({ e }) => e);
 }
 
-/** "2 containers that stopped and 1 failed build": what's waiting, for when AI is off. */
+/** "2 containers in trouble and 1 failed job or build": what's waiting, for when AI is off. */
 export function explainSummary(items: ExplainItem[]): string {
   const count = (kinds: ExplainKind[]) => items.filter((i) => kinds.includes(i.kind)).length;
-  const parts = [
-    [count(["container"]), "container in trouble", "containers in trouble"],
-    [count(["app", "checks"]), "app in trouble", "apps in trouble"],
-    [count(["job", "build"]), "failed job or build", "failed jobs and builds"],
-    [count(["vulnerability"]), "serious vulnerability", "serious vulnerabilities"],
-  ] as const;
-  const said = parts.filter(([n]) => n > 0).map(([n, one, many]) => pluralize(n, one, many));
-  return said.length <= 1 ? (said[0] ?? "") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`;
+  const parts: [number, (count: number) => string][] = [
+    [count(["container"]), (n) => t("aiPage.summary.containers", { one: "{{count}} container in trouble", other: "{{count}} containers in trouble" }, { count: n })],
+    [count(["app", "checks"]), (n) => t("aiPage.summary.apps", { one: "{{count}} app in trouble", other: "{{count}} apps in trouble" }, { count: n })],
+    [count(["job", "build"]), (n) => t("aiPage.summary.failures", { one: "{{count}} failed job or build", other: "{{count}} failed jobs and builds" }, { count: n })],
+    [count(["vulnerability"]), (n) => t("aiPage.summary.vulnerabilities", { one: "{{count}} serious vulnerability", other: "{{count}} serious vulnerabilities" }, { count: n })],
+  ];
+  const said = parts.filter(([n]) => n > 0).map(([n, text]) => text(n));
+  return said.length <= 1 ? (said[0] ?? "") : t("aiPage.summary.and", "{{rest}} and {{last}}", { rest: said.slice(0, -1).join(", "), last: said.at(-1)! });
 }
 
 // ───────────── Agents ─────────────
@@ -322,7 +389,8 @@ export interface AgentCall {
   at: number;
   /** Calls folded into this row: the same agent asking the same thing in a row. */
   count: number;
-  outcome: { tone: "ok" | "warn" | "danger" | "idle"; label: string };
+  /** `denied` when you or a policy refused it, so its lamp shows that in any language. */
+  outcome: { tone: "ok" | "warn" | "danger" | "idle"; label: string; denied?: boolean };
   error: string | null;
 }
 
@@ -335,29 +403,30 @@ export function parseAgentCall(call: Call): { agent: string; tool: string; resou
     const after = call.detail.charAt(at + marker.length);
     if (at > 0 && (resource || after === "" || after === " ")) return { agent: call.detail.slice(0, at), tool, resource: resource ? call.detail.slice(at + marker.length).trim() || null : null };
   }
-  return { agent: "An agent", tool, resource: null };
+  return { agent: t("aiPage.agent.unknown", "An agent"), tool, resource: null };
 }
 
+/** A call's outcome as a row shows it. A status the call carries is the backend's own English. */
 export function agentOutcome(call: Pick<Call, "outcome" | "status">): AgentCall["outcome"] {
   switch (call.outcome) {
     case "ok":
-      return { tone: "ok", label: call.status ?? "Answered" };
+      return { tone: "ok", label: call.status ?? t("aiPage.agent.answered", "Answered") };
     case "rejected":
-      return { tone: "warn", label: call.status ?? "Denied" };
+      return { tone: "warn", label: call.status ?? t("aiPage.agent.denied", "Denied"), denied: true };
     case "timedOut":
-      return { tone: "warn", label: call.status ?? "Not answered" };
+      return { tone: "warn", label: call.status ?? t("aiPage.agent.notAnswered", "Not answered") };
     case "cancelled":
-      return { tone: "idle", label: "Cancelled" };
+      return { tone: "idle", label: t("aiPage.agent.cancelled", "Cancelled") };
     default:
-      return { tone: "danger", label: "Failed" };
+      return { tone: "danger", label: t("aiPage.agent.failed", "Failed") };
   }
 }
 
-/** A tool as an activity row names it: "Restart container", or "Create issue on github" for a gateway server's `github.create_issue`. */
+/** A tool as an activity row names it: "Restart container", or "Create issue on github" for a gateway server's `github.create_issue`. Tool names are the server's own words. */
 export function agentToolTitle(tool: string): string {
   const human = (name: string) => name.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
   const dot = tool.indexOf(".");
-  return dot > 0 ? `${human(tool.slice(dot + 1))} on ${tool.slice(0, dot)}` : human(tool);
+  return dot > 0 ? t("aiPage.agent.toolOn", "{{tool}} on {{server}}", { tool: human(tool.slice(dot + 1)), server: tool.slice(0, dot) }) : human(tool);
 }
 
 /**

@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from "react";
 import type { EngineKind } from "./api";
 import type { AnswerUsage, AssistInput, ContainerTrouble } from "./ai";
+import { t } from "./i18n";
 import { isRecord, readJson, writeJson } from "./storage";
+
+/** An assist by its id, the same in every language: its input's `assist` ("container", "insight"). */
+export type AssistKind = AssistInput["assist"];
 
 /**
  * The answers the assistant gave, newest first, for the AI page's Recent sessions (a conversation's follow-ups included). What's kept is the
@@ -10,7 +14,7 @@ import { isRecord, readJson, writeJson } from "./storage";
  */
 export interface Explanation {
   id: string;
-  /** The assist's label: "Diagnose". */
+  /** The assist's label, in the language the window had when it was asked: "Diagnose". */
   title: string;
   subject: string;
   provider: string;
@@ -29,6 +33,8 @@ export interface Explanation {
   usage?: AnswerUsage | null;
   /** The question in terms no language changes: the assist, what sets its question apart, and the subject. Answers kept before 0.12.1 have none. */
   key?: string;
+  /** The assist that answered, so a row finds its answer in any language. Answers kept before 0.12.1 have none, and are found by their English title. */
+  assist?: AssistKind;
 }
 
 export type AskAgain =
@@ -40,9 +46,12 @@ export type AskAgain =
   | { assist: "performance"; engine: EngineKind; id: string };
 
 export const HISTORY_KEY = "quayside.ai.history.v1";
-/** Background diagnoses are kept under this title, with the insight's title as the subject. */
-// i18n-ignore: stored with each answer and matched on later, so it stays the same in every language
-export const BACKGROUND_TITLE = "Diagnose";
+/** What background diagnoses are kept under, in the window's language, with the insight's title as the subject. */
+export const backgroundTitle = () => t("ai.assist.diagnose", "Diagnose");
+// i18n-ignore-start: the titles answers were kept under before 0.12.1, in the English they were stored in, to find those answers by
+/** The labels 0.12.0 and earlier kept answers under, always in English. */
+export const OLD_TITLES = { diagnose: "Diagnose", fix: "Fix with AI", explain: "Explain" } as const;
+// i18n-ignore-end
 export const MAX_EXPLANATIONS = 20;
 export const MAX_ANSWER_CHARS = 16_000;
 
@@ -82,10 +91,12 @@ function load(): Explanation[] {
       delete entry.background;
       delete entry.usage;
       delete entry.key;
+      delete entry.assist;
       if (e.background === true) entry.background = true;
       const usage = sanitizeUsage(e.usage);
       if (usage) entry.usage = usage;
       if (typeof e.key === "string") entry.key = e.key;
+      if (typeof e.assist === "string" && e.assist) entry.assist = e.assist;
       return entry;
     });
 }
@@ -189,6 +200,7 @@ export function recordExplanation(answer: {
   if (answer.background) entry.background = true;
   if (answer.usage) entry.usage = answer.usage;
   entry.key = questionKey(answer.input, answer.subject, answer.background === true);
+  entry.assist = answer.input.assist;
   // Answers kept before keys were stored match by their title, as they always did.
   const kept = current().filter((e) => !(e.key ? e.key === entry.key : e.title === entry.title && e.subject === entry.subject));
   const next = [entry, ...kept].slice(0, MAX_EXPLANATIONS);
@@ -201,6 +213,39 @@ export function recordExplanation(answer: {
 /** The facts to ask again with: this session's own, or a name Quayside can look up again. */
 export function askAgainInput(entry: Explanation): AssistInput | null {
   return inputs.get(entry.id) ?? entry.ask;
+}
+
+/** A row's question, to find the newest answer to it. */
+export interface AnswerQuestion {
+  /** The assist that would answer it. */
+  assist: AssistKind;
+  subject: string;
+  /** What answers kept before 0.12.1, which have no assist, carry as their title instead: OLD_TITLES. */
+  titles: readonly string[];
+}
+
+export type FindAnswer = (question: AnswerQuestion) => Explanation | undefined;
+
+/**
+ * Finds the newest answer to a row's question among `entries`: by the assist that answered, so an
+ * answer asked for in one language shows in another, or by the English title an older answer carries.
+ */
+export function answerFinder(entries: readonly Explanation[]): FindAnswer {
+  const byAssist = new Map<string, Explanation>();
+  const byTitle = new Map<string, Explanation>();
+  for (const e of entries) {
+    const [found, key] = e.assist ? [byAssist, `${e.assist}\u0000${e.subject}`] : [byTitle, `${e.title}\u0000${e.subject}`];
+    const kept = found.get(key);
+    if (!kept || e.at > kept.at) found.set(key, e);
+  }
+  return ({ assist, subject, titles }) => {
+    let newest = byAssist.get(`${assist}\u0000${subject}`);
+    for (const title of titles) {
+      const old = byTitle.get(`${title}\u0000${subject}`);
+      if (old && (!newest || old.at > newest.at)) newest = old;
+    }
+    return newest;
+  };
 }
 
 export function removeExplanation(id: string) {

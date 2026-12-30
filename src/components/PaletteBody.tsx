@@ -244,7 +244,7 @@ export function PaletteBody({ close }: { close: () => void }) {
           ...jobs
             .filter((j) => j.status === "failed")
             .slice(0, 3)
-            .map((j) => ({ label: "Diagnose", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
+            .map((j) => ({ label: t("ai.assist.diagnose", "Diagnose"), subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
         ]
       : [];
     const seen = new Set<string>();

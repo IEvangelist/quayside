@@ -17,7 +17,7 @@ import { Lamp, type LampSpec } from "../components/status";
 import { Button, IconButton, Kbd, SkeletonRows } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { openAssist, useAiOn } from "../lib/ai";
-import { askAgainInput, clearExplanations, removeExplanation, useExplanations, type Explanation } from "../lib/aiHistory";
+import { askAgainInput, answerFinder, clearExplanations, removeExplanation, useExplanations, type Explanation } from "../lib/aiHistory";
 import { agentActivity, agentToolTitle, explainables, explainSummary, type AgentCall, type ExplainItem } from "../lib/aiPage";
 import { usageLine } from "../lib/assistSession";
 import { api, type Preflight } from "../lib/api";
@@ -26,8 +26,8 @@ import { askContext, starterQuestions } from "../lib/askContext";
 import type { Call } from "../lib/diagnostics";
 import { useActiveKind } from "../lib/engine";
 import { useFeatures } from "../lib/features";
-import { useT } from "../lib/i18n";
-import { formatCount, formatRelative, pluralize } from "../lib/format";
+import { T, t, useT, type Translate } from "../lib/i18n";
+import { formatCount, formatRelative } from "../lib/format";
 import { bindListener } from "../lib/listen";
 import { mcpStateLine, useMcpStatus } from "../lib/mcp";
 import { useContainers } from "../lib/queries";
@@ -37,11 +37,38 @@ const MarkdownView = lazy(() => import("../components/FilePreview").then((m) => 
 /** The MCP gateway's servers load only while its Labs flag is on. */
 const McpServers = lazy(() => import("../components/gateway/McpServers"));
 
+/** Each state's lamp, read in the window's language. */
 const READINESS_LAMP: Record<AiReadiness["state"], LampSpec> = {
-  loading: { tone: "idle", label: "Checking…", icon: LoaderCircle, spin: true },
-  off: { tone: "idle", label: "Off", icon: Circle },
-  setup: { tone: "warn", label: "Almost ready", icon: CircleDashed },
-  ready: { tone: "ok", label: "Ready", icon: Circle, filled: true },
+  loading: {
+    tone: "idle",
+    get label() {
+      return t("ai.readiness.loading", "Checking…");
+    },
+    icon: LoaderCircle,
+    spin: true,
+  },
+  off: {
+    tone: "idle",
+    get label() {
+      return t("ai.readiness.off", "Off");
+    },
+    icon: Circle,
+  },
+  setup: {
+    tone: "warn",
+    get label() {
+      return t("ai.readiness.setup", "Almost ready");
+    },
+    icon: CircleDashed,
+  },
+  ready: {
+    tone: "ok",
+    get label() {
+      return t("ai.readiness.ready", "Ready");
+    },
+    icon: Circle,
+    filled: true,
+  },
 };
 
 /** Agents' reads aren't announced, so the page looks for new calls while an agent is connected. */
@@ -70,6 +97,7 @@ function SetupRows({ rows, layout }: { rows: AiRow[]; layout?: "grid" }) {
 
 /** Everything Quayside could explain on this engine now, from lists and reports it already keeps. */
 function useExplainItems() {
+  const t = useT();
   const engine = useActiveKind();
   const { jobs } = useActivity();
   const containers = useContainers();
@@ -109,16 +137,17 @@ function useExplainItems() {
       reports: fullData.flatMap((r) => (r ? [r] : [])),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, containers.data, apps.data, builds.data, jobs, files, fullKey, checkKey]);
+  }, [engine, containers.data, apps.data, builds.data, jobs, files, fullKey, checkKey, t]);
   return { items, containers: containers.data, loading: containers.isPending || apps.isPending };
 }
 
 function ExplanationEntry({ entry, open, onToggle, aiOn }: { entry: Explanation; open: boolean; onToggle: () => void; aiOn: boolean }) {
+  const t = useT();
   const { notify } = useActivity();
   const bodyId = useId();
   const input = askAgainInput(entry);
   const usage = usageLine(entry.usage);
-  const copy = () => void navigator.clipboard.writeText(entry.text).then(() => notify({ tone: "ok", title: "Copied the answer" }, "info"));
+  const copy = () => void navigator.clipboard.writeText(entry.text).then(() => notify({ tone: "ok", title: t("ai.history.copied", "Copied the answer") }, "info"));
   return (
     <li className="ai-history-row" id={`ai-answer-${entry.id}`} data-open={open || undefined}>
       <button type="button" className="ai-history-toggle" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={onToggle}>
@@ -127,7 +156,7 @@ function ExplanationEntry({ entry, open, onToggle, aiOn }: { entry: Explanation;
           <span className="ai-history-question">{entry.title}</span> <span className="ai-history-subject">{entry.subject}</span>
         </span>
         <span className="ai-history-meta truncate">
-          {entry.background && <>In the background · </>}
+          {entry.background && <>{t("ai.history.inBackground", "In the background")} · </>}
           {entry.provider} · {entry.model} · <time dateTime={new Date(entry.at).toISOString()}>{formatRelative(Math.round(entry.at / 1000))}</time>
         </span>
       </button>
@@ -138,27 +167,33 @@ function ExplanationEntry({ entry, open, onToggle, aiOn }: { entry: Explanation;
               <MarkdownView text={entry.text.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")} />
             </Suspense>
           </div>
-          {entry.truncated && <p className="ai-history-note">The full answer was longer; Quayside keeps the first part.</p>}
-          {entry.background && <p className="ai-history-note">Quayside asked this on its own when it noticed the problem, with read-only tools, so nothing was changed.</p>}
-          {usage && <p className="ai-history-note">Used {usage}</p>}
+          {entry.truncated && <p className="ai-history-note">{t("ai.history.truncated", "The full answer was longer; Quayside keeps the first part.")}</p>}
+          {entry.background && <p className="ai-history-note">{t("ai.history.background", "Quayside asked this on its own when it noticed the problem, with read-only tools, so nothing was changed.")}</p>}
+          {usage && <p className="ai-history-note">{t("ai.history.used", "Used {{usage}}", { usage })}</p>}
           <div className="ai-history-actions">
-            <p className="assist-disclaimer">Written by {entry.model} from Quayside's facts. Check it before acting on it.</p>
+            <p className="assist-disclaimer">{t("ai.history.disclaimer", "Written by {{model}} from Quayside's facts. Check it before acting on it.", { model: entry.model })}</p>
             <span className="assist-actions">
               {entry.href && (
                 <Link className="btn btn-sm btn-quiet" href={entry.href}>
                   <ExternalLink size={14} aria-hidden="true" />
-                  <span className="btn-label">Go to {entry.subject}</span>
+                  <span className="btn-label">{t("ai.history.goTo", "Go to {{subject}}", { subject: entry.subject })}</span>
                 </Link>
               )}
               <Button size="sm" variant="quiet" icon={Copy} onPress={copy}>
-                Copy
+                {t("ai.history.copy", "Copy")}
               </Button>
               {aiOn && input && (
                 <Button size="sm" variant="quiet" icon={RotateCw} onPress={() => openAssist({ label: entry.title, subject: entry.subject, input: () => input })}>
-                  Ask Again
+                  {t("ai.history.askAgain", "Ask Again")}
                 </Button>
               )}
-              <IconButton size="sm" icon={Trash2} label={`Forget this answer about ${entry.subject}`} tooltip="Forget" onPress={() => removeExplanation(entry.id)} />
+              <IconButton
+                size="sm"
+                icon={Trash2}
+                label={t("ai.history.forgetLabel", "Forget this answer about {{subject}}", { subject: entry.subject })}
+                tooltip={t("ai.history.forget", "Forget")}
+                onPress={() => removeExplanation(entry.id)}
+              />
             </span>
           </div>
         </div>
@@ -168,6 +203,7 @@ function ExplanationEntry({ entry, open, onToggle, aiOn }: { entry: Explanation;
 }
 
 function RecentExplanations({ aiOn, open, setOpen }: { aiOn: boolean; open: string | null; setOpen: (id: string | null) => void }) {
+  const t = useT();
   const entries = useExplanations();
   const { confirm } = useUi();
   if (!aiOn && entries.length === 0) return null;
@@ -176,7 +212,7 @@ function RecentExplanations({ aiOn, open, setOpen }: { aiOn: boolean; open: stri
       className="ai-section"
       id="recent"
       titleId="ai-recent"
-      title="Recent sessions"
+      title={t("ai.recent.title", "Recent sessions")}
       count={entries.length ? formatCount(entries.length) : undefined}
       actions={
         entries.length > 0 && (
@@ -186,20 +222,29 @@ function RecentExplanations({ aiOn, open, setOpen }: { aiOn: boolean; open: stri
             icon={Eraser}
             onPress={async () => {
               const ok = await confirm({
-                title: "Clear recent sessions?",
-                body: `Quayside forgets the ${pluralize(entries.length, "answer")} listed here. Nothing else changes.`,
-                confirmLabel: "Clear",
+                title: t("ai.recent.clear.title", "Clear recent sessions?"),
+                body: t(
+                  "ai.recent.clear.body",
+                  { one: "Quayside forgets the {{count}} answer listed here. Nothing else changes.", other: "Quayside forgets the {{count}} answers listed here. Nothing else changes." },
+                  { count: entries.length },
+                ),
+                confirmLabel: t("ai.recent.clear.confirm", "Clear"),
               });
               if (ok) clearExplanations();
             }}
           >
-            Clear
+            {t("ai.recent.clear.action", "Clear")}
           </Button>
         )
       }
     >
       {entries.length === 0 ? (
-        <p className="summary-empty">Answers appear here once you ask for one, follow-ups included, so you can read them again later. Quayside keeps the last 20, without the facts or tool results that were sent.</p>
+        <p className="summary-empty">
+          {t(
+            "ai.recent.empty",
+            "Answers appear here once you ask for one, follow-ups included, so you can read them again later. Quayside keeps the last 20, without the facts or tool results that were sent.",
+          )}
+        </p>
       ) : (
         <ul className="ai-history" aria-labelledby="ai-recent">
           {entries.map((e) => (
@@ -267,7 +312,7 @@ function outcomeLamp(call: AgentCall): LampSpec {
     case "ok":
       return { tone: "ok", label, icon: CircleCheck };
     case "warn":
-      return { tone: "warn", label, icon: /denied/i.test(label) ? Ban : TimerOff };
+      return { tone: "warn", label, icon: call.outcome.denied ? Ban : TimerOff };
     case "danger":
       return { tone: "danger", label, icon: CircleX };
     default:
@@ -337,11 +382,13 @@ function Gateway() {
 }
 
 function Agents({ focus }: { focus: boolean }) {
+  const t = useT();
   const { data } = useMcpStatus();
   const live = !!data?.enabled && data.clients.length > 0;
   const calls = useAgentCalls(live);
-  const rows = useMemo(() => agentActivity(calls, 8), [calls]);
-  const titles = useMemo(() => new Map((data?.tools ?? []).map((t) => [t.name, t.title])), [data?.tools]);
+  // Rows name tools and outcomes in the window's language.
+  const rows = useMemo(() => agentActivity(calls, 8), [calls, t]);
+  const titles = useMemo(() => new Map((data?.tools ?? []).map((tool) => [tool.name, tool.title])), [data?.tools]);
 
 
   useEffect(() => {
@@ -358,13 +405,13 @@ function Agents({ focus }: { focus: boolean }) {
     rows.length === 0 ? (
       <p className="summary-empty ai-agents-empty">
         {data?.enabled
-          ? "No agent activity yet. What agents read and change through Quayside shows here, with what you answered and any file they edited, ready to undo."
-          : "Turn on the MCP server, then connect an agent. What it reads and changes shows here."}
+          ? t("ai.agents.emptyOn", "No agent activity yet. What agents read and change through Quayside shows here, with what you answered and any file they edited, ready to undo.")
+          : t("ai.agents.emptyOff", "Turn on the MCP server, then connect an agent. What it reads and changes shows here.")}
       </p>
     ) : (
       <section className="ai-pane" aria-labelledby="ai-agent-activity">
         <h3 className="ai-pane-title" id="ai-agent-activity">
-          Recent activity
+          {t("ai.agents.activity", "Recent activity")}
         </h3>
         <ul className="ai-agent-list" aria-labelledby="ai-agent-activity">
           {rows.map((c) => (
@@ -378,16 +425,16 @@ function Agents({ focus }: { focus: boolean }) {
     <div className="ai-agents-grid">
       <section className="ai-pane" aria-labelledby="ai-agent-connect">
         <h3 className="ai-pane-title" id="ai-agent-connect">
-          Connect an agent
+          {t("ai.agents.connect.title", "Connect an agent")}
         </h3>
-        <p className="setting-hint">The agent starts Quayside with mcp, which talks to this window, so keep Quayside open with the server on.</p>
+        <p className="setting-hint">{t("ai.agents.connect.hint", "The agent starts Quayside with mcp, which talks to this window, so keep Quayside open with the server on.")}</p>
         <McpSetup />
       </section>
       <section className="ai-pane" aria-labelledby="ai-agent-tools">
         <h3 className="ai-pane-title" id="ai-agent-tools">
-          Permissions
+          {t("ai.agents.permissions.title", "Permissions")}
         </h3>
-        <p className="setting-hint">Choose what happens when an agent wants to change something on each engine, cluster and sandbox.</p>
+        <p className="setting-hint">{t("ai.agents.permissions.hint", "Choose what happens when an agent wants to change something on each engine, cluster and sandbox.")}</p>
         <McpPolicies />
         <McpTools />
       </section>
@@ -400,12 +447,12 @@ function Agents({ focus }: { focus: boolean }) {
       id="agents"
       elementId="ai-agents"
       titleId="ai-agents-title"
-      title="Agents"
+      title={t("ai.agents.title", "Agents")}
       count={data?.clients.length ? formatCount(data.clients.length) : undefined}
       actions={
         <Link className="btn btn-sm btn-quiet" href="/diagnostics?calls=mcp">
           <Bot size={14} aria-hidden="true" />
-          <span className="btn-label">Open Call Log</span>
+          <span className="btn-label">{t("ai.agents.callLog", "Open Call Log")}</span>
         </Link>
       }
     >
@@ -413,9 +460,12 @@ function Agents({ focus }: { focus: boolean }) {
         <div className="settings-rows ai-agents-server">
           <div className="setting switch-row">
             <span className="setting-text">
-              <span className="setting-label">MCP server</span>
+              <span className="setting-label">{t("ai.agents.server.label", "MCP server")}</span>
               <span className="setting-hint">
-                Lets agents such as GitHub Copilot and Claude read your containers, apps and findings through Quayside, and act on them once you allow it in Quayside. Nothing listens on the network.
+                {t(
+                  "ai.agents.server.hint",
+                  "Lets agents such as GitHub Copilot and Claude read your containers, apps and findings through Quayside, and act on them once you allow it in Quayside. Nothing listens on the network.",
+                )}
               </span>
               <McpStatusLine />
             </span>
@@ -444,34 +494,43 @@ function Agents({ focus }: { focus: boolean }) {
 
 /** While AI is off: what it would do here, honestly, and the one choice that turns it on. */
 function TurnOn({ provider, items }: { provider: AiRow | undefined; items: ExplainItem[] }) {
+  const t = useT();
   const waiting = explainSummary(items);
   return (
     <section className="ai-off" aria-labelledby="ai-off-title">
       <div className="ai-off-text">
         <h2 className="ai-off-title" id="ai-off-title">
-          An assistant that finds out what's wrong, makes things better, and asks you first
+          {t("ai.off.title", "An assistant that finds out what's wrong, makes things better, and asks you first")}
         </h2>
         <p>
-          Turn AI on and one click finds out why a container stopped, a build failed or a request doesn't get through; Optimize Dockerfile, Harden This App, Free Up Space and Why Is It Slow? make
-          things better; and Ask Quayside takes any question, anywhere. The assistant starts from facts Quayside already found, reads logs, files and checks through Quayside's tools, and proposes the
-          change. Nothing changes until you approve it, and secrets are hidden before anything leaves this PC.
+          {t(
+            "ai.off.body",
+            "Turn AI on and one click finds out why a container stopped, a build failed or a request doesn't get through; Optimize Dockerfile, Harden This App, Free Up Space and Why Is It Slow? make things better; and Ask Quayside takes any question, anywhere. The assistant starts from facts Quayside already found, reads logs, files and checks through Quayside's tools, and proposes the change. Nothing changes until you approve it, and secrets are hidden before anything leaves this PC.",
+          )}
         </p>
-        {waiting && <p className="ai-off-now">Right now there's {waiting} it could look into.</p>}
+        {waiting && <p className="ai-off-now">{t("ai.off.waiting", "Right now there's {{waiting}} it could look into.", { waiting })}</p>}
       </div>
       {provider && <SetupRows rows={[provider]} />}
     </section>
   );
 }
 
+/**
+ * The step left while AI is almost ready, without the "Almost ready" its lamp already says: each of
+ * the readiness lines Settings writes (components/ai/AiSettings.tsx), matched in the window's language.
+ */
+function setupStep(t: Translate, line: string): string {
+  if (line === t("aiSettings.readiness.runtime", "Almost ready: download the Copilot runtime below.")) return t("ai.meta.runtime", "Download the Copilot runtime");
+  if (line === t("aiSettings.readiness.settings", "Almost ready: finish the settings below.")) return t("ai.meta.settings", "Finish the settings");
+  if (line === t("aiSettings.readiness.signIn", "Almost ready: sign in to GitHub below.")) return t("ai.meta.signIn", "Sign in to GitHub");
+  return line;
+}
+
 function StateMeta({ readiness }: { readiness: AiReadiness }) {
+  const t = useT();
   const mcp = mcpStateLine(useMcpStatus().data);
   const lamp = READINESS_LAMP[readiness.state];
-  const detail =
-    readiness.state === "ready"
-      ? readiness.line
-      : readiness.state === "setup"
-        ? readiness.line.replace(/^Almost ready: /, "").replace(/ below\.$/, "").replace(/^\w/, (c) => c.toUpperCase())
-        : null;
+  const detail = readiness.state === "ready" ? readiness.line : readiness.state === "setup" ? setupStep(t, readiness.line) : null;
   return (
     <span className="page-meta ai-meta" role="status">
       <Lamp spec={lamp} />
@@ -483,22 +542,30 @@ function StateMeta({ readiness }: { readiness: AiReadiness }) {
 
 /** Ask Quayside from the AI page: a question opens the dock beside the page. */
 function AskEntry() {
-  const starters = useMemo(() => starterQuestions(askContext("/ai")), []);
+  const t = useT();
+  // Suggestions are written in the window's language, so they're made again when it changes.
+  const starters = useMemo(() => starterQuestions(askContext("/ai")), [t]);
   return (
     <section className="ai-ask" aria-labelledby="ai-ask-title">
       <div className="ai-ask-text">
         <h2 className="ai-ask-title" id="ai-ask-title">
-          Ask Quayside
+          {t("ai.ask.title", "Ask Quayside")}
         </h2>
         <p className="ai-ask-lead">
-          Ask about anything on this engine: why something is slow, what's using space, why one container can't reach another. The conversation opens beside the page and stays while you move
-          around; <Kbd keys={["Ctrl", "J"]} /> opens it anywhere.
+          <T
+            id="ai.ask.lead"
+            message="Ask about anything on this engine: why something is slow, what's using space, why one container can't reach another. The conversation opens beside the page and stays while you move around; {{keys}} opens it anywhere."
+            values={{
+              // i18n-ignore: key names
+              keys: <Kbd keys={["Ctrl", "J"]} />,
+            }}
+          />
         </p>
       </div>
       <div className="ai-ask-form">
-        <Composer label="Ask Quayside" placeholder="Ask a question…" onSubmit={(q) => void askQuestion(q)} />
+        <Composer label={t("ai.ask.label", "Ask Quayside")} placeholder={t("ai.ask.placeholder", "Ask a question…")} onSubmit={(q) => void askQuestion(q)} />
       </div>
-      <ul className="ai-ask-starters" aria-label="Suggested questions">
+      <ul className="ai-ask-starters" aria-label={t("ai.ask.suggested", "Suggested questions")}>
         {starters.map((q) => (
           <li key={q}>
             <Button size="sm" variant="quiet" icon={Sparkles} onPress={() => askQuestion(q)}>
@@ -508,11 +575,12 @@ function AskEntry() {
         ))}
       </ul>
       <details className="ai-disclosure">
-        <summary>Where else the assistant appears</summary>
+        <summary>{t("ai.ask.elsewhere.title", "Where else the assistant appears")}</summary>
         <p className="ai-disclosure-lead">
-          Quiet buttons with a sparkle sit next to the facts they start from: Diagnose and Explain when something went wrong, and Optimize Dockerfile, Harden This App, Free Up Space and Why Is It Slow? to
-          make things better. The command palette lists the ones on screen. Each opens the same panel: the assistant investigates with Quayside's tools, asks before changing anything, and takes
-          follow-up questions.
+          {t(
+            "ai.ask.elsewhere.body",
+            "Quiet buttons with a sparkle sit next to the facts they start from: Diagnose and Explain when something went wrong, and Optimize Dockerfile, Harden This App, Free Up Space and Why Is It Slow? to make things better. The command palette lists the ones on screen. Each opens the same panel: the assistant investigates with Quayside's tools, asks before changing anything, and takes follow-up questions.",
+          )}
         </p>
         <AssistPlaces />
       </details>
@@ -521,6 +589,7 @@ function AskEntry() {
 }
 
 export function AiPage() {
+  const t = useT();
   const setup = useAiSection();
   const aiOn = useAiOn();
   const { items, containers } = useExplainItems();
@@ -541,22 +610,20 @@ export function AiPage() {
       el.querySelector<HTMLElement>(".ai-history-toggle")?.focus({ preventScroll: true });
     });
   }, []);
-  const diagnose = useMemo(
-    () => ({ items, containers, answers: new Map(answers.map((e) => [`${e.title}\u0000${e.subject}`, e])), onRead: readAnswer }),
-    [items, containers, answers, readAnswer],
-  );
+  // Rows find their earlier answers by the assist that answered, so an answer shows whatever language it was asked in.
+  const diagnose = useMemo(() => ({ items, containers, findAnswer: answerFinder(answers), onRead: readAnswer }), [items, containers, answers, readAnswer]);
 
   const loading = readiness.state === "loading";
   return (
     <div className="page ai-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>AI</PageHeading>
+          <PageHeading>{t("ai.page.title", "AI")}</PageHeading>
           <StateMeta readiness={readiness} />
         </div>
       </header>
       {loading ? (
-        <SkeletonRows rows={3} label="Loading AI settings" />
+        <SkeletonRows rows={3} label={t("ai.page.loading", "Loading AI settings")} />
       ) : readiness.state === "off" ? (
         <TurnOn provider={provider} items={items} />
       ) : (
@@ -566,7 +633,7 @@ export function AiPage() {
       <RecentExplanations aiOn={aiOn} open={openAnswer} setOpen={setOpenAnswer} />
       {!loading && readiness.state !== "off" && (
         // Folded by default once everything works; the header still says which provider and model.
-        <Section className="ai-section" id="setup" titleId="ai-setup" title="Provider" defaultCollapsed={readiness.state === "ready"}>
+        <Section className="ai-section" id="setup" titleId="ai-setup" title={t("ai.page.provider", "Provider")} defaultCollapsed={readiness.state === "ready"}>
           <SetupRows rows={setup.rows} layout="grid" />
         </Section>
       )}

@@ -1,0 +1,46 @@
+[
+  {
+    "id": "7c1e2b9a-4d3f-4e8a-b6c5-2f9d0a1e3b47",
+    "title": "Diagnostiquer",
+    "subject": "api keeps restarting",
+    "provider": "GitHub Copilot",
+    "model": "Auto",
+    "at": 1798300000000,
+    "text": "api exits because DATABASE_URL is empty.",
+    "truncated": false,
+    "href": "/ai?insight=restartLoop%3Aapi",
+    "ask": null,
+    "background": true,
+    "usage": { "inputTokens": 5120, "outputTokens": 380, "credits": 1 },
+    "key": "[\"insight\",true,\"api keeps restarting\"]",
+    "assist": "insight"
+  },
+  {
+    "id": "b2f4d6e8-1a3c-4b5d-8e7f-9a0b1c2d3e4f",
+    "title": "Fix with AI",
+    "subject": "Port 8080 is taken",
+    "provider": "Ollama",
+    "model": "llama3.2",
+    "at": 1798290000000,
+    "text": "Map the web service to 8081 instead.",
+    "truncated": false,
+    "href": null,
+    "ask": null,
+    "key": "[\"fix\",false,\"Port 8080 is taken\"]",
+    "assist": "fix"
+  },
+  {
+    "id": "e5a7c9b1-3d2f-4a6e-9c8b-7f1e0d2c4b6a",
+    "title": "診断",
+    "subject": "web",
+    "provider": "GitHub Copilot",
+    "model": "gpt-5",
+    "at": 1798280000000,
+    "text": "web stopped with exit code 3 after its migration failed.",
+    "truncated": false,
+    "href": "/containers/3f2a9c1b7d4e",
+    "ask": { "assist": "container", "engine": "docker", "id": "3f2a9c1b7d4e", "trouble": "stopped" },
+    "key": "[\"container\",false,\"stopped\",false,\"web\"]",
+    "assist": "container"
+  }
+]

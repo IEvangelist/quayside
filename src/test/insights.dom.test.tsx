@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DISMISSED_KEY, reloadDismissed, type Insight } from "../lib/insights";
-import type { Explanation } from "../lib/aiHistory";
+import { answerFinder, type Explanation } from "../lib/aiHistory";
 
 const openAssist = vi.hoisted(() => vi.fn());
 vi.mock("../lib/ai", async (original) => ({ ...(await original<typeof import("../lib/ai")>()), openAssist }));
@@ -64,10 +64,20 @@ describe("Insights, used with a mouse and keyboard", () => {
   });
 
   it("Read Answer's name starts with the words it shows, for voice control", () => {
+    // Kept before 0.12.1: no assist, found by its English title.
     const answer: Explanation = { id: "a1", title: "Diagnose", subject: loop.title, provider: "copilot", model: "auto", at: Date.now() - 60_000, text: "It exits on a missing variable.", truncated: false, href: null, ask: null, background: true };
-    show({ diagnose: { items: [], all: [loop], answers: new Map([[`Diagnose\u0000${loop.title}`, answer]]), onRead: () => {} } });
+    show({ diagnose: { items: [], all: [loop], findAnswer: answerFinder([answer]), onRead: () => {} } });
     const read = screen.getByRole("button", { name: /^Read Answer about api keeps restarting, from / });
     expect(read.textContent).toBe("Read Answer");
+  });
+
+  it("offers an answer asked for while the window showed another language", async () => {
+    const user = userEvent.setup();
+    const onRead = vi.fn();
+    const answer: Explanation = { id: "fr1", title: "Corriger avec l'IA", subject: loop.title, provider: "copilot", model: "auto", at: Date.now() - 60_000, text: "Set DATABASE_URL.", truncated: false, href: null, ask: null, assist: "insight" };
+    show({ diagnose: { items: [], all: [loop], findAnswer: answerFinder([answer]), onRead } });
+    await user.click(screen.getByRole("button", { name: /^Read Answer about api keeps restarting/ }));
+    expect(onRead).toHaveBeenCalledWith("fr1");
   });
 
   it("the dismissed list opens, says it's expanded, and brings an insight back", async () => {

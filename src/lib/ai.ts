@@ -478,8 +478,15 @@ export function containerTrouble(c: { state: string; health: string | null; stat
   return Number.isFinite(code) && code !== 0 ? "stopped" : null;
 }
 
-// i18n-ignore: each is the title of its answer in the AI history, matched on later (components/Insights.tsx), as aiHistory's BACKGROUND_TITLE is
-export const TROUBLE_LABEL: Record<ContainerTrouble, string> = { stopped: "Diagnose", unhealthy: "Diagnose" };
+/** Each trouble's assist, as its button reads in the window's language; the AI history finds its answers by the assist, not this label. */
+export const TROUBLE_LABEL: Record<ContainerTrouble, string> = {
+  get stopped() {
+    return t("ai.assist.diagnose", "Diagnose");
+  },
+  get unhealthy() {
+    return t("ai.assist.diagnose", "Diagnose");
+  },
+};
 
 /** What a build in the history is called: its first tag, or its folder. */
 export function buildName(record: { spec: { tags: string[]; context: string } }): string {
@@ -499,8 +506,7 @@ export function buildFailureRequest(record: {
   // i18n-ignore: the subject of its answer in the AI history, matched on later
   const title = `Build ${buildName(record)}`;
   return {
-    // i18n-ignore: the title of its answer in the AI history, matched on later, as aiHistory's BACKGROUND_TITLE is
-    label: "Diagnose",
+    label: t("ai.assist.diagnose", "Diagnose"),
     subject: title,
     input: () => ({
       assist: "failure",
