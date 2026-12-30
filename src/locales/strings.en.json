@@ -246,6 +246,107 @@
 			"viewWatch": "View Watch"
 		}
 	},
+	"addRemoteEngine": {
+		"about": "Docker Engine or Podman on another computer, reached over SSH. Quayside signs in with your SSH agent or a key file, and never asks for a password.",
+		"actions": {
+			"add": "Add",
+			"addAndUse": "Add and Use",
+			"cancel": "Cancel",
+			"save": "Save"
+		},
+		"auth": {
+			"agent": "SSH agent",
+			"agentHint": "The keys your SSH agent holds, and the IdentityFile your SSH config names for this host, the way ssh signs in from a terminal.",
+			"key": "Key file",
+			"label": "Sign in with"
+		},
+		"copyCommand": "Copy command",
+		"done": {
+			"added": "Added {{name}}",
+			"saved": "Saved {{name}}",
+			"switchFailed": "Added {{name}}, but couldn't switch to it",
+			"using": "Using {{name}}"
+		},
+		"error": {
+			"notAdded": "The engine wasn't added",
+			"notSaved": "The changes weren't saved"
+		},
+		"host": {
+			"hint": "A host from your SSH config, a host name or an address. Pasting ssh://user@host:port fills in the user and port as well.",
+			"label": "Host",
+			"placeholder": "build-box or 10.0.0.12…",
+			"showAll": "Show hosts from your SSH config"
+		},
+		"hostKey": {
+			"compare": "Compare it with the fingerprint the host itself shows. On {{host}}, run:",
+			"title": "{{host}} offered a host key nothing on this computer trusts yet",
+			"trust": "Trust and Test Again",
+			"trustHint": "Trust it only if they match. Quayside records it in its own known_hosts file; your ~/.ssh stays as it is."
+		},
+		"key": {
+			"browse": "Choose File…",
+			"choose": "Choose a key…",
+			"encrypted": "This key has a passphrase, which Quayside never asks for. Add it to your SSH agent with ssh-add, and Quayside signs in through the agent.",
+			"label": "Key file",
+			"none": "No private keys in ~/.ssh. Choose a key file.",
+			"only": "Quayside passes this key to ssh, and only this one.",
+			"passphrase": "has a passphrase",
+			"pickerTitle": "Choose your private key",
+			"reading": "Reading ~/.ssh…"
+		},
+		"kind": {
+			"dockerAbout": "Quayside drives it with this computer's docker CLI over SSH, and makes a Docker context so your terminal can use it too.",
+			"label": "Engine",
+			"noDockerCli": "This computer has no docker CLI, and Quayside needs one for a Docker engine elsewhere. Download it in Settings > Docker API, or choose Podman.",
+			"podmanAbout": "Quayside runs Podman's commands on the host over SSH, and adds a Podman connection for your terminal when this computer has Podman."
+		},
+		"name": {
+			"hint": "The switcher and the status bar show the engine by this name.",
+			"label": "Name"
+		},
+		"noClient": {
+			"install": "Install the OpenSSH client with your package manager, then open this dialog again.",
+			"title": "This computer has no SSH client",
+			"windows": "Turn on OpenSSH Client in Settings > System > Optional features, then open this dialog again."
+		},
+		"port": {
+			"label": "Port"
+		},
+		"test": {
+			"again": "Test Again",
+			"copied": "Copied the test report",
+			"copyReport": "Copy Report",
+			"hint": "Quayside signs in, finds the engine and its version, reaches its API and times a round trip, then shows each step. Nothing is saved until you add the engine.",
+			"running": "Testing the connection",
+			"stale": "You changed the connection since this test. Test it again.",
+			"start": "Test Connection",
+			"status": {
+				"step": "{{step}}: {{summary}}",
+				"verdict": "{{verdict}}. {{summary}}"
+			},
+			"steps": "Testing {{target}}",
+			"stop": "Stop Test",
+			"stopped": "The test was stopped.",
+			"title": "Connection test"
+		},
+		"title": {
+			"add": "Add a Remote Engine",
+			"edit": "Edit {{name}}"
+		},
+		"user": {
+			"label": "User",
+			"placeholder": "Optional"
+		},
+		"userPort": {
+			"hint": "Leave them empty for what ssh would use: your SSH config's, else your user name here and port 22."
+		},
+		"verdict": {
+			"fail": "Can't connect",
+			"pass": "Ready",
+			"skipped": "Stopped",
+			"warn": "Works, with a warning"
+		}
+	},
 	"ai": {
 		"agents": {
 			"activity": "Recent activity",
@@ -3082,9 +3183,171 @@
 			"showInFolder": "Show in Folder",
 			"task": "Export {{name}}"
 		},
+		"menu": {
+			"commit": "Commit to Image…",
+			"duplicate": "Duplicate…",
+			"export": "Export Filesystem…",
+			"rename": "Rename…"
+		},
 		"opsMenu": {
 			"notOn": "Not on {{engine}}",
 			"notOnThisEngine": "Not on this engine"
+		},
+		"palette": {
+			"label": {
+				"commit": "Commit {{name}} to an Image…",
+				"duplicate": "Duplicate {{name}}…",
+				"other": "Export {{name}}'s Filesystem…",
+				"rename": "Rename {{name}}…"
+			}
+		}
+	},
+	"containerOpsDialogs": {
+		"commit": {
+			"author": {
+				"label": "Author",
+				"placeholder": "Name <you@example.com>…"
+			},
+			"done": "Committed {{name}} to {{reference}}",
+			"job": "Commit {{name}} to {{reference}}",
+			"lede": "Saves the files in {{name}} as a new image you can run, tag or push. Volumes and mounted folders stay out of it.",
+			"message": {
+				"label": "Message",
+				"placeholder": "What changed…"
+			},
+			"pause": {
+				"hint": "its files can't change halfway",
+				"label": "Pause {{name}} while saving"
+			},
+			"reference": "Image name",
+			"submit": "Commit",
+			"taken": "An image already has this name. The name moves to the new image, and the old one stays under its ID.",
+			"title": "Commit {{name}} to an Image",
+			"view": "View Image"
+		},
+		"duplicate": {
+			"cancel": "Cancel",
+			"done": "Duplicated {{name}} as {{copy}}",
+			"job": "Duplicate {{name}}",
+			"name": "Name",
+			"readFailed": "Couldn't read {{name}}'s settings",
+			"reading": "Reading {{name}}'s settings",
+			"start": {
+				"label": "Start it after creating it",
+				"running": "{{name}} is running",
+				"stopped": "{{name}} is stopped"
+			},
+			"submit": "Duplicate",
+			"theCopy": "The copy",
+			"title": "Duplicate {{name}}",
+			"view": "View Container"
+		},
+		"kept": {
+			"title": "Comes along"
+		},
+		"leftOut": {
+			"title": "Left out"
+		},
+		"mount": {
+			"anonymous": "A new volume of its own, empty",
+			"copyName": "New volume, a copy of {{source}}",
+			"emptyName": "New empty volume",
+			"how": "How {{copy}} gets {{source}}",
+			"mode": {
+				"copy": "Copy",
+				"empty": "Empty",
+				"share": "Share"
+			},
+			"new": "New",
+			"shareWarning": "Both containers write to it. For a database, choose Copy or Empty.",
+			"shared": "Shared",
+			"sharedReadOnly": "Shared, read-only",
+			"tmpfs": "Memory, starts empty"
+		},
+		"mounts": {
+			"legend": "Volumes and folders"
+		},
+		"ports": {
+			"any": "Any…",
+			"hint": "Each keeps its address and moves to a free host port. Leave one empty for any free port.",
+			"host": "Host port for {{port}}",
+			"legend": "Ports",
+			"picked": "Picked by the engine",
+			"was": "{{name}} has {{port}}"
+		},
+		"rename": {
+			"app": {
+				"body": "{{app}} finds it by name, so starting {{app}} again makes another {{name}}.",
+				"title": "Part of {{app}}"
+			},
+			"done": "Renamed {{name}} to {{next}}",
+			"failed": "Couldn't rename {{name}}",
+			"keeps": "It keeps its ID, settings and files.",
+			"keepsRunning": "It keeps running, with the same ID, settings and files.",
+			"name": "New name",
+			"submit": "Rename",
+			"title": "Rename {{name}}"
+		}
+	},
+	"containerOpsForm": {
+		"containerName": {
+			"empty": "Enter a name.",
+			"format": "Start with a letter or number, then use letters, numbers, _ . and -.",
+			"same": "That's its name now.",
+			"taken": "A container named {{name}} already exists.",
+			"tooLong": "Keep it to 128 characters or fewer."
+		},
+		"keptFacts": {
+			"cpus": {
+				"one": "{{cpus}} CPU",
+				"other": "{{cpus}} CPUs"
+			},
+			"interactive": "Interactive",
+			"labels": {
+				"one": "{{count}} label",
+				"other": "{{count}} labels"
+			},
+			"on": "On",
+			"variables": {
+				"one": "{{count}} variable",
+				"other": "{{count}} variables"
+			}
+		},
+		"keptLabel": {
+			"capabilities": "Capabilities",
+			"command": "Command",
+			"dns": "DNS",
+			"entrypoint": "Entrypoint",
+			"env": "Environment",
+			"gpus": "GPUs",
+			"health": "Health check",
+			"hostname": "Hostname",
+			"hosts": "Hosts",
+			"image": "Image",
+			"init": "Init process",
+			"labels": "Labels",
+			"limits": "Limits",
+			"networks": "Networks",
+			"privileged": "Privileged",
+			"readOnly": "Read-only files",
+			"restart": "Restart policy",
+			"runtime": "Runtime",
+			"terminal": "Terminal",
+			"user": "User",
+			"workdir": "Working folder"
+		},
+		"portProblem": {
+			"inUse": "{{container}} uses {{port}}. Choose another.",
+			"range": "Use a port from 1 to 65535, or leave it empty for any free one.",
+			"twice": "{{otherPort}} uses {{port}} too. Give each port its own."
+		},
+		"volumeName": {
+			"empty": "Enter a name for the new volume.",
+			"format": "Start with a letter or number, then use letters, numbers, _ . and -.",
+			"taken": "A volume named {{name}} already exists."
+		},
+		"volumeProblem": {
+			"duplicate": "Another volume here has this name. Give each its own."
 		}
 	},
 	"containerSummary": {
@@ -13398,9 +13661,28 @@
 		"view": "View Policy"
 	},
 	"portability": {
+		"app": {
+			"error": "Couldn't check {{name}}",
+			"intro": "Quayside read {{file}} and checked the {{count}} settings it knows engines treat differently, in {{ms}} ms. Nothing ran on an engine.",
+			"introFast": "Quayside read {{file}} and checked the {{count}} settings it knows engines treat differently, in under a millisecond. Nothing ran on an engine.",
+			"loading": "Checking {{name}} against every engine",
+			"noFile": {
+				"body": "Quayside checks an app from its compose file. Open the file to see how {{name}} runs on each engine.",
+				"title": "Nothing to check yet"
+			},
+			"retry": "Try Again"
+		},
+		"blockers": {
+			"item": "{{app}}: {{finding}}"
+		},
 		"checkAgain": "Check Again",
 		"chip": {
-			"remote": "{{name}}, {{engine}} on {{host}}: {{counts}}."
+			"elsewhere": "{{engine}}: {{counts}}. It doesn't run on this computer; this is what one that runs it would find.",
+			"group": "How {{name}} runs on each engine",
+			"here": "{{engine}}: {{counts}}.",
+			"lamp": "{{engine}}: {{status}}",
+			"remote": "{{name}}, {{engine}} on {{host}}: {{counts}}.",
+			"runsOn": "Runs on"
 		},
 		"column": {
 			"remote": "{{name}}, {{engine}} on {{host}}"
@@ -13414,8 +13696,36 @@
 			"retry": "Try Again",
 			"table": "The settings {{name}} has that engines treat differently. Everything else about it is the same on every engine."
 		},
+		"engines": {
+			"elsewhere": "Not on this computer",
+			"label": "Engines"
+		},
+		"finding": {
+			"copy": "Copy",
+			"fix": "Fix:",
+			"snippet": "Compose to copy for {{title}}"
+		},
 		"findings": {
+			"clean": "{{engine}} runs everything in {{file}} as written.",
+			"makeAll": "Make All {{count}} Changes…",
 			"title": "{{name}} on {{engine}}"
+		},
+		"fix": {
+			"blocked": "Quayside can't make this change",
+			"blockedBody": "{{reason}} Each finding's fix says what to change by hand.",
+			"failed": "Couldn't change the compose file",
+			"intro": "Quayside writes only these lines. Comments, quoting and the rest of the file stay as they are, and you can undo it afterward.",
+			"leftOut": {
+				"one": "{{count}} change left out",
+				"other": "{{count}} changes left out"
+			},
+			"previewFailed": "Couldn't work out the change",
+			"refused": "{{change}}: {{reason}}",
+			"submitMany": "Make {{count}} Changes",
+			"submitOne": "Make Change",
+			"titleMany": "Make {{count}} changes to {{file}}?",
+			"titleOne": "Change {{file}}?",
+			"working": "Working out the change"
 		},
 		"images": {
 			"check": "Check Images",
@@ -13423,15 +13733,42 @@
 			"failed": {
 				"one": "Couldn't read {{count}} image's platforms",
 				"other": "Couldn't read {{count}} images' platforms"
-			}
+			},
+			"failedItem": "{{image}}: {{error}}"
+		},
+		"matrix": {
+			"caption": "What each engine does with the settings {{name}} uses",
+			"file": "The settings {{name}} uses that engines treat differently. Everything else in the file is the same on every engine.",
+			"setting": "Setting",
+			"title": "Every engine"
+		},
+		"move": {
+			"hint": "What the selection runs into on {{engine}}. Blockers stop it from starting there as it is; issues change how it runs.",
+			"open": "Open Portability",
+			"ready": "Ready on {{engine}}",
+			"status": "{{status}} on {{engine}}",
+			"title": "On {{engine}}"
+		},
+		"names": {
+			"list": "{{names}} and {{last}}"
 		},
 		"remote": {
 			"test": "Test Connection…"
 		},
 		"switch": {
+			"confirm": "Switch Anyway",
+			"lead": {
+				"one": "{{names}} won't start on {{engine}} as it's written. Switching changes nothing in its files; each app's Portability tab shows what to change.",
+				"other": "{{names}} won't start on {{engine}} as they're written. Switching changes nothing in their files; each app's Portability tab shows what to change."
+			},
 			"title": "Switch to {{name}}?"
 		},
-		"title": "Portability"
+		"title": "Portability",
+		"undo": {
+			"failed": "Couldn't undo the change",
+			"hint": "Undo puts {{file}} back as it was, unless something else changed it since.",
+			"label": "Undo"
+		}
 	},
 	"portabilityView": {
 		"counts": {
@@ -14169,6 +14506,14 @@
 			}
 		}
 	},
+	"remoteEngineParts": {
+		"add": "Add Remote Engine…",
+		"inUse": "In use",
+		"notChecked": "Not checked",
+		"switchFailed": "Couldn't switch to {{name}}",
+		"title": "Remote engines",
+		"use": "Use"
+	},
 	"remoteEngineSettings": {
 		"check": {
 			"button": "Check Now",
@@ -14193,6 +14538,20 @@
 		},
 		"use": {
 			"label": "Use {{#more}}{{name}}{{/more}}"
+		}
+	},
+	"remoteEngines": {
+		"latency": {
+			"measuring": "Measuring",
+			"near": "{{ms}} ms",
+			"noAnswer": "No answer",
+			"slow": "Slow, {{ms}} ms"
+		},
+		"sentence": {
+			"lost": "{{name}} didn't answer the last check.",
+			"measuring": "Measuring the round trip to {{name}}.",
+			"roundTrip": "A round trip to {{name}} takes {{ms}} ms.",
+			"slow": "Lists refresh more slowly at that distance."
 		}
 	},
 	"remoteForm": {
@@ -18491,6 +18850,12 @@
 		}
 	},
 	"windowsContainers": {
+		"fitWord": {
+			"hypervOnly": "Hyper-V only",
+			"needsHyperv": "Needs Hyper-V",
+			"runsHere": "Runs here",
+			"wontRun": "Won't run here"
+		},
 		"page": {
 			"approval": {
 				"admin": "Administrator",
@@ -18579,6 +18944,20 @@
 				"failed": "Couldn't switch to Windows containers",
 				"label": "Use Windows Containers"
 			}
+		},
+		"verdictLamp": {
+			"broken": "Can't be used",
+			"notAvailable": "Not available",
+			"notSetUp": "Not set up",
+			"restartNeeded": "Restart needed",
+			"running": "Running",
+			"stopped": "Stopped"
+		},
+		"verdictSentence": {
+			"ready": "Docker's Windows engine {{version}} is running. Windows containers run beside your Linux engine.",
+			"restart": "Restart Windows to finish turning on its Containers feature. After that, using Windows containers starts the engine.",
+			"setup": "Set Up makes the changes below, behind one administrator prompt from Windows.",
+			"stopped": "Set up. Its service is stopped, and Quayside starts it when you use Windows containers."
 		}
 	},
 	"windowsFit": {

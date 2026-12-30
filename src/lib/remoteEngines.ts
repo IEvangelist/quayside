@@ -5,6 +5,7 @@ import { Circle, CircleX, LoaderCircle, TriangleExclamationPoint } from "lucide-
 import { useEffect, useSyncExternalStore } from "react";
 import type { LampSpec } from "../components/status";
 import { call, type ActiveEngine, type EngineInfo } from "./api";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 
 /**
@@ -211,31 +212,31 @@ export function useRemoteEngines() {
 /** The round trip as a lamp: shape and words, per the Lamp Rule. */
 export function latencyLamp(latency: Latency | null | undefined): LampSpec {
   if (!latency || latency.reach === "measuring" || latency.ms == null) {
-    if (latency?.reach === "lost") return { tone: "danger", label: "No answer", icon: CircleX };
-    return { tone: "idle", label: "Measuring", icon: LoaderCircle, spin: true };
+    if (latency?.reach === "lost") return { tone: "danger", label: t("remoteEngines.latency.noAnswer", "No answer"), icon: CircleX };
+    return { tone: "idle", label: t("remoteEngines.latency.measuring", "Measuring"), icon: LoaderCircle, spin: true };
   }
   switch (latency.reach) {
     case "near":
-      return { tone: "ok", label: `${latency.ms} ms`, icon: Circle, filled: true };
+      return { tone: "ok", label: t("remoteEngines.latency.near", "{{ms}} ms", { ms: String(latency.ms) }), icon: Circle, filled: true };
     case "slow":
-      return { tone: "warn", label: `Slow, ${latency.ms} ms`, icon: TriangleExclamationPoint };
+      return { tone: "warn", label: t("remoteEngines.latency.slow", "Slow, {{ms}} ms", { ms: String(latency.ms) }), icon: TriangleExclamationPoint };
     default:
-      return { tone: "danger", label: "No answer", icon: CircleX };
+      return { tone: "danger", label: t("remoteEngines.latency.noAnswer", "No answer"), icon: CircleX };
   }
 }
 
 /** What a latency reading says in a sentence, for tooltips and screen readers. */
 export function latencySentence(name: string, latency: Latency | null | undefined): string {
-  if (!latency || latency.reach === "measuring") return `Measuring the round trip to ${name}.`;
-  if (latency.reach === "lost") return `${name} didn't answer the last check.${latency.reason ? ` ${latency.reason}` : ""}`;
-  const slow = latency.reach === "slow" ? " Lists refresh more slowly at that distance." : "";
-  return `A round trip to ${name} takes ${latency.ms} ms.${slow}`;
+  if (!latency || latency.reach === "measuring") return t("remoteEngines.sentence.measuring", "Measuring the round trip to {{name}}.", { name });
+  if (latency.reach === "lost") return `${t("remoteEngines.sentence.lost", "{{name}} didn't answer the last check.", { name })}${latency.reason ? ` ${latency.reason}` : ""}`;
+  const slow = latency.reach === "slow" ? ` ${t("remoteEngines.sentence.slow", "Lists refresh more slowly at that distance.")}` : "";
+  return `${t("remoteEngines.sentence.roundTrip", "A round trip to {{name}} takes {{ms}} ms.", { name, ms: String(latency.ms) })}${slow}`;
 }
 
 /** The line under a remote engine's name: where it is, then its version or why it isn't ready. */
 export function remoteSentence(view: RemoteView): string {
   const s = view.info.state;
-  const kind = view.kind === "docker" ? "Docker Engine" : "Podman";
+  const kind = view.kind === "docker" ? "Docker Engine" : "Podman"; // i18n-ignore: product names
   if (s.kind === "ready") return `${view.label} · ${kind}${s.version ? ` ${s.version}` : ""}`;
   if (s.kind === "unreachable" && view.checkedMs == null) return `${view.label} · ${kind}`;
   if (s.kind === "unreachable") return `${view.label} · ${s.reason}`;

@@ -1,6 +1,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { call, supportOf, type Container, type EngineInfo, type EngineKind } from "./api";
+import { t } from "./i18n";
 
 /** Rename, duplicate, commit and export (docs/specs/w1-container-ops.md): the backend calls, and what the row menu, detail header and palette share. */
 
@@ -123,10 +124,10 @@ export function containerOnScreen(pathname: string): string | null {
 }
 
 export const OP_LABELS: Record<ContainerOp, string> = {
-  rename: "Rename…",
-  duplicate: "Duplicate…",
-  commit: "Commit to Image…",
-  export: "Export Filesystem…",
+  get rename() { return t("containerOps.menu.rename", "Rename…"); },
+  get duplicate() { return t("containerOps.menu.duplicate", "Duplicate…"); },
+  get commit() { return t("containerOps.menu.commit", "Commit to Image…"); },
+  get export() { return t("containerOps.menu.export", "Export Filesystem…"); },
 };
 
 /**
@@ -140,15 +141,19 @@ export function paletteOps(
   typed: boolean,
   info: EngineInfo | undefined,
 ): { op: ContainerOp; container: Container; label: string }[] {
-  const label: Record<ContainerOp, (name: string) => string> = {
-    rename: (n) => `Rename ${n}…`,
-    duplicate: (n) => `Duplicate ${n}…`,
-    commit: (n) => `Commit ${n} to an Image…`,
-    export: (n) => `Export ${n}'s Filesystem…`,
-  };
   const ops = CONTAINER_OPS.filter((op) => opSupport(info, op).ok);
   const shown = containers.filter((c) => typed || c.id === onScreen || c.name === onScreen || (!!onScreen && c.id.startsWith(onScreen)));
-  return shown.flatMap((container) => ops.map((op) => ({ op, container, label: label[op](container.name) })));
+  return shown.flatMap((container) =>
+    ops.map((op) => ({
+      op,
+      container,
+      label: t(
+        "containerOps.palette.label",
+        { rename: "Rename {{name}}…", duplicate: "Duplicate {{name}}…", commit: "Commit {{name}} to an Image…", other: "Export {{name}}'s Filesystem…" },
+        { select: op, name: container.name },
+      ),
+    })),
+  );
 }
 
 // ───────────── Opening one from anywhere ─────────────

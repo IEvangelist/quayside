@@ -6,7 +6,6 @@ import { useSearchParams } from "react-router";
 import { engineNames, type EngineKind, type MovePlan } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
-import { pluralize } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { appPortabilityQuery, portabilityApi, useAppPortability, useDetected, useRemotesKey, type EnginePortability, type PortabilityFinding, type PortabilityReport } from "../lib/portability";
 import { activeColumn, columnName, columnOf, columnsOf, portabilityRemoteApi, refreshPortability, reportColumn, unread } from "../lib/portabilityRemote";
@@ -64,6 +63,7 @@ function useRefreshFile() {
 }
 
 function useUndoFix() {
+  const t = useT();
   const { notify } = useActivity();
   const refresh = useRefreshFile();
   return useCallback(
@@ -74,12 +74,12 @@ function useUndoFix() {
         notify({ tone: "ok", title: undone.title }, "info");
       } catch (e) {
         if (lastFix?.undo === fix.undo) setLastFix(null);
-        notify({ tone: "danger", title: "Couldn't undo the change", description: (e as { message: string }).message }, "failure");
+        notify({ tone: "danger", title: t("portability.undo.failed", "Couldn't undo the change"), description: (e as { message: string }).message }, "failure");
       } finally {
         refresh(fix.file);
       }
     },
-    [notify, refresh],
+    [notify, refresh, t],
   );
 }
 
@@ -90,30 +90,32 @@ const tabHref = (name: string, column: string) => `/apps/${encodeURIComponent(na
 
 /** Each engine's verdict on an app, under its header, as links to its Portability tab. */
 export function PortabilityChips({ name, file }: { name: string; file: string | null }) {
-  const query = useAppPortability(file);
   const t = useT();
+  const query = useAppPortability(file);
   if (!file || query.error) return null;
   const report = query.data;
   if (!report) {
     return (
       <div className="portability-chips" aria-hidden="true">
-        <span className="portability-chips-label">Runs on</span>
+        <span className="portability-chips-label">{t("portability.chip.runsOn", "Runs on")}</span>
         <span className="skeleton portability-chip-skeleton" />
         <span className="skeleton portability-chip-skeleton" />
       </div>
     );
   }
   return (
-    <div className="portability-chips" role="group" aria-label={`How ${name} runs on each engine`}>
-      <span className="portability-chips-label">Runs on</span>
+    <div className="portability-chips" role="group" aria-label={t("portability.chip.group", "How {{name}} runs on each engine", { name })}>
+      <span className="portability-chips-label">{t("portability.chip.runsOn", "Runs on")}</span>
       {report.engines.map((e) => {
         const tip = e.remote
           ? t("portability.chip.remote", "{{name}}, {{engine}} on {{host}}: {{counts}}.", { name: e.remote.name, engine: engineNames[e.engine], host: e.remote.label, counts: countsText(e.counts) })
-          : `${engineNames[e.engine]}: ${countsText(e.counts)}.${e.here ? "" : " It doesn't run on this computer; this is what one that runs it would find."}`;
+          : e.here
+            ? t("portability.chip.here", "{{engine}}: {{counts}}.", { engine: engineNames[e.engine], counts: countsText(e.counts) })
+            : t("portability.chip.elsewhere", "{{engine}}: {{counts}}. It doesn't run on this computer; this is what one that runs it would find.", { engine: engineNames[e.engine], counts: countsText(e.counts) });
         return (
           <Link key={columnOf(e)} className="portability-chip" data-status={e.status} data-elsewhere={(!e.here && !e.remote) || undefined} data-remote={e.remote ? "" : undefined} href={tabHref(name, columnOf(e))}>
             <span title={tip}>
-              <Lamp spec={{ ...statusLamp(e), label: `${e.remote ? e.remote.name : shortNames[e.engine]}: ${statusWord(e)}` }} />
+              <Lamp spec={{ ...statusLamp(e), label: t("portability.chip.lamp", "{{engine}}: {{status}}", { engine: e.remote ? e.remote.name : shortNames[e.engine], status: statusWord(e) }) }} />
             </span>
           </Link>
         );
@@ -125,6 +127,7 @@ export function PortabilityChips({ name, file }: { name: string; file: string | 
 // ───────────── The Portability tab ─────────────
 
 export function FindingItem({ finding: f, onFix, extra }: { finding: PortabilityFinding; onFix?: () => void; extra?: ReactNode }) {
+  const t = useT();
   return (
     <li className="finding" data-verdict={f.verdict}>
       <div className="finding-head">
@@ -133,9 +136,9 @@ export function FindingItem({ finding: f, onFix, extra }: { finding: Portability
       </div>
       <p className="finding-detail">{f.detail}</p>
       <p className="finding-fix">
-        <span className="finding-fix-label">Fix:</span> {f.fix}
+        <span className="finding-fix-label">{t("portability.finding.fix", "Fix:")}</span> {f.fix}
       </p>
-      {f.snippet && <Snippet text={f.snippet} label="Copy" lang="yaml" ariaLabel={`Compose to copy for ${f.title}`} />}
+      {f.snippet && <Snippet text={f.snippet} label={t("portability.finding.copy", "Copy")} lang="yaml" ariaLabel={t("portability.finding.snippet", "Compose to copy for {{title}}", { title: f.title })} />}
       {((onFix && f.fixTitle) || extra) && (
         <div className="finding-assist">
           {onFix && f.fixTitle && (
@@ -185,7 +188,7 @@ export function CheckImages({ finding }: { finding: PortabilityFinding }) {
               {
                 tone: "warn",
                 title: t("portability.images.failed", { one: "Couldn't read {{count}} image's platforms", other: "Couldn't read {{count}} images' platforms" }, { count: failed.length }),
-                description: failed.map((l) => `${l.image}: ${l.error}`).join(" "),
+                description: failed.map((l) => t("portability.images.failedItem", "{{image}}: {{error}}", { image: l.image, error: l.error ?? "" })).join(" "),
               },
               "failure",
             );
@@ -235,7 +238,7 @@ function EngineFindings({
         {unread(e) && <TestConnection column={e} />}
         {several && onFix && (
           <Button size="sm" icon={Wrench} onPress={() => onFix(fixable)}>
-            Make All {fixable.length} Changes…
+            {t("portability.findings.makeAll", "Make All {{count}} Changes…", { count: fixable.length })}
           </Button>
         )}
       </div>
@@ -243,13 +246,9 @@ function EngineFindings({
       {e.findings.length === 0 ? (
         <p className="summary-empty">
           <CircleCheck size={14} aria-hidden="true" className="net-ok-icon" />{" "}
-          {file ? (
-            <>
-              {name} runs everything in {fileName(file)} as written.
-            </>
-          ) : (
-            t("portability.container.clean", "{{engine}} runs {{name}} as it is.", { engine: name, name: report.name })
-          )}
+          {file
+            ? t("portability.findings.clean", "{{engine}} runs everything in {{file}} as written.", { engine: name, file: fileName(file) })
+            : t("portability.container.clean", "{{engine}} runs {{name}} as it is.", { engine: name, name: report.name })}
         </p>
       ) : (
         <ul className="findings">
@@ -286,17 +285,18 @@ function ColumnHead({ report, column }: { report: PortabilityReport; column: str
 
 /** Every setting the app uses against every engine, one verdict a cell. With many remote engines the table scrolls sideways in its frame, which takes focus so keys scroll it too. */
 function Matrix({ report }: { report: PortabilityReport }) {
+  const t = useT();
   const columns = report.columns ? columnsOf(report) : ENGINES;
   const caption = useId();
   return (
     <div className="portability-matrix-frame" role="region" aria-labelledby={caption} tabIndex={0}>
       <table className="portability-matrix" data-wide={columns.length > ENGINES.length || undefined}>
         <caption id={caption} className="visually-hidden">
-          What each engine does with the settings {report.name} uses
+          {t("portability.matrix.caption", "What each engine does with the settings {{name}} uses", { name: report.name })}
         </caption>
         <thead>
           <tr>
-            <th scope="col">Setting</th>
+            <th scope="col">{t("portability.matrix.setting", "Setting")}</th>
             {columns.map((c) => (
               <ColumnHead key={c} report={report} column={c} />
             ))}
@@ -356,7 +356,7 @@ export function PortabilityReportView({
       <p className="summary-empty">{intro}</p>
       <ToggleButtonGroup
         className="portability-engines"
-        aria-label="Engines"
+        aria-label={t("portability.engines.label", "Engines")}
         selectionMode="single"
         disallowEmptySelection
         selectedKeys={[columnOf(engine)]}
@@ -377,7 +377,7 @@ export function PortabilityReportView({
                 {e.remote.label}
               </span>
             ) : (
-              !e.here && <span className="portability-engine-note">Not on this computer</span>
+              !e.here && <span className="portability-engine-note">{t("portability.engines.elsewhere", "Not on this computer")}</span>
             )}
           </ToggleButton>
         ))}
@@ -385,13 +385,11 @@ export function PortabilityReportView({
       <EngineFindings report={report} engine={engine} file={file} onFix={onFix} extra={extra} />
       {report.rows.length > 0 && (
         <div className="portability-findings">
-          <h3 className="portability-findings-title">Every engine</h3>
+          <h3 className="portability-findings-title">{t("portability.matrix.title", "Every engine")}</h3>
           <p className="summary-empty">
-            {file ? (
-              <>The settings {subject} uses that engines treat differently. Everything else in the file is the same on every engine.</>
-            ) : (
-              t("portability.container.table", "The settings {{name}} has that engines treat differently. Everything else about it is the same on every engine.", { name: subject })
-            )}
+            {file
+              ? t("portability.matrix.file", "The settings {{name}} uses that engines treat differently. Everything else in the file is the same on every engine.", { name: subject })
+              : t("portability.container.table", "The settings {{name}} has that engines treat differently. Everything else about it is the same on every engine.", { name: subject })}
           </p>
           <Matrix report={report} />
         </div>
@@ -402,14 +400,15 @@ export function PortabilityReportView({
 
 /** An app's Portability tab: each engine's verdict and findings, the changes Quayside can make, and the whole table. */
 export function PortabilityPanel({ name, file }: { name: string; file: string | null }) {
+  const t = useT();
   const query = useAppPortability(file);
   const [fixing, setFixing] = useState<string[] | null>(null);
   const last = useLastFix(file);
   const undo = useUndoFix();
   if (!file) {
     return (
-      <EmptyState title="Nothing to check yet">
-        Quayside checks an app from its compose file. Open the file to see how {name} runs on each engine.
+      <EmptyState title={t("portability.app.noFile.title", "Nothing to check yet")}>
+        {t("portability.app.noFile.body", "Quayside checks an app from its compose file. Open the file to see how {{name}} runs on each engine.", { name })}
       </EmptyState>
     );
   }
@@ -418,10 +417,10 @@ export function PortabilityPanel({ name, file }: { name: string; file: string | 
       <Banner
         tone="danger"
         icon={TriangleExclamationPoint}
-        title={`Couldn't check ${name}`}
+        title={t("portability.app.error", "Couldn't check {{name}}", { name })}
         actions={
           <Button size="sm" onPress={() => void query.refetch()}>
-            Try Again
+            {t("portability.app.retry", "Try Again")}
           </Button>
         }
       >
@@ -430,8 +429,7 @@ export function PortabilityPanel({ name, file }: { name: string; file: string | 
     );
   }
   const report = query.data;
-  if (!report) return <SkeletonRows rows={4} label={`Checking ${name} against every engine`} />;
-  const ms = report.tookUs < 1000 ? "under a millisecond" : `${Math.round(report.tookUs / 1000)} ms`;
+  if (!report) return <SkeletonRows rows={4} label={t("portability.app.loading", "Checking {{name}} against every engine", { name })} />;
   return (
     <div className="summary portability">
       {last && (
@@ -441,19 +439,19 @@ export function PortabilityPanel({ name, file }: { name: string; file: string | 
           title={last.title}
           actions={
             <Button size="sm" icon={Undo2} onPress={() => void undo(last)}>
-              Undo
+              {t("portability.undo.label", "Undo")}
             </Button>
           }
         >
-          Undo puts {fileName(file)} back as it was, unless something else changed it since.
+          {t("portability.undo.hint", "Undo puts {{file}} back as it was, unless something else changed it since.", { file: fileName(file) })}
         </Banner>
       )}
       <Section
         id="portability"
-        title="Portability"
+        title={t("portability.title", "Portability")}
         actions={
           <Button size="sm" variant="quiet" icon={RotateCw} isPending={query.isRefetching} onPress={() => void query.refetch()}>
-            Check Again
+            {t("portability.checkAgain", "Check Again")}
           </Button>
         }
       >
@@ -462,9 +460,13 @@ export function PortabilityPanel({ name, file }: { name: string; file: string | 
           file={file}
           subject={name}
           intro={
-            <>
-              Quayside read {fileName(file)} and checked the {report.checked} settings it knows engines treat differently, in {ms}. Nothing ran on an engine.
-            </>
+            report.tookUs < 1000
+              ? t("portability.app.introFast", "Quayside read {{file}} and checked the {{count}} settings it knows engines treat differently, in under a millisecond. Nothing ran on an engine.", { file: fileName(file), count: report.checked })
+              : t("portability.app.intro", "Quayside read {{file}} and checked the {{count}} settings it knows engines treat differently, in {{ms}} ms. Nothing ran on an engine.", {
+                  file: fileName(file),
+                  count: report.checked,
+                  ms: Math.round(report.tookUs / 1000),
+                })
           }
           onFix={setFixing}
           extra={imageCheck}
@@ -480,6 +482,7 @@ export function PortabilityPanel({ name, file }: { name: string; file: string | 
  * asked. The write is refused if the file changed since the diff was made.
  */
 export function PortabilityFixDialog({ file, fixes, onClose }: { file: string; fixes: string[] | null; onClose: () => void }) {
+  const t = useT();
   const { notify } = useActivity();
   const refresh = useRefreshFile();
   const undo = useUndoFix();
@@ -489,9 +492,9 @@ export function PortabilityFixDialog({ file, fixes, onClose }: { file: string; f
     onSuccess: (done) => {
       const kept = { file, title: done.title, undo: done.undo };
       setLastFix(kept);
-      notify({ tone: "ok", title: done.title, action: { label: "Undo", run: () => void undo(kept) } }, "info");
+      notify({ tone: "ok", title: done.title, action: { label: t("portability.undo.label", "Undo"), run: () => void undo(kept) } }, "info");
     },
-    onError: (e: { message: string }) => notify({ tone: "danger", title: "Couldn't change the compose file", description: e.message }, "failure"),
+    onError: (e: { message: string }) => notify({ tone: "danger", title: t("portability.fix.failed", "Couldn't change the compose file"), description: e.message }, "failure"),
     onSettled: () => refresh(file),
   });
   const data = preview.data;
@@ -501,8 +504,8 @@ export function PortabilityFixDialog({ file, fixes, onClose }: { file: string; f
     <FormDialog
       isOpen={!!fixes}
       onOpenChange={(open) => !open && onClose()}
-      title={fixes && fixes.length > 1 ? `Make ${fixes.length} changes to ${fileName(file)}?` : `Change ${fileName(file)}?`}
-      submitLabel={count > 1 ? `Make ${count} Changes` : "Make Change"}
+      title={fixes && fixes.length > 1 ? t("portability.fix.titleMany", "Make {{count}} changes to {{file}}?", { count: fixes.length, file: fileName(file) }) : t("portability.fix.titleOne", "Change {{file}}?", { file: fileName(file) })}
+      submitLabel={count > 1 ? t("portability.fix.submitMany", "Make {{count}} Changes", { count }) : t("portability.fix.submitOne", "Make Change")}
       isPending={apply.isPending}
       hideSubmit={!data || !!data.blocked}
       onSubmit={async () => {
@@ -516,25 +519,25 @@ export function PortabilityFixDialog({ file, fixes, onClose }: { file: string; f
       }}
     >
       {preview.isPending ? (
-        <SkeletonRows rows={4} label="Working out the change" />
+        <SkeletonRows rows={4} label={t("portability.fix.working", "Working out the change")} />
       ) : preview.error ? (
-        <Banner tone="danger" icon={CircleAlert} title="Couldn't work out the change">
+        <Banner tone="danger" icon={CircleAlert} title={t("portability.fix.previewFailed", "Couldn't work out the change")}>
           {preview.error.message}
         </Banner>
       ) : data?.blocked ? (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title="Quayside can't make this change">
-          {data.blocked} Each finding's fix says what to change by hand.
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={t("portability.fix.blocked", "Quayside can't make this change")}>
+          {t("portability.fix.blockedBody", "{{reason}} Each finding's fix says what to change by hand.", { reason: data.blocked })}
         </Banner>
       ) : data ? (
         <>
-          <p>Quayside writes only these lines. Comments, quoting and the rest of the file stay as they are, and you can undo it afterward.</p>
+          <p>{t("portability.fix.intro", "Quayside writes only these lines. Comments, quoting and the rest of the file stay as they are, and you can undo it afterward.")}</p>
           <DiffView file={data.file} diff={data.diff} />
           {refused.length > 0 && (
-            <Banner tone="info" icon={CircleAlert} title={`${pluralize(refused.length, "change")} left out`} quiet>
+            <Banner tone="info" icon={CircleAlert} title={t("portability.fix.leftOut", { one: "{{count}} change left out", other: "{{count}} changes left out" }, { count: refused.length })} quiet>
               <ul className="reset-list">
                 {refused.map((f) => (
                   <li key={f.id}>
-                    {f.title}: {f.refused}
+                    {t("portability.fix.refused", "{{change}}: {{reason}}", { change: f.title, reason: f.refused ?? "" })}
                   </li>
                 ))}
               </ul>
@@ -550,6 +553,7 @@ export function PortabilityFixDialog({ file, fixes, onClose }: { file: string; f
 
 /** The blockers a switch or a move runs into, app by app. */
 export function PortabilityBlockers({ lead, apps }: { lead: ReactNode; apps: { name: string; findings: PortabilityFinding[] }[] }) {
+  const t = useT();
   return (
     <div className="portability-confirm">
       <p>{lead}</p>
@@ -560,11 +564,11 @@ export function PortabilityBlockers({ lead, apps }: { lead: ReactNode; apps: { n
               <div className="finding-head">
                 <Lamp spec={verdictLamp.blocker} />
                 <span className="finding-title">
-                  {a.name}: {f.title}
+                  {t("portability.blockers.item", "{{app}}: {{finding}}", { app: a.name, finding: f.title })}
                 </span>
               </div>
               <p className="finding-fix">
-                <span className="finding-fix-label">Fix:</span> {f.fix}
+                <span className="finding-fix-label">{t("portability.finding.fix", "Fix:")}</span> {f.fix}
               </p>
             </li>
           )),
@@ -593,27 +597,29 @@ export function useMovePortability(plan: MovePlan | undefined): Map<string, Port
 
 /** One app's or container's verdict on the engine it's moving to (`docker`, or `remote:<id>`), beside its checkbox. */
 export function MoveVerdict({ report, target }: { report: PortabilityReport | undefined; target: string | null }) {
+  const t = useT();
   const e = reportColumn(report, target);
   if (!e || !target) return null;
   const name = columnName(e);
   return (
     <span className="move-verdict">
-      <Lamp spec={{ ...statusLamp(e), label: e.status === "ready" ? `Ready on ${name}` : `${statusWord(e)} on ${name}` }} />
+      <Lamp spec={{ ...statusLamp(e), label: e.status === "ready" ? t("portability.move.ready", "Ready on {{engine}}", { engine: name }) : t("portability.move.status", "{{status}} on {{engine}}", { status: statusWord(e), engine: name }) }} />
     </span>
   );
 }
 
 /** What the selection runs into on the target, before anything moves. */
 export function MoveReport({ items, target, name }: { items: { kind: "app" | "container"; name: string; report: PortabilityReport }[]; target: string; name: string }) {
+  const t = useT();
   const found = items.flatMap((item) => {
     const findings = reportColumn(item.report, target)?.findings.filter((f) => f.verdict === "blocker" || f.verdict === "issue") ?? [];
     return findings.length ? [{ ...item, findings }] : [];
   });
   if (!found.length) return null;
   return (
-    <Section id="move-portability" title={`On ${name}`} count={found.reduce((n, i) => n + i.findings.length, 0)}>
+    <Section id="move-portability" title={t("portability.move.title", "On {{engine}}", { engine: name })} count={found.reduce((n, i) => n + i.findings.length, 0)}>
       <div className="net-stack">
-        <p className="summary-empty">What the selection runs into on {name}. Blockers stop it from starting there as it is; issues change how it runs.</p>
+        <p className="summary-empty">{t("portability.move.hint", "What the selection runs into on {{engine}}. Blockers stop it from starting there as it is; issues change how it runs.", { engine: name })}</p>
         {found.map((item) => (
           <div key={`${item.kind}-${item.name}`} className="move-portability-item">
             <div className="portability-findings-head">
@@ -623,7 +629,7 @@ export function MoveReport({ items, target, name }: { items: { kind: "app" | "co
               <span className="toolbar-spacer" />
               {item.kind === "app" && (
                 <Link className="link" href={tabHref(item.name, target)}>
-                  Open Portability
+                  {t("portability.move.open", "Open Portability")}
                 </Link>
               )}
             </div>

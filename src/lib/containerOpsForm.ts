@@ -1,7 +1,8 @@
 import type { Container, Image } from "./api";
 import type { DuplicateChanges, DuplicatePlan, DuplicateRequest, MountMode, PlannedPort } from "./containerOps";
-import { formatBytes, pluralize } from "./format";
+import { formatBytes } from "./format";
 import { gpusLabel } from "./gpus";
+import { t } from "./i18n";
 import { restartPolicyLabel } from "./inspect";
 
 /**
@@ -14,20 +15,20 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 /** What's wrong with a container name, as the engines check it, or null. */
 export function containerNameProblem(value: string, taken: readonly string[], current?: string): string | null {
   const name = value.trim();
-  if (!name) return "Enter a name.";
-  if (!NAME.test(name)) return "Start with a letter or number, then use letters, numbers, _ . and -.";
-  if (name.length > 128) return "Keep it to 128 characters or fewer.";
-  if (name === current) return "That's its name now.";
-  if (taken.includes(name)) return `A container named ${name} already exists.`;
+  if (!name) return t("containerOpsForm.containerName.empty", "Enter a name.");
+  if (!NAME.test(name)) return t("containerOpsForm.containerName.format", "Start with a letter or number, then use letters, numbers, _ . and -.");
+  if (name.length > 128) return t("containerOpsForm.containerName.tooLong", "Keep it to 128 characters or fewer.");
+  if (name === current) return t("containerOpsForm.containerName.same", "That's its name now.");
+  if (taken.includes(name)) return t("containerOpsForm.containerName.taken", "A container named {{name}} already exists.", { name });
   return null;
 }
 
 /** What's wrong with a volume name for the copy, or null. */
 export function volumeNameProblem(value: string, taken: readonly string[]): string | null {
   const name = value.trim();
-  if (!name) return "Enter a name for the new volume.";
-  if (!NAME.test(name)) return "Start with a letter or number, then use letters, numbers, _ . and -.";
-  if (taken.includes(name)) return `A volume named ${name} already exists.`;
+  if (!name) return t("containerOpsForm.volumeName.empty", "Enter a name for the new volume.");
+  if (!NAME.test(name)) return t("containerOpsForm.volumeName.format", "Start with a letter or number, then use letters, numbers, _ . and -.");
+  if (taken.includes(name)) return t("containerOpsForm.volumeName.taken", "A volume named {{name}} already exists.", { name });
   return null;
 }
 
@@ -48,27 +49,27 @@ export function referenceTaken(images: readonly Pick<Image, "repository" | "tag"
 }
 
 const KEPT_LABELS: Record<string, string> = {
-  image: "Image",
-  env: "Environment",
-  labels: "Labels",
-  entrypoint: "Entrypoint",
-  command: "Command",
-  user: "User",
-  workdir: "Working folder",
-  hostname: "Hostname",
-  terminal: "Terminal",
-  health: "Health check",
-  restart: "Restart policy",
-  limits: "Limits",
-  networks: "Networks",
-  dns: "DNS",
-  hosts: "Hosts",
-  capabilities: "Capabilities",
-  runtime: "Runtime",
-  gpus: "GPUs",
-  init: "Init process",
-  privileged: "Privileged",
-  readOnly: "Read-only files",
+  get image() { return t("containerOpsForm.keptLabel.image", "Image"); },
+  get env() { return t("containerOpsForm.keptLabel.env", "Environment"); },
+  get labels() { return t("containerOpsForm.keptLabel.labels", "Labels"); },
+  get entrypoint() { return t("containerOpsForm.keptLabel.entrypoint", "Entrypoint"); },
+  get command() { return t("containerOpsForm.keptLabel.command", "Command"); },
+  get user() { return t("containerOpsForm.keptLabel.user", "User"); },
+  get workdir() { return t("containerOpsForm.keptLabel.workdir", "Working folder"); },
+  get hostname() { return t("containerOpsForm.keptLabel.hostname", "Hostname"); },
+  get terminal() { return t("containerOpsForm.keptLabel.terminal", "Terminal"); },
+  get health() { return t("containerOpsForm.keptLabel.health", "Health check"); },
+  get restart() { return t("containerOpsForm.keptLabel.restart", "Restart policy"); },
+  get limits() { return t("containerOpsForm.keptLabel.limits", "Limits"); },
+  get networks() { return t("containerOpsForm.keptLabel.networks", "Networks"); },
+  get dns() { return t("containerOpsForm.keptLabel.dns", "DNS"); },
+  get hosts() { return t("containerOpsForm.keptLabel.hosts", "Hosts"); },
+  get capabilities() { return t("containerOpsForm.keptLabel.capabilities", "Capabilities"); },
+  get runtime() { return t("containerOpsForm.keptLabel.runtime", "Runtime"); },
+  get gpus() { return t("containerOpsForm.keptLabel.gpus", "GPUs"); },
+  get init() { return t("containerOpsForm.keptLabel.init", "Init process"); },
+  get privileged() { return t("containerOpsForm.keptLabel.privileged", "Privileged"); },
+  get readOnly() { return t("containerOpsForm.keptLabel.readOnly", "Read-only files"); },
 };
 
 /** What the copy keeps, as the dialog lists it: CPUs and memory joined as Limits, and the networks it joins. */
@@ -76,16 +77,16 @@ export function keptFacts(plan: Pick<DuplicatePlan, "kept" | "networks">): { key
   const facts: { key: string; label: string; value: string }[] = [];
   const limits: string[] = [];
   for (const { key, value } of plan.kept) {
-    if (key === "cpus") limits.push(`${value} ${Number(value) === 1 ? "CPU" : "CPUs"}`);
+    if (key === "cpus") limits.push(t("containerOpsForm.keptFacts.cpus", { one: "{{cpus}} CPU", other: "{{cpus}} CPUs" }, { count: Number(value), cpus: value }));
     else if (key === "memory") limits.push(formatBytes(Number(value)));
     else {
       const shown =
-        key === "env" ? pluralize(Number(value), "variable")
-        : key === "labels" ? pluralize(Number(value), "label")
+        key === "env" ? t("containerOpsForm.keptFacts.variables", { one: "{{count}} variable", other: "{{count}} variables" }, { count: Number(value) })
+        : key === "labels" ? t("containerOpsForm.keptFacts.labels", { one: "{{count}} label", other: "{{count}} labels" }, { count: Number(value) })
         : key === "restart" ? (restartPolicyLabel[value] ?? value)
-        : key === "terminal" ? "Interactive"
+        : key === "terminal" ? t("containerOpsForm.keptFacts.interactive", "Interactive")
         : key === "gpus" ? gpusLabel(value === "all" ? "all" : /^\d+$/.test(value) ? Number(value) : value.split(","))
-        : value || "On";
+        : value || t("containerOpsForm.keptFacts.on", "On");
       facts.push({ key, label: KEPT_LABELS[key] ?? key, value: shown });
     }
   }
@@ -121,12 +122,12 @@ export function portProblems(plan: DuplicatePlan, ports: Record<string, string>)
     const text = (ports[key] ?? "").trim();
     if (!text) continue;
     const n = Number(text);
-    if (!/^\d+$/.test(text) || n < 1 || n > 65535) problems[key] = "Use a port from 1 to 65535, or leave it empty for any free one.";
-    else if (plan.running && n === p.hostPort) problems[key] = `${plan.source} uses ${n}. Choose another.`;
+    if (!/^\d+$/.test(text) || n < 1 || n > 65535) problems[key] = t("containerOpsForm.portProblem.range", "Use a port from 1 to 65535, or leave it empty for any free one.");
+    else if (plan.running && n === p.hostPort) problems[key] = t("containerOpsForm.portProblem.inUse", "{{container}} uses {{port}}. Choose another.", { container: plan.source, port: String(n) });
     else {
       const slot = `${p.hostIp ?? ""}:${n}/${p.protocol}`;
       const other = seen.get(slot);
-      if (other) problems[key] = `${other} uses ${n} too. Give each port its own.`;
+      if (other) problems[key] = t("containerOpsForm.portProblem.twice", "{{otherPort}} uses {{port}} too. Give each port its own.", { otherPort: other, port: String(n) });
       else seen.set(slot, key);
     }
   }
@@ -142,7 +143,7 @@ export function duplicateProblems(plan: DuplicatePlan, draft: DuplicateDraft, co
   for (const [target, choice] of Object.entries(draft.volumes)) {
     if (choice.mode === "share") continue;
     const problem = volumeNameProblem(choice.name, [...volumes, ...fresh]);
-    if (problem) problems[`volume:${target}`] = fresh.includes(choice.name.trim()) ? "Another volume here has this name. Give each its own." : problem;
+    if (problem) problems[`volume:${target}`] = fresh.includes(choice.name.trim()) ? t("containerOpsForm.volumeProblem.duplicate", "Another volume here has this name. Give each its own.") : problem;
     fresh.push(choice.name.trim());
   }
   return problems;
