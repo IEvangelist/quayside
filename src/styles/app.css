@@ -14410,10 +14410,11 @@ a.graph-node[data-hovered] {
 }
 
 /* Segmented choices built from radios: same look as toolbar segments, sized like controls. */
-/* `.choice` is also the dialogs' card radio (grid, padded); a segmented choice stays one joined row. */
+/* `.choice` is also the dialogs' card radio (grid, padded); a segmented choice stays one joined row,
+   wrapping only when the row can't fit (long translations, narrow windows). */
 .segmented.choice {
   display: inline-flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s0);
   padding: var(--s0);
@@ -14502,6 +14503,8 @@ a.graph-node[data-hovered] {
   box-shadow: var(--shadow-swatch);
   color: var(--swatch-check);
   forced-color-adjust: none;
+  /* Decoration only: hits go to the swatch's label, so the focused radio isn't "under" its own dot. */
+  pointer-events: none;
   transition: transform var(--dur-1) var(--ease-out);
 }
 

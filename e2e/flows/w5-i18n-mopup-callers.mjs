@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const APPEARANCE = "#/settings?section=appearance";
 const REGISTRIES = "#/settings?section=registries";
+const ENGINES = "#/settings?section=engines";
 // Found by its place, since its own label changes with the language.
 const picker = { css: ".language-picker .select-trigger" };
 const pick = (name) => [{ click: picker }, { click: { role: "option", name: new RegExp(`^${name}`) } }];
@@ -49,6 +50,8 @@ export const flows = [
     steps: [
       { expect: { text: "Signed in as contoso-dev with the GitHub CLI." } },
       { expect: { text: /^Signed in with the Azure CLI\. The token expires after a few hours;/ } },
+      // Engines is in another group than Registries, so it's read on its own link.
+      { go: ENGINES },
       { expect: { css: "#settings-engines .setting-hint" }, text: /^Version / },
       { go: APPEARANCE },
       ...pick("Pseudo-locale"),
@@ -58,6 +61,7 @@ export const flows = [
       { expect: { text: pseudo("Signed in as {{username}} with the {{cli}}.", { username: "contoso-dev", cli: "GitHub CLI" }) } },
       { expect: { text: pseudo("Signed in with the {{cli}}. The token expires", { cli: "Azure CLI" }) } },
       // The engines' version sentences come from a helper; Settings shows them again in the new language.
+      { go: ENGINES },
       { expect: { css: "#settings-engines .setting-hint" }, text: pseudo("Version ") },
       { press: "?" },
       { expect: { role: "heading", name: pseudo("Go to") } },
@@ -69,6 +73,7 @@ export const flows = [
       html("en"),
       { go: REGISTRIES },
       { expect: { text: "Signed in as contoso-dev with the GitHub CLI." } },
+      { go: ENGINES },
       { expect: { css: "#settings-engines .setting-hint" }, text: /^Version / },
     ],
   },

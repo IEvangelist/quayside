@@ -15,7 +15,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ### Fixed
 
-- Choices in Settings, such as Proxy's System, Manual, PAC Script and Off, stay on one row instead of wrapping into a padded block.
+- Choices in Settings, such as Proxy's System, Manual, PAC Script and Off, sit on one row instead of a padded block, and wrap only when the row doesn't fit.
 
 ## [0.12.1] - 2026-12-30
 

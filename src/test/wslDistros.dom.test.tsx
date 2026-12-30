@@ -51,7 +51,7 @@ async function renderDistros() {
   render(
     <PreferencesProvider>
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/settings"]}>
+        <MemoryRouter initialEntries={["/settings?group=engines"]}>
           <ActivityProvider>
             <EngineProvider onDisconnect={() => {}}>
               <UpdatesProvider>

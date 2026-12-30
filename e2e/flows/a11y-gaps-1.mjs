@@ -198,7 +198,8 @@ export const flows = [
     title: "The terminal's cursor blinks only while neither Motion nor the OS asks for less motion",
     route: "#/settings?section=appearance",
     steps: [
-      { click: { role: "radio", name: "System", within: { role: "radiogroup", name: "Motion" } }, force: true },
+      // From the keyboard: a toast can sit over the switch where a click would land.
+      { run: async ({ page }) => { await page.getByRole("radiogroup", { name: "Motion" }).getByRole("radio", { name: "System" }).focus(); await page.keyboard.press("Space"); }, title: "Pick System for Motion" },
       { go: "#/containers/shop-api-1?tab=terminal" },
       { waitFor: ".xterm-rows" },
       { click: ".xterm-screen" },
@@ -208,7 +209,8 @@ export const flows = [
       { run: ({ page }) => page.emulateMedia({ reducedMotion: "no-preference" }), title: "The OS stops asking for reduced motion" },
       { waitFor: ".xterm-cursor.xterm-cursor-blink", state: "attached" },
       { go: "#/settings?section=appearance" },
-      { click: { role: "radio", name: "Reduce", within: { role: "radiogroup", name: "Motion" } }, force: true },
+      // From the keyboard: a toast can sit over the switch where a click would land.
+      { run: async ({ page }) => { await page.getByRole("radiogroup", { name: "Motion" }).getByRole("radio", { name: "Reduce" }).focus(); await page.keyboard.press("Space"); }, title: "Pick Reduce for Motion" },
       { go: "#/containers/shop-api-1?tab=terminal" },
       { waitFor: ".xterm-rows" },
       { click: ".xterm-screen" },

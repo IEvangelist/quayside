@@ -141,19 +141,23 @@ describe("text kept in memos and module constants", () => {
 
 describe("hints Settings' sections build from helpers", () => {
   it("say each engine's version and the docker CLI's state in the new language", async () => {
-    renderAt("/settings", <Route path="/settings" element={<SettingsPage />} />);
+    renderAt("/settings?group=engines", <Route path="/settings" element={<SettingsPage />} />);
     const hints = (section: string) => [...document.querySelectorAll(`#settings-${section} .setting-hint`)].map((el) => el.textContent ?? "");
+    const user = userEvent.setup({ delay: null });
+    // Group names change with the language, so the side list's buttons are found by their group's id.
+    const group = (id: string) => user.click(document.querySelector<HTMLElement>(`.settings-group-link[data-group="${id}"]`)!);
+    // Engines and Docker API are in different groups, and Settings shows one group at a time.
     await waitFor(() => expect(hints("engines").filter((h) => h.startsWith("Version ")).length).toBeGreaterThan(0), MOUNTED);
-    await waitFor(() => expect(hints("docker-api").some((h) => /docker CLI|docker, /.test(h))).toBe(true), MOUNTED);
     const engines = hints("engines").filter((h) => h.startsWith("Version "));
+    await group("networking");
+    await waitFor(() => expect(hints("docker-api").some((h) => /docker CLI|docker, /.test(h))).toBe(true), MOUNTED);
     const docker = hints("docker-api").filter((h) => /docker CLI|docker, /.test(h));
 
     await act(() => switchLanguage("pseudo"));
+    await waitFor(() => expect(hints("docker-api").some((h) => docker.includes(h))).toBe(false));
+    await group("engines");
     await waitFor(() => expect(hints("engines").some((h) => h.startsWith(pseudoStart("Version {{version}}.")))).toBe(true));
-    for (const hint of [...engines, ...docker]) {
-      expect(hints("engines")).not.toContain(hint);
-      expect(hints("docker-api")).not.toContain(hint);
-    }
+    for (const hint of engines) expect(hints("engines")).not.toContain(hint);
   }, 30_000);
 });
 

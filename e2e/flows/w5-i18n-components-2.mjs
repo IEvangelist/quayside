@@ -5,6 +5,9 @@
 // English is unchanged, so the other flows read the same text as before.
 
 const APPEARANCE = "#/settings?section=appearance";
+const ENGINES = "#/settings?section=engines";
+const NETWORK = "#/settings?section=network";
+const LABS = "#/settings?section=labs";
 // React Aria names a select's button by its value, then its label: "System Language".
 const picker = { role: "button", name: /Language$/ };
 // In the pseudo-locale the label reads "[Ļáñĝûáĝé …]", so the button is found by its place.
@@ -26,22 +29,31 @@ export const flows = [
   {
     id: "w5-i18n-components-2-settings",
     title: "Switch to the pseudo-locale and Settings' GPU, proxy and Labs rows follow without a reload, then switch back to English",
-    route: APPEARANCE,
+    route: ENGINES,
     steps: [
       { expect: { role: "list", name: "What each engine can give containers", exact: true } },
+      { go: APPEARANCE },
       ...toPseudo,
+      // Settings shows one group at a time, so each row is read on its section's own link.
       // Settings > Engines: GpuSettings.
+      { go: ENGINES },
       { expect: { role: "list", name: pseudo("What each engine can give containers") } },
+      { shot: "pseudo-gpus", of: { css: ".gpu-settings" } },
       // Settings > Network: NetworkSettings.
+      { go: NETWORK },
       { expect: { role: "radiogroup", name: pseudo("Proxy") } },
       // Settings > Labs: Labs, with the feature's name from Rust inside the sentence.
+      { go: LABS },
       { expect: { role: "link", name: pseudo("Docs for ") } },
-      { shot: "pseudo-gpus", of: { css: ".gpu-settings" } },
+      { go: APPEARANCE },
       { click: trigger },
       option("English"),
       html("en"),
+      { go: NETWORK },
       { expect: { role: "radiogroup", name: "Proxy", exact: true } },
+      { go: ENGINES },
       { expect: { role: "list", name: "What each engine can give containers", exact: true } },
+      { go: LABS },
       { expect: { role: "link", name: /^Docs for / } },
     ],
   },

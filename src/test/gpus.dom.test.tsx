@@ -52,7 +52,7 @@ function Providers({ children }: { children: React.ReactNode }) {
   return (
     <PreferencesProvider>
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/settings"]}>
+        <MemoryRouter initialEntries={["/settings?group=engines"]}>
           <ActivityProvider>
             <EngineProvider onDisconnect={() => {}}>
               <UpdatesProvider>

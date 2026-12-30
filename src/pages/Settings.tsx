@@ -76,7 +76,7 @@ export function SettingsPage() {
   const openGroup = (id: SettingsGroupId) => {
     pinned.current = null;
     setParams({ group: id }, { replace: true });
-    document.getElementById("main")?.scrollTo({ top: 0 });
+    document.getElementById("main")?.scrollTo?.({ top: 0 });
   };
 
   // Any group can be expanded in the side list; the open one expands when it's opened.
@@ -193,6 +193,7 @@ export function SettingsPage() {
                 <div className="settings-group-row">
                   <AriaButton
                     className="nav-link settings-link settings-group-link"
+                    data-group={g.id}
                     aria-current={!q && g.id === group ? "page" : undefined}
                     onPress={() => (q ? goToSection(g.sections[0].id) : openGroup(g.id))}
                   >

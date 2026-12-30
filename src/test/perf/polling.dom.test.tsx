@@ -150,6 +150,8 @@ const ROUTES = [
   "/containers/shop-api-1?tab=network&trace=host",
   "/windows-containers",
   "/settings",
+  // Settings shows one group at a time; each gets its own budget.
+  ...["general", "appearance", "engines", "images", "networking", "developer", "organization", "labs"].map((g) => `/settings?group=${g}`),
 ];
 
 let visibility: DocumentVisibilityState = "visible";

@@ -55,7 +55,7 @@ describe("Settings under managed settings", () => {
     render(
       <PreferencesProvider>
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <MemoryRouter initialEntries={["/settings"]}>
+          <MemoryRouter initialEntries={["/settings?group=general"]}>
             <ActivityProvider>
               <EngineProvider onDisconnect={() => {}}>
                 <UpdatesProvider>
@@ -83,6 +83,9 @@ describe("Settings under managed settings", () => {
     const mode = updates.getByRole("radiogroup", { name: "Install updates" });
     expect(within(mode).getAllByRole("radio").some((r) => (r as HTMLInputElement).disabled)).toBe(false);
 
+    const nav = within(screen.getByRole("navigation", { name: "Settings sections" }));
+    await user.click(nav.getByRole("button", { name: "Appearance" }));
+    await waitFor(() => expect(section("appearance")).toBeTruthy());
     const appearance = within(section("appearance"));
     const theme = appearance.getByRole("radiogroup", { name: "Theme" });
     expect((within(theme).getByRole("radio", { name: "Dark" }) as HTMLInputElement).checked).toBe(true);
@@ -93,6 +96,8 @@ describe("Settings under managed settings", () => {
     expect((within(appearance.getByRole("radiogroup", { name: "Density" })).getByRole("radio", { name: "Comfortable" }) as HTMLInputElement).checked).toBe(true);
     expect((within(theme).getByRole("radio", { name: "Dark" }) as HTMLInputElement).checked).toBe(true);
 
+    await user.click(nav.getByRole("button", { name: "About" }));
+    await waitFor(() => expect(section("about")).toBeTruthy());
     const about = within(section("about"));
     expect(about.getByText("Managed by your organization")).toBeTruthy();
     await user.click(about.getByRole("button", { name: "View Policy" }));

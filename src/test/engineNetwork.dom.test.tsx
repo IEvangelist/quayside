@@ -80,7 +80,7 @@ function Providers({ children }: { children: React.ReactNode }) {
   return (
     <PreferencesProvider>
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/settings"]}>
+        <MemoryRouter initialEntries={["/settings?group=networking"]}>
           <ActivityProvider>
             <EngineProvider onDisconnect={() => {}}>
               <UpdatesProvider>

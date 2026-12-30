@@ -53,7 +53,7 @@ async function renderNetwork() {
   render(
     <PreferencesProvider>
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/settings"]}>
+        <MemoryRouter initialEntries={["/settings?group=networking"]}>
           <ActivityProvider>
             <EngineProvider onDisconnect={() => {}}>
               <UpdatesProvider>

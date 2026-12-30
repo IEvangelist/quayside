@@ -18,7 +18,7 @@ const open = (route) => [
   { expectIpc: { cmd: "link_take" } },
 ];
 
-/** Settings scrolled its pane to the section and marked it current in its list of sections. */
+/** Settings scrolled its pane to the section and marked it current in its list: the section, or a one-section group. */
 const onSection = (id) => ({
   run: async ({ page }) => {
     const opened = await page
@@ -26,8 +26,11 @@ const onSection = (id) => ({
         (id) => {
           const top = document.getElementById(`settings-${id}`)?.getBoundingClientRect().top ?? -1;
           const title = document.getElementById(`settings-${id}-title`)?.textContent?.trim();
-          const current = document.querySelector('.settings-nav [aria-current="location"]')?.textContent?.trim();
-          return !!title && current === title && top >= 0 && top < window.innerHeight / 2;
+          const current = (document.querySelector('.settings-nav [aria-current="location"]') ?? document.querySelector('.settings-nav .settings-group:not(:has(.settings-subnav)) [aria-current="page"]'))?.textContent?.trim();
+          // The last section of a short group can't reach the top half; the pane is scrolled to its end instead.
+          const pane = document.getElementById("main");
+          const atEnd = !!pane && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2;
+          return !!title && current === title && top >= 0 && (top < window.innerHeight / 2 || atEnd);
         },
         id,
         { timeout: 5000, polling: 100 },
@@ -37,7 +40,7 @@ const onSection = (id) => ({
         () => false,
       );
     if (opened) return;
-    const seen = await page.evaluate((id) => ({ found: !!document.getElementById(`settings-${id}`), current: document.querySelector('.settings-nav [aria-current="location"]')?.textContent?.trim() }), id);
+    const seen = await page.evaluate((id) => ({ found: !!document.getElementById(`settings-${id}`), current: (document.querySelector('.settings-nav [aria-current="location"]') ?? document.querySelector('.settings-nav .settings-group:not(:has(.settings-subnav)) [aria-current="page"]'))?.textContent?.trim() }), id);
     throw new Error(`Settings didn't open on ${id}: ${seen.found ? `the current section is ${seen.current ?? "none"}` : `there's no #settings-${id}`}`);
   },
   title: `Settings opens on ${id}`,
