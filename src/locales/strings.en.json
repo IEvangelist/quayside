@@ -638,10 +638,7 @@
 	"app": {
 		"connection": {
 			"chooseAnother": "Choose Another Engine",
-			"outOfDate": {
-				"other": "Lists may be out of date; Quayside keeps trying.",
-				"withReason": "{{reason}} Lists may be out of date; Quayside keeps trying."
-			},
+			"outOfDate": "Lists may be out of date; Quayside keeps trying.",
 			"restart": "Restart Engine",
 			"restarting": {
 				"other": "Restarting {{name}}…",
