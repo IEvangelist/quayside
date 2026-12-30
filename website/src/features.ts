@@ -125,7 +125,7 @@ export const features: Feature[] = [
     icon: Sparkles,
     layout: "tour",
     title: "Ask why, and let your agent look",
-    body: "Pick GitHub Copilot, an OpenAI-compatible endpoint or a model on your PC, and Explain buttons appear next to what went wrong: a container that stopped, a failed build, a serious vulnerability. You see exactly what will be sent first. Turn on the MCP server and the agent you already use can read your containers too, asking you before it changes anything. With the MCP gateway in Labs, it reaches other MCP servers through Quayside, each in a sandbox of its own.",
+    body: "Pick GitHub Copilot, an OpenAI-compatible endpoint or a model on your PC, and Explain buttons appear next to what went wrong: a container that stopped, a failed build, a serious vulnerability. You see exactly what will be sent first. Turn on the MCP server and the agent you already use can read your containers too, asking you before it changes anything. With the MCP gateway in Labs, it reaches other MCP servers through Quayside, which runs local ones in sandboxes of their own.",
     shot: "ai-answer",
     tabs: [
       ["Explain", "ai-answer"],
