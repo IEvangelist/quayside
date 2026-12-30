@@ -536,7 +536,15 @@ function MachinesOn() {
       </EmptyState>
     );
   } else if (shown.length === 0) {
-    body = <NoResults what={t("machines.page.list.filter.what", "machines")} query={query} onClear={() => setQuery("")} clearLabel={t("machines.page.list.filter.clear", "Clear Filter")} />;
+    body = (
+      <NoResults
+        what="machines"
+        fact={query.trim() ? <T id="machines.page.list.noResults.query" message="No machines match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("machines.page.list.noResults.filters", "No machines match these filters.")}
+        query={query}
+        onClear={() => setQuery("")}
+        clearLabel={t("machines.page.list.filter.clear", "Clear Filter")}
+      />
+    );
   } else {
     body = (
       <>
@@ -1026,7 +1034,7 @@ function MachineDetail({ overview, machine, onGone }: { overview: MachinesOvervi
               containerName={machine.name}
               state={terminalState}
               isVisible={tab === "terminal"}
-              noun={t("machines.page.detail.terminal.noun", "machine")}
+              noun="machine"
               onStart={machine.can.start.available ? () => void act(machine, "start") : undefined}
               open={(session, cols, rows, onEvent) => machinesApi.terminal(machine.provider, machine.name, session, cols, rows, onEvent)}
             />

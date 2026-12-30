@@ -329,7 +329,10 @@ export function BuildsPage() {
 
       <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
-          noun="builds"
+          what="builds"
+          loading={t("builds.list.loading", "Loading builds")}
+          failed={(engine) => t("builds.list.failed", { named: "Couldn't list builds from {{engine}}", other: "Couldn't list builds from the engine" }, { select: engine ? "named" : "other", engine: engine ?? "" })}
+          fact={list.query.trim() ? <T id="builds.list.noResults.query" message="No builds match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("builds.list.noResults.filters", "No builds match these filters.")}
           isPending={isPending}
           error={error}
           refetch={() => void refetch()}
@@ -834,7 +837,13 @@ function BuildLogView({ id, running }: { id: string; running: boolean }) {
       >
         {shown.length === 0 && query && (
           <div className="logs-no-results">
-            <NoResults what="lines" query={query} onClear={() => setQuery("")} clearLabel={t("builds.buildLogView.clearFilter", "Clear Filter")} />
+            <NoResults
+              what="lines"
+              fact={query.trim() ? <T id="builds.buildLogView.noResults.query" message="No lines match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("builds.buildLogView.noResults.filters", "No lines match these filters.")}
+              query={query}
+              onClear={() => setQuery("")}
+              clearLabel={t("builds.buildLogView.clearFilter", "Clear Filter")}
+            />
           </div>
         )}
         {shown.map((l) => (

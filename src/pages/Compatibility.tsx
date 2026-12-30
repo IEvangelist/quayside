@@ -152,7 +152,12 @@ export function CompatibilityPage() {
       </div>
 
       {rows.length === 0 ? (
-        <NoResults query={query} what="workflows" onClear={() => (setQuery(""), setShow("all"))} />
+        <NoResults
+          query={query}
+          what="workflows"
+          fact={query.trim() ? <T id="compatibility.noResults.query" message="No workflows match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("compatibility.noResults.filters", "No workflows match these filters.")}
+          onClear={() => (setQuery(""), setShow("all"))}
+        />
       ) : (
         <table className="compat-table">
           <thead>

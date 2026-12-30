@@ -30,6 +30,7 @@ import {
   type Way,
 } from "../../lib/gateway";
 import { hostProblem, parseHosts } from "../../lib/sandboxes";
+import { T } from "../../lib/i18n";
 import { NoResults } from "../NoResults";
 import { Banner, Button, SearchFilter, SkeletonRows } from "../ui";
 
@@ -122,7 +123,19 @@ function Browse({ onPick, onClose }: { onPick: (entry: CatalogEntry) => void; on
             {(catalog.error as unknown as EngineErrorPayload).message}
           </Banner>
         ) : entries.length === 0 ? (
-          <NoResults what="servers in the MCP Registry" query={query} onClear={() => setDraft("")} clearLabel="Clear Search">
+          <NoResults
+            what="servers in the MCP Registry"
+            fact={
+              query.trim() ? (
+                <T id="gateway.addServer.noResults.query" message="No servers in the MCP Registry match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} />
+              ) : (
+                <T id="gateway.addServer.noResults.filters" message="No servers in the MCP Registry match these filters." />
+              )
+            }
+            query={query}
+            onClear={() => setDraft("")}
+            clearLabel="Clear Search"
+          >
             Try a shorter word, or the name of the service the server works with.
           </NoResults>
         ) : (

@@ -380,7 +380,10 @@ function PodsTab({ pods }: { pods: ReturnType<typeof usePods> }) {
       )}
       <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
-          noun={t("pods.page.list.noun", "pods")}
+          what="pods"
+          loading={t("pods.page.list.loading", "Loading pods")}
+          failed={(engine) => t("pods.page.list.failed", { named: "Couldn't list pods from {{engine}}", other: "Couldn't list pods from the engine" }, { select: engine ? "named" : "other", engine: engine ?? "" })}
+          fact={list.query.trim() ? <T id="pods.page.list.noResults.query" message="No pods match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("pods.page.list.noResults.filters", "No pods match these filters.")}
           isPending={pods.isPending}
           error={pods.error}
           refetch={() => void pods.refetch()}
@@ -916,7 +919,10 @@ function SecretsTab() {
         </Button>
       </div>
       <ListStates
-        noun={t("pods.page.secrets.noun", "secrets")}
+        what="secrets"
+        loading={t("pods.page.secrets.loading", "Loading secrets")}
+        failed={(engine) => t("pods.page.secrets.failed", { named: "Couldn't list secrets from {{engine}}", other: "Couldn't list secrets from the engine" }, { select: engine ? "named" : "other", engine: engine ?? "" })}
+        fact={list.query.trim() ? <T id="pods.page.secrets.noResults.query" message="No secrets match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("pods.page.secrets.noResults.filters", "No secrets match these filters.")}
         isPending={secrets.isPending}
         error={secrets.error}
         refetch={() => void secrets.refetch()}
@@ -1136,7 +1142,11 @@ function UnitsTab() {
         </Banner>
       )}
       <ListStates
-        noun={t("pods.page.units.noun", "units")}
+        what="units"
+        loading={t("pods.page.units.loading", "Loading units")}
+        failed={(engine) => t("pods.page.units.failed", { named: "Couldn't list units from {{engine}}", other: "Couldn't list units from the engine" }, { select: engine ? "named" : "other", engine: engine ?? "" })}
+        // Nothing filters the units, so every one is listed.
+        fact={null}
         isPending={units.isPending}
         error={units.error}
         refetch={() => void units.refetch()}

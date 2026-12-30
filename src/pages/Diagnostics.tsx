@@ -37,7 +37,7 @@ import { osName } from "../lib/platform";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useFeature } from "../lib/features";
-import { useT, type Translate } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import { removeKeys } from "../lib/storage";
 import { useUi } from "../lib/ui";
@@ -558,6 +558,7 @@ function CallLog({ calls: all, initialKind, focusCall, canOpen }: { calls: Call[
         calls.length ? (
           <NoResults
             what="calls"
+            fact={query.trim() ? <T id="diagnostics.callLog.noResults.query" message="No calls match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("diagnostics.callLog.noResults.filters", "No calls match these filters.")}
             query={query}
             onClear={() => {
               setQuery("");

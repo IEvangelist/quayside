@@ -12,7 +12,7 @@ import { RefreshButton } from "../components/RefreshButton";
 import { api, type Image, type ScanReport } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatCount, formatDateTime, formatRelative } from "../lib/format";
-import { useT, type Translate } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useImages } from "../lib/queries";
 import { imageReference } from "./ImageDetail";
@@ -149,7 +149,10 @@ export function SecurityPage() {
 
       <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
-          noun={t("security.page.list.noun", "images")}
+          what="images"
+          loading={t("security.page.list.loading", "Loading images")}
+          failed={(engine) => t("security.page.list.failed", { named: "Couldn't list images from {{engine}}", other: "Couldn't list images from the engine" }, { select: engine ? "named" : "other", engine: engine ?? "" })}
+          fact={list.query.trim() ? <T id="security.page.list.noResults.query" message="No images match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("security.page.list.noResults.filters", "No images match these filters.")}
           isPending={images.isPending}
           error={images.error}
           refetch={() => void images.refetch()}

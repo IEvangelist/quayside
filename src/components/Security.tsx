@@ -9,7 +9,7 @@ import { api, type Rating, type ScannerKind, type ScanReport, type ScanRun, type
 import { usePreferences, type PreferredScanner } from "../lib/preferences";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
-import { t, useT, type Translate } from "../lib/i18n";
+import { T, t, useT, type Translate } from "../lib/i18n";
 import { formatLocale } from "../lib/locale";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
@@ -360,6 +360,7 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
           {rows.length === 0 ? (
             <NoResults
               what="vulnerabilities"
+              fact={query.trim() ? <T id="imageSecurity.noResults.query" message="No vulnerabilities match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("imageSecurity.noResults.filters", "No vulnerabilities match these filters.")}
               query={query}
               onClear={() => {
                 setQuery("");

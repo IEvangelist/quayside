@@ -9,7 +9,7 @@ import { SettingLocked } from "../lib/policy";
 import { Section } from "../components/Section";
 import { useNavigate, useSearchParams } from "react-router";
 import { PageHeading } from "../components/PageHeading";
-import { useT } from "../lib/i18n";
+import { T, useT } from "../lib/i18n";
 import { useSettingsSections } from "../settings/registry";
 import type { SettingRow } from "../settings/types";
 
@@ -173,7 +173,13 @@ export function SettingsPage() {
         </nav>
         <div className="settings-sections" ref={list}>
           {filtered.length === 0 && (
-            <NoResults what="settings" query={query} onClear={() => setQuery("")} clearLabel={t("settings.noResults.clear", "Clear Search")}>
+            <NoResults
+              what="settings"
+              fact={query.trim() ? <T id="settings.noResults.query" message="No settings match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("settings.noResults.filters", "No settings match these filters.")}
+              query={query}
+              onClear={() => setQuery("")}
+              clearLabel={t("settings.noResults.clear", "Clear Search")}
+            >
               {t("settings.noResults.hint", "Try a different word, like “theme”, “font” or “notifications”.")}
             </NoResults>
           )}

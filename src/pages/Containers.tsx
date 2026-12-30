@@ -575,7 +575,13 @@ export function ContainersPage() {
             />
           </EmptyState>
         ) : visible.length === 0 ? (
-          <NoResults what="containers" query={list.query} onClear={list.clear} clearLabel={t("containers.clearFilters", "Clear Filters")} />
+          <NoResults
+            what="containers"
+            fact={list.query.trim() ? <T id="containers.noResults.query" message="No containers match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("containers.noResults.filters", "No containers match these filters.")}
+            query={list.query}
+            onClear={list.clear}
+            clearLabel={t("containers.clearFilters", "Clear Filters")}
+          />
         ) : (
           <>
             {groups.projects.map(([project, members]) => {

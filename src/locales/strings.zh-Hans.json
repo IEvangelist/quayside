@@ -5501,8 +5501,7 @@
 				"resting": "休眠中。请将其唤醒后再搜索。",
 				"stopped": "{{why}}Quayside 不会为了搜索而启动引擎。"
 			},
-			"summary": "{{containers}}和 {{images}}，来自 {{engines}}。",
-			"what": "容器或镜像"
+			"summary": "{{containers}}和 {{images}}，来自 {{engines}}。"
 		},
 		"switcher": {
 			"all": "所有引擎"
@@ -9026,11 +9025,6 @@
 	},
 	"listStates": {
 		"clearFilters": "清除筛选器",
-		"error": {
-			"title": "无法列出 {{engine}} 中的 {{noun}}",
-			"titleNoEngine": "无法列出引擎中的 {{noun}}"
-		},
-		"loading": "正在加载 {{noun}}",
 		"retry": "重试"
 	},
 	"localDomains": {
@@ -10067,8 +10061,7 @@
 					"terminal": "终端"
 				},
 				"terminal": {
-					"cannot": "Quayside 无法在 {{name}} 中打开终端",
-					"noun": "机器"
+					"cannot": "Quayside 无法在 {{name}} 中打开终端"
 				}
 			},
 			"filesFailed": "无法打开 {{name}} 的文件",
@@ -10098,8 +10091,7 @@
 				"filter": {
 					"clear": "清除筛选器",
 					"label": "筛选机器",
-					"placeholder": "按名称、Linux 或用户筛选…",
-					"what": "机器"
+					"placeholder": "按名称、Linux 或用户筛选…"
 				},
 				"finished": {
 					"open": "打开 {{name}}"
@@ -12477,7 +12469,6 @@
 					"start": "启动",
 					"stop": "停止"
 				},
-				"noun": "Pod",
 				"row": {
 					"actions": "{{name}} 的操作",
 					"more": "{{name}} 的更多操作",
@@ -12520,7 +12511,6 @@
 					"placeholder": "按名称筛选…"
 				},
 				"new": "新建机密…",
-				"noun": "机密",
 				"remove": {
 					"body": "Podman 会删除其值。使用它的容器在没有它的情况下可能无法再次启动。",
 					"confirm": "删除机密",
@@ -12589,7 +12579,6 @@
 					"viewFile": "查看单元文件…"
 				},
 				"new": "从容器新建单元…",
-				"noun": "单元",
 				"refresh": "刷新",
 				"remove": {
 					"body": {
@@ -12835,8 +12824,7 @@
 				"title": "没有已发布的端口"
 			},
 			"label": "已发布的端口",
-			"loading": "正在加载端口",
-			"noResults": "端口"
+			"loading": "正在加载端口"
 		},
 		"localDomains": "本地域",
 		"menu": {
@@ -13666,7 +13654,6 @@
 				"copyName": "复制名称",
 				"remove": "删除…"
 			},
-			"nounPlural": "网络",
 			"prune": {
 				"body": "将删除没有任何容器连接的自定义网络。内置网络会保留。",
 				"confirm": "删除未使用的网络",
@@ -13759,7 +13746,6 @@
 				"delete": "删除…",
 				"takeSavePoint": "创建保存点…"
 			},
-			"nounPlural": "卷",
 			"prune": {
 				"body": "将删除未被任何容器使用的卷及其所有数据。此操作无法撤消。",
 				"confirm": "删除未使用的卷",
@@ -14659,8 +14645,7 @@
 					"body": "拉取或构建镜像，然后在此扫描已知漏洞。",
 					"title": "没有要扫描的镜像"
 				},
-				"label": "镜像及其漏洞",
-				"noun": "镜像"
+				"label": "镜像及其漏洞"
 			},
 			"row": {
 				"actions": "{{image}} 的操作",
@@ -16223,8 +16208,7 @@
 			},
 			"filter": {
 				"label": "筛选模板",
-				"placeholder": "筛选模板…",
-				"what": "模板"
+				"placeholder": "筛选模板…"
 			},
 			"flight": {
 				"cancelled": "已取消",
@@ -16555,7 +16539,6 @@
 				},
 				"label": "测试会话",
 				"lede": "通过 Quayside 的 Docker API 进行的每次 Testcontainers 运行：其创建的容器、每个容器就绪所用的时间，以及是否有残留。",
-				"noun": "测试会话",
 				"row": {
 					"actions": "{{session}} 的操作",
 					"containers": {

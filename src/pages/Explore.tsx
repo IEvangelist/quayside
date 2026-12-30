@@ -363,6 +363,13 @@ export function ExplorePage() {
               <NoResults
                 // i18n-ignore: the quip's seed, in English
                 what={`repositories on ${r.label}`}
+                fact={
+                  settled.trim() ? (
+                    <T id="explore.noResults.query" message="No repositories on {{registry}} match “{{query}}”." values={{ registry: r.label, query: <span className="no-results-query">{settled.trim()}</span> }} />
+                  ) : (
+                    t("explore.noResults.filters", "No repositories on {{registry}} match these filters.", { registry: r.label })
+                  )
+                }
                 query={settled}
                 onClear={() => setDraft("")}
                 clearLabel={t("explore.clearSearch", "Clear Search")}
@@ -491,6 +498,13 @@ function CustomRegistryPanel({
         <NoResults
           // i18n-ignore: the quip's seed, in English
           what={`repositories on ${server}`}
+          fact={
+            settled.trim() ? (
+              <T id="explore.customRegistryPanel.noResults.query" message="No repositories on {{registry}} match “{{query}}”." values={{ registry: server, query: <span className="no-results-query">{settled.trim()}</span> }} />
+            ) : (
+              t("explore.customRegistryPanel.noResults.filters", "No repositories on {{registry}} match these filters.", { registry: server })
+            )
+          }
           query={settled} onClear={() => setDraft("")} clearLabel={t("explore.customRegistryPanel.clearFilter", "Clear Filter")}>
           {openable ? t("explore.customRegistryPanel.chooseOpenLookAnyway", "Choose Open to look for {{path}} anyway.", { path }) : t("explore.customRegistryPanel.checkSpelling", "Check the spelling.")}
         </NoResults>
@@ -676,7 +690,12 @@ function TagsTable({ name, onRun, refusal }: { name: string; onRun: (reference: 
         <SearchFilter label={t("explore.tagsTable.filterTags", "Filter tags")} value={filter} onChange={setFilter} placeholder={t("explore.tagsTable.filterTagsPlaceholder", "Filter tags…")} />
       </div>
       {shown.length === 0 ? (
-        <NoResults what="tags" query={filter} onClear={() => setFilter("")} />
+        <NoResults
+          what="tags"
+          fact={filter.trim() ? <T id="explore.tagsTable.noResults.query" message="No tags match “{{query}}”." values={{ query: <span className="no-results-query">{filter.trim()}</span> }} /> : t("explore.tagsTable.noResults.filters", "No tags match these filters.")}
+          query={filter}
+          onClear={() => setFilter("")}
+        />
       ) : (
       <TableFrame ref={layout.ref} {...layout.containerProps}>
         <Table

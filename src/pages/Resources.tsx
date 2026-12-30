@@ -200,7 +200,10 @@ export function VolumesPage() {
 
       <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
-          noun={t("resources.volumes.nounPlural", "volumes")}
+          what="volumes"
+          loading={t("resources.volumes.loading", "Loading volumes")}
+          failed={(engine) => t("resources.volumes.failed", { named: "Couldn't list volumes from {{engine}}", other: "Couldn't list volumes from the engine" }, { select: engine ? "named" : "other", engine: engine ?? "" })}
+          fact={list.query.trim() ? <T id="resources.volumes.noResults.query" message="No volumes match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("resources.volumes.noResults.filters", "No volumes match these filters.")}
           isPending={isPending}
           error={error}
           refetch={() => void refetch()}
@@ -481,7 +484,10 @@ export function NetworksPage() {
 
       <div ref={layout.ref} className={view === "map" ? "graph-host" : undefined} style={{ minWidth: 0 }}>
         <ListStates
-          noun={t("resources.networks.nounPlural", "networks")}
+          what="networks"
+          loading={t("resources.networks.loading", "Loading networks")}
+          failed={(engine) => t("resources.networks.failed", { named: "Couldn't list networks from {{engine}}", other: "Couldn't list networks from the engine" }, { select: engine ? "named" : "other", engine: engine ?? "" })}
+          fact={list.query.trim() ? <T id="resources.networks.noResults.query" message="No networks match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("resources.networks.noResults.filters", "No networks match these filters.")}
           isPending={isPending}
           error={error}
           refetch={() => void refetch()}

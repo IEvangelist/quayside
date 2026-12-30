@@ -357,7 +357,7 @@ function SourceResults({
           <TriangleExclamationPoint size={13} aria-hidden="true" /> {search.error.message}
         </p>
       ) : empty ? (
-        <NoResults what={t("pullDialog.noResults.images", "images")} query={term} compact />
+        <NoResults what="images" fact={term.trim() ? <T id="pullDialog.noResults.imagesQuery" message="No images match “{{query}}”." values={{ query: <span className="no-results-query">{term.trim()}</span> }} /> : t("pullDialog.noResults.imagesFilters", "No images match these filters.")} query={term} compact />
       ) : (
         <ListBox aria-labelledby={headingId} className="hub-list" onAction={(key) => onChoose(String(key))} selectionMode="none">
           {shown.map((r) => (
@@ -466,7 +466,7 @@ function TagPicker({
       ) : all.length === 0 ? (
         <p className="summary-empty">{t("pullDialog.tags.none", "No tags found. The repository may be private, or need you to sign in.")}</p>
       ) : shown.length === 0 ? (
-        <NoResults what={t("pullDialog.noResults.tags", "tags")} query={filter} onClear={() => setFilter("")} compact />
+        <NoResults what="tags" fact={filter.trim() ? <T id="pullDialog.noResults.tagsQuery" message="No tags match “{{query}}”." values={{ query: <span className="no-results-query">{filter.trim()}</span> }} /> : t("pullDialog.noResults.tagsFilters", "No tags match these filters.")} query={filter} onClear={() => setFilter("")} compact />
       ) : (
         <RadioGroup className="tag-picker" aria-labelledby="pull-tags-label" orientation="horizontal" value={selected ?? ""} onChange={onSelect}>
           {shown.map((tag) => (
@@ -566,7 +566,7 @@ function GhcrResults({
         all.length === 0 ? (
           <p className="pull-group-note">{t("pullDialog.ghcr.none", "{{owner}} has no container packages you can see.", { owner })}</p>
         ) : (
-          <NoResults what={t("pullDialog.noResults.packages", "packages")} query={narrow} compact />
+          <NoResults what="packages" fact={narrow.trim() ? <T id="pullDialog.noResults.packagesQuery" message="No packages match “{{query}}”." values={{ query: <span className="no-results-query">{narrow.trim()}</span> }} /> : t("pullDialog.noResults.packagesFilters", "No packages match these filters.")} query={narrow} compact />
         )
       ) : (
         <ListBox aria-labelledby="pull-results-ghcr" className="hub-list" onAction={(key) => onChoose(String(key))} selectionMode="none">

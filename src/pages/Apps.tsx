@@ -56,7 +56,7 @@ import { allRunning, appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp }
 import { useActivity } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
 import { useActiveKind, useEngine } from "../lib/engine";
-import { useLanguage, useT, type Translate } from "../lib/i18n";
+import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { AppForward, type AppPorts } from "../components/RemotePorts";
 import { useConfirmedMissing } from "../lib/queries";
 import { useAssist } from "../components/ai/Assist";
@@ -744,7 +744,10 @@ export function AppsPage() {
 
       <div ref={layout.ref} style={{ display: "grid", gap: "var(--s5)", minWidth: 0 }}>
         <ListStates
-          noun="apps"
+          what="apps"
+          loading={t("apps.list.loading", "Loading apps")}
+          failed={(engine) => t("apps.list.failed", { named: "Couldn't list apps from {{engine}}", other: "Couldn't list apps from the engine" }, { select: engine ? "named" : "other", engine: engine ?? "" })}
+          fact={list.query.trim() ? <T id="apps.list.noResults.query" message="No apps match “{{query}}”." values={{ query: <span className="no-results-query">{list.query.trim()}</span> }} /> : t("apps.list.noResults.filters", "No apps match these filters.")}
           isPending={isPending}
           error={error}
           refetch={() => void refetch()}

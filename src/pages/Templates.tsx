@@ -382,7 +382,12 @@ export function TemplatesPage() {
       ) : total === 0 ? (
         <EmptyState title={t("templates.page.empty.title", "No templates")}>{t("templates.page.empty.body", "This build of Quayside has no templates.")}</EmptyState>
       ) : groups.length === 0 ? (
-        <NoResults query={query} what={t("templates.page.filter.what", "templates")} onClear={() => setQuery("")} />
+        <NoResults
+          query={query}
+          what="templates"
+          fact={query.trim() ? <T id="templates.page.noResults.query" message="No templates match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("templates.page.noResults.filters", "No templates match these filters.")}
+          onClear={() => setQuery("")}
+        />
       ) : (
         groups.map((g) => (
           <Section key={g.id} id={`category-${g.id}`} title={g.name} count={g.templates.length}>

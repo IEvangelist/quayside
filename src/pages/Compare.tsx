@@ -510,7 +510,13 @@ function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string
           <SearchFilter label={t("compare.packagesSection.filterPackages", "Filter packages")} value={query} onChange={setQuery} placeholder={t("compare.packagesSection.filterPackagesPlaceholder", "Filter packages…")} />
         </div>
         {total === 0 ? (
-          <NoResults query={query || undefined} what="packages" onClear={() => (setQuery(""), setFilter("all"))} compact />
+          <NoResults
+            query={query || undefined}
+            what="packages"
+            fact={query.trim() ? <T id="compare.packagesSection.noResults.query" message="No packages match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("compare.packagesSection.noResults.filters", "No packages match these filters.")}
+            onClear={() => (setQuery(""), setFilter("all"))}
+            compact
+          />
         ) : (
           <div className="cmp-table-frame">
             <table className="kv cmp-table cmp-packages">
@@ -1048,7 +1054,12 @@ function FilesView({ comparison, sides, infos }: { comparison: Comparison; sides
         ) : rows.length === 0 ? (
           <PaneNote title={t("compare.filesView.filesSame", "The files are the same")}>{t("compare.filesView.allSame", "Every file in {{a}} is in {{b}}, unchanged.", { a: sides[0].name, b: sides[1].name })}</PaneNote>
         ) : (
-          <NoResults query={deferred || undefined} what="differences" onClear={() => (setQuery(""), setParams((p) => (p.delete("files"), p), { replace: true }))} />
+          <NoResults
+            query={deferred || undefined}
+            what="differences"
+            fact={deferred.trim() ? <T id="compare.filesView.noResults.query" message="No differences match “{{query}}”." values={{ query: <span className="no-results-query">{deferred.trim()}</span> }} /> : t("compare.filesView.noResults.filters", "No differences match these filters.")}
+            onClear={() => (setQuery(""), setParams((p) => (p.delete("files"), p), { replace: true }))}
+          />
         )
       ) : (
         <FileList

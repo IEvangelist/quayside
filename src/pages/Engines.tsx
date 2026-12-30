@@ -47,7 +47,7 @@ import {
   type Skip,
 } from "../lib/engineOverview";
 import { formatBytes, formatCount, formatPercent, formatRelative } from "../lib/format";
-import { useT, type Translate } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 import { useListState } from "../lib/list";
 import { formatLocale } from "../lib/locale";
 import { REMOTE_KEY, remoteApi } from "../lib/remoteEngines";
@@ -578,7 +578,14 @@ function SearchResults({
           {reading && found + images.length === 0 ? t("engines.search.searching", "Searching every running engine…") : summary}
         </p>
       ) : (
-        <NoResults what={t("engines.search.what", "containers or images")} query={query} onClear={onClear} clearLabel={t("engines.search.clear", "Clear Search")} />
+        <NoResults
+          // i18n-ignore: the quip's seed, in English
+          what="containers or images"
+          fact={query.trim() ? <T id="engines.search.noResults.query" message="No containers or images match “{{query}}”." values={{ query: <span className="no-results-query">{query.trim()}</span> }} /> : t("engines.search.noResults.filters", "No containers or images match these filters.")}
+          query={query}
+          onClear={onClear}
+          clearLabel={t("engines.search.clear", "Clear Search")}
+        />
       )}
       {containers.length > 0 && (
         <section className="engines-results-section" aria-labelledby="engines-results-containers">

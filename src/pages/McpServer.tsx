@@ -20,6 +20,7 @@ import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFil
 import { useActivity } from "../lib/activity";
 import { engineNames, type EngineErrorPayload } from "../lib/api";
 import { useFeatures } from "../lib/features";
+import { T } from "../lib/i18n";
 import { formatBytes, formatCount, formatDateTime, formatRelative, pluralize } from "../lib/format";
 import {
   askedSettings,
@@ -165,7 +166,18 @@ function ToolsTab({ server, onStart, starting }: { server: ServerDetail; onStart
         that.
       </p>
       {shown.length === 0 ? (
-        <NoResults what="tools" query={filter} onClear={() => setFilter("")} />
+        <NoResults
+          what="tools"
+          fact={
+            filter.trim() ? (
+              <T id="mcpServer.tools.noResults.query" message="No tools match “{{query}}”." values={{ query: <span className="no-results-query">{filter.trim()}</span> }} />
+            ) : (
+              <T id="mcpServer.tools.noResults.filters" message="No tools match these filters." />
+            )
+          }
+          query={filter}
+          onClear={() => setFilter("")}
+        />
       ) : (
         <ul className="mcp-tools-list-rows" aria-label={`${server.name}'s tools`}>
           {shown.map((t) => (
