@@ -709,7 +709,7 @@ export function PortsPage() {
             clearLabel={t("ports.list.clearFilters", "Clear Filters")}
           />
         ) : (
-          <TableFrame {...layout.containerProps}>
+          <TableFrame {...layout.containerProps} rows={visible.length}>
             <Table
               aria-label={t("ports.list.label", "Published ports")}
               className="table ports-table"

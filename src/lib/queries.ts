@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, type Container, type ContainerAction, type ContainerStats, type EngineErrorPayload, type EngineKind, type ObjectType } from "./api";
 import { useActivity } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
@@ -150,6 +150,9 @@ let statsEngine: EngineKind | null = null;
 const statsHistory = new Map<string, StatsSample[]>();
 const statsTrend = new Map<string, StatsSample[]>();
 const memoryLimits = new Map<string, number>();
+/** Each container's last reading and when it came, kept a few samples after one leaves it out. */
+const latestStats = new Map<string, { stats: ContainerStats; at: number }>();
+let samplesTaken = 0;
 const sampleListeners = new Set<() => void>();
 let trendVersion = 0;
 const trendListeners = new Set<() => void>();
@@ -157,12 +160,16 @@ const trendListeners = new Set<() => void>();
 export function recordStats(engine: EngineKind, stats: ContainerStats[], t: number) {
   if (engine !== statsEngine) {
     statsEngine = engine;
-    for (const map of [statsHistory, statsTrend, memoryLimits]) map.clear();
+    for (const map of [statsHistory, statsTrend, memoryLimits, latestStats]) map.clear();
   }
   const seen = new Set<string>();
   let trended = false;
+  // A single sample occasionally omits a running container; its last reading stays a little while rather than flash "—".
+  for (const [id, held] of latestStats) if (t - held.at >= STATS_INTERVAL * 3) latestStats.delete(id);
+  samplesTaken += 1;
   for (const s of stats) {
     seen.add(s.id);
+    latestStats.set(s.id, { stats: s, at: t });
     // Charts need a number; a reading the engine didn't have plots as 0, and the current value
     // still shows "—" from `cpuPercent` itself.
     const sample = { t, cpu: s.cpuPercent ?? 0, memory: s.memoryUsedBytes, rx: s.netRxBytes, tx: s.netTxBytes };
@@ -197,6 +204,33 @@ export function subscribeStats(listener: () => void): () => void {
   return () => void sampleListeners.delete(listener);
 }
 
+/** A container's latest reading on `engine`, matching a short id to a long one either way round. */
+export function latestStatsFor(engine: EngineKind, id: string): ContainerStats | undefined {
+  if (engine !== statsEngine) return undefined;
+  const exact = latestStats.get(id);
+  if (exact) return exact.stats;
+  for (const [key, held] of latestStats) if (key.startsWith(id) || id.startsWith(key)) return held.stats;
+  return undefined;
+}
+
+/**
+ * What `read` makes of a container's latest reading, following every sample. The caller renders
+ * again only when that changes, so return text or a number: a cell showing CPU renders when its
+ * figure does, and the row and the page around it don't render at all (docs/performance.md).
+ */
+export function useLatestStats<T>(id: string, read: (stats: ContainerStats | undefined) => T): T {
+  const engine = useActiveKind();
+  const get = () => read(latestStatsFor(engine, id));
+  return useSyncExternalStore(subscribeStats, get, get);
+}
+
+const subscribeNowhere = () => () => {};
+
+/** Counts stats samples while `on`, so a list sorted by a reading can sort again; 0 while off. */
+export function useStatsTick(on: boolean): number {
+  return useSyncExternalStore(on ? subscribeStats : subscribeNowhere, () => (on ? samplesTaken : 0), () => 0);
+}
+
 /** What's been sampled on `engine`, by container: the last couple of minutes and the hour-long trend. */
 export function statsSnapshot(engine: EngineKind): { id: string; memoryLimit: number; recent: StatsSample[]; trend: StatsSample[] }[] {
   if (engine !== statsEngine) return [];
@@ -224,53 +258,28 @@ export function statsQuery(engine: EngineKind) {
   };
 }
 
-/**
- * Polls resource usage only while the window is visible and something needs it. Keeps a short
- * rolling history per container so detail charts have a trend to draw.
- */
-export function useStats(enabled = true) {
+/** The stats query's polling: only while the window is visible, the engine connected and something needs it. */
+export function useStatsQuery(enabled: boolean) {
   const engine = useActiveKind();
   const { connected } = useEngine();
   const visible = usePageVisible();
-  const lastSeen = useRef(new Map<string, { stats: ContainerStats; at: number }>());
-  const query = useQuery({
+  return useQuery({
     ...statsQuery(engine),
     enabled: enabled && visible && connected,
     refetchInterval: STATS_INTERVAL,
     refetchIntervalInBackground: false,
     staleTime: STATS_INTERVAL - 500,
   });
-
-  // Built once per sample, so the lookups are stable between samples and tables can skip re-rendering.
-  const data = query.data;
-  const find = useMemo(() => {
-    const byId = new Map<string, ContainerStats>();
-    for (const s of data ?? []) byId.set(s.id, s);
-    const lookup = (id: string) => byId.get(id) ?? [...byId.values()].find((s) => s.id.startsWith(id) || id.startsWith(s.id));
-    // A single sample occasionally omits a running container; hold its last reading briefly rather than flash "—".
-    return (id: string) => {
-      const fresh = lookup(id);
-      if (fresh) {
-        lastSeen.current.set(id, { stats: fresh, at: Date.now() });
-        return fresh;
-      }
-      const held = lastSeen.current.get(id);
-      return held && Date.now() - held.at < STATS_INTERVAL * 3 ? held.stats : undefined;
-    };
-  }, [data]);
-  // Only what callers use: spreading the query would also re-render them whenever a fetch starts or ends.
-  return { data, error: query.error, isError: query.isError, find };
 }
 
 /**
- * A container's rolling history, for charts. Shared by every stats reader, and re-renders with each
- * sample whichever reader took it, even when the readings didn't change. Pair it with `useStats`,
- * which does the sampling.
+ * Polls resource usage without rendering its caller again for each sample: a page whose cells
+ * follow the readings themselves (`useLatestStats`) renders only when sampling starts or stops
+ * failing. A container's own page reads the samples with `useStats` (containerStats.ts).
  */
-export function useStatsHistory(id: string): StatsSample[] {
-  const engine = useActiveKind();
-  const read = () => statsHistoryFor(engine, id);
-  return useSyncExternalStore(subscribeStats, read, read);
+export function useStatsSampling(enabled = true): { isError: boolean } {
+  // Reading nothing else keeps React Query from rendering this caller when the data changes.
+  return { isError: useStatsQuery(enabled).isError };
 }
 
 function useEngineMutation<TVars>(

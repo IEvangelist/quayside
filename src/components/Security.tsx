@@ -297,10 +297,14 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
   const aiOn = useAiOn();
   const runs = r ? scanRuns(r) : [];
   const joined = runs.filter((x) => !x.error).length > 1;
-  const vuln = vulnColumns(t);
-  const specs = [...vuln.slice(0, 2), ...(joined ? [foundColumn(t)] : []), ...vuln.slice(2), ...(aiOn ? [explainColumn(t)] : [])];
+  const specs = useMemo(() => {
+    const vuln = vulnColumns(t);
+    return [...vuln.slice(0, 2), ...(joined ? [foundColumn(t)] : []), ...vuln.slice(2), ...(aiOn ? [explainColumn(t)] : [])];
+  }, [t, joined, aiOn]);
   const layout = useColumnLayout("vulnerabilities", specs, rows);
   const columns = layout.columns;
+  // The same objects from render to render, so React Aria keeps the rows it has (docs/performance.md).
+  const items = useMemo(() => rows.map((v, i) => ({ ...v, key: `${v.id}-${v.package}-${i}` })), [rows]);
   if (report.isPending) return <SkeletonRows rows={4} label={t("imageSecurity.report.loading", "Loading the security report")} />;
   if (!r) {
     return (
@@ -370,7 +374,7 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
               clearLabel={t("imageSecurity.filter.clear", "Clear Filters")}
             />
           ) : (
-          <TableFrame ref={layout.ref} {...layout.containerProps}>
+          <TableFrame ref={layout.ref} {...layout.containerProps} rows={items.length}>
             <Table aria-label={t("imageSecurity.table.label", "Vulnerabilities in {{image}}", { image: reference })} className="table">
               <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (
@@ -379,9 +383,9 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={rows.map((v, i) => ({ ...v, key: `${v.id}-${v.package}-${i}` }))} dependencies={[columns]}>
+              <TableBody items={items} dependencies={[columns, engine, reference, t]}>
                 {(v) => (
-                  <Row id={v.key} columns={columns} className="react-aria-Row">
+                  <Row id={v.key} columns={columns} className="react-aria-Row" dependencies={[engine, reference, t]}>
                     {(col) => {
                       switch (col.id) {
                         case "id":

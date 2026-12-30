@@ -26,6 +26,7 @@ import { describeAccess, fileType } from "../lib/fileTypes";
 import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
 import { T, useT } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
+import { useLatestMethods } from "../lib/latestMethods";
 import { shortcutText } from "../lib/platform";
 import { useSingleKeys } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
@@ -414,6 +415,10 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
 
   const layout = useColumnLayout("files", FILE_COLUMNS, entries);
   const columns = layout.columns;
+  // The same objects from render to render, so React Aria keeps the rows it has, and the rows it
+  // keeps call the latest handlers (docs/performance.md).
+  const items = useMemo(() => entries.map((e) => ({ ...e, id: e.name })), [entries]);
+  const rowActions = useLatestMethods({ download, remove, activate });
 
   if (!running && where.kind === "container") {
     return (
@@ -622,7 +627,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
           )
         ) : (
           <div className="explorer-list" ref={listRef}>
-          <TableFrame ref={layout.ref} {...layout.containerProps}>
+          <TableFrame ref={layout.ref} {...layout.containerProps} rows={items.length}>
             <Table aria-label={t("files.table.label", "Contents of {{path}}", { path })} className="table files-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => {
               const entry = entries.find((e) => e.name === key);
               if (entry) activate(entry);
@@ -634,12 +639,12 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={entries.map((e) => ({ ...e, id: e.name }))} dependencies={[columns, t]}>
+              <TableBody items={items} dependencies={[columns, filesElsewhere, t]}>
                 {(entry) => {
                   const type = fileType(entry);
                   const empty = entry.isDir && entry.contents === "empty";
                   return (
-                    <Row id={entry.name} columns={columns} className="react-aria-Row files-row" data-dir={entry.isDir || undefined} data-empty={empty || undefined} textValue={entry.name} dependencies={[t]}>
+                    <Row id={entry.name} columns={columns} className="react-aria-Row files-row" data-dir={entry.isDir || undefined} data-empty={empty || undefined} textValue={entry.name} dependencies={[filesElsewhere, t]}>
                       {(col) => {
                         switch (col.id) {
                           case "name": {
@@ -695,7 +700,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                                       },
                                       { id: "delete", label: t("files.actions.delete", "Delete…"), icon: Trash, danger: true, separatorBefore: true },
                                     ]}
-                                    onAction={(id) => void (id === "download" ? download(entry) : id === "delete" ? remove(entry) : activate(entry))}
+                                    onAction={(id) => void (id === "download" ? rowActions.download(entry) : id === "delete" ? rowActions.remove(entry) : rowActions.activate(entry))}
                                     trigger={
                                       <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("files.actions.more", "More actions for {{name}}", { name: entry.name })}>
                                         <Ellipsis size={16} aria-hidden="true" />

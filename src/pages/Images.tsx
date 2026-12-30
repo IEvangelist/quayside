@@ -407,7 +407,7 @@ export function ImagesPage() {
             </EmptyState>
           }
         >
-          <TableFrame {...layout.containerProps}>
+          <TableFrame {...layout.containerProps} rows={visible.length}>
             <Table
               aria-label={t("images.title", "Images")}
               className="table"

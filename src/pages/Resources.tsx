@@ -203,6 +203,8 @@ export function VolumesPage() {
   const volumeColumns = useMemo(() => volumeColumnSpecs(t).filter((c) => c.id !== "created" || hasCreated), [hasCreated, t]);
   const layout = useColumnLayout("volumes", volumeColumns, visible);
   const columns = layout.columns;
+  // The same objects from render to render, so React Aria keeps the rows it has (docs/performance.md).
+  const items = useMemo(() => visible.map((v) => ({ ...v, id: v.name })), [visible]);
   return (
     <div className="page">
       <header className="page-header">
@@ -277,7 +279,7 @@ export function VolumesPage() {
             </EmptyState>
           }
         >
-          <TableFrame {...layout.containerProps}>
+          <TableFrame {...layout.containerProps} rows={items.length}>
             <Table
               aria-label={t("resources.volumes.table", "Volumes")}
               className="table"
@@ -299,7 +301,7 @@ export function VolumesPage() {
                   )
                 }
               </TableHeader>
-              <TableBody items={visible.map((v) => ({ ...v, id: v.name }))} dependencies={[columns, containers, usedBy.data]}>
+              <TableBody items={items} dependencies={[columns, containers, usedBy.data, t]}>
                 {(v) => (
                   <Row id={v.name} columns={columns} className="react-aria-Row row-enter" dependencies={[containers, usedBy.data, t]}>
                     {(col) => {
@@ -549,6 +551,8 @@ export function NetworksPage() {
   const networkColumns = useMemo(() => networkColumnSpecs(t), [t]);
   const layout = useColumnLayout("networks", networkColumns, visible);
   const columns = layout.columns;
+  // The same objects from render to render, so React Aria keeps the rows it has (docs/performance.md).
+  const items = useMemo(() => visible.map((n) => ({ ...n, key: n.id || n.name })), [visible]);
   return (
     <div className="page">
       <header className="page-header">
@@ -628,7 +632,7 @@ export function NetworksPage() {
           {view === "map" ? (
             <NetworkMap networks={visible} containers={containers.data ?? []} />
           ) : (
-          <TableFrame {...layout.containerProps}>
+          <TableFrame {...layout.containerProps} rows={items.length}>
             <Table
               aria-label={t("resources.networks.table", "Networks")}
               className="table"
@@ -658,7 +662,7 @@ export function NetworksPage() {
                   )
                 }
               </TableHeader>
-              <TableBody items={visible.map((n) => ({ ...n, key: n.id || n.name }))} dependencies={[columns, containers.data]}>
+              <TableBody items={items} dependencies={[columns, containers.data, t]}>
                 {(n) => (
                   <Row id={n.key} columns={columns} className="react-aria-Row row-enter" dependencies={[containers.data, t]}>
                     {(col) => {

@@ -418,6 +418,22 @@ describe("layoutColumns", () => {
     const { widths } = layoutColumns([{ id: "a", min: 100 }], {}, {}, Infinity, 1.25);
     expect(widths.a).toBe(125);
   });
+
+  // A long table's rows are one line each, so a status that would wrap at its column's max keeps all of itself.
+  it("gives a long table's keep columns all of their content, past their max", () => {
+    const cols = [
+      { id: "name", min: 120, max: 320, grow: 1 },
+      { id: "status", min: 96, max: 180, keep: true },
+    ];
+    const natural = { name: 200, status: 240 };
+    expect(layoutColumns(cols, natural, {}, 380).widths.status).toBe(180);
+    expect(layoutColumns(cols, natural, {}, 380, 1, true).widths.status).toBe(240);
+  });
+
+  it("gives a fixed column that measured nothing its minimum, so it isn't left out", () => {
+    const { widths } = layoutColumns(specs, { ...natural, select: 0 }, {}, 700);
+    expect(widths.select).toBe(40);
+  });
 });
 describe("countFailures", () => {
   const call = (id: string, kind: Call["kind"], at: number, outcome: Call["outcome"] = "error"): Call => ({ id, kind, at, durationMs: 50, outcome, operation: id, detail: id, status: null, error: null });

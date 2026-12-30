@@ -152,9 +152,11 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
   });
   const scope = USAGE_SCOPE[kind.resource];
   const metrics = useKubeMetrics(context, kind.namespaced ? namespace : null, scope ?? "nodes", !!scope);
-  useUsageVersion();
+  const usageVersion = useUsageVersion();
   const usage = scope && metrics.data?.available ? metrics.data : null;
-  const rows = (list.data?.rows ?? []).filter((r) => matches(query, r.name, r.namespace ?? "", r.status ?? "", r.detail ?? ""));
+  const rows = useMemo(() => (list.data?.rows ?? []).filter((r) => matches(query, r.name, r.namespace ?? "", r.status ?? "", r.detail ?? "")), [list.data, query]);
+  // The same objects from render to render, so React Aria keeps the rows it has (docs/performance.md).
+  const items = useMemo(() => rows.map((r) => ({ ...r, id: `${r.namespace ?? ""}/${r.name}` })), [rows]);
   const allColumns = useMemo(() => ({ object: objectColumns(t), usage: usageColumns(t) }), [t]);
   const specs = useMemo(() => {
     const base = allColumns.object.filter((c) => c.id !== "namespace" || kind.namespaced);
@@ -193,7 +195,7 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
           {namespace && kind.namespaced ? t("kubeBrowser.objects.empty.namespace", "There are none in {{namespace}}.", { namespace }) : t("kubeBrowser.objects.empty.cluster", "The cluster has none.")}
         </EmptyState>
       ) : (
-        <TableFrame ref={layout.ref} {...layout.containerProps}>
+        <TableFrame ref={layout.ref} {...layout.containerProps} rows={items.length}>
           <Table
             aria-label={t("kubeBrowser.objects.table", "{{kind}} objects", { kind: kind.kind })}
             className="table"
@@ -206,9 +208,10 @@ function ObjectTable({ context, kind, namespace, onOpen }: { context: string; ki
                 </SortableColumn>
               )}
             </TableHeader>
-            <TableBody items={rows.map((r) => ({ ...r, id: `${r.namespace ?? ""}/${r.name}` }))} dependencies={[columns]}>
+            <TableBody items={items} dependencies={[columns, usage, usageVersion, list.dataUpdatedAt, t]}>
               {(r) => (
-                <Row id={r.id} columns={columns} className="react-aria-Row">
+                // Ages (`since`) come up to date with each read of the list.
+                <Row id={r.id} columns={columns} className="react-aria-Row" dependencies={[usage, usageVersion, list.dataUpdatedAt, t]}>
                   {(col) => {
                     switch (col.id) {
                       case "name":

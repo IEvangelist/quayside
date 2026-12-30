@@ -98,6 +98,12 @@ Before you take an update, the image's Updates tab lists the containers it recre
 - A container that logs faster than Quayside can show no longer floods the window. The Logs tab gets at most 5,000 lines every 100 ms and keeps the newest; a row such as "Skipped 12,345 lines to keep up" marks where lines were left out, and the footer counts them. This applies to a container's logs, an app's and a Kubernetes pod's.
 - While you read further up a log that holds as many lines as **Container log history** keeps, the lines you're reading stay where they are as the oldest are trimmed.
 
+### Other changes
+
+- A list longer than 120 rows draws only the rows on screen. Volumes with 501 volumes opens in about a third of a second where it took several seconds, and the window holds about a sixth of the memory for it. The keyboard, Select All, sorting and screen readers still reach every row.
+- A container's CPU and memory update in their own cells, so each new sample no longer redraws the Containers table. With 300 running containers, the page went from keeping the window busy almost all the time to a few seconds of work a minute. The figures line up and keep room for their longest value, so the columns stay where they are.
+- Tables keep the rows whose data didn't change when the page around them updates, after a selection, a refresh or a job's progress.
+
 ## [0.13.0] - 2026-12-30
 
 Quayside 0.13.0 sorts Settings into groups you can move between, so you no longer scroll one page of 30 sections to find a switch. The six machine-translated languages leave Labs and are always in the language picker. Choices in Settings sit on one row again, the Aspire dashboard template pulls from its current repository, and Quayside's cluster on Podman starts again after it's stopped.

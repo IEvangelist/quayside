@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Render budgets from docs/performance.md, counted as React commits: the Containers page with 200
- * containers commits once per stats sample, the log viewer taking 1,000 lines a second commits at
- * most once per batch the backend sends (it sends one every 100 ms), and the Volumes page with 200
- * volumes doesn't commit at all while a confirmation opens over it. Settings is counted in section
- * hooks: a section's new data runs its own hook and no other.
- * Following a log a line at a time renders that line's row and nothing else of the list, with 1,000 lines held or 50,000.
+ * Render budgets from docs/performance.md: a stats sample renders no row of the Containers page with
+ * 200 containers, only its CPU and memory cells; a page that renders again for something its rows
+ * don't show renders none of them; the log viewer taking 1,000 lines a second commits at most once
+ * per batch the backend sends (it sends one every 100 ms); and the Volumes page with 200 volumes
+ * doesn't commit at all while a confirmation opens over it.
+ * Settings is counted in section hooks: a section's new data runs its own hook and no other. Following a
+ * log a line at a time renders that line's row and nothing else of the list, with 1,000 lines held or 50,000.
  */
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -76,6 +77,23 @@ const renders = vi.hoisted(() => {
   return counts;
 });
 
+// React Aria builds a Containers row by calling `containerLamp` for it and fills in its cells by
+// calling `statusText`; a volume's cells call `shortVolumeName`. Nothing else on these pages does,
+// so the counts say how many rows and cells rendered.
+const built = vi.hoisted(() => ({ rows: 0, cells: 0, volumeCells: 0 }));
+vi.mock("../../components/status", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../components/status")>();
+  return {
+    ...real,
+    containerLamp: (...args: Parameters<typeof real.containerLamp>) => (built.rows++, real.containerLamp(...args)),
+    statusText: (...args: Parameters<typeof real.statusText>) => (built.cells++, real.statusText(...args)),
+  };
+});
+vi.mock("../../lib/leftovers", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../lib/leftovers")>();
+  return { ...real, shortVolumeName: (...args: Parameters<typeof real.shortVolumeName>) => (built.volumeCells++, real.shortVolumeName(...args)) };
+});
+
 let handlers: Record<string, Handler>;
 let Providers: (props: { children: ReactNode; entry?: string }) => ReactNode;
 let feedLogView: (spec: unknown, batch: LogLine[]) => LogLine[];
@@ -142,11 +160,15 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
 }, 60_000);
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // Undoes a test's frame width (jsdom has none of its own).
+  delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+});
 afterAll(() => vi.useRealTimers());
 
 describe("render budgets", () => {
-  it("commits the Containers page once per stats sample with 200 containers", async () => {
+  it("renders no row of the Containers page for a stats sample, with 200 containers", async () => {
     const { ContainersPage } = await import("../../pages/Containers");
     const { STATS_INTERVAL } = await import("../../lib/queries");
     const template = (handlers.containers_list({}) as Container[]).find((c) => c.state === "running")!;
@@ -163,6 +185,9 @@ describe("render budgets", () => {
       );
     };
     let commits = 0;
+    // jsdom lays nothing out, so every table frame would be 0 px wide and the columns that can hide,
+    // CPU and memory among them, would. A window's width shows them.
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return (this as HTMLElement).classList.contains("table-frame") ? 1600 : 0; } });
     render(
       <Providers>
         <Profiler id="containers" onRender={() => void commits++}>
@@ -173,19 +198,52 @@ describe("render budgets", () => {
     // The list, then a first sample or two.
     await run(2 * STATS_INTERVAL, 500);
     expect(document.body.textContent).toContain("load-199");
+    const cpu = () => document.querySelector("[data-live]")?.textContent;
+    const firstReading = cpu();
 
     const [before, from] = [commits, last()];
+    built.rows = 0;
+    built.cells = 0;
     await run(6 * STATS_INTERVAL, 500);
     const made = calls().filter((c) => c.seq > from);
     const samples = made.filter((c) => c.cmd === "containers_stats").length;
     const lists = made.filter((c) => c.cmd === "containers_list").length;
-    const committed = commits - before;
     expect(samples).toBeGreaterThanOrEqual(5);
-    // The page renders once per sample, and twice per list refresh (its spinner showing, then gone).
-    // Each render commits twice, because React Aria's table rebuilds its rows after the page renders.
+    // Each sample renders the CPU and memory cells whose figures changed, each on its own: React Aria
+    // builds no row and fills in no row's cells again. A list refresh that brings the same containers
+    // renders the page twice (its spinner showing, then gone) and no row either.
+    expect(built.rows, `rows built for ${samples} stats samples and ${lists} list refreshes`).toBe(0);
+    expect(built.cells, `rows whose cells were filled in again for ${samples} stats samples and ${lists} list refreshes`).toBe(0);
+    expect(cpu(), "the CPU cells follow the samples").not.toBe(firstReading);
+    const committed = commits - before;
+    // The engine's status and the like also render the page now and then; that and React Aria's
+    // second commit after a page render are why the bound is twice the samples and refreshes.
     const allowed = 2 * (samples + 2 * lists);
-    expect(committed, `${committed} commits of the Containers page for ${samples} stats samples and ${lists} list refreshes; ${allowed} allowed`).toBeLessThanOrEqual(allowed);
+    expect(committed, `${committed} commits for ${samples} stats samples and ${lists} list refreshes; ${allowed} allowed`).toBeLessThanOrEqual(allowed);
     expect(committed, "The Containers page should show every sample").toBeGreaterThanOrEqual(samples);
+  }, 60_000);
+
+  // Selecting a row renders the page again, and React Aria's table with it; the rows it keeps are
+  // the ones whose volume didn't change, so none of them builds its cells again.
+  it("builds no volume row again when the Volumes page renders for a selection", async () => {
+    const { VolumesPage } = await import("../../pages/Resources");
+    const some: Volume[] = Array.from({ length: 100 }, (_, i) => ({ name: `${i.toString(16).padStart(4, "0")}${"ef".repeat(30)}`, driver: "local", mountpoint: `/var/lib/docker/volumes/${i}/_data`, createdAt: null }));
+    handlers.volumes_list = () => later(some.map((v) => ({ ...v })), 300);
+    render(
+      <Providers entry="/volumes">
+        <VolumesPage />
+      </Providers>,
+    );
+    await run(2_000, 250);
+    const rows = screen.getAllByRole("row");
+    expect(rows).toHaveLength(101);
+    built.volumeCells = 0;
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all volumes" }));
+    await run(500);
+    fireEvent.click(within(rows[4]).getByRole("checkbox"));
+    await run(500);
+    expect(screen.getByRole("toolbar").textContent).toContain("99 volumes selected");
+    expect(built.volumeCells, "volume cells built again while selecting").toBe(0);
   }, 60_000);
 
   // A dialog locks the page's scroll on <html> while it's open. The table behind must not take that
@@ -206,6 +264,10 @@ describe("render budgets", () => {
       </Providers>,
     );
     await run(2_000, 250);
+    // 200 rows are past the long-table threshold: the virtualizer loads, then shows the rows in view.
+    await act(() => vi.dynamicImportSettled());
+    await run(500);
+    expect(screen.getByRole("grid", { name: "Volumes" }).getAttribute("aria-rowcount")).toBe("201");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all volumes" }));
     await run(500);
     fireEvent.click(screen.getByRole("button", { name: "Delete…" }));

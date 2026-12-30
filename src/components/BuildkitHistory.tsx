@@ -326,7 +326,7 @@ export function BuildkitHistory() {
         <p className="subtle">{shownBuilder ? t("buildkitHistory.empty.builder", "BuildKit hasn't recorded a build on {{builder}} yet.", { builder: shownBuilder }) : t("buildkitHistory.empty.any", "BuildKit hasn't recorded a build yet.")}</p>
       ) : (
         <div ref={layout.ref} style={{ minWidth: 0 }}>
-          <TableFrame {...layout.containerProps}>
+          <TableFrame {...layout.containerProps} rows={records.length}>
             <Table aria-label={t("buildkitHistory.title", "BuildKit history")} className="table bk-table" onRowAction={(k) => setInspecting(String(k))}>
               <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (

@@ -40,6 +40,7 @@ import { useActiveKind, useEngine } from "../lib/engine";
 import { formatDateTime, formatRelative } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
+import { useLatestMethods } from "../lib/latestMethods";
 import type { AlertTarget } from "../lib/logalerts";
 import {
   keptOriginals,
@@ -346,8 +347,10 @@ function PodsTab({ pods }: { pods: ReturnType<typeof usePods> }) {
     [all, list.query, list.sort],
   );
   const podColumnSpecs = useMemo(() => podColumns(t), [t]);
-  const layout = useColumnLayout("pods", podColumnSpecs, [visible, containers.data]);
+  const measured = useMemo(() => [visible, containers.data], [visible, containers.data]);
+  const layout = useColumnLayout("pods", podColumnSpecs, measured);
   const columns = layout.columns;
+  const items = useMemo(() => visible.map((p) => ({ ...p, id: p.name })), [visible]);
   const run = (pod: Pod, id: string) => {
     switch (id) {
       case "start":
@@ -366,6 +369,8 @@ function PodsTab({ pods }: { pods: ReturnType<typeof usePods> }) {
         break;
     }
   };
+  // Rows React Aria keeps call the latest `run`.
+  const rowActions = useLatestMethods({ run });
   return (
     <>
       {all.length > 0 && (
@@ -414,7 +419,7 @@ function PodsTab({ pods }: { pods: ReturnType<typeof usePods> }) {
             </EmptyState>
           }
         >
-          <TableFrame {...layout.containerProps}>
+          <TableFrame {...layout.containerProps} rows={items.length}>
             <Table
               aria-label={t("pods.page.list.table", "Pods")}
               className="table"
@@ -429,9 +434,9 @@ function PodsTab({ pods }: { pods: ReturnType<typeof usePods> }) {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={visible.map((p) => ({ ...p, id: p.name }))} dependencies={[columns, containers.data, action.isPending, t]}>
+              <TableBody items={items} dependencies={[columns, containers.data, action.isPending, t]}>
                 {(p) => (
-                  <Row id={p.name} columns={columns} dependencies={[t]} className="react-aria-Row row-enter">
+                  <Row id={p.name} columns={columns} dependencies={[containers.data, t]} className="react-aria-Row row-enter">
                     {(col) => {
                       switch (col.id) {
                         case "name":
@@ -483,7 +488,7 @@ function PodsTab({ pods }: { pods: ReturnType<typeof usePods> }) {
                                 <ActionMenu
                                   label={t("pods.page.list.row.actions", "Actions for {{name}}", { name: p.name })}
                                   actions={podMenu(p, t)}
-                                  onAction={(id) => run(p, id)}
+                                  onAction={(id) => rowActions.run(p, id)}
                                   trigger={
                                     <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("pods.page.list.row.more", "More actions for {{name}}", { name: p.name })}>
                                       <Ellipsis size={16} aria-hidden="true" />
@@ -1072,6 +1077,10 @@ function UnitsTab() {
     }
   };
 
+  const items = useMemo(() => (units.data?.units ?? []).map((u) => ({ ...u, id: u.file })), [units.data]);
+  // Rows React Aria keeps call the latest handlers.
+  const rowActions = useLatestMethods({ act, remove });
+
   if (status.isPending) return <SkeletonRows rows={3} label={t("pods.page.units.check.loading", "Checking for systemd")} />;
   if (status.error) {
     return (
@@ -1188,7 +1197,7 @@ function UnitsTab() {
                 <span className="visually-hidden">{t("pods.page.units.columns.actions", "Actions")}</span>
               </SortableColumn>
             </TableHeader>
-            <TableBody items={list.map((u) => ({ ...u, id: u.file }))} dependencies={[t]}>
+            <TableBody items={items} dependencies={[t, whenStarts]}>
               {(u) => {
                 const lamp = unitLamp(u.state);
                 const detail = unitDetail(u.state);
@@ -1239,8 +1248,8 @@ function UnitsTab() {
                           ]}
                           onAction={(id) => {
                             if (id === "view") setViewing(u);
-                            else if (id === "remove") void remove(u);
-                            else void act(u, id as UnitAction);
+                            else if (id === "remove") void rowActions.remove(u);
+                            else void rowActions.act(u, id as UnitAction);
                           }}
                           trigger={
                             <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={t("pods.page.units.row.more", "More actions for {{file}}", { file: u.file })}>
