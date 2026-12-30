@@ -27,6 +27,7 @@ const FILES = [
   "../pages/Ai.tsx",
   "../components/McpSettings.tsx",
   "../components/McpConfirm.tsx",
+  "../components/McpConfirmDialog.tsx",
   "../components/SandboxFlight.tsx",
   "../components/calls.ts",
   "../components/gateway/AddServerDialog.tsx",
