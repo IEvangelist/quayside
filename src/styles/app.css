@@ -5577,11 +5577,9 @@ button.files-crumb[data-focus-visible] {
   }
 }
 
-/* Grid rows animate between the content's height and zero without measuring it. The column never
-   grows past the box, so a line that doesn't wrap (the folded facts) can't widen what's beside it. */
+/* Grid rows animate between the content's height and zero without measuring it. */
 .collapsible {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
@@ -5606,6 +5604,12 @@ button.files-crumb[data-focus-visible] {
 /* The page's flex gap would leave an empty band where the folded content was. */
 .page-detail[data-focus] > .collapsible {
   margin-bottom: calc(-1 * var(--stack-gap));
+}
+
+/* The header's column never grows past the page, so the folded facts' line, which doesn't wrap,
+   can't widen the header and push its buttons off the side. */
+.page-detail > .collapsible {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .page-detail > .collapsible > .collapsible-inner {
