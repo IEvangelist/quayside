@@ -1,8 +1,9 @@
 import { CircleCheck, CircleX, Download, Hammer, LoaderCircle, Route, Upload, Wrench, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Dialog, Heading, Link, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { useNavigate } from "react-router";
-import { actionApplies, layerFill, pullFraction, transferFraction, transferSummary, useActivity, type Job, type ToastAction } from "../lib/activity";
+import { actionApplies, transferSummary, useActivity, useJobs, useNotices, type Job, type ToastAction } from "../lib/activity";
+import { layerFill, pullFraction, transferFraction } from "../lib/progress";
 import { doctorHref, imageTarget, isNetworkError, transferReference } from "../lib/doctorLinks";
 import { formatBytes, formatRelative } from "../lib/format";
 import { useT } from "../lib/i18n";
@@ -204,7 +205,8 @@ export function TransferTrack({ job }: { job: Job }) {
   );
 }
 
-function JobRow({ job, now }: { job: Job; now: number }) {
+/** A row renders again only when its own job changes, or once a second for its time, not for another job's progress. */
+const JobRow = memo(function JobRow({ job, now }: { job: Job; now: number }) {
   const t = useT();
   const { cancel } = useActivity();
   const running = job.status === "running";
@@ -267,7 +269,7 @@ function JobRow({ job, now }: { job: Job; now: number }) {
       {failed && explain.panel && <div className="job-progress">{explain.panel}</div>}
     </li>
   );
-}
+});
 
 /**
  * A notification's button, as its toast had it, while it still does what it says. Once it doesn't,
@@ -290,7 +292,9 @@ function NoticeAction({ action }: { action: ToastAction }) {
 
 export function ActivityPanel() {
   const t = useT();
-  const { jobs, notices, clearFinished, clearNotices } = useActivity();
+  const { clearFinished, clearNotices } = useActivity();
+  const jobs = useJobs((all) => all);
+  const notices = useNotices();
   const now = useNow(jobs.some((j) => j.status === "running"));
   return (
     <Dialog className="activity" aria-label={t("activity.panel.title", "Activity")}>

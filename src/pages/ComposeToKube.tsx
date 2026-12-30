@@ -58,7 +58,7 @@ import { Section, slug } from "../components/Section";
 import { Lamp, type LampSpec } from "../components/status";
 import { Banner, Button, DialogBody, EmptyState, SkeletonRows } from "../components/ui";
 import { api } from "../lib/api";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs } from "../lib/activity";
 import {
   convertApi,
   defaultTarget,
@@ -196,8 +196,7 @@ export function ComposeToKubePage() {
     return () => window.clearTimeout(timer);
   }, [flash]);
   const [deploying, setDeploying] = useState(false);
-  const { jobs } = useActivity();
-  const running = jobs.find((j) => j.status === "running" && j.id === deployJobs.get(name));
+  const running = useJobs((jobs) => jobs.some((j) => j.status === "running" && j.id === deployJobs.get(name)));
   const save = useSaveFolder(name, app?.dir ?? null);
 
   if (apps.isPending) {
@@ -259,7 +258,7 @@ export function ComposeToKubePage() {
   };
 
   const lamp = summaryLamp(data, conversion.isFetching, !!conversion.error, t);
-  const blocked = deployBlock(data, target, nsError, !!running, t);
+  const blocked = deployBlock(data, target, nsError, running, t);
   // The lamp says how many to check, so the line beside it says the rest of the report.
   const onlyChecks = !!data && data.summary.check > 0 && data.summary.changed + data.summary.leftOut + data.summary.kept === 0;
 

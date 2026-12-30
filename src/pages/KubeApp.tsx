@@ -31,7 +31,7 @@ import { ContainerTerminal } from "../components/Terminal";
 import { Banner, Button, EmptyState, FormDialog, IconButton, SkeletonRows } from "../components/ui";
 import { Usage } from "../components/Usage";
 import type { AppContainer, AppModel, AppWorkload, KubeEvent } from "../lib/api";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs } from "../lib/activity";
 import { appContainers, appLamp, ROLE_LABEL, roleNote, runningOn, serviceLamp } from "../lib/apps";
 import { useActiveKind } from "../lib/engine";
 import { T, useT, type Translate } from "../lib/i18n";
@@ -517,7 +517,6 @@ function KubeApp() {
   const focus = useDetailFocus();
   const [params, setParams] = useSearchParams();
   const { confirm } = useUi();
-  const { jobs } = useActivity();
   const status = useKubeStatus();
   const context = status.data?.context ?? null;
   // The page sits at the polling budget, so while Workloads reads CPU and memory every 15 seconds,
@@ -539,7 +538,11 @@ function KubeApp() {
   const href = `/apps/k8s/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   // This app's jobs on its context, whichever screen started them: Apps' list restarts and removes it too.
   const subject = kubeSubject(app?.kube?.context ?? context ?? "", id);
-  const busyJob = runningOn(jobs, subject);
+  // What a job running on it does (restart, scale…), or null: its output lines don't re-render the page.
+  const busy = useJobs((jobs) => {
+    const job = runningOn(jobs, subject);
+    return job ? (job.subject?.action ?? "") : null;
+  });
   const logScope = useMemo(() => ({ kind: "app" as const, name: id }), [id]);
   const logRules = useMemo<AlertTarget>(() => ({ kind: "kube", id, name, context: app?.kube?.context ?? context }), [id, name, app?.kube?.context, context]);
 
@@ -597,7 +600,7 @@ function KubeApp() {
   }
 
   const kube = app.kube;
-  const lamp: LampSpec = busyJob ? { tone: "info", label: busyLabel(t, busyJob.subject?.action), icon: LoaderCircle, spin: true } : appLamp(app);
+  const lamp: LampSpec = busy !== null ? { tone: "info", label: busyLabel(t, busy), icon: LoaderCircle, spin: true } : appLamp(app);
   const restartable = app.workloads.filter(canRestart);
   const restartWhy = allowed("restart");
   const web = app.endpoints.map((e) => portUrl({ hostIp: e.hostIp, hostPort: e.hostPort, containerPort: e.containerPort, protocol: e.protocol })).find((u) => !!u) ?? null;
@@ -715,10 +718,10 @@ function KubeApp() {
                 icon={Trash}
                 label={t("kubeApp.header.delete", "Delete {{name}}", { name })}
                 tooltip={allowed("delete") ?? t("kubeApp.header.deleteTooltip", "Delete app…")}
-                isDisabled={!!busyJob || !!allowed("delete")}
+                isDisabled={busy !== null || !!allowed("delete")}
                 onPress={() => void deleteApp()}
               />
-              <Button icon={RotateCw} isDisabled={!!busyJob || restartable.length === 0 || !!restartWhy} onPress={restartAll}>
+              <Button icon={RotateCw} isDisabled={busy !== null || restartable.length === 0 || !!restartWhy} onPress={restartAll}>
                 {t("kubeApp.header.restart", "Restart")}
               </Button>
               {web && (
@@ -801,7 +804,7 @@ function KubeApp() {
           <WorkloadsPanel
             app={app}
             allowed={allowed}
-            busy={!!busyJob}
+            busy={busy !== null}
             onRestart={restartOne}
             onScale={setScaling}
             onDelete={(w) => void deleteOne(w)}

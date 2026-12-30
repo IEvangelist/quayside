@@ -39,7 +39,7 @@ import { ListStates } from "../components/ListStates";
 import { Lamp, type LampSpec } from "../components/status";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, SearchFilter, SkeletonRows } from "../components/ui";
 import { api, type BakeOrigin, type BuildProgress, type BuildRecord, type BuildSpec, type BuildStatus, type BuildStep, type CacheOption, type EngineKind } from "../lib/api";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes } from "../lib/format";
 import { T, useLanguage, useT, type Translate } from "../lib/i18n";
@@ -885,9 +885,8 @@ function BuildDetail({ id }: { id: string }) {
   const navigate = useNavigate();
   const actions = useBuildActions();
   const focus = useDetailFocus();
-  const { jobs } = useActivity();
   // A build you just started may not be on disk for a moment; keep looking while it runs.
-  const starting = jobs.some((j) => j.id === id && j.status === "running");
+  const starting = useJobs((jobs) => jobs.some((j) => j.id === id && j.status === "running"));
   const record = useQuery({
     queryKey: ["builds", "one", id],
     queryFn: () => api.buildGet(id),

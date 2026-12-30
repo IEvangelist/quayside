@@ -36,7 +36,7 @@ import { Section } from "../components/Section";
 import { Snippet } from "../components/Snippet";
 import { Lamp, type LampSpec } from "../components/status";
 import { ActionMenu, Banner, Button, ConfirmDialog, type ConfirmOptions, DialogBody, EmptyState, IconButton, SkeletonRows, SwitchControl } from "../components/ui";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs } from "../lib/activity";
 import { engineNames, supportOf, toEngineError, type EngineKind } from "../lib/api";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { useFeatures, type Feature } from "../lib/features";
@@ -203,7 +203,7 @@ function DevicesOn({ view }: { view: UsbView }) {
   const t = useT();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const { notify, runTask, jobs } = useActivity();
+  const { notify, runTask } = useActivity();
   const engine = useActiveKind();
   const { activeInfo } = useEngine();
   const saver = useResourceSaver();
@@ -281,7 +281,7 @@ function DevicesOn({ view }: { view: UsbView }) {
   const setAuto = (d: UsbDevice, on: boolean) =>
     void act(d, on ? t("devices.devicesOn.couldntAttachAutomatically", "Couldn't attach automatically {{name}}", { name: d.name }) : t("devices.devicesOn.couldntStopAttaching", "Couldn't stop attaching {{name}}", { name: d.name }), () => usbApi.autoAttach(through, d.id, on), on ? t("devices.devicesOn.attachesAutomatically", "{{name}} attaches automatically", { name: d.name }) : t("devices.devicesOn.noLongerAttachesAutomatically", "{{name}} no longer attaches automatically", { name: d.name }));
 
-  const installing = jobs.find((j) => j.id === installJob && j.status === "running");
+  const installing = useJobs((jobs) => jobs.find((j) => j.id === installJob && j.status === "running"));
   const install = (method: "winget" | "msi") =>
     runTask(
       engine,

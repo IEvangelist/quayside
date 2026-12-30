@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { api, type Rating, type ScannerKind, type ScanReport, type ScanRun, type Severity, type SeveritySummary } from "../lib/api";
 import { usePreferences, type PreferredScanner } from "../lib/preferences";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs, type Job } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { T, t, useT, type Translate } from "../lib/i18n";
 import { formatLocale } from "../lib/locale";
@@ -137,13 +137,16 @@ export const SCANNERS: Record<ScannerKind, { name: string; maker: string; size: 
 
 const scanJobs = new Map<string, string>();
 const installJobs = new Map<ScannerKind, string>();
+/** The ids of the jobs running now, which a scan or a download is found among by the id it kept. */
+const runningIds = (jobs: Job[]) => jobs.flatMap((job) => (job.status === "running" ? [job.id] : []));
 
 /** Scans run as Activity jobs, so they stream progress, can be cancelled and survive navigation. */
 export function useSecurityActions() {
   const t = useT();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
-  const { runTask, jobs } = useActivity();
+  const { runTask } = useActivity();
+  const running = useJobs(runningIds);
   const { confirm } = useUi();
   const { preferences } = usePreferences();
   const scan = (image: string, imageId: string | null = null, scanner: PreferredScanner = preferences.scanWith) =>
@@ -152,7 +155,7 @@ export function useSecurityActions() {
       action: { label: t("imageSecurity.job.viewReport", "View Report"), href: `/images/${encodeURIComponent(image)}?tab=security` },
       invalidate: ["security"],
     });
-  const scanning = (image: string) => jobs.some((j) => j.id === scanJobs.get(image) && j.status === "running");
+  const scanning = (image: string) => running.includes(scanJobs.get(image) ?? "");
   const install = async (kind: ScannerKind) => {
     const s = SCANNERS[kind];
     const ok = await confirm({
@@ -176,7 +179,7 @@ export function ScannerCard() {
   const t = useT();
   const scanners = useScanners();
   const { install } = useSecurityActions();
-  const { jobs } = useActivity();
+  const running = useJobs(runningIds);
   const { preferences, update, managed } = usePreferences();
   const queryClient = useQueryClient();
   // i18n-ignore: a user-agent token
@@ -218,7 +221,7 @@ export function ScannerCard() {
         {(Object.keys(SCANNERS) as ScannerKind[]).map((kind) => {
           const s = SCANNERS[kind];
           const here = has(kind);
-          const getting = jobs.some((j) => j.id === installJobs.get(kind) && j.status === "running");
+          const getting = running.includes(installJobs.get(kind) ?? "");
           return (
             <li key={kind} className="scanner-row" data-active={scans(kind) || undefined}>
               <ShieldCheck size={18} className="scanner-icon" aria-hidden="true" />

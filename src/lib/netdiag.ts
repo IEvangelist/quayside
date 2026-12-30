@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
-import { latestTrace, useActivity, useTraceWatch, type Job } from "./activity";
+import { useCallback, useEffect } from "react";
+import { useActivity, useJobs, watchedTraces, type Job } from "./activity";
 import { api, engineNames, type EngineErrorPayload, type EngineKind } from "./api";
 import { useActiveKind } from "./engine";
 import { t, useT } from "./i18n";
@@ -247,18 +247,33 @@ export function traceState(job: Job | undefined): TraceState {
   }
 }
 
+/** Marks a trace panel as on screen while the calling component is mounted. */
+function useTraceWatch(key: string) {
+  useEffect(() => {
+    watchedTraces.set(key, (watchedTraces.get(key) ?? 0) + 1);
+    return () => {
+      const n = (watchedTraces.get(key) ?? 1) - 1;
+      if (n > 0) watchedTraces.set(key, n);
+      else watchedTraces.delete(key);
+    };
+  }, [key]);
+}
+
+/** The latest trace job a panel started, if any. */
+const latestTrace = (jobs: Job[], key: string): Job | undefined => jobs.find((j) => j.kind === "trace" && j.trace?.key === key);
+
 /**
  * Runs traces for one panel as Activity jobs. Leaving the page doesn't stop them: coming back
  * shows the latest one, still running or finished. Cancel stops it and removes its helpers.
  */
 export function useTrace(key: string, href?: string) {
   const engine = useActiveKind();
-  const { jobs, trace, cancel: cancelJob } = useActivity();
+  const { trace, cancel: cancelJob } = useActivity();
   // The state carries text of its own (a failed trace's fallback message), so it follows the language.
   useT();
   const scoped = `${engine}:${key}`;
   useTraceWatch(scoped);
-  const job = latestTrace(jobs, scoped);
+  const job = useJobs((jobs) => latestTrace(jobs, scoped));
   const state = traceState(job);
   const running = job?.status === "running" ? job.id : null;
 

@@ -137,7 +137,7 @@ Tests: Rust tests for the lists and the results on each engine; DOM tests for th
 
 Job progress must stop re-rendering the whole window (W1).
 
-- `ActivityProvider` splits into an actions context, which never changes, and a jobs store read through `useSyncExternalStore`. `useActivity()` keeps returning the actions; the 23 or so callers that read jobs or notices move to `useJobs(selector)`. `useSavePointBridge` subscribes only to what it uses.
+- `ActivityProvider` splits into an actions context, which never changes, and a jobs store read through `useSyncExternalStore`. `useActivity()` keeps returning the actions; the 23 or so callers that read jobs move to `useJobs(selector)`, and the Notifications tab reads `useNotices()`. `useSavePointBridge` subscribes only to what it uses.
 - A render budget for a job reporting progress: at 10 updates a second on Containers, the sidebar and the page render no times per update, and only the Activity panel and the status bar's job chip render.
 
 Tests: the new render budget, and the existing activity tests and flows. Docs: performance.md and testing.md's budget rows. Leave the pages' tables to retro-tables.

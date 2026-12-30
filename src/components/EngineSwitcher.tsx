@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { api, type Blocker, type EngineErrorPayload, type EngineInfo } from "../lib/api";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs } from "../lib/activity";
 import { enginesElsewhere, useEngine } from "../lib/engine";
 import { t, useT } from "../lib/i18n";
 import { REMOTE_KEY, remoteApi } from "../lib/remoteEngines";
@@ -66,7 +66,7 @@ export interface EngineNextStep {
 export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: () => void): EngineNextStep | null {
   const { select, refresh, replaceInfo } = useEngine();
   const navigate = useNavigate();
-  const { prepare, notify, installEngine, runTask, jobs } = useActivity();
+  const { prepare, notify, installEngine, runTask } = useActivity();
   const { confirm } = useUi();
   const askBeforeSwitch = useAskBeforeSwitch();
   const versions = useEngineVersions();
@@ -74,7 +74,8 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
   const [running, setPending] = useState(false);
   // An engine job outlives this hook (the popover unmounts when it closes), so a start, set-up
   // or install still running keeps the button pending when it opens again.
-  const pending = running || jobs.some((j) => j.kind === "prepare" && j.engine === info.kind && j.status === "running");
+  const preparing = useJobs((jobs) => jobs.some((j) => j.kind === "prepare" && j.engine === info.kind && j.status === "running"));
+  const pending = running || preparing;
   const step = updateStep(versionsOf(versions.data, info.kind), info);
 
   const run = (work: () => Promise<unknown>) => async () => {

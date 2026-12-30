@@ -53,7 +53,7 @@ import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIc
 import { RefreshButton } from "../components/RefreshButton";
 import { api, type AppAction, type AppContainer, type AppModel, type ComposeProject, type Preflight } from "../lib/api";
 import { allRunning, appContainers, appLamp, appSubject, ROLE_LABEL, roleNote, runningOn, serviceLamp } from "../lib/apps";
-import { useActivity } from "../lib/activity";
+import { useActivity, useJobs } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { T, useLanguage, useT, type Translate } from "../lib/i18n";
@@ -174,7 +174,9 @@ export function useAppActions() {
   const engine = useActiveKind();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { runTask, notify, jobs } = useActivity();
+  const { runTask, notify } = useActivity();
+  // App actions running now, each found by what it works on; one's last line says what it's doing.
+  const appJobs = useJobs((jobs) => jobs.filter((j) => j.status === "running" && j.subject));
   const { confirm } = useUi();
   const [checking, setChecking] = useState<string | null>(null);
 
@@ -225,7 +227,7 @@ export function useAppActions() {
    */
   const busy = (name: string, kube?: AppModel["kube"]) => {
     if (checking === name) return { label: t("apps.busy.check", "Checking…"), step: null };
-    const job = kube ? runningOn(jobs, kubeSubject(kube.context, kube.id)) : runningOn(jobs, appSubject(name), engine);
+    const job = kube ? runningOn(appJobs, kubeSubject(kube.context, kube.id)) : runningOn(appJobs, appSubject(name), engine);
     const task = job?.subject && Object.hasOwn(TASKS, job.subject.action) ? TASKS[job.subject.action as AppAction] : null;
     return job && task ? { label: task.busy(t), step: job.output.at(-1)?.replace(" | ", ": ") ?? null } : null;
   };

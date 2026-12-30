@@ -1,7 +1,7 @@
 import { Channel } from "@tauri-apps/api/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { useActivity } from "./activity";
+import { useActivity, useJobs } from "./activity";
 import { call, type EngineErrorPayload, type IsolationKind } from "./api";
 import { useEngine } from "./engine";
 import { formatBytes } from "./format";
@@ -143,12 +143,12 @@ onLanguageChange(() => jobTitles.add((MICROVM_JOB_TITLE = microvmJobTitle())));
  * in Activity, so it keeps going when the page closes; its last failure stays to show both hashes.
  */
 export function useMicrovmActions() {
-  const { jobs, runTask, cancel, notify } = useActivity();
+  const { runTask, cancel, notify } = useActivity();
   const { confirm } = useUi();
   const { active } = useEngine();
   const client = useQueryClient();
   const setup = client.getQueryData<MicrovmSetup>(MICROVM_SETUP_KEY);
-  const mine = jobs.filter((j) => j.kind === "task" && jobTitles.has(j.title));
+  const mine = useJobs((jobs) => jobs.filter((j) => j.kind === "task" && jobTitles.has(j.title)));
   const job = mine.find((j) => j.status === "running");
   const last = mine.reduce<(typeof mine)[number] | undefined>((a, j) => (!a || j.startedAt > a.startedAt ? j : a), undefined);
   const progress = job ? job.output.map(downloadProgress).filter(Boolean).at(-1) ?? null : null;

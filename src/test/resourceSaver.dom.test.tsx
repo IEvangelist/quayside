@@ -110,12 +110,12 @@ describe("a resting engine in the window", () => {
   it("names the program that woke the engine, and says how long waking took", async () => {
     const { useResourceSaverBridge } = await import("../lib/resourceSaver");
     const { RestingBanner } = await import("../components/ResourceSaver");
-    const { useActivity } = await import("../lib/activity");
+    const { useNotices } = await import("../lib/activity");
     const { invoke } = await import("@tauri-apps/api/core");
     type View = import("../lib/resourceSaver").SaverView;
     function Notices() {
       useResourceSaverBridge();
-      const { notices } = useActivity();
+      const notices = useNotices();
       return (
         <>
           <RestingBanner />

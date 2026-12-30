@@ -1,7 +1,7 @@
 import { Bell, LoaderCircle, Keyboard, Sparkles, RotateCw } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Button as AriaButton, DialogTrigger, Link, Popover, Tooltip, TooltipTrigger } from "react-aria-components";
-import { traceSummary, transferSummary, useActivity, type Job } from "../lib/activity";
+import { traceSummary, transferSummary, useJobs, type Job } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { formatBytes } from "../lib/format";
@@ -113,7 +113,6 @@ function AiIndicator() {
 export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen: boolean; onActivityOpenChange: (open: boolean) => void }) {
   const t = useT();
   const { activeInfo, connected, disconnectReason } = useEngine();
-  const { jobs, runningCount } = useActivity();
   const { setShortcutsOpen } = useUi();
   const singleKeys = useSingleKeys();
   const updates = useUpdates();
@@ -121,11 +120,8 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
   const saver = useSaverActive(activeInfo?.kind);
   const lamp = saverLamp(saver) ?? engineLamp(activeInfo?.state, connected);
   const resting = saver && saver.phase === "resting" && !saver.error ? t("activity.statusBar.resting", "Resting since {{time}}. Quayside wakes it when something needs it.", { time: timeText(saver.sinceMs) }) : null;
-  const current = jobs.find((j) => j.status === "running");
   const version = activeInfo?.state.kind === "ready" ? activeInfo.state.version : null;
   const energy = useFeature("energy");
-  // Opening waits for the panel when it hasn't loaded yet, so it never opens empty.
-  const Panel = panel.useLoaded(activityOpen);
 
   return (
     <footer className="statusbar" aria-label={t("activity.statusBar.label", "Status")}>
@@ -180,37 +176,58 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
       </TooltipTrigger>
       </span>
       <span className="statusbar-divider" aria-hidden="true" />
-      <DialogTrigger isOpen={activityOpen && !!Panel} onOpenChange={onActivityOpenChange}>
-        <AriaButton
-          className="statusbar-button"
-          aria-label={
-            current
-              ? runningCount > 1
-                ? t("activity.statusBar.busyMore", "{{title}} · {{summary}} +{{more}}, Activity", { title: current.title, summary: jobSummary(current), more: runningCount - 1 })
-                : t("activity.statusBar.busy", "{{title}} · {{summary}}, Activity", { title: current.title, summary: jobSummary(current) })
-              : // The visible word is part of the name in every language.
-                t("activity.statusBar.idle", "{{activity}} and notifications", { activity: t("activity.panel.title", "Activity") })
-          }
-        >
-          {current ? (
-            <>
-              <LoaderCircle className="lamp-spin" size={12} aria-hidden="true" />
-              <span className="truncate" style={{ maxWidth: "22rem" }}>
-                {current.title} · {jobSummary(current)}
-              </span>
-              {runningCount > 1 && <span className="num">+{runningCount - 1}</span>}
-            </>
-          ) : (
-            <>
-              <Bell size={12} aria-hidden="true" />
-              <span>{t("activity.panel.title", "Activity")}</span>
-            </>
-          )}
-        </AriaButton>
-        <Popover className="popover popover-activity" placement="top end" offset={6}>
-          {Panel && <Panel />}
-        </Popover>
-      </DialogTrigger>
+      <JobChip open={activityOpen} onOpenChange={onActivityOpenChange} />
     </footer>
+  );
+}
+
+/** The first running job's title and summary, which a pull's progress changes only as its layers move on, and how many jobs run. */
+const currentLine = (jobs: Job[]) => {
+  const running = jobs.filter((j) => j.status === "running");
+  return running.length ? ([running[0].title, jobSummary(running[0]), running.length] as const) : null;
+};
+
+/**
+ * The status bar's job chip, which opens Activity. It's the one part of the bar that reads the jobs,
+ * so a job reporting progress re-renders it and the open panel, not the bar or the window.
+ */
+function JobChip({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useT();
+  const current = useJobs(currentLine);
+  // Opening waits for the panel when it hasn't loaded yet, so it never opens empty.
+  const Panel = panel.useLoaded(open);
+  const [title, summary, running] = current ?? ["", "", 0];
+  return (
+    <DialogTrigger isOpen={open && !!Panel} onOpenChange={onOpenChange}>
+      <AriaButton
+        className="statusbar-button"
+        aria-label={
+          current
+            ? running > 1
+              ? t("activity.statusBar.busyMore", "{{title}} · {{summary}} +{{more}}, Activity", { title, summary, more: running - 1 })
+              : t("activity.statusBar.busy", "{{title}} · {{summary}}, Activity", { title, summary })
+            : // The visible word is part of the name in every language.
+              t("activity.statusBar.idle", "{{activity}} and notifications", { activity: t("activity.panel.title", "Activity") })
+        }
+      >
+        {current ? (
+          <>
+            <LoaderCircle className="lamp-spin" size={12} aria-hidden="true" />
+            <span className="truncate" style={{ maxWidth: "22rem" }}>
+              {title} · {summary}
+            </span>
+            {running > 1 && <span className="num">+{running - 1}</span>}
+          </>
+        ) : (
+          <>
+            <Bell size={12} aria-hidden="true" />
+            <span>{t("activity.panel.title", "Activity")}</span>
+          </>
+        )}
+      </AriaButton>
+      <Popover className="popover popover-activity" placement="top end" offset={6}>
+        {Panel && <Panel />}
+      </Popover>
+    </DialogTrigger>
   );
 }
