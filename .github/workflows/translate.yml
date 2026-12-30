@@ -10,6 +10,11 @@ on:
     branches: [main]
     paths: ["src/locales/*.en.json"]
   workflow_dispatch:
+    inputs:
+      snapshot:
+        description: Record the translations already in the files as the state, without translating. Run it after editing .github/resource-translator.yml, which otherwise makes the next run translate every message again.
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -31,8 +36,10 @@ jobs:
         id: secrets
         env:
           KEY: ${{ secrets.AZURE_TRANSLATOR_SUBSCRIPTION_KEY }}
+          SNAPSHOT: ${{ inputs.snapshot }}
         run: |
-          if [ -n "$KEY" ]; then
+          # A snapshot calls no translator, so it needs no secrets.
+          if [ -n "$KEY" ] || [ "$SNAPSHOT" = "true" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             message="Add the repository secrets AZURE_TRANSLATOR_SUBSCRIPTION_KEY, AZURE_TRANSLATOR_ENDPOINT and AZURE_TRANSLATOR_REGION (Azure AI Translator's key, endpoint and region) to translate new strings. docs/localization.md has the steps."
@@ -57,6 +64,7 @@ jobs:
           subscriptionKey: ${{ secrets.AZURE_TRANSLATOR_SUBSCRIPTION_KEY }}
           endpoint: ${{ secrets.AZURE_TRANSLATOR_ENDPOINT }}
           region: ${{ secrets.AZURE_TRANSLATOR_REGION }}
+          snapshotOnly: ${{ inputs.snapshot == true }}
 
       # The state manifest goes in the same commit: it's how the next run translates only what changed
       # and keeps a native speaker's corrections.
@@ -83,4 +91,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ steps.pr.outputs.pull-request-branch }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+      - name: Open the state's pull request
+        id: state
+        if: inputs.snapshot
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: translation-state
+          delete-branch: true
+          title: Record the translations' state
+          commit-message: Record the translations' state
+          labels: localization
+          add-paths: .github/resource-translator-state.json
+          body: |
+            Records the translations now in `src/locales/` as `.github/resource-translator-state.json`, so the next machine translation keeps them and translates only messages that are new or whose English changed (docs/localization.md).
+
+      - name: Run CI on the state's branch
+        if: steps.state.outputs.pull-request-number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.state.outputs.pull-request-branch }}
         run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

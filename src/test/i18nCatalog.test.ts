@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { catalogText, compareCounts, countUntranslated, extract, readBaseline, readsAsText, scanFiles, scanSource, translationProblems, translations, type Scan } from "../../scripts/i18n.mjs";
+import { catalogText, compareCounts, countUntranslated, extract, fillTranslations, pendingTranslations, readBaseline, readsAsText, scanFiles, scanSource, translationProblems, translations, type Scan } from "../../scripts/i18n.mjs";
 import { LAZY_ARIA_LOCALES } from "../../scripts/vite-i18n.mjs";
 import { LANGUAGES } from "../lib/i18n";
 import ariaSource from "../lib/ariaStrings.ts?raw";
@@ -54,6 +54,23 @@ describe("the Preview languages' files", () => {
       }),
     ).toEqual(['a.greet lost {{name}}: "Hallo"', "a.count is plural or select forms in English", 'a.link has {{extra}}, which English doesn\'t: "Öffne {{#labs}}Labs{{/labs}} {{extra}}"', "a.gone isn't in strings.en.json"]);
     expect(translationProblems(english, { a: { count: { one: "{{count}} Artikel", few: "{{count}} Artikel", other: "{{count}} Artikel" } } })).toEqual([]);
+    // Each form against English's form of the same name: "=0" needs no count when English's has none.
+    const forms = { b: { none: { "=0": "No items", other: "{{count}} items" }, os: { windows: "On Windows", other: "Elsewhere" } } };
+    expect(translationProblems(forms, { b: { none: { "=0": "Keine Artikel", other: "{{count}} Artikel" }, os: { windows: "Unter Windows", other: "Anderswo" } } })).toEqual([]);
+    expect(translationProblems(forms, { b: { none: { other: "{{count}} Artikel" }, os: { other: "Anderswo" } } })).toEqual(['b.none lost its "=0" form', 'b.os lost its "windows" form']);
+  });
+
+  it("list what a language lacks, and take translations in English's order", () => {
+    const english = { a: { count: { one: "{{count}} item", other: "{{count}} items" }, greet: "Hello {{name}}" }, b: { bye: "Bye" } };
+    expect(pendingTranslations(english, { a: { greet: "Hallo {{name}}", count: "Artikel" }, old: "Alt" })).toEqual({ "a.count": english.a.count, "b.bye": "Bye" });
+    const { tree, problems, added } = fillTranslations(
+      english,
+      { old: "Alt", a: { greet: "Hallo {{name}}" } },
+      { "b.bye": "Tschüss", "a.count": { one: "{{count}} Artikel", other: "{{count}} Artikel" }, "a.greet": "Hallo", "z.gone": "Weg" },
+    );
+    expect(problems).toEqual(['a.greet lost {{name}}: "Hallo"', "z.gone isn't in strings.en.json"]);
+    expect(added).toBe(2);
+    expect(catalogText(tree)).toBe(catalogText({ a: { count: { one: "{{count}} Artikel", other: "{{count}} Artikel" }, greet: "Hallo {{name}}" }, b: { bye: "Tschüss" } }));
   });
 
   it("match the languages Quayside lists, and React Aria's strings load for each of them", () => {
