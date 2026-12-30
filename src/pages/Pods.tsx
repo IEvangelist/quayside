@@ -223,7 +223,7 @@ function Unsupported({ reason }: { reason: string }) {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("pods.page.title", "Pods")}</PageHeading>
+          <PageHeading icon="pods">{t("pods.page.title", "Pods")}</PageHeading>
         </div>
       </header>
       <EmptyState
@@ -259,7 +259,7 @@ export function PodsPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("pods.page.title", "Pods")}</PageHeading>
+          <PageHeading icon="pods">{t("pods.page.title", "Pods")}</PageHeading>
           {count != null && <span className="page-meta">{t("pods.page.count", { one: "{{count}} pod", other: "{{count}} pods" }, { count })}</span>}
         </div>
         <div className="header-actions">

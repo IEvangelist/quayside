@@ -486,7 +486,6 @@
 			}
 		},
 		"summary": {
-			"and": "{{rest}}と{{last}}",
 			"apps": {
 				"one": "問題のある {{count}} 個のアプリ",
 				"other": "問題のある {{count}} 個のアプリ"
@@ -1548,7 +1547,6 @@
 			"title": "{{folder}} を Bake"
 		},
 		"node": {
-			"and": "{{list}} と {{name}}",
 			"buildsOn": "{{targets}} に依存",
 			"cache": "キャッシュ",
 			"cacheFrom": "読み取り元: {{cache}}",
@@ -1680,7 +1678,6 @@
 		},
 		"toggle": "詳細設定",
 		"why": {
-			"several": "{{kinds}}と{{last}}: {{reason}}",
 			"single": "{{kind}}: {{reason}}"
 		}
 	},
@@ -2884,7 +2881,6 @@
 		"whatChanged": {
 			"content": "内容",
 			"linkTarget": "リンク先",
-			"list": "{{items}} と {{last}}",
 			"owner": "所有者",
 			"permissions": "アクセス許可",
 			"size": "サイズ",
@@ -3646,9 +3642,6 @@
 			"runtime": "ランタイム",
 			"stack": "スタック"
 		},
-		"joinNames": {
-			"list": "{{names}} と {{last}}"
-		},
 		"noProject": {
 			"chooseAnotherFolder": "別のフォルダーを選択…",
 			"containerize": "{{folder}} をコンテナー化",
@@ -4308,7 +4301,6 @@
 				"one": "{{count}} 個の機能を追加します: {{features}}。",
 				"other": "{{count}} 個の機能を追加します: {{features}}。"
 			},
-			"and": "{{rest}} と {{last}}",
 			"builds": "{{dockerfile}} をビルドします。",
 			"buildsNoCache": "キャッシュを使用せずに {{dockerfile}} をビルドします。",
 			"initialize": "最初にこのコンピューターで {{hook}} を実行します: {{command}}",
@@ -4915,9 +4907,6 @@
 			"inUseCount": {
 				"one": "{{count}} 個のコンテナーで使用中のため残ります",
 				"other": "{{count}} 個のコンテナーで使用中のため残ります"
-			},
-			"names": {
-				"more": "{{names}}、ほか {{count}} 個"
 			},
 			"pinned": "ピン留めされているため残ります"
 		}
@@ -5724,9 +5713,6 @@
 		"lamp": {
 			"checking": "確認中"
 		},
-		"listOf": {
-			"joined": "{{items}} と {{last}}"
-		},
 		"manifest": {
 			"bundle": "{{path}} の {{bundle}} (読み取り専用)",
 			"copied": "変数をコピーしました",
@@ -5774,10 +5760,6 @@
 			"unsupported": "非対応"
 		},
 		"stoppingSentence": {
-			"andMore": {
-				"one": "{{names}} ほか {{count}} 個",
-				"other": "{{names}} ほか {{count}} 個"
-			},
 			"named": {
 				"one": "実行中のコンテナー {{list}} は停止し、再起動ポリシーがあるコンテナーは再び開始します。",
 				"other": "実行中のコンテナー {{list}} は停止し、再起動ポリシーがあるコンテナーは再び開始します。"
@@ -7419,7 +7401,6 @@
 		}
 	},
 	"gpuStats": {
-		"and": "{{first}} と {{second}}",
 		"caption": "GPU 使用率は GPU 全体の値で、GPU を使用しているほかのものも含まれます。このタブを開いている間、{{seconds}} 秒ごとに取得します。",
 		"chart": {
 			"memory": "GPU {{index}} のメモリ",
@@ -7454,7 +7435,6 @@
 				"other": "{{count}} 個の GPU"
 			},
 			"every": "すべての GPU",
-			"list": "{{names}} と {{last}}",
 			"none": "GPU なし"
 		},
 		"line": {
@@ -7471,7 +7451,6 @@
 			"noGpu": "GPU なし"
 		},
 		"reach": {
-			"both": "{{first}} と {{second}}",
 			"cdiDevices": "CDI デバイス",
 			"cudaThroughCdi": "CDI 経由の CUDA"
 		},
@@ -7486,7 +7465,6 @@
 	},
 	"gpusPanel": {
 		"apis": {
-			"and": "{{first}} と {{second}}",
 			"label": "コンテナーは {{apis}} を使用できます"
 		},
 		"choices": {
@@ -7510,7 +7488,6 @@
 		}
 	},
 	"graphs": {
-		"and": "{{first}} と {{second}}",
 		"condition": {
 			"completed": "完了後",
 			"healthy": "正常になった後"
@@ -8285,9 +8262,6 @@
 			"stale": "このレポートは古いバージョンのイメージのものです",
 			"staleBody": "スキャン後にイメージが変更されました。最新の結果を得るには、もう一度スキャンしてください。"
 		},
-		"scannedWith": {
-			"list": "{{rest}} と {{last}}"
-		},
 		"scanner": {
 			"grypeSize": "約 30 MB",
 			"grypeStrength": "CVSS で重大度を評価するため、高と判定されるものが多くなりがちです。セカンド オピニオンとして有用で、Syft の SBOM と連携できます。",
@@ -8349,10 +8323,6 @@
 		"jobTitle": {
 			"rollBack": "{{reference}} をロールバック",
 			"update": "{{reference}} を更新"
-		},
-		"nameList": {
-			"and": "{{names}} と {{last}}",
-			"more": "{{names}} ほか {{count}} 個"
 		},
 		"outcomeToast": {
 			"kept": "ロールバックに備えて、以前のイメージは {{date}} まで保持されます。",
@@ -9571,7 +9541,6 @@
 				"one": "k3s の {{versions}} がリリースされています。Quayside の対応表は {{latest}} までです。実行するには Quayside を更新してください。",
 				"other": "k3s の {{versions}} がリリースされています。Quayside の対応表は {{latest}} までです。実行するには Quayside を更新してください。"
 			},
-			"newerList": "{{all}} と {{next}}",
 			"option": "{{version}}、Kubernetes {{kubernetes}}、{{support}}",
 			"support": "アップストリームでは、その時点で Kubernetes {{version}} のバグとセキュリティ問題の修正を終了します。"
 		}
@@ -10527,8 +10496,7 @@
 		"builtInField": {
 			"level": "レベル ({{example}} など)",
 			"message": "メッセージ",
-			"service": "1 つのサービスの行 ({{example}} など)",
-			"stream": "{{stdout}} または {{stderr}}"
+			"service": "1 つのサービスの行 ({{example}} など)"
 		},
 		"suggest": {
 			"entries": {
@@ -10640,7 +10608,6 @@
 				"kubeNoContext": "ここでのルールは、アプリ ページに表示されているコンテキストで、アプリのポッド内にあるすべてのコンテナーを追跡します。ルールがトリガーされると、Quayside がここと通知でお知らせします。",
 				"pod": "ここでのルールはポッド {{name}} 内のすべてのコンテナーを対象とし、それぞれを個別に読み取るため、service: はコンテナー名と一致します。コンテナーが実行されている間、Quayside はバックグラウンドでそのログを追跡し、ルールがトリガーされると、ここと通知でお知らせします。"
 			},
-			"list": "{{first}} と {{last}}",
 			"loading": "ルールを読み込んでいます…",
 			"minutes": {
 				"one": "{{count}} 分",
@@ -11894,7 +11861,6 @@
 				"title": "実行中のモデル サーバーはありません"
 			},
 			"exposure": {
-				"and": "{{list}} と {{address}}",
 				"copyCommand": "コマンドをコピー",
 				"listens": "{{addresses}} でリッスンしており、キーなしで応答します。",
 				"title": "ネットワーク上の他のデバイスが {{server}} を使用できます",
@@ -12440,7 +12406,6 @@
 			"steps": "{{source}} から {{target}} へのトレース ステップ",
 			"subject": "{{source}} から {{target}}",
 			"targetHint": "コンテナー名またはサービス名、host:port、または http:// か https:// の URL です。UDP の場合は、dns:53/udp のように /udp を追加してください。",
-			"targetPlaceholder": "{{name}}、{{nameAndPort}}、または {{url}}",
 			"title": "リクエストをトレース",
 			"to": "送信先",
 			"verdict": {
@@ -12501,9 +12466,6 @@
 			"valid": "有効",
 			"validFrom": "{{date}} から有効",
 			"validUntil": "{{date}} まで有効"
-		},
-		"joinNames": {
-			"joined": "{{names}} と {{last}}"
 		},
 		"missingField": {
 			"pacUrl": "{{example}} のような自動構成スクリプトのアドレスを入力してください。",
@@ -12612,7 +12574,6 @@
 			"label": "アクセス"
 		},
 		"addresses": "アドレス",
-		"andList": "{{rest}} と {{last}}",
 		"cancel": "キャンセル",
 		"count": {
 			"networks": {
@@ -13112,7 +13073,6 @@
 			},
 			"createButton": "オフライン バンドルを作成…",
 			"databases": {
-				"and": "{{list}} と {{name}}",
 				"offline": {
 					"one": "{{names}} はバンドルのデータベースでスキャンし、データベースを更新しません。",
 					"other": "{{names}} はバンドルのデータベースでスキャンし、データベースを更新しません。"
@@ -13214,7 +13174,6 @@
 			"imageId": "イメージ ID は、エンジン上に既にあるイメージを指します。",
 			"label": "イメージの確認",
 			"notAllowed": "不許可",
-			"placeholder": "{{first}} または {{second}}",
 			"signed": "このイメージのコンテナーは、cosign が署名を検証した後に開始されます。"
 		},
 		"preview": {
@@ -14445,9 +14404,6 @@
 			"status": "{{engine}} で {{status}}",
 			"title": "{{engine}} 上"
 		},
-		"names": {
-			"list": "{{names}} と {{last}}"
-		},
 		"remote": {
 			"test": "接続をテスト…"
 		},
@@ -14487,7 +14443,6 @@
 			}
 		},
 		"countsText": {
-			"and": "{{items}} と {{last}}",
 			"nothing": "変更不要"
 		},
 		"statusLamp": {
@@ -14728,7 +14683,6 @@
 				"title": "ポート {{port}} は使用中です"
 			},
 			"published": {
-				"and": "{{list}} と {{name}}",
 				"body": "それが使用している間は、他から公開できません。",
 				"forward": "{{resource}} へのポート フォワード",
 				"sandbox": "サンドボックス {{name}}",
@@ -14903,7 +14857,6 @@
 				"one": "{{count}} 個のイメージ タブ",
 				"other": "{{count}} 個のイメージ タブ"
 			},
-			"list": "{{parts}} と {{last}}",
 			"nothing": "追加するものはまだありません",
 			"pages": {
 				"one": "{{count}} 個のページ",
@@ -15578,7 +15531,6 @@
 					"one": "このボリューム内のすべてのデータが削除されます。この操作は元に戻せません。",
 					"other": "これらのボリューム内のすべてのデータが削除されます。この操作は元に戻せません。"
 				},
-				"more": "{{names}}、ほか {{count}} 個",
 				"partial": {
 					"one": "{{count}} 個中 {{deleted}} 個のボリュームを削除しました",
 					"other": "{{count}} 個中 {{deleted}} 個のボリュームを削除しました"
@@ -16274,10 +16226,6 @@
 			"unavailable": "ここでは {{engine}} でサンドボックスを実行できません",
 			"unread": "Quayside はエンジンのランタイムを読み取れませんでした。"
 		},
-		"join": {
-			"and": "{{a}} と {{b}}",
-			"or": "{{a}} または {{b}}"
-		},
 		"keysRefusal": {
 			"apple": "Apple のコンテナーは環境変数の値を引数としてしか受け取らず、他のプログラムから読み取れてしまうため、Quayside はキーを渡しません。代わりに、サンドボックス内でエージェントにサインインしてください。",
 			"remote": "キーはこのコンピューターの外に出ないため、Quayside は別のコンピューター上のエンジンにキーを渡しません。代わりに、サンドボックス内でエージェントにサインインしてください。"
@@ -16349,7 +16297,6 @@
 			"turnOn": "Labs でオンにする"
 		},
 		"networkSummary": {
-			"more": "{{host}}、ほか {{count}} 件",
 			"noHosts": "ホストなし",
 			"off": "ネットワークなし"
 		},
@@ -16851,7 +16798,6 @@
 				"imageUpdate": "{{volumes}} の保存ポイント ({{image}} の更新前)。",
 				"other": "{{volumes}} の保存ポイント ({{why}})。"
 			},
-			"pair": "{{first}} と {{second}}",
 			"restore": "復元…",
 			"settings": "設定",
 			"skipped": {
@@ -18356,7 +18302,6 @@
 		}
 	},
 	"templateLaunch": {
-		"and": "{{a}} と {{b}}",
 		"background": "バックグラウンドで実行",
 		"cancel": "キャンセル",
 		"close": "閉じる",
@@ -19774,8 +19719,7 @@
 		},
 		"checkAgain": "再確認",
 		"engines": {
-			"apple": "Apple のコンテナー",
-			"list": "{{engines}} または {{last}}"
+			"apple": "Apple のコンテナー"
 		},
 		"lede": {
 			"both": "Quayside は、Linux コンテナーを {{engines}} で、Windows コンテナーを Windows Containers で実行します。",

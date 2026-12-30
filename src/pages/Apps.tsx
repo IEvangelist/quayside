@@ -736,7 +736,7 @@ export function AppsPage() {
       )}
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("apps.title", "Apps")}</PageHeading>
+          <PageHeading icon="apps">{t("apps.title", "Apps")}</PageHeading>
           {data && <span className="page-meta">{t("apps.count", { one: "{{count}} app", other: "{{count}} apps" }, { count: all.length })}</span>}
         </div>
         <div className="header-actions">

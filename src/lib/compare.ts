@@ -1,6 +1,7 @@
 import type { CompareRow, Image, PackageChange } from "./api";
 import { shortId } from "./format";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import { compareTypes } from "./packages";
 
 /** `repository:tag`, or null when the image has no tag: a bare repository means `:latest` to the engine, which may be a different image. */
@@ -100,8 +101,7 @@ export function describeWhat(what: number) {
   if (what & WHAT.mode) words.push(t("compare.whatChanged.permissions", "permissions"));
   if (what & WHAT.owner) words.push(t("compare.whatChanged.owner", "owner"));
   if (what & WHAT.link) words.push(t("compare.whatChanged.linkTarget", "link target"));
-  if (words.length <= 1) return words[0] ?? "";
-  return t("compare.whatChanged.list", "{{items}} and {{last}}", { items: words.slice(0, -1).join(", "), last: words[words.length - 1] });
+  return formatList(words);
 }
 
 /** "+1.2 MB", "−300 KB", or "same size". */

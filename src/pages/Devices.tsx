@@ -132,7 +132,7 @@ export function DevicesPage() {
     <div className="page devices-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("devices.title", "Devices")}</PageHeading>
+          <PageHeading icon="devices">{t("devices.title", "Devices")}</PageHeading>
           {on && data && !data.unsupported && data.tool?.installed !== false && (
             <span className="page-meta">
               {attached > 0

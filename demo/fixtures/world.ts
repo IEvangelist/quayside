@@ -22,7 +22,7 @@ import type {
 } from "../../src/lib/api";
 import { findImage, imageUse } from "./images";
 import { demoEngine, demoOs, problem, scenario } from "./params";
-import { DAY, HOUR, MIN, ago, hex, isoAgo, upFor } from "./util";
+import { DAY, HOUR, MIN, NOW, ago, hex, isoAgo, upFor } from "./util";
 
 export { scenario };
 /** ?os=mac shows the app as it runs on a Mac with Apple silicon, with Apple's containers in use. */
@@ -650,6 +650,16 @@ export const volumes: Volume[] = VOLS.map((v) => ({
 }));
 
 export const volumeSize = (name: string) => VOLS.find((v) => v.name === name)?.size ?? 0;
+
+/** `volume_create`: adds an empty volume, made now, or leaves one by that name as it is, as the engines do. */
+export function createVolume(name: string): string {
+  if (!VOLS.some((v) => v.name === name)) {
+    const def: VolumeDef = { name, createdAgo: (NOW - Date.now()) / 1000, size: 0, labels: {} };
+    VOLS.push(def);
+    volumes.push({ name, driver: "local", mountpoint: `/var/lib/docker/volumes/${name}/_data`, createdAt: ago(def.createdAgo) });
+  }
+  return name;
+}
 
 export function volumeInspect(name: string) {
   const v = VOLS.find((x) => x.name === name);

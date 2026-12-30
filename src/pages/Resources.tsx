@@ -15,6 +15,7 @@ import { useActiveKind, useEngine } from "../lib/engine";
 import { formatDateTime, formatRelative } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, TableFrame } from "../lib/list";
+import { formatList } from "../lib/lists";
 import { SelectionBar } from "../components/SelectionBar";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useQueryClient } from "@tanstack/react-query";
@@ -53,10 +54,7 @@ function networkColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: st
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
 /** Up to four names, and how many more, for a confirmation's sentence. */
-function someNames(names: string[], t: Translate): string {
-  const first = names.slice(0, 4).join(", ");
-  return names.length > 4 ? t("resources.volumes.bulkDelete.more", "{{names}}, and {{count}} more", { names: first, count: names.length - 4 }) : first;
-}
+const someNames = (names: string[]): string => formatList(names, "and", 4);
 
 function networkAccess(n: Network, t: Translate): string {
   if (n.driver === "null" || n.driver === "none" || n.name === "none") return t("resources.networks.access.none", "No network");
@@ -210,7 +208,7 @@ export function VolumesPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("resources.volumes.title", "Volumes")}</PageHeading>
+          <PageHeading icon="volumes">{t("resources.volumes.title", "Volumes")}</PageHeading>
           {data && <span className="page-meta">{t("resources.volumes.count", { one: "{{count}} volume", other: "{{count}} volumes" }, { count: all.length })}</span>}
         </div>
         <div className="header-actions">
@@ -229,7 +227,7 @@ export function VolumesPage() {
                     one: "Deletes {{names}}, an anonymous volume no container uses, with its data. Named volumes stay until you delete them. This can't be undone.",
                     other: "Deletes {{names}}: anonymous volumes no container uses, with their data. Named volumes stay until you delete them. This can't be undone.",
                   },
-                  { names: someNames(unused.map(shortVolumeName), t), count: unused.length },
+                  { names: someNames(unused.map(shortVolumeName)), count: unused.length },
                 ),
                 confirmLabel: t("leftovers.volumes.prune.confirm", { one: "Delete {{count}} Volume", other: "Delete {{count}} Volumes" }, { count: unused.length }),
               });
@@ -562,7 +560,7 @@ export function NetworksPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("resources.networks.title", "Networks")}</PageHeading>
+          <PageHeading icon="networks">{t("resources.networks.title", "Networks")}</PageHeading>
           {data && (
             <span className="page-meta">
               {t("resources.networks.count", { one: "{{count}} network", other: "{{count}} networks" }, { count: all.length })} ·{" "}
@@ -586,7 +584,7 @@ export function NetworksPage() {
                     one: "Removes {{names}}: no container is on it, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
                     other: "Removes {{names}}: no container is on them, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
                   },
-                  { names: someNames(unused, t), count: unused.length },
+                  { names: someNames(unused), count: unused.length },
                 ),
                 confirmLabel: t("leftovers.networks.prune.confirm", { one: "Remove {{count}} Network", other: "Remove {{count}} Networks" }, { count: unused.length }),
               });

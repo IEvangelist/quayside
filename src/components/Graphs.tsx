@@ -39,7 +39,8 @@ import { useMenuResolver, type MenuSpec } from "../lib/contextMenu";
 import { useFeature } from "../lib/features";
 import { barycenterOrder, curve, networkMarks } from "../lib/graph";
 import { fileStem, graphSvg, MERMAID_STATE_CLASSES, mermaidIds, mermaidLabel, svgToPng, type GraphDoc } from "../lib/graphExport";
-import { t, useLanguage, useT } from "../lib/i18n";
+import { useLanguage, useT } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { useSingleKeys } from "../lib/shortcuts";
 import { appModelLamp, contextText, servedByText } from "../lib/models";
 import { useContainerAction, useRemove } from "../lib/queries";
@@ -49,10 +50,8 @@ import { chosenWebPort, savedBrowserPorts } from "../lib/endpoints";
 import { routesOfContainer, useNamedUrl, useRoutes } from "../lib/localDomains";
 import { ActionMenu, IconButton, PlayIcon, StopIcon, type MenuAction } from "./ui";
 
-/** "a and b and c", for the sentences that list services, volumes, names and networks. */
-function andList(items: string[]) {
-  return items.length ? items.reduce((first, second) => t("graphs.and", "{{first}} and {{second}}", { first, second })) : "";
-}
+/** "a, b and c", for the sentences that list services, volumes, names and networks. */
+const andList = (items: string[]) => formatList(items);
 
 /* ───────────── Frame: fit, zoom, pan, export ───────────── */
 

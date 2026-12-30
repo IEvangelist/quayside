@@ -9,6 +9,7 @@ import { EngineGlyph } from "../components/art";
 import { platform } from "../lib/platform";
 import { engineNames, type EngineKind } from "../lib/api";
 import { t as translate, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 
 /** What an engine is, on its card. */
 function aboutEngine(kind: EngineKind, t: Translate): string {
@@ -46,9 +47,10 @@ function aboutEngine(kind: EngineKind, t: Translate): string {
 
 /** "WSL Containers, Docker Engine or Podman": the engines this computer can run, as the backend lists them. */
 export function engineList(kinds: EngineKind[], t: Translate = translate) {
-  const names = kinds.map((k) => (k === "apple" ? t("welcome.engines.apple", "Apple's containers") : engineNames[k]));
-  if (names.length === 1) return names[0];
-  return t("welcome.engines.list", "{{engines}} or {{last}}", { engines: names.slice(0, -1).join(", "), last: names[names.length - 1] });
+  return formatList(
+    kinds.map((k) => (k === "apple" ? t("welcome.engines.apple", "Apple's containers") : engineNames[k])),
+    "or",
+  );
 }
 
 /** What the engines run, in a sentence: Linux containers on each Linux engine, and Windows containers on Windows Containers. */

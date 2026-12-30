@@ -28,9 +28,9 @@ describe("shortName", () => {
 
 describe("nameList", () => {
   it("joins up to three names in a sentence, and counts the rest", () => {
-    expect(nameList(["shop-api-1"], t)).toBe("shop-api-1");
-    expect(nameList(["shop-api-1", "shop-db-1", "shop-web-1"], t)).toBe("shop-api-1, shop-db-1, and shop-web-1");
-    expect(nameList(["a", "b", "c", "d", "e"], t)).toBe("a, b, c, and 2 more");
+    expect(nameList(["shop-api-1"])).toBe("shop-api-1");
+    expect(nameList(["shop-api-1", "shop-db-1", "shop-web-1"])).toBe("shop-api-1, shop-db-1 and shop-web-1");
+    expect(nameList(["a", "b", "c", "d", "e"])).toBe("a, b, c and 2 more");
   });
 });
 

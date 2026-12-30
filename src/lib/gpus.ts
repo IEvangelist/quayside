@@ -5,6 +5,7 @@ import { call, type EngineKind } from "./api";
 import { useActiveKind, useEngine } from "./engine";
 import { isCdiName, type GpuDriver, type Gpus } from "./gpuSpec";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import type { StepStatus, TraceVerdict } from "./netdiag";
 import { usePageVisible } from "./queries";
 
@@ -170,7 +171,7 @@ export function gpuReach(g: ContainerGpus, apis: GpuApiKind[] | undefined): stri
       return "/dev/dri";
     default: {
       const names = (apis ?? []).filter((a) => a === "cuda" || a === "directx").map((a) => apiLabels[a]);
-      return names.length ? names.reduce((first, second) => t("gpus.reach.both", "{{first}} and {{second}}", { first, second })) : "DirectX 12";
+      return names.length ? formatList(names) : "DirectX 12";
     }
   }
 }
@@ -188,8 +189,7 @@ export function gpusLabel(gpus: Gpus): string {
   if (gpus === "all") return t("gpus.devices.every", "Every GPU");
   if (typeof gpus === "number") return t("gpus.devices.count", { one: "{{count}} GPU", other: "{{count}} GPUs" }, { count: gpus });
   const names = gpus.map((g) => g.replace(/^nvidia\.com\/gpu=/, ""));
-  const list = names.length === 1 ? names[0] : t("gpus.devices.list", "{{names}} and {{last}}", { names: names.slice(0, -1).join(", "), last: names[names.length - 1] });
-  return t("gpus.devices.chosen", { one: "GPU {{names}}", other: "GPUs {{names}}" }, { count: names.length, names: list });
+  return t("gpus.devices.chosen", { one: "GPU {{names}}", other: "GPUs {{names}}" }, { count: names.length, names: formatList(names) });
 }
 
 /** GPU memory in the binary units GPU makers and Task Manager use, so a 24 GB card reads "24 GB". */

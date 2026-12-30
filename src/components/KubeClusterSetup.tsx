@@ -52,6 +52,7 @@ import {
 } from "../lib/clusterSetup";
 import { useActiveKind } from "../lib/engine";
 import { T, t, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { formatProbeTime } from "../lib/netdiag";
 import { KUBE_CLUSTER_KEY, KUBE_STATUS_KEY, kubeApi, useKubeCluster } from "../lib/kube";
 
@@ -355,7 +356,7 @@ function VersionPicker({ versions, value, onChange }: { versions: VersionInfo[];
             },
             {
               count: newer.data.length,
-              versions: newer.data.reduce((all, next) => t("kubeClusterSetup.version.newerList", "{{all}} and {{next}}", { all, next })),
+              versions: formatList(newer.data),
               latest: versions[0]?.version ?? "",
             },
           )}

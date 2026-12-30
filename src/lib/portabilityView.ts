@@ -2,6 +2,7 @@ import { Ban, Circle, CircleCheck, CircleHelp, Info, TriangleExclamationPoint } 
 import type { LampSpec } from "../components/status";
 import { engineNames, type EngineKind } from "./api";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import type { EnginePortability, PortabilityCounts, Verdict } from "./portability";
 
 // How the Portability tab, its chips and Move show a report. Kept apart from `portability.ts`,
@@ -45,7 +46,7 @@ export function countsText(c: PortabilityCounts): string {
     c.notes && t("portabilityView.counts.notes", { one: "{{count}} note", other: "{{count}} notes" }, { count: c.notes }),
   ].filter((p): p is string => !!p);
   if (!parts.length) return t("portabilityView.countsText.nothing", "Nothing to change");
-  return parts.length === 1 ? parts[0] : t("portabilityView.countsText.and", "{{items}} and {{last}}", { items: parts.slice(0, -1).join(", "), last: parts[parts.length - 1] });
+  return formatList(parts);
 }
 
 export function statusLamp(e: Pick<EnginePortability, "status" | "counts">): LampSpec {

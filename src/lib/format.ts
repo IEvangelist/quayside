@@ -12,6 +12,10 @@ interface Formatters {
   relative: Intl.RelativeTimeFormat;
   absolute: Intl.DateTimeFormat;
   day: Intl.DateTimeFormat;
+  // Built on first use, since most windows never show them.
+  time?: Intl.DateTimeFormat;
+  clock?: Intl.DateTimeFormat;
+  compact?: Intl.NumberFormat;
 }
 
 let formatters: Formatters | null = null;
@@ -66,6 +70,12 @@ export function formatPercent(value: number | null | undefined): string {
 
 export const formatCount = (n: number) => fmt().count.format(n);
 
+/** A count shortened for a dense row: "12K" and "3.4M" in English, "1,2 Mio." in German. */
+export function formatCompact(n: number): string {
+  const f = fmt();
+  return (f.compact ??= new Intl.NumberFormat(f.locale, { notation: "compact", maximumFractionDigits: 1 })).format(n);
+}
+
 const steps: [Intl.RelativeTimeFormatUnit, number][] = [
   ["second", 60],
   ["minute", 60],
@@ -89,15 +99,27 @@ export function formatRelative(unixSeconds: number | null | undefined, now = Dat
   return relative.format(Math.round(delta), "year");
 }
 
+/** A Unix time in seconds as a Date, or null when there's no time to show, such as an unreadable one. */
+const dateOf = (unixSeconds: number | null | undefined) => (unixSeconds != null && Number.isFinite(unixSeconds) ? new Date(unixSeconds * 1000) : null);
+
 export function formatDateTime(unixSeconds: number | null | undefined): string {
-  if (unixSeconds == null) return "";
-  return fmt().absolute.format(new Date(unixSeconds * 1000));
+  const date = dateOf(unixSeconds);
+  return date ? fmt().absolute.format(date) : "";
 }
 
 /** The date alone, for where the time of day doesn't matter: "Dec 12, 2026". */
 export function formatDate(unixSeconds: number | null | undefined): string {
-  if (unixSeconds == null) return "";
-  return fmt().day.format(new Date(unixSeconds * 1000));
+  const date = dateOf(unixSeconds);
+  return date ? fmt().day.format(date) : "";
+}
+
+/** The time of day: "3:04 PM", or with `seconds` "3:04:05 PM", in English. */
+export function formatTime(unixSeconds: number | null | undefined, seconds = false): string {
+  const date = dateOf(unixSeconds);
+  if (!date) return "";
+  const f = fmt();
+  const format = seconds ? (f.clock ??= new Intl.DateTimeFormat(f.locale, { timeStyle: "medium" })) : (f.time ??= new Intl.DateTimeFormat(f.locale, { timeStyle: "short" }));
+  return format.format(date);
 }
 
 // English's rules whatever the language: the nouns are English.

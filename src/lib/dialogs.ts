@@ -7,7 +7,7 @@ import type { ConfirmItem } from "../components/ui";
 import type { Container, Image, Network, Volume } from "./api";
 import { formatBytes } from "./format";
 import type { Translate } from "./i18n";
-import { formatLocale } from "./locale";
+import { formatList } from "./lists";
 
 const HEX_ID = /^(?:sha256:)?([0-9a-f]{64})$/;
 
@@ -17,12 +17,9 @@ export function shortName(name: string): string | undefined {
 }
 
 /** "shop-api-1 and shop-db-1", or the first three "and 2 more", in the window's language. */
-export function nameList(names: string[], t: Translate): string {
-  if (names.length <= 3) return new Intl.ListFormat(formatLocale(), { style: "long", type: "conjunction" }).format(names);
-  return t("dialogs.confirm.names.more", "{{names}}, and {{count}} more", { names: names.slice(0, 3).join(", "), count: names.length - 3 });
-}
+export const nameList = (names: string[]): string => formatList(names, "and", 3);
 
-const inUse = (names: string[], t: Translate) => t("dialogs.confirm.inUse", "In use by {{containers}}, so it stays", { containers: nameList(names, t) });
+const inUse = (names: string[], t: Translate) => t("dialogs.confirm.inUse", "In use by {{containers}}, so it stays", { containers: nameList(names) });
 
 /** A part of Quayside's own cluster goes if asked, but its row says what that costs. */
 const clusterPart = (part: { cluster?: boolean }, t: Translate) => (part.cluster ? t("dialogs.confirm.cluster", "Quayside's Kubernetes cluster can't start without it") : undefined);

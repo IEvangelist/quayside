@@ -357,7 +357,7 @@ export function MovePage() {
   const header = (
     <header className="page-header">
       <div className="page-title">
-        <PageHeading>{t("move.title", "Move to Another Engine")}</PageHeading>
+        <PageHeading icon={Truck}>{t("move.title", "Move to Another Engine")}</PageHeading>
         <span className="page-meta">{t("move.subtitle", "Bring apps, containers, volumes and images from one engine to another")}</span>
       </div>
       {plan.data && !move.request && (

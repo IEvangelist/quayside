@@ -19,6 +19,7 @@ import type { EngineErrorPayload } from "../lib/api";
 import { contains, formatBlock, overlaps, parseCidr, PRIVATE_V4, size, topRange, type Block, type Family } from "../lib/cidr";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { T, t, useT } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import {
   can,
   check,
@@ -67,9 +68,7 @@ function driverAbout(driver: NetworkDriver): string {
 }
 
 /** `Macvlan`, `Macvlan and IPvlan`, `Macvlan, IPvlan and Overlay`. */
-function words(items: string[]) {
-  return items.length < 2 ? (items[0] ?? "") : t("networkCreateDialog.andList", "{{rest}} and {{last}}", { rest: items.slice(0, -1).join(", "), last: items[items.length - 1] });
-}
+const words = (items: string[]) => formatList(items);
 
 const lanDriver = (d: NetworkDriver) => d === "macvlan" || d === "ipvlan";
 

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Circle, CircleX, Gauge, GripVertical, Layers, LoaderCircle, Moon, RefreshCw, Truck, Unplug } from "lucide-react";
+import { Ban, Check, Circle, CircleX, GripVertical, Layers, LoaderCircle, Moon, RefreshCw, Truck, Unplug } from "lucide-react";
 import { useCallback, useDeferredValue, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-aria-components";
@@ -720,7 +720,7 @@ export function EnginesPage() {
     <div className="page engines-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading icon={Gauge}>{t("nav.engines", "Engines")}</PageHeading>
+          <PageHeading icon="engines">{t("nav.engines", "Engines")}</PageHeading>
           {rows.length > 0 && (
             <span className="page-meta">
               {t("engines.overview.meta", { one: "{{running}} of 1 engine running", other: "{{running}} of {{count}} engines running" }, { count: rows.length, running })}

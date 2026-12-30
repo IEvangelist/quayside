@@ -11,14 +11,36 @@ const now = Date.now();
 const ago = (ms: number) => new Date(now - ms).toISOString();
 // ?scenario=kube-setup shows a PC with no kubectl and no cluster yet, for the set-up checklist.
 const fresh = scenario === "kube-setup";
+/**
+ * What that PC gains as Quayside sets up its cluster (demo/fixtures/features/w2-kube-everywhere.ts):
+ * kubectl, then the quayside context in kubeconfig, which removing the cluster takes out again.
+ */
+const gained: { kubectl: string | null; server: string | null } = { kubectl: null, server: null };
+
+/** Quayside got kubectl for the PC, on its own or while setting up its cluster. */
+export function kubeGotKubectl(path: string) {
+  gained.kubectl = path;
+}
+
+/** Setup added the quayside context, reaching the cluster at `server`; null once removing the cluster took it out. */
+export function kubeQuaysideContext(server: string | null) {
+  gained.server = server;
+}
 
 let selected: { context: string | null; namespace: string | null } = { context: fresh ? null : CONTEXT, namespace: null };
 const forwards: KubeForward[] = [];
 
+/** The fresh PC as `kube_status` reads it: kubeconfig's current context is quayside's, since it had none before. */
+function freshStatus(): KubeStatus {
+  const contexts = gained.server ? [{ name: "quayside", cluster: "quayside", server: gained.server, namespace: null }] : [];
+  const context = contexts.some((c) => c.name === selected.context) ? selected.context : null;
+  const read = { contexts, current: gained.server ? "quayside" : null, context, namespace: selected.namespace };
+  if (!gained.kubectl) return { kubectl: null, version: null, ...read, problem: "Quayside works with Kubernetes through kubectl, and it isn't on PATH." };
+  return { kubectl: gained.kubectl, version: "v1.37.4", ...read, problem: contexts.length ? null : "kubectl has no contexts yet, so there's no cluster to show." };
+}
+
 export function kubeStatus(): KubeStatus {
-  if (fresh) {
-    return { kubectl: null, version: null, contexts: [], current: null, context: null, namespace: null, problem: "Quayside works with Kubernetes through kubectl, and it isn't on PATH." };
-  }
+  if (fresh) return freshStatus();
   return {
     kubectl: "C:\\Program Files\\Docker\\Docker\\resources\\bin\\kubectl.exe",
     version: "v1.33.1",
@@ -38,7 +60,8 @@ export function kubeSelect(context: string | null, namespace: string | null) {
   selected = { context, namespace };
 }
 
-export const kubeNamespaces = () => ["default", "kube-node-lease", "kube-public", "kube-system", "local-path-storage", "payments", "shop"];
+export const kubeNamespaces = () => (fresh ? NEW_NAMESPACES : ["default", "kube-node-lease", "kube-public", "kube-system", "local-path-storage", "payments", "shop"]);
+const NEW_NAMESPACES = ["default", "kube-node-lease", "kube-public", "kube-system"];
 
 function container(name: string, c: Partial<AppContainer>): AppContainer {
   return {
@@ -324,8 +347,17 @@ const row = (name: string, namespace: string | null, status: string | null, heal
   detail,
 });
 
+/** The cluster ?scenario=kube-setup just set up: one node, and what k3s starts in kube-system. */
+const newCluster = (): Record<string, KubeObjectRow[]> => ({
+  "deployments.apps": [row("coredns", "kube-system", "Ready", true, "1/1 ready", 0), row("local-path-provisioner", "kube-system", "Ready", true, "1/1 ready", 0)],
+  pods: [row("coredns-6f8b5c7d4-k3s9q", "kube-system", "Running", true, "on quayside-k3s", 0), row("local-path-provisioner-7b7dc8d6f5-x4m2p", "kube-system", "Running", true, "on quayside-k3s", 0)],
+  services: [row("kubernetes", "default", null, null, "ClusterIP 10.43.0.1", 0), row("kube-dns", "kube-system", null, null, "ClusterIP 10.43.0.10", 0)],
+  nodes: [row("quayside-k3s", null, "Ready", true, "v1.37.4", 0)],
+  namespaces: NEW_NAMESPACES.map((name) => row(name, null, "Active", true, null, 0)),
+});
+
 export function kubeObjects(resource: string, namespace: string | null): KubeObjectList {
-  const rows: Record<string, KubeObjectRow[]> = {
+  const rows: Record<string, KubeObjectRow[]> = fresh ? newCluster() : {
     "deployments.apps": [row("web", "shop", "Ready", true, "2/2 ready", 26), row("api", "shop", "Ready", true, "1/1 ready", 26), row("worker", "payments", "Progressing", false, "0/1 ready", 3)],
     pods: [
       row("db-0", "shop", "Running", true, "on kind-quayside-control-plane", 26),

@@ -299,7 +299,7 @@ export function ImagesPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("images.title", "Images")}</PageHeading>
+          <PageHeading icon="images">{t("images.title", "Images")}</PageHeading>
           {data && (
             <span className="page-meta">
               {t("images.count", { one: "{{count}} image", other: "{{count}} images" }, { count: all.length })} · {formatBytes(totalSize)}

@@ -486,7 +486,6 @@
 			}
 		},
 		"summary": {
-			"and": "{{rest}} and {{last}}",
 			"apps": {
 				"one": "{{count}} app in trouble",
 				"other": "{{count}} apps in trouble"
@@ -1548,7 +1547,6 @@
 			"title": "Bake {{folder}}"
 		},
 		"node": {
-			"and": "{{list}} and {{name}}",
 			"buildsOn": "builds on {{targets}}",
 			"cache": "Cache",
 			"cacheFrom": "From {{cache}}",
@@ -1680,7 +1678,6 @@
 		},
 		"toggle": "Advanced",
 		"why": {
-			"several": "{{kinds}} and {{last}}: {{reason}}",
 			"single": "{{kind}}: {{reason}}"
 		}
 	},
@@ -2884,7 +2881,6 @@
 		"whatChanged": {
 			"content": "content",
 			"linkTarget": "link target",
-			"list": "{{items}} and {{last}}",
 			"owner": "owner",
 			"permissions": "permissions",
 			"size": "size",
@@ -3646,9 +3642,6 @@
 			"runtime": "Runtime",
 			"stack": "Stack"
 		},
-		"joinNames": {
-			"list": "{{names}} and {{last}}"
-		},
 		"noProject": {
 			"chooseAnotherFolder": "Choose Another Folder…",
 			"containerize": "Containerize {{folder}}",
@@ -4308,7 +4301,6 @@
 				"one": "Adds {{count}} feature: {{features}}.",
 				"other": "Adds {{count}} features: {{features}}."
 			},
-			"and": "{{rest}} and {{last}}",
 			"builds": "Builds {{dockerfile}}.",
 			"buildsNoCache": "Builds {{dockerfile}} without the cache.",
 			"initialize": "Runs {{hook}} on this computer first: {{command}}",
@@ -4915,9 +4907,6 @@
 			"inUseCount": {
 				"one": "In use by {{count}} container, so it stays",
 				"other": "In use by {{count}} containers, so it stays"
-			},
-			"names": {
-				"more": "{{names}}, and {{count}} more"
 			},
 			"pinned": "Pinned, so it stays"
 		}
@@ -5724,9 +5713,6 @@
 		"lamp": {
 			"checking": "Checking"
 		},
-		"listOf": {
-			"joined": "{{items}} and {{last}}"
-		},
 		"manifest": {
 			"bundle": "{{bundle}} at {{path}}, read-only",
 			"copied": "Copied the variables",
@@ -5774,10 +5760,6 @@
 			"unsupported": "Not supported"
 		},
 		"stoppingSentence": {
-			"andMore": {
-				"one": "{{names}} and {{count}} more",
-				"other": "{{names}} and {{count}} more"
-			},
 			"named": {
 				"one": "Running container {{list}} stops; ones with a restart policy start again.",
 				"other": "Running containers {{list}} stop; ones with a restart policy start again."
@@ -7419,7 +7401,6 @@
 		}
 	},
 	"gpuStats": {
-		"and": "{{first}} and {{second}}",
 		"caption": "GPU use is the whole GPU's, shared with anything else using it, sampled every {{seconds}} seconds while this tab is open.",
 		"chart": {
 			"memory": "GPU {{index}} memory",
@@ -7454,7 +7435,6 @@
 				"other": "{{count}} GPUs"
 			},
 			"every": "Every GPU",
-			"list": "{{names}} and {{last}}",
 			"none": "No GPU"
 		},
 		"line": {
@@ -7471,7 +7451,6 @@
 			"noGpu": "no GPU"
 		},
 		"reach": {
-			"both": "{{first}} and {{second}}",
 			"cdiDevices": "CDI devices",
 			"cudaThroughCdi": "CUDA through CDI"
 		},
@@ -7486,7 +7465,6 @@
 	},
 	"gpusPanel": {
 		"apis": {
-			"and": "{{first}} and {{second}}",
 			"label": "Containers can use {{apis}}"
 		},
 		"choices": {
@@ -7510,7 +7488,6 @@
 		}
 	},
 	"graphs": {
-		"and": "{{first}} and {{second}}",
 		"condition": {
 			"completed": "after it finishes",
 			"healthy": "when healthy"
@@ -8285,9 +8262,6 @@
 			"stale": "This report is for an older version of the image",
 			"staleBody": "The image changed since it was scanned. Scan it again for current results."
 		},
-		"scannedWith": {
-			"list": "{{rest}} and {{last}}"
-		},
 		"scanner": {
 			"grypeSize": "about 30 MB",
 			"grypeStrength": "Rates severity by CVSS, so it often flags more as high. A good second opinion, and it pairs with Syft SBOMs.",
@@ -8349,10 +8323,6 @@
 		"jobTitle": {
 			"rollBack": "Roll back {{reference}}",
 			"update": "Update {{reference}}"
-		},
-		"nameList": {
-			"and": "{{names}} and {{last}}",
-			"more": "{{names}} and {{count}} more"
 		},
 		"outcomeToast": {
 			"kept": "The previous image is kept until {{date}} in case you roll back.",
@@ -9571,7 +9541,6 @@
 				"one": "k3s has {{versions}} out. Quayside's table goes up to {{latest}}; update Quayside to run it.",
 				"other": "k3s has {{versions}} out. Quayside's table goes up to {{latest}}; update Quayside to run them."
 			},
-			"newerList": "{{all}} and {{next}}",
 			"option": "{{version}}, Kubernetes {{kubernetes}}, {{support}}",
 			"support": "Upstream stops fixing bugs and security problems in Kubernetes {{version}} then."
 		}
@@ -10051,6 +10020,12 @@
 		"clearFilters": "Clear Filters",
 		"retry": "Try Again"
 	},
+	"lists": {
+		"more": {
+			"one": "{{count}} more",
+			"other": "{{count}} more"
+		}
+	},
 	"liveUpdates": {
 		"enginesPaused": "Paused at {{time}}. Quayside reads no engine on its own until you resume.",
 		"pause": "Pause Live Updates",
@@ -10527,8 +10502,7 @@
 		"builtInField": {
 			"level": "Its level, such as {{example}}",
 			"message": "Its message",
-			"service": "One service's lines, such as {{example}}",
-			"stream": "{{stdout}} or {{stderr}}"
+			"service": "One service's lines, such as {{example}}"
 		},
 		"suggest": {
 			"entries": {
@@ -10640,7 +10614,6 @@
 				"kubeNoContext": "A rule here follows every container in the app's pods, in the context the Apps page shows. Quayside tells you when the rule fires, here and with a notification.",
 				"pod": "A rule here covers every container in pod {{name}}, each read on its own, so service: matches a container's name. While they run, Quayside follows their logs in the background and tells you when the rule fires, here and with a notification."
 			},
-			"list": "{{first}} and {{last}}",
 			"loading": "Loading rules…",
 			"minutes": {
 				"one": "{{count}} minute",
@@ -11894,7 +11867,6 @@
 				"title": "No model servers are running"
 			},
 			"exposure": {
-				"and": "{{list}} and {{address}}",
 				"copyCommand": "Copy command",
 				"listens": "It listens on {{addresses}} and answers without a key.",
 				"title": "Other devices on your network can use {{server}}",
@@ -12440,7 +12412,6 @@
 			"steps": "Steps tracing {{source}} to {{target}}",
 			"subject": "{{source}} to {{target}}",
 			"targetHint": "A container or service name, host:port, or an http:// or https:// URL. Add /udp for UDP, like dns:53/udp.",
-			"targetPlaceholder": "{{name}}, {{nameAndPort}} or {{url}}",
 			"title": "Trace a Request",
 			"to": "To",
 			"verdict": {
@@ -12501,9 +12472,6 @@
 			"valid": "Valid",
 			"validFrom": "Valid from {{date}}",
 			"validUntil": "Valid until {{date}}"
-		},
-		"joinNames": {
-			"joined": "{{names}} and {{last}}"
 		},
 		"missingField": {
 			"pacUrl": "Enter the auto-config script's address, such as {{example}}.",
@@ -12612,7 +12580,6 @@
 			"label": "Access"
 		},
 		"addresses": "Addresses",
-		"andList": "{{rest}} and {{last}}",
 		"cancel": "Cancel",
 		"count": {
 			"networks": {
@@ -13112,7 +13079,6 @@
 			},
 			"createButton": "Create Offline Bundle…",
 			"databases": {
-				"and": "{{list}} and {{name}}",
 				"offline": {
 					"one": "{{names}} scans with the bundle's database and doesn't update it.",
 					"other": "{{names}} scan with the bundle's database and don't update it."
@@ -13214,7 +13180,6 @@
 			"imageId": "An image ID names an image already on the engine.",
 			"label": "Check an image",
 			"notAllowed": "Not allowed",
-			"placeholder": "{{first}} or {{second}}",
 			"signed": "Containers from it start once cosign verifies its signature."
 		},
 		"preview": {
@@ -14445,9 +14410,6 @@
 			"status": "{{status}} on {{engine}}",
 			"title": "On {{engine}}"
 		},
-		"names": {
-			"list": "{{names}} and {{last}}"
-		},
 		"remote": {
 			"test": "Test Connection…"
 		},
@@ -14487,7 +14449,6 @@
 			}
 		},
 		"countsText": {
-			"and": "{{items}} and {{last}}",
 			"nothing": "Nothing to change"
 		},
 		"statusLamp": {
@@ -14728,7 +14689,6 @@
 				"title": "Port {{port}} is in use"
 			},
 			"published": {
-				"and": "{{list}} and {{name}}",
 				"body": "Nothing else can publish it while that holds it.",
 				"forward": "a port-forward to {{resource}}",
 				"sandbox": "the sandbox {{name}}",
@@ -14903,7 +14863,6 @@
 				"one": "{{count}} image tab",
 				"other": "{{count}} image tabs"
 			},
-			"list": "{{parts}} and {{last}}",
 			"nothing": "Adds nothing yet",
 			"pages": {
 				"one": "{{count}} page",
@@ -15578,7 +15537,6 @@
 					"one": "All data in this volume is deleted. This can't be undone.",
 					"other": "All data in these volumes is deleted. This can't be undone."
 				},
-				"more": "{{names}}, and {{count}} more",
 				"partial": {
 					"one": "Deleted {{deleted}} of {{count}} volume",
 					"other": "Deleted {{deleted}} of {{count}} volumes"
@@ -16274,10 +16232,6 @@
 			"unavailable": "{{engine}} can't run sandboxes here",
 			"unread": "Quayside couldn't read the engine's runtimes."
 		},
-		"join": {
-			"and": "{{a}} and {{b}}",
-			"or": "{{a}} or {{b}}"
-		},
 		"keysRefusal": {
 			"apple": "Apple's containers take environment values only as arguments, where other programs can read them, so Quayside doesn't pass keys to them. Sign the agent in inside the sandbox instead.",
 			"remote": "Keys stay on this computer, so Quayside doesn't pass them to an engine on another one. Sign the agent in inside the sandbox instead."
@@ -16349,7 +16303,6 @@
 			"turnOn": "Turn On in Labs"
 		},
 		"networkSummary": {
-			"more": "{{host}} and {{count}} more",
 			"noHosts": "No hosts",
 			"off": "No network"
 		},
@@ -16851,7 +16804,6 @@
 				"imageUpdate": "Of {{volumes}}, before updating {{image}}.",
 				"other": "Of {{volumes}}, {{why}}."
 			},
-			"pair": "{{first}} and {{second}}",
 			"restore": "Restore…",
 			"settings": "Settings",
 			"skipped": {
@@ -18369,7 +18321,6 @@
 		}
 	},
 	"templateLaunch": {
-		"and": "{{a}} and {{b}}",
 		"background": "Run in Background",
 		"cancel": "Cancel",
 		"close": "Close",
@@ -19787,8 +19738,7 @@
 		},
 		"checkAgain": "Check Again",
 		"engines": {
-			"apple": "Apple's containers",
-			"list": "{{engines}} or {{last}}"
+			"apple": "Apple's containers"
 		},
 		"lede": {
 			"both": "Quayside runs Linux containers on {{engines}}, and Windows containers on Windows Containers.",

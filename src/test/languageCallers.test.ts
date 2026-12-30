@@ -11,7 +11,7 @@ import { worksOnText } from "../lib/debugShell";
 import { flatten, switchLanguage } from "../lib/i18n";
 import { trustLamp, trustSummary } from "../lib/imageUpdates";
 import { kubeSubject } from "../lib/kube";
-import { formatList } from "../lib/lists";
+import { formatList, formatListParts } from "../lib/lists";
 import { formatSummary, mergeEntries } from "../lib/logs";
 import { intervalText } from "../lib/org";
 import { pseudo } from "../lib/pseudo";
@@ -38,6 +38,22 @@ describe("lists", () => {
     expect(formatList(["web", "api", "worker"])).toBe("web、api、worker");
     await switchLanguage("pseudo");
     expect(formatList(["web", "api", "worker"])).toBe("web, api and worker");
+  });
+
+  it("join with or, count the items past a limit, and put elements such as links between the words", async () => {
+    expect(formatList(["WSL Containers", "Docker Engine", "Podman"], "or")).toBe("WSL Containers, Docker Engine or Podman");
+    expect(formatList(["a", "b", "c", "d", "e"], "and", 3)).toBe("a, b, c and 2 more");
+    expect(formatList(["a", "b", "c"], "and", 3)).toBe("a, b and c");
+    expect(formatList(["github.com", "pypi.org"], "and", 1)).toBe("github.com and 1 more");
+    expect(formatListParts([1, 2, 3])).toEqual([1, ", ", 2, " and ", 3]);
+    expect(formatListParts([1])).toEqual([1]);
+
+    await switchLanguage("de", { load: translated });
+    expect(formatList(["web", "api"], "or")).toBe("web oder api");
+    expect(formatListParts(["x", "y"])).toEqual(["x", " und ", "y"]);
+    // Intl's unit lists are for measurements, which Chinese writes with nothing between them; facts get the language's list.
+    await switchLanguage("zh-Hans", { load: translated });
+    expect(formatList(["3 to check", "12 that change"], "unit")).toBe("3 to check和12 that change");
   });
 
   it("put a report's counts in one list, still in English's words", () => {

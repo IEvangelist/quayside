@@ -428,7 +428,7 @@ export function TemplatesPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("templates.page.title", "Templates")}</PageHeading>
+          <PageHeading icon="templates">{t("templates.page.title", "Templates")}</PageHeading>
           {catalog.data && <span className="page-meta">{t("templates.page.count", { one: "{{count}} template", other: "{{count}} templates" }, { count: total })}</span>}
         </div>
       </header>

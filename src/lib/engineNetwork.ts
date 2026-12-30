@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import type { DiffLine } from "./ai";
 import { call, type EngineKind } from "./api";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import { useNetwork } from "./network";
 
 /**
@@ -177,17 +178,12 @@ export function shortName(row: Pick<ApplyRow, "engine" | "name">): string {
 }
 
 /** "a, b and c". */
-export function listOf(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return t("engineNetwork.listOf.joined", "{{items}} and {{last}}", { items: items.slice(0, -1).join(", "), last: items[items.length - 1] });
-}
+export const listOf = (items: string[]): string => formatList(items);
 
 /** Running containers that stop when the engine restarts, named, with the rest counted. */
 export function stoppingSentence(names: string[], max = 3): string {
   if (!names.length) return t("engineNetwork.stoppingSentence.none", "No containers are running, so nothing stops.");
-  const shown = names.slice(0, max);
-  const more = names.length - shown.length;
-  const list = more > 0 ? t("engineNetwork.stoppingSentence.andMore", { one: "{{names}} and {{count}} more", other: "{{names}} and {{count}} more" }, { names: shown.join(", "), count: more }) : listOf(shown);
+  const list = formatList(names, "and", max);
   return t("engineNetwork.stoppingSentence.named", { one: "Running container {{list}} stops; ones with a restart policy start again.", other: "Running containers {{list}} stop; ones with a restart policy start again." }, { count: names.length, list });
 }
 

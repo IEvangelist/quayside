@@ -299,7 +299,7 @@ describe("a dev container's page", () => {
     await user.click(await screen.findByRole("button", { name: "Rebuild…" }, { timeout: 10_000 }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Removes its container, with anything changed inside it outside \/workspaces\/storefront/)).toBeTruthy();
-    expect(within(dialog).getByText("Adds 2 features: docker-outside-of-docker, github-cli.")).toBeTruthy();
+    expect(within(dialog).getByText("Adds 2 features: docker-outside-of-docker and github-cli.")).toBeTruthy();
     expect(within(dialog).getByText("Runs postCreateCommand in the new container.")).toBeTruthy();
     await user.click(within(dialog).getByRole("checkbox", { name: "Build without the cache" }));
     await user.click(await within(dialog).findByRole("button", { name: "Rebuild" }));

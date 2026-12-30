@@ -16,6 +16,7 @@ import { call, type EngineKind } from "./api";
 import type { ExtensionPermissions } from "./extensions";
 import { useFeature } from "./features";
 import { t } from "./i18n";
+import { formatList } from "./lists";
 import type { TrustReport } from "./imageUpdates";
 import { bindListener } from "./listen";
 
@@ -280,7 +281,7 @@ export function contributionSummary(m: Manifest): string {
     c.tools.length ? t("quaysideExtensions.summary.tools", { one: "{{count}} agent tool", other: "{{count}} agent tools" }, { count: c.tools.length }) : null,
   ].filter((p): p is string => !!p);
   if (!parts.length) return t("quaysideExtensions.summary.nothing", "Adds nothing yet");
-  return parts.length === 1 ? parts[0] : t("quaysideExtensions.summary.list", "{{parts}} and {{last}}", { parts: parts.slice(0, -1).join(", "), last: parts[parts.length - 1] });
+  return formatList(parts);
 }
 
 /** Where it came from, as a person reads it. */

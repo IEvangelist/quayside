@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatLocale } from "../lib/locale";
 import { byDay, changedBefore, gapLabel, isChange, isProblem, matches, shape, took, type TimelineActor, type TimelineEntry, type TimelineRow } from "../lib/timeline";
 
 const MIN = 60_000;
@@ -112,7 +113,7 @@ describe("time", () => {
     const noon = new Date(2026, 11, 21, 12).getTime();
     const hoursAgo = (h: number) => ({ ...e(0, {}), at: noon - h * 60 * MIN });
     const rows = shape([hoursAgo(1), hoursAgo(24), hoursAgo(24 * 9)]);
-    const date = new Date(noon - 9 * 24 * 60 * MIN).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+    const date = new Date(noon - 9 * 24 * 60 * MIN).toLocaleDateString(formatLocale(), { weekday: "long", month: "long", day: "numeric" });
     expect(byDay(rows, noon).map((d) => d.day)).toEqual(["Today", "Yesterday", date]);
   });
 });

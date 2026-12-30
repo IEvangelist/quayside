@@ -126,7 +126,7 @@ export function StoragePage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("storage.title", "Storage")}</PageHeading>
+          <PageHeading icon="storage">{t("storage.title", "Storage")}</PageHeading>
           {usage.data && (
             <span className="page-meta">
               {t("storage.used", "{{size}} used", { size: formatBytes(total) })}

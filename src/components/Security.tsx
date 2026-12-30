@@ -10,6 +10,7 @@ import { usePreferences, type PreferredScanner } from "../lib/preferences";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { T, t, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { formatLocale } from "../lib/locale";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
@@ -38,10 +39,7 @@ export function scanRuns(report: ScanReport): ScanRun[] {
 }
 
 /** "Trivy 0.77.0 and Grype 0.124.0": the scanners that finished. */
-export function scannedWith(runs: ScanRun[]) {
-  const names = runs.filter((r) => !r.error).map((r) => `${SCANNERS[r.kind].name}${r.version ? ` ${r.version}` : ""}`);
-  return names.length > 1 ? t("imageSecurity.scannedWith.list", "{{rest}} and {{last}}", { rest: names.slice(0, -1).join(", "), last: names[names.length - 1] }) : (names[0] ?? "");
-}
+export const scannedWith = (runs: ScanRun[]) => formatList(runs.filter((r) => !r.error).map((r) => `${SCANNERS[r.kind].name}${r.version ? ` ${r.version}` : ""}`));
 
 /** "Trivy · Grype", or "Trivy Medium · Grype High" when they rated it differently. */
 export function foundBy(ratings: Rating[]) {

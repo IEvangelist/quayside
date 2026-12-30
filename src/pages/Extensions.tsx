@@ -392,7 +392,7 @@ export function ExtensionsPage() {
     <div className="page extensions-page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("extensions.title", "Extensions")}</PageHeading>
+          <PageHeading icon="extensions">{t("extensions.title", "Extensions")}</PageHeading>
           <span className="page-meta">
             {quayside.on ? t("extensions.subtitleQuayside", "Quayside and Docker Desktop extensions") : t("extensions.subtitle", "Docker Desktop extensions, on every engine")}
           </span>
@@ -613,7 +613,7 @@ export function ExtensionViewPage() {
       <header className="page-header">
         <div className="page-title">
           {ext && <ExtensionIcon ext={ext} size={22} />}
-          <PageHeading>{ext?.title ?? t("extensions.view.extension", "Extension")}</PageHeading>
+          <PageHeading icon="extensions">{ext?.title ?? t("extensions.view.extension", "Extension")}</PageHeading>
           {ext?.ui && ext.ui.title !== ext.title && <span className="page-meta">{ext.ui.title}</span>}
         </div>
         <div className="header-actions">

@@ -501,7 +501,7 @@ export function ContainersPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("containers.title", "Containers")}</PageHeading>
+          <PageHeading icon="containers">{t("containers.title", "Containers")}</PageHeading>
           {data && (
             <span className="page-meta" aria-live="polite">
               {t("containers.summary", { one: "{{running}} running · {{count}} container", other: "{{running}} running · {{count}} containers" }, { running, count: all.length })}

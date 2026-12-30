@@ -486,7 +486,6 @@
 			}
 		},
 		"summary": {
-			"and": "{{rest}} 和 {{last}}",
 			"apps": {
 				"one": "{{count}} 个应用出现问题",
 				"other": "{{count}} 个应用出现问题"
@@ -1548,7 +1547,6 @@
 			"title": "用 Bake 构建 {{folder}}"
 		},
 		"node": {
-			"and": "{{list}} 和 {{name}}",
 			"buildsOn": "基于 {{targets}}",
 			"cache": "缓存",
 			"cacheFrom": "来自 {{cache}}",
@@ -1680,7 +1678,6 @@
 		},
 		"toggle": "高级",
 		"why": {
-			"several": "{{kinds}}和{{last}}：{{reason}}",
 			"single": "{{kind}}：{{reason}}"
 		}
 	},
@@ -2884,7 +2881,6 @@
 		"whatChanged": {
 			"content": "内容",
 			"linkTarget": "链接目标",
-			"list": "{{items}}和{{last}}",
 			"owner": "所有者",
 			"permissions": "权限",
 			"size": "大小",
@@ -3646,9 +3642,6 @@
 			"runtime": "运行时",
 			"stack": "技术栈"
 		},
-		"joinNames": {
-			"list": "{{names}} 和 {{last}}"
-		},
 		"noProject": {
 			"chooseAnotherFolder": "选择其他文件夹…",
 			"containerize": "容器化 {{folder}}",
@@ -4308,7 +4301,6 @@
 				"one": "添加 {{count}} 个功能：{{features}}。",
 				"other": "添加 {{count}} 个功能：{{features}}。"
 			},
-			"and": "{{rest}} 和 {{last}}",
 			"builds": "构建 {{dockerfile}}。",
 			"buildsNoCache": "不使用缓存构建 {{dockerfile}}。",
 			"initialize": "先在此电脑上运行 {{hook}}：{{command}}",
@@ -4915,9 +4907,6 @@
 			"inUseCount": {
 				"one": "正被 {{count}} 个容器使用，因此会保留",
 				"other": "正被 {{count}} 个容器使用，因此会保留"
-			},
-			"names": {
-				"more": "{{names}} 以及另外 {{count}} 个"
 			},
 			"pinned": "已固定，因此会保留"
 		}
@@ -5724,9 +5713,6 @@
 		"lamp": {
 			"checking": "正在检查"
 		},
-		"listOf": {
-			"joined": "{{items}} 和 {{last}}"
-		},
 		"manifest": {
 			"bundle": "{{bundle}}，位于 {{path}}，只读",
 			"copied": "已复制变量",
@@ -5774,10 +5760,6 @@
 			"unsupported": "不支持"
 		},
 		"stoppingSentence": {
-			"andMore": {
-				"one": "{{names}} 及另外 {{count}} 个",
-				"other": "{{names}} 及另外 {{count}} 个"
-			},
 			"named": {
 				"one": "正在运行的容器 {{list}} 会停止；具有重启策略的容器会重新启动。",
 				"other": "正在运行的容器 {{list}} 会停止；具有重启策略的容器会重新启动。"
@@ -7419,7 +7401,6 @@
 		}
 	},
 	"gpuStats": {
-		"and": "{{first}} 和 {{second}}",
 		"caption": "GPU 使用率指整个 GPU 的使用率，包括其他使用它的程序，此选项卡打开期间每 {{seconds}} 秒采样一次。",
 		"chart": {
 			"memory": "GPU {{index}} 内存",
@@ -7454,7 +7435,6 @@
 				"other": "{{count}} 个 GPU"
 			},
 			"every": "所有 GPU",
-			"list": "{{names}} 和 {{last}}",
 			"none": "无 GPU"
 		},
 		"line": {
@@ -7471,7 +7451,6 @@
 			"noGpu": "无 GPU"
 		},
 		"reach": {
-			"both": "{{first}} 和 {{second}}",
 			"cdiDevices": "CDI 设备",
 			"cudaThroughCdi": "通过 CDI 的 CUDA"
 		},
@@ -7486,7 +7465,6 @@
 	},
 	"gpusPanel": {
 		"apis": {
-			"and": "{{first}} 和 {{second}}",
 			"label": "容器可以使用 {{apis}}"
 		},
 		"choices": {
@@ -7510,7 +7488,6 @@
 		}
 	},
 	"graphs": {
-		"and": "{{first}} 和 {{second}}",
 		"condition": {
 			"completed": "完成后",
 			"healthy": "健康后"
@@ -8285,9 +8262,6 @@
 			"stale": "此报告针对的是该镜像的旧版本",
 			"staleBody": "该镜像自扫描以来已更改。请重新扫描以获取最新结果。"
 		},
-		"scannedWith": {
-			"list": "{{rest}} 和 {{last}}"
-		},
 		"scanner": {
 			"grypeSize": "约 30 MB",
 			"grypeStrength": "按 CVSS 评定严重性，因此通常会将更多漏洞标记为高。适合用作第二意见，并可与 Syft SBOM 配合使用。",
@@ -8349,10 +8323,6 @@
 		"jobTitle": {
 			"rollBack": "回滚 {{reference}}",
 			"update": "更新 {{reference}}"
-		},
-		"nameList": {
-			"and": "{{names}} 和 {{last}}",
-			"more": "{{names}} 和另外 {{count}} 个"
 		},
 		"outcomeToast": {
 			"kept": "之前的镜像会保留到 {{date}}，以便你回滚。",
@@ -9571,7 +9541,6 @@
 				"one": "k3s 已发布 {{versions}}。Quayside 的版本表最高到 {{latest}}；请更新 Quayside 以运行该版本。",
 				"other": "k3s 已发布 {{versions}}。Quayside 的版本表最高到 {{latest}}；请更新 Quayside 以运行这些版本。"
 			},
-			"newerList": "{{all}} 和 {{next}}",
 			"option": "{{version}}，Kubernetes {{kubernetes}}，{{support}}",
 			"support": "届时上游将停止修复 Kubernetes {{version}} 中的错误和安全问题。"
 		}
@@ -10527,8 +10496,7 @@
 		"builtInField": {
 			"level": "其级别，例如 {{example}}",
 			"message": "其消息",
-			"service": "某个服务的日志行，例如 {{example}}",
-			"stream": "{{stdout}} 或 {{stderr}}"
+			"service": "某个服务的日志行，例如 {{example}}"
 		},
 		"suggest": {
 			"entries": {
@@ -10640,7 +10608,6 @@
 				"kubeNoContext": "此处的规则会跟踪应用页面所示上下文中该应用 Pod 内的每个容器。规则触发时，Quayside 会通过此处和通知告诉你。",
 				"pod": "此处的规则涵盖 Pod {{name}} 中的每个容器，每个容器单独读取，因此 service: 会匹配容器名称。这些容器运行时，Quayside 会在后台跟踪其日志，并在规则触发时通过此处和通知告诉你。"
 			},
-			"list": "{{first}} 和 {{last}}",
 			"loading": "正在加载规则…",
 			"minutes": {
 				"one": "{{count}} 分钟",
@@ -11894,7 +11861,6 @@
 				"title": "没有正在运行的模型服务器"
 			},
 			"exposure": {
-				"and": "{{list}} 和 {{address}}",
 				"copyCommand": "复制命令",
 				"listens": "它在 {{addresses}} 上侦听，并且无需密钥即可响应。",
 				"title": "你网络中的其他设备可以使用 {{server}}",
@@ -12440,7 +12406,6 @@
 			"steps": "从 {{source}} 到 {{target}} 的跟踪步骤",
 			"subject": "{{source}} 到 {{target}}",
 			"targetHint": "容器或服务名称、host:port，或者 http:// 或 https:// URL。UDP 请添加 /udp，如 dns:53/udp。",
-			"targetPlaceholder": "{{name}}、{{nameAndPort}} 或 {{url}}",
 			"title": "跟踪请求",
 			"to": "目标",
 			"verdict": {
@@ -12501,9 +12466,6 @@
 			"valid": "有效",
 			"validFrom": "自 {{date}} 起生效",
 			"validUntil": "有效期至 {{date}}"
-		},
-		"joinNames": {
-			"joined": "{{names}} 和 {{last}}"
 		},
 		"missingField": {
 			"pacUrl": "请输入自动配置脚本的地址，例如 {{example}}。",
@@ -12612,7 +12574,6 @@
 			"label": "访问"
 		},
 		"addresses": "地址",
-		"andList": "{{rest}} 和 {{last}}",
 		"cancel": "取消",
 		"count": {
 			"networks": {
@@ -13112,7 +13073,6 @@
 			},
 			"createButton": "创建离线包…",
 			"databases": {
-				"and": "{{list}} 和 {{name}}",
 				"offline": {
 					"one": "{{names}} 使用包中的数据库进行扫描，不会更新该数据库。",
 					"other": "{{names}} 使用包中的数据库进行扫描，不会更新该数据库。"
@@ -13214,7 +13174,6 @@
 			"imageId": "镜像 ID 指的是引擎上已有的镜像。",
 			"label": "检查镜像",
 			"notAllowed": "不允许",
-			"placeholder": "{{first}} 或 {{second}}",
 			"signed": "cosign 验证其签名后，基于它的容器才会启动。"
 		},
 		"preview": {
@@ -14445,9 +14404,6 @@
 			"status": "{{engine}} 上有 {{status}}",
 			"title": "在 {{engine}} 上"
 		},
-		"names": {
-			"list": "{{names}} 和 {{last}}"
-		},
 		"remote": {
 			"test": "测试连接…"
 		},
@@ -14487,7 +14443,6 @@
 			}
 		},
 		"countsText": {
-			"and": "{{items}} 和 {{last}}",
 			"nothing": "无需更改"
 		},
 		"statusLamp": {
@@ -14728,7 +14683,6 @@
 				"title": "端口 {{port}} 正在使用中"
 			},
 			"published": {
-				"and": "{{list}} 和 {{name}}",
 				"body": "在其占用期间，其他任何对象都无法发布此端口。",
 				"forward": "到 {{resource}} 的端口转发",
 				"sandbox": "沙盒 {{name}}",
@@ -14903,7 +14857,6 @@
 				"one": "{{count}} 个镜像选项卡",
 				"other": "{{count}} 个镜像选项卡"
 			},
-			"list": "{{parts}} 和 {{last}}",
 			"nothing": "尚未添加任何内容",
 			"pages": {
 				"one": "{{count}} 个页面",
@@ -15578,7 +15531,6 @@
 					"one": "此卷中的所有数据将被删除。此操作无法撤消。",
 					"other": "这些卷中的所有数据将被删除。此操作无法撤消。"
 				},
-				"more": "{{names}}，以及另外 {{count}} 个",
 				"partial": {
 					"one": "已删除 {{count}} 个卷中的 {{deleted}} 个",
 					"other": "已删除 {{count}} 个卷中的 {{deleted}} 个"
@@ -16274,10 +16226,6 @@
 			"unavailable": "{{engine}} 无法在此运行沙盒",
 			"unread": "Quayside 无法读取引擎的运行时。"
 		},
-		"join": {
-			"and": "{{a}} 和 {{b}}",
-			"or": "{{a}} 或 {{b}}"
-		},
 		"keysRefusal": {
 			"apple": "Apple 的容器只能以参数形式接收环境变量值，而其他程序可以读取这些参数，因此 Quayside 不会向其传递密钥。请改为在沙盒内登录代理。",
 			"remote": "密钥只保留在此电脑上，因此 Quayside 不会将其传递给另一台电脑上的引擎。请改为在沙盒内登录代理。"
@@ -16349,7 +16297,6 @@
 			"turnOn": "在 Labs 中打开"
 		},
 		"networkSummary": {
-			"more": "{{host}} 以及另外 {{count}} 个",
 			"noHosts": "无主机",
 			"off": "无网络"
 		},
@@ -16851,7 +16798,6 @@
 				"imageUpdate": "{{volumes}}，创建于更新 {{image}} 之前。",
 				"other": "{{volumes}}，{{why}}。"
 			},
-			"pair": "{{first}} 和 {{second}}",
 			"restore": "还原…",
 			"settings": "设置",
 			"skipped": {
@@ -18356,7 +18302,6 @@
 		}
 	},
 	"templateLaunch": {
-		"and": "{{a}} 和 {{b}}",
 		"background": "在后台运行",
 		"cancel": "取消",
 		"close": "关闭",
@@ -19774,8 +19719,7 @@
 		},
 		"checkAgain": "重新检查",
 		"engines": {
-			"apple": "Apple 的容器",
-			"list": "{{engines}} 或 {{last}}"
+			"apple": "Apple 的容器"
 		},
 		"lede": {
 			"both": "Quayside 在 {{engines}} 上运行 Linux 容器，在 Windows Containers 上运行 Windows 容器。",

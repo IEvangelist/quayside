@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { call, type EngineKind } from "./api";
 import type { Endpoint } from "./endpoints";
 import { useFeature } from "./features";
+import { formatDate } from "./format";
 import { t } from "./i18n";
 import { bindListener } from "./listen";
 import type { StepStatus } from "./netdiag";
@@ -272,7 +273,7 @@ function authorityStep(s: DomainsStatus): SetupStep {
   if (s.starting && !s.authority) return { ...base, status: "running", summary: t("localDomains.authorityStep.making", "Making one…"), explanation: null, evidence: [] };
   if (s.authorityProblem) return { ...base, status: "fail", summary: t("localDomains.authorityStep.none", "There's none, so HTTPS is off"), explanation: s.authorityProblem, evidence: [] };
   if (!s.authority) return { ...base, status: "fail", summary: t("localDomains.authorityStep.none", "There's none, so HTTPS is off"), explanation: t("localDomains.authorityStep.makeOne", "Make One makes a new one, which signs only names under {{domain}}.", { domain: ".localhost" }), evidence: [] };
-  const made = new Date(s.authority.createdMs).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+  const made = formatDate(s.authority.createdMs / 1000);
   return {
     ...base,
     status: "pass",

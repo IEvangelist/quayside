@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- Dates, times and short numbers follow the language you chose instead of the system's in Builds, Explore, Ports, Models, alert rules, Pull an Image, a Quayside extension's calls and Local domains: with Deutsch chosen they read "30.12.2026" and "1,2 Mio." rather than "12/30/2026" and "1.2M".
+- Lists inside sentences are joined the way each language joins them, so three services read "web, api and worker" rather than "web and api and worker", and Japanese and Chinese get their own list punctuation.
+- Page headings keep their icon in every language, and Kubernetes, Sandboxes, Extensions and Move to Another Engine have one now.
 
 ## [0.13.0] - 2026-12-30
 

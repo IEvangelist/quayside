@@ -8,6 +8,7 @@ import { curve } from "../lib/graph";
 import { mermaidIds, mermaidLabel, MERMAID_STATE_CLASSES, type GraphDoc, type Tone } from "../lib/graphExport";
 import type { MenuSpec } from "../lib/contextMenu";
 import { t, useT } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { GraphFrame, useHighlight } from "./Graphs";
 import { StepTrack, targetLamp } from "./BakeParts";
 import { Lamp } from "./status";
@@ -146,7 +147,7 @@ export function BakeGraph({
           const run = runs.get(n.name);
           const lamp = targetLamp(run);
           const users = layout.edges.filter((e) => e.from === n.name).map((e) => e.to);
-          const bases = item.dependsOn.length ? item.dependsOn.reduce((list, name) => t("bakeGraph.node.and", "{{list}} and {{name}}", { list, name })) : "";
+          const bases = formatList(item.dependsOn);
           return (
             <div
               key={n.name}

@@ -107,7 +107,7 @@ export function CompatibilityPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("compatibility.title", "Compatibility")}</PageHeading>
+          <PageHeading icon="compatibility">{t("compatibility.title", "Compatibility")}</PageHeading>
           <span className="page-meta">{t("compatibility.workflowsOnEngines", "{{workflows}} workflows on {{engines}} engines", { workflows: compatibility.length, engines: ENGINE_ORDER.length })}</span>
         </div>
         <div className="header-actions">

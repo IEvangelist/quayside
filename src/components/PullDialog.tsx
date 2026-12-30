@@ -4,7 +4,7 @@ import { BadgeCheck, Download, LoaderCircle, Search, Star, TriangleExclamationPo
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, SearchField, Text, TextField } from "react-aria-components";
 import { api, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
-import { formatAge, formatBytes, formatRelative } from "../lib/format";
+import { formatAge, formatBytes, formatCompact, formatRelative } from "../lib/format";
 import { T, useT } from "../lib/i18n";
 import { useRefusal } from "../lib/org";
 import { registryOf } from "../lib/registry";
@@ -12,8 +12,6 @@ import { readString, writeString } from "../lib/storage";
 import { validateReference } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
 import { Button, DialogBody, IconButton } from "./ui";
-
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
 // i18n-ignore-start: registry names
 const SOURCES: { id: SearchSource; label: string; host: string }[] = [
@@ -392,9 +390,9 @@ function ResultItem({ hit, source }: { hit: SearchHit; source: SearchSource | "g
         <span className="toolbar-spacer" />
         {hit.stars !== null && hit.pulls !== null && (
           <span className="subtle num hub-item-stats">
-            <Star size={12} aria-hidden="true" /> {compact.format(hit.stars)}
+            <Star size={12} aria-hidden="true" /> {formatCompact(hit.stars)}
             <span aria-hidden="true"> · </span>
-            <Download size={12} aria-hidden="true" /> {compact.format(hit.pulls)}
+            <Download size={12} aria-hidden="true" /> {formatCompact(hit.pulls)}
             <span className="visually-hidden"> {t("pullDialog.result.stats", "stars and pulls")}</span>
           </span>
         )}

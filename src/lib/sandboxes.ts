@@ -7,6 +7,7 @@ export { isolationLabels, isolationOfRuntime, isolatingRuntime, kernelText, runt
 import { useActiveKind } from "./engine";
 import { formatBytes } from "./format";
 import { onLanguageChange, t, t as windowT, type Translate } from "./i18n";
+import { formatList } from "./lists";
 import { bindListener } from "./listen";
 
 export const sandboxesKey = (engine: EngineKind) => [engine, "sandboxes"];
@@ -223,8 +224,7 @@ export function useSandboxFlight(id: string) {
 /** The network policy in a few words. */
 export function networkSummary(network: SandboxNetwork): string {
   if (network.mode === "off") return t("sandboxes.networkSummary.off", "No network");
-  const [first, ...rest] = network.hosts;
-  return rest.length ? t("sandboxes.networkSummary.more", "{{host}} and {{count}} more", { host: first, count: rest.length }) : (first ?? t("sandboxes.networkSummary.noHosts", "No hosts"));
+  return network.hosts.length ? formatList(network.hosts, "and", 1) : t("sandboxes.networkSummary.noHosts", "No hosts");
 }
 
 /** Hosts typed one per line, or separated by commas or spaces. */

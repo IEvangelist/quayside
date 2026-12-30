@@ -14,10 +14,9 @@ import { useEffect, useRef } from "react";
 import type { LampSpec } from "../components/status";
 import { useActivity } from "./activity";
 import { call, engineNames, setCallGate, type EngineKind } from "./api";
-import { formatBytes } from "./format";
+import { formatBytes, formatTime } from "./format";
 import { t } from "./i18n";
 import { bindListener } from "./listen";
-import { formatLocale } from "./locale";
 
 export type SaverPhase = "awake" | "stopping" | "resting" | "waking";
 
@@ -279,14 +278,8 @@ export function useSaverActive(engine: EngineKind | undefined): SaverActive | nu
   return data?.on && data.active && data.active.engine === engine ? data.active : null;
 }
 
-let clock: { locale: string | undefined; format: Intl.DateTimeFormat } | null = null;
-
 /** A time of day in the window's language, as the rest and wake lines say it. */
-export function timeText(ms: number): string {
-  const locale = formatLocale();
-  if (!clock || clock.locale !== locale) clock = { locale, format: new Intl.DateTimeFormat(locale, { timeStyle: "short" }) };
-  return clock.format.format(new Date(ms));
-}
+export const timeText = (ms: number) => formatTime(ms / 1000);
 
 export function minutesText(minutes: number): string {
   if (minutes >= 60 && minutes % 60 === 0) return t("resourceSaver.hours", { one: "{{count}} hour", other: "{{count}} hours" }, { count: minutes / 60 });

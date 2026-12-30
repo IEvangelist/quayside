@@ -10,6 +10,7 @@ import type { EngineErrorPayload, EngineKind, HelmRelease, KubeClusterRuntime, K
 import type { ClusterPlan, PlanLine, SetupEvent, SetupRequest, StepStatus, VersionInfo } from "../../../src/lib/clusterSetup";
 import type { ChangeRequest, ChartInfo, ChartVersion, HelmPreview, HelmReleaseDetail, HelmRepo, HelmRevision, HelmStatus, HubPackage, ManifestObject, ObjectChange, ObjectDiff, ValuesCheck } from "../../../src/lib/helm";
 import { recordMetrics, type KubeMetrics, type MetricsScope, type PodUsage } from "../../../src/lib/kubeMetrics";
+import { kubeGotKubectl, kubeQuaysideContext } from "../kube";
 import { job, sender, type Args, type Handler } from "../plumbing";
 import { onLinux, onMac, scenario } from "../world";
 
@@ -306,6 +307,8 @@ function setup(a: Args) {
       addContext: r.addContext,
       kubectl: cluster.kubectl ?? path(home, ".quayside", "bin", exe("kubectl")),
     };
+    kubeGotKubectl(cluster.kubectl!);
+    if (r.addContext) kubeQuaysideContext(`https://127.0.0.1:${p.apiPort}`);
     resolve(status());
   });
 }
@@ -377,6 +380,7 @@ const clusterHandlers: Record<string, Handler> = {
     }, a.jobId),
   kube_cluster_remove: () => {
     cluster = { ...empty(), kubectl: cluster.kubectl, startWithQuayside: cluster.startWithQuayside };
+    kubeQuaysideContext(null);
     return status();
   },
   kube_cluster_set: (a) => {
@@ -400,6 +404,7 @@ const clusterHandlers: Record<string, Handler> = {
   kubectl_install: (a) =>
     lines(a.onOutput, ["Downloading kubectl v1.37.4…", "kubectl v1.37.4 matches its pinned checksum"], 300, () => {
       cluster = { ...cluster, kubectl: path(home, ".quayside", "bin", exe("kubectl")) };
+      kubeGotKubectl(cluster.kubectl!);
       return status();
     }, a.jobId),
 };

@@ -76,8 +76,9 @@ import { looksInfra, podOfEndpoint, useNothingInside, usePods, type Pod } from "
 import { isOpenHere } from "../lib/remotePorts";
 import { portHost } from "../lib/remoteEngines";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
-import { formatCount } from "../lib/format";
+import { formatCount, formatTime } from "../lib/format";
 import { T, t as translate, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 
 type ColumnId = "address" | "name" | "status" | "target" | "holder" | "engine" | "actions";
 type PortColumn = ColumnSpec & { id: ColumnId; label: string; className: string; sortable: boolean };
@@ -603,13 +604,13 @@ export function PortsPage() {
     }
   };
 
-  const checkedAt = probes.dataUpdatedAt ? new Date(probes.dataUpdatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+  const checkedAt = probes.dataUpdatedAt ? formatTime(probes.dataUpdatedAt / 1000) : null;
 
   return (
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("ports.title", "Ports")}</PageHeading>
+          <PageHeading icon="ports">{t("ports.title", "Ports")}</PageHeading>
           {endpoints && (
             <span className="page-meta">
               {t("ports.meta.count", { one: "{{count}} port", other: "{{count}} ports" }, { count: all.length })}
@@ -955,7 +956,7 @@ function ReservedSection({ reserved, onRefresh }: { reserved: Reserved; onRefres
               </tbody>
             </table>
             <p className="subtle ports-note">
-              {summary} {t("ports.reserved.readAt", "Read at {{time}}.", { time: new Date(reserved.readMs).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })}
+              {summary} {t("ports.reserved.readAt", "Read at {{time}}.", { time: formatTime(reserved.readMs / 1000) })}
             </p>
           </>
         )}
@@ -1026,7 +1027,7 @@ function verdictOf(check: PortCheck, reserved: Reserved | undefined, t: Translat
         ),
       };
     case "published": {
-      const names = [...new Set(v.endpoints.map((e) => publisherOf(e, t)))].reduce((list, name) => t("ports.verdict.published.and", "{{list}} and {{name}}", { list, name }));
+      const names = formatList([...new Set(v.endpoints.map((e) => publisherOf(e, t)))]);
       return {
         tone: "info",
         icon: Info,

@@ -121,7 +121,7 @@ export function DiagnosticsPage() {
     <div className="page diag">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>{t("diagnostics.title", "Diagnostics")}</PageHeading>
+          <PageHeading icon="diagnostics">{t("diagnostics.title", "Diagnostics")}</PageHeading>
           <span className="page-meta">
             {calls.length
               ? failures
