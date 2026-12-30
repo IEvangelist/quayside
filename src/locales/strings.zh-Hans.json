@@ -13851,7 +13851,6 @@
 			"label": "环境变量",
 			"name": "变量名",
 			"namePlaceholder": "名称…",
-			"remove": "删除变量",
 			"value": "值",
 			"valuePlaceholder": "值…"
 		},
@@ -13908,7 +13907,6 @@
 			"label": "端口",
 			"listening": "{{program}} 正在端口 {{port}} 上侦听，因此容器可能无法启动。",
 			"protocol": "协议",
-			"remove": "删除端口",
 			"reserved": "Windows 保留了端口 {{range}}，因此任何程序都无法使用 {{port}}。请选择该范围以外的端口。",
 			"taken": "端口 {{port}} 已由 {{owner}} 发布。",
 			"twice": "端口 {{port}} 被使用了两次。"
@@ -13930,7 +13928,6 @@
 			"label": "卷",
 			"path": "请使用容器内的绝对路径，例如 /data。",
 			"readOnly": "只读",
-			"remove": "删除卷",
 			"source": "卷或文件夹",
 			"sourceMissing": "请选择卷或此电脑上的文件夹。",
 			"sourceMissingRemote": "请选择卷，或引擎主机上的文件夹。",

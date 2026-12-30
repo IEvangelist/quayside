@@ -13852,7 +13852,6 @@
 			"label": "Variables de entorno",
 			"name": "Nombre de la variable",
 			"namePlaceholder": "NOMBRE…",
-			"remove": "Quitar variable",
 			"value": "Valor",
 			"valuePlaceholder": "valor…"
 		},
@@ -13909,7 +13908,6 @@
 			"label": "Puertos",
 			"listening": "{{program}} está escuchando en el puerto {{port}}, así que puede que el contenedor no se inicie.",
 			"protocol": "Protocolo",
-			"remove": "Quitar puerto",
 			"reserved": "Windows reservó los puertos {{range}}, así que ningún programa puede usar {{port}}. Elige un puerto fuera de ese intervalo.",
 			"taken": "{{owner}} ya publica el puerto {{port}}.",
 			"twice": "El puerto {{port}} se usa dos veces."
@@ -13931,7 +13929,6 @@
 			"label": "Volúmenes",
 			"path": "Usa una ruta absoluta dentro del contenedor, como /data.",
 			"readOnly": "Solo lectura",
-			"remove": "Quitar volumen",
 			"source": "Volumen o carpeta",
 			"sourceMissing": "Elige un volumen o una carpeta de este equipo.",
 			"sourceMissingRemote": "Elige un volumen o una carpeta del host del motor.",

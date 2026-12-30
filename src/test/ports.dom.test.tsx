@@ -312,8 +312,8 @@ describe("Run a Container's ports", () => {
     const dialog = await screen.findByRole("dialog", {}, { timeout: 10_000 });
     const user = userEvent.setup({ delay: null });
     await user.click(within(dialog).getByRole("button", { name: "Add Port" }));
-    const host = within(dialog).getAllByRole("textbox", { name: "Host port" }).at(-1)!;
-    const container = within(dialog).getAllByRole("textbox", { name: "Container port" }).at(-1)!;
+    const host = within(dialog).getAllByRole("textbox", { name: /^Host port \d+$/ }).at(-1)!;
+    const container = within(dialog).getAllByRole("textbox", { name: /^Container port \d+$/ }).at(-1)!;
     await user.type(container, "80");
     await user.type(host, "5000");
     await waitFor(() => expect(within(dialog).getByText("Windows reserved ports 4980 to 5079, so no program can use 5000. Pick a port outside that range.")).toBeTruthy());
@@ -321,5 +321,40 @@ describe("Run a Container's ports", () => {
     await user.type(host, "5432");
     await waitFor(() => expect(within(dialog).getByText("postgres.exe (PID 4120) is listening on port 5432, so the container may not start.")).toBeTruthy(), { timeout: 5_000 });
     expect(within(dialog).queryByRole("alert")).toBeNull();
+  }, 30_000);
+
+  it("labels each column over its rows, and names each field by its column and its row's number", async () => {
+    render(
+      <Providers route="/images">
+        <Connected>
+          <RunDialog image="nginx:1.29" onClose={() => {}} />
+        </Connected>
+      </Providers>,
+    );
+    const dialog = await screen.findByRole("dialog", {}, { timeout: 10_000 });
+    const user = userEvent.setup({ delay: null });
+    // No variables yet, so no labels over them.
+    expect(within(dialog).queryByText("Variable name")).toBeNull();
+    for (const add of ["Add Port", "Add Port", "Add Variable", "Add Volume"]) await user.click(within(dialog).getByRole("button", { name: add }));
+    for (const label of ["Host port", "Container port", "Protocol", "Variable name", "Value", "Volume or folder", "Path in container", "Read-only"]) {
+      expect(within(dialog).getByText(label, { exact: true, selector: ".run-col" })).toBeTruthy();
+    }
+    const last = within(dialog).getAllByRole("textbox", { name: /^Host port \d+$/ }).length;
+    expect(last).toBeGreaterThanOrEqual(2);
+    await user.type(within(dialog).getByRole("textbox", { name: `Host port ${last}` }), "8081");
+    expect((within(dialog).getByRole("textbox", { name: `Host port ${last}` }) as HTMLInputElement).value).toBe("8081");
+    expect(within(dialog).getByRole("textbox", { name: `Container port ${last}` })).toBeTruthy();
+    expect(within(dialog).getByRole("radiogroup", { name: `Protocol ${last}` })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: `Remove port ${last}` })).toBeTruthy();
+    expect(within(dialog).getByRole("textbox", { name: "Variable name 1" })).toBeTruthy();
+    expect(within(dialog).getByRole("textbox", { name: "Value 1" })).toBeTruthy();
+    expect(within(dialog).getByRole("combobox", { name: "Volume or folder 1" })).toBeTruthy();
+    expect(within(dialog).getByRole("textbox", { name: "Path in container 1" })).toBeTruthy();
+    await user.click(within(dialog).getByRole("checkbox", { name: "Read-only 1" }));
+    expect((within(dialog).getByRole("checkbox", { name: "Read-only 1" }) as HTMLInputElement).checked).toBe(true);
+
+    // Taking a row out numbers the rest again.
+    await user.click(within(dialog).getByRole("button", { name: "Remove port 1" }));
+    expect((within(dialog).getByRole("textbox", { name: `Host port ${last - 1}` }) as HTMLInputElement).value).toBe("8081");
   }, 30_000);
 });

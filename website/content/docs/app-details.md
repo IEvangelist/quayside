@@ -10,14 +10,14 @@ Open an app from the [Apps](/docs/apps) list to see its page. The header shows t
 
 ::shot app-graph | The shop app: cache and db feed api and worker once healthy, and api feeds web
 
-The graph places each service to the right of the services it waits for, with arrows from each dependency. A dashed arrow is labeled *when healthy* or *after it finishes* when the compose file sets that condition. Each node shows the service's lamp, image, published ports, volumes and bound folders, plus a colored dot for each network it's on; the legend at the top names the networks. Init containers sit left of what waits on them and say how they finished, and sidecars sit beneath the service whose network they share. A model the compose file declares, with [Local models](/docs/local-models#models-in-compose-files) on, is a node of its own, tagged **Model**, left of the services that use it, with who serves it.
+The graph places each service to the right of the services it waits for, with arrows from each dependency. A dashed arrow is labeled *when healthy* or *after it finishes* when the compose file sets that condition. Each node shows the service's lamp, image, published ports, volumes and bound folders, plus a dot for each network it's on. A network's dots share its color and its letter, such as **F** for `shop_frontend`, so they read without the color too, and the legend at the top pairs each letter with its network's name. A screen reader hears each service's networks by name. Init containers sit left of what waits on them and say how they finished, and sidecars sit beneath the service whose network they share. A model the compose file declares, with [Local models](/docs/local-models#models-in-compose-files) on, is a node of its own, tagged **Model**, left of the services that use it, with who serves it.
 
 Hovering over a node highlights what it connects to, and selecting it opens its container. Right-click a node for **Open Container**, **View Logs**, **Open Terminal**, **Trace a Request…**, **Open in Browser**, **Start** or **Stop**, **Restart**, **Highlight Connections**, **Copy Service Name** and **Copy Image Name**.
 
 | To | Do this |
 |---|---|
 | Zoom | <kbd>Ctrl</kbd> and the mouse wheel, a pinch, or <kbd>+</kbd> and <kbd>-</kbd> |
-| Pan | The mouse wheel, a drag on empty canvas, or the arrow keys (hold <kbd>Shift</kbd> to move further) |
+| Pan | The mouse wheel, a drag on empty canvas, the arrow keys (hold <kbd>Shift</kbd> to move further), or **Pan left**, **Pan up**, **Pan down** and **Pan right** in the toolbar, which each move a quarter of the view |
 | Fit the graph to the window | <kbd>0</kbd>, a double-click on empty canvas, or **Fit to view** |
 | Show it at actual size | <kbd>1</kbd>, or select the zoom percentage |
 

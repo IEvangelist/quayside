@@ -99,6 +99,10 @@ Choose a bar to narrow the query to its time, a value to add `field=value`, or a
 
 **Saved** keeps queries you come back to, by name. Name the query in the field at the bottom of the list and choose **Save**; choose a saved query to run it. A container in an app shares the app's saved queries, so the app's logs and each of its containers' Logs tabs list the same ones. Saving a name that's already there replaces its query.
 
+Removing a saved query takes it off the list at once and leaves **Undo** in its place, which puts it back where it was. Undo stays for 10 seconds, and the time holds while the pointer or focus is on it.
+
+::shot saved-query-undo | The shop app's saved queries, with Undo where Errors without health checks was
+
 ### Alert rules
 
 ::shot logs-alert-rule | A new alert rule for the api container: at least 2 lines matching level>=warn within 1 minute, with a dry run over the lines the tab holds and a webhook that answered a test call

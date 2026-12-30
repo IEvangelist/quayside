@@ -660,6 +660,42 @@ fn saved_queries_are_kept_per_app_or_container() {
 }
 
 #[test]
+fn a_removed_query_comes_back_where_it_was() {
+    let dir = temp("restore");
+    let shop = Scope::app("shop");
+    for name in ["Errors", "Slow checkouts", "Payments"] {
+        saved::add(&dir, &shop, name, "level>=error").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let before = saved::list(&dir, &shop);
+    let middle = before[1].clone();
+    assert_eq!(saved::remove(&dir, &shop, &middle.id).unwrap().len(), 2);
+    assert_eq!(saved::restore(&dir, &middle).unwrap(), before, "the same query, with its id, in its place");
+    assert_eq!(saved::restore(&dir, &middle).unwrap(), before, "a second Undo changes nothing");
+
+    // Saved again under its name since, the removed one stays removed.
+    let newest = before[0].clone();
+    saved::remove(&dir, &shop, &newest.id).unwrap();
+    saved::add(&dir, &shop, "payments", "status>=500").unwrap();
+    assert!(saved::restore(&dir, &newest).unwrap_err().to_string().contains("was saved again since"));
+
+    // What the window sends back is checked as a new query is.
+    let forged = |change: fn(&mut saved::Saved)| {
+        let mut q = before[2].clone();
+        saved::remove(&dir, &shop, &q.id).unwrap();
+        change(&mut q);
+        saved::restore(&dir, &q)
+    };
+    assert!(forged(|q| q.id = "../x".into()).is_err());
+    assert!(forged(|q| q.id = "f".repeat(33)).is_err());
+    assert!(forged(|q| q.created_ms = 0).is_err());
+    assert!(forged(|q| q.query = "level>=".into()).is_err());
+    assert!(forged(|q| q.name = " ".into()).is_err());
+    assert!(forged(|q| q.scope = Scope::app(" ")).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn the_shipped_saved_queries_file_still_reads() {
     let store: saved::Store = crate::persist::fixtures::load("v0.12.0/log-queries.json");
     assert_eq!(store.version, 1);

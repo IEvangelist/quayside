@@ -9,7 +9,7 @@ import { LanguagePicker, LanguageStatus } from "../components/LanguagePicker";
 import { ariaLocale, LanguageProvider, prepareLanguage } from "../components/LanguageProvider";
 import { call } from "../lib/api";
 import { FEATURES_KEY, type Feature, type FeaturesView } from "../lib/features";
-import { currentLanguage, switchLanguage, T, useT } from "../lib/i18n";
+import { currentLanguage, flatten, switchLanguage, T, useT } from "../lib/i18n";
 import { SettingLocked } from "../lib/policy";
 import { managedPreferences, PREFERENCES_KEY, PreferencesProvider } from "../lib/preferences";
 
@@ -163,6 +163,56 @@ describe("<T>", () => {
     expect(screen.getByText("Settings")).toBeTruthy();
     await act(() => switchLanguage("pseudo"));
     expect(screen.getByText(/^\[Šéţţîñĝš/)).toBeTruthy();
+  });
+
+  it("marks a message the language doesn't have yet as English, run by run, and leaves its nodes where English has them", async () => {
+    await act(() => switchLanguage("de", { load: async () => flatten({ test: { translated: "Einstellungen" } }) }));
+    expect(document.documentElement.lang).toBe("de");
+    render(
+      <>
+        <p data-testid="translated">
+          <T id="test.translated" message="Settings" />
+        </p>
+        <p data-testid="english">
+          <T
+            id="test.english"
+            message="Signed in to {{server}} as {{user}}. {{#docs}}Read more{{/docs}}"
+            values={{ server: <span className="mono">ghcr.io</span>, user: "octocat", docs: (text) => <a href="#/docs">{text}</a> }}
+          />
+        </p>
+      </>,
+    );
+    expect(screen.getByTestId("translated").innerHTML).toBe("Einstellungen");
+    const english = screen.getByTestId("english");
+    expect(english.textContent).toBe("Signed in to ghcr.io as octocat. Read more");
+    expect([...english.children].map((el) => el.tagName.toLowerCase() + (el.hasAttribute("lang") ? `[lang=${el.getAttribute("lang")}]` : ""))).toEqual(["span[lang=en]", "span", "span[lang=en]", "a"]);
+    // A rule such as `.cell > .mono` still reaches the value, and the link's text is marked inside it.
+    expect(english.querySelector(":scope > .mono")?.textContent).toBe("ghcr.io");
+    expect(english.querySelector("a > span[lang=en]")?.textContent).toBe("Read more");
+  });
+
+  it("marks nothing in English, or in the pseudo-locale, which shows every message", async () => {
+    render(
+      <p data-testid="t">
+        <T id="test.plain" message="Signed in to {{server}}" values={{ server: <span className="mono">ghcr.io</span> }} />
+      </p>,
+    );
+    expect(screen.getByTestId("t").querySelector("[lang]")).toBeNull();
+    await act(() => switchLanguage("pseudo"));
+    expect(screen.getByTestId("t").textContent).toMatch(/^\[Šîĝñéð/);
+    expect(screen.getByTestId("t").querySelector("[lang]")).toBeNull();
+  });
+
+  it("keeps the page's lang English while a language has no translations yet", async () => {
+    await act(() => switchLanguage("ja", { load: async () => new Map() }));
+    expect(currentLanguage().language).toBe("ja");
+    expect(document.documentElement.lang).toBe("en");
+    render(
+      <p data-testid="t">
+        <T id="test.plain" message="Settings" />
+      </p>,
+    );
+    expect(screen.getByTestId("t").querySelector("[lang]")).toBeNull();
   });
 });
 

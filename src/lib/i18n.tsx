@@ -168,18 +168,25 @@ type Pseudo = (text: string) => string;
 interface Translator {
   /** The message to show, before its placeholders are filled. */
   text: (id: string, message: Message, values: Values | undefined) => string;
+  /** Whether the message shows in English in a window whose language has translations, for `<T>` to mark. */
+  english: (id: string, message: Message) => boolean;
   numbers: Intl.NumberFormat;
 }
 
 function translator(language: UiLanguage, catalog: Catalog | null, pseudo: Pseudo | null, locale: string | undefined): Translator {
   const own = catalog && language !== "pseudo" ? new Intl.PluralRules(language) : ENGLISH;
   const pseudoMessages = new Map<string, Message>();
+  // A message the catalog has in another shape (a string that became plural) waits for the next translation.
+  const found = (id: string, message: Message) => {
+    const entry = catalog?.get(id);
+    return entry !== undefined && typeof entry === typeof message ? entry : undefined;
+  };
   return {
     numbers: new Intl.NumberFormat(locale),
+    english: (id, message) => !!catalog?.size && found(id, message) === undefined,
     text(id, message, values) {
-      const found = catalog?.get(id);
-      // A message the catalog has in another shape (a string that became plural) waits for the next translation.
-      if (found !== undefined && typeof found === typeof message) return typeof found === "string" ? found : pick(found, values, own);
+      const translated = found(id, message);
+      if (translated !== undefined) return typeof translated === "string" ? translated : pick(translated, values, own);
       if (pseudo) {
         let accented = pseudoMessages.get(id);
         if (accented === undefined) {
@@ -198,7 +205,7 @@ function translator(language: UiLanguage, catalog: Catalog | null, pseudo: Pseud
 export interface LanguageState {
   /** What the window shows. */
   language: UiLanguage;
-  /** For `<html lang>`. */
+  /** For `<html lang>`: English until the language's catalog has translations, since the text is English until then. */
   tag: string;
   /** For dates, numbers and React Aria. */
   locale: string | undefined;
@@ -218,7 +225,7 @@ function snapshot(language: UiLanguage, catalog: Catalog | null, pseudo: Pseudo 
   const tr = translator(language, catalog, pseudo, locale);
   return {
     language,
-    tag: language === "pseudo" ? PSEUDO_TAG : language,
+    tag: language === "pseudo" ? PSEUDO_TAG : catalog?.size === 0 ? "en" : language,
     locale,
     loading: null,
     failed: null,
@@ -319,36 +326,60 @@ export type RichValue = ReactNode | ((text: ReactNode) => ReactNode);
 /**
  * A message with parts that aren't plain text: `{{name}}` takes a node from `values`, and
  * `{{#name}}…{{/name}}` hands the text between to a function in `values`, such as a link.
+ *
+ * A message the window's language doesn't have yet shows in English, and each run of its own text
+ * is marked so in a `<span lang="en">`, for screen readers to read it as English (WCAG 3.1.2). Node
+ * values and sections stay siblings of those runs, where they'd be in English, so a flex row keeps
+ * its items and a selector like `.cell > .mono` still reaches them.
  */
 export function T({ id, message, values }: { id: string; message: Message; values?: Readonly<Record<string, RichValue>> }) {
   useT();
   const { translator: tr } = state;
   const plain = Object.fromEntries(Object.entries(values ?? {}).filter((entry): entry is [string, string | number] => typeof entry[1] === "string" || typeof entry[1] === "number"));
   const text = tr.text(id, message, plain);
-  const root: ReactNode[] = [];
-  const stack: { name: string; nodes: ReactNode[] }[] = [];
-  const out = () => stack.at(-1)?.nodes ?? root;
+  const english = tr.english(id, message);
+  type Level = { name: string; nodes: ReactNode[]; run: string };
+  const root: Level = { name: "", nodes: [], run: "" };
+  const stack: Level[] = [];
+  const level = () => stack.at(-1) ?? root;
   let at = 0;
   let key = 0;
+  const flush = (into: Level) => {
+    if (!into.run) return;
+    into.nodes.push(english && into.run.trim() ? createElement("span", { key: key++, lang: "en" }, into.run) : into.run);
+    into.run = "";
+  };
+  const node = (value: ReactNode) => {
+    const into = level();
+    flush(into);
+    into.nodes.push(createElement(Fragment, { key: key++ }, value));
+  };
   for (const match of text.matchAll(TOKEN)) {
-    if (match.index > at) out().push(text.slice(at, match.index));
+    if (match.index > at) level().run += text.slice(at, match.index);
     at = match.index + match[0].length;
     const [, mark, name] = match;
-    if (mark === "#") stack.push({ name, nodes: [] });
+    if (mark === "#") stack.push({ name, nodes: [], run: "" });
     else if (mark === "/") {
       const open = stack.pop();
       if (!open) continue;
+      flush(open);
       const wrap = values?.[open.name];
       const inner = createElement(Fragment, null, ...open.nodes);
-      out().push(createElement(Fragment, { key: key++ }, typeof wrap === "function" ? wrap(inner) : inner));
+      node(typeof wrap === "function" ? wrap(inner) : inner);
     } else {
       const value = values?.[name];
-      if (value === undefined || typeof value === "function") out().push(match[0]);
-      else out().push(createElement(Fragment, { key: key++ }, typeof value === "number" ? tr.numbers.format(value) : value));
+      if (value === undefined || typeof value === "function") level().run += match[0];
+      else if (typeof value === "number") level().run += tr.numbers.format(value);
+      else if (typeof value === "string") level().run += value;
+      else node(value);
     }
   }
-  if (at < text.length) out().push(text.slice(at));
+  if (at < text.length) level().run += text.slice(at);
   // An unclosed section keeps its text.
-  while (stack.length) root.push(...stack.shift()!.nodes);
-  return createElement(Fragment, null, ...root);
+  flush(root);
+  for (const open of stack) {
+    flush(open);
+    root.nodes.push(...open.nodes);
+  }
+  return createElement(Fragment, null, ...root.nodes);
 }

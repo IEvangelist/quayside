@@ -86,6 +86,7 @@ function Field({
   autoFocus,
   inputRef,
   onBlur,
+  autoComplete = "off",
 }: {
   label: string;
   value: string;
@@ -98,11 +99,13 @@ function Field({
   autoFocus?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
   onBlur?: () => void;
+  /** What the field holds, for autofill and assistive technology (WCAG 1.3.5); off for anything without a purpose of its own. */
+  autoComplete?: string;
 }) {
   return (
     <TextField className="field" value={value} onChange={onChange} isInvalid={!!problem} validationBehavior="aria" autoFocus={autoFocus} name={name} onBlur={onBlur}>
       <Label className="field-label">{label}</Label>
-      <Input ref={inputRef} className={mono ? "input mono" : "input"} placeholder={placeholder} spellCheck={false} autoComplete="off" />
+      <Input ref={inputRef} className={mono ? "input mono" : "input"} placeholder={placeholder} spellCheck={false} autoComplete={autoComplete} />
       {description && !problem && (
         <Text slot="description" className="field-description">
           {description}
@@ -531,6 +534,7 @@ export default function AddRemoteEngineDialog({ edit, autoTest = false, onClose 
                     problem={shown.user}
                     placeholder={alias?.user ?? "Optional"}
                     inputRef={refs.user}
+                    autoComplete="username"
                   />
                   <Field label="Port" name="remote-port" value={form.port} onChange={(port) => update({ port })} problem={shown.port} placeholder={alias?.port ? String(alias.port) : "22"} inputRef={refs.port} />
                 </div>

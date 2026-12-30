@@ -13852,7 +13852,6 @@
 			"label": "Variáveis de ambiente",
 			"name": "Nome da variável",
 			"namePlaceholder": "NOME…",
-			"remove": "Remover variável",
 			"value": "Valor",
 			"valuePlaceholder": "valor…"
 		},
@@ -13909,7 +13908,6 @@
 			"label": "Portas",
 			"listening": "{{program}} está escutando na porta {{port}}, então o contêiner pode não iniciar.",
 			"protocol": "Protocolo",
-			"remove": "Remover porta",
 			"reserved": "O Windows reservou as portas {{range}}, então nenhum programa pode usar a {{port}}. Escolha uma porta fora desse intervalo.",
 			"taken": "A porta {{port}} já foi publicada por {{owner}}.",
 			"twice": "A porta {{port}} foi usada duas vezes."
@@ -13931,7 +13929,6 @@
 			"label": "Volumes",
 			"path": "Use um caminho absoluto dentro do contêiner, como /data.",
 			"readOnly": "Somente leitura",
-			"remove": "Remover volume",
 			"source": "Volume ou pasta",
 			"sourceMissing": "Escolha um volume ou uma pasta neste PC.",
 			"sourceMissingRemote": "Escolha um volume ou uma pasta no host do mecanismo.",

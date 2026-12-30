@@ -14,6 +14,15 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - Each tool is **Off**, **Ask First** or **Allow**, set on the server's page. **Ask First** shows the server, the tool and the exact arguments before the call goes through. Calls pass the same consent and IT policy as Quayside's own tools, with the scope `mcp:<server>`.
 - A server's page lists its tools and how much of an agent's context they take, its calls with the agent that made each one and what you answered, and its settings: name, secrets, idle time and the hosts it can reach. Its sandbox is marked as the server's on the Sandboxes page.
 - Every call goes to the call log and to OpenTelemetry with the server's secrets masked. The gateway adds about 5 ms to a call, and an idle server's flight recorder runs nothing until the server is used again.
+### Accessibility
+
+- A tooltip stays while the pointer is on its control or on the tooltip, or focus is on its control, even while a log scrolls beside it or you click somewhere else. Esc closes it.
+- What you could only drag also works with clicks. Right-click a column header, or press Shift+F10 on it, for **Wider**, **Narrower** and **Fit to Content**. **Dock width** in Ask Quayside's header has **Wider**, **Narrower** and **Default Width**, and a graph's toolbar has pan buttons beside its zoom buttons.
+- An app's graph marks each network's dots with the network's letter as well as its color, its legend pairs each letter with the network's name, and a screen reader hears which networks each service is on.
+- The Run dialog labels each column of ports, variables and volumes, and a screen reader names each field by its column and row, such as "Host port 2".
+- Removing a saved log query leaves **Undo** in its place for 10 seconds, which puts it back where it was.
+- With a Preview language on, the window says it's in that language once the language has translations, and English left in a sentence with a link or formatting is marked as English for screen readers.
+- Add Remote Engine's **User** field says it holds a user name, for autofill and assistive technology.
 ### Other changes
 
 - The docs have an [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) in the VPAT® 2.5 format: each WCAG 2.2 Level A and AA criterion, how far Quayside meets it, and the audit, tests or code behind the answer.

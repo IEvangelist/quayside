@@ -17,6 +17,8 @@ type ResizeMap = Parameters<NonNullable<ResizableTableContainerProps["onResize"]
 export type ColumnSpec = { id: string; min?: number; max?: number; grow?: number; fixed?: boolean; hide?: number; keep?: boolean };
 
 const DEFAULT_MIN = 64;
+/** How much Wider and Narrower in a column's header menu change it, at a 16px root. */
+const WIDTH_STEP = 48;
 
 export function layoutColumns<T extends ColumnSpec>(
   specs: readonly T[],
@@ -253,15 +255,36 @@ export function useColumnLayout<T extends ColumnSpec>(table: string, specs: read
     [table],
   );
 
+  // Wider and Narrower in a column's header menu: a click instead of a drag (WCAG 2.5.7), kept as a dragged width is.
+  const step = useCallback(
+    (id: string, direction: 1 | -1) => {
+      const spec = specs.find((c) => c.id === id);
+      const current = widthsRef.current[id];
+      if (!spec || current == null) return;
+      const narrowest = Math.round((spec.min ?? DEFAULT_MIN) * scale);
+      const next = { ...overridesRef.current, [id]: Math.max(narrowest, Math.round(current + direction * WIDTH_STEP * scale)) };
+      setOverrides(next);
+      saveOverrides(table, next);
+    },
+    [specs, scale, table],
+  );
+
   const columnProps = useCallback(
     (id: string) => {
       const spec = specs.find((c) => c.id === id);
       const width = widths[id];
       if (!spec || width == null) return {};
       if (spec.fixed) return { width, minWidth: width, maxWidth: width };
-      return { width, minWidth: Math.round((spec.min ?? DEFAULT_MIN) * scale), resizable: true as const, onResetWidth: () => reset(id) };
+      const minWidth = Math.round((spec.min ?? DEFAULT_MIN) * scale);
+      return {
+        width,
+        minWidth,
+        resizable: true as const,
+        onResetWidth: () => reset(id),
+        widthMenu: { wider: () => step(id, 1), narrower: () => step(id, -1), narrowest: width <= minWidth, fitted: overrides[id] == null },
+      };
     },
-    [specs, widths, scale, reset],
+    [specs, widths, scale, reset, step, overrides],
   );
 
   return { ref: setRoot, columns: visible, columnProps, containerProps: { onResize, onResizeEnd }, reset };

@@ -1,0 +1,36 @@
+[
+  {
+    "id": "column-menu",
+    "alt": "The Containers list with the Image column header's menu open at the pointer: Wider, Narrower and Fit to Content, which is dimmed while the column already fits its content.",
+    "route": "#/containers",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "columnheader", "name": "/^Image/" }, "button": "right" },
+      { "wait": 400 }
+    ]
+  },
+  {
+    "id": "saved-query-undo",
+    "alt": "The shop app's saved log queries just after removing Errors without health checks: between Slow checkouts and Worker failures, its row now reads Removed Errors without health checks over its query, with an Undo button that puts it back.",
+    "route": "?now=2026-12-21T16:30:00Z#/apps/shop?tab=logs",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "/^Saved/" } },
+      { "wait": 400 },
+      { "click": { "role": "button", "name": "Remove Errors without health checks" } },
+      { "wait": 400 }
+    ]
+  },
+  {
+    "id": "ask-dock-width",
+    "alt": "Ask Quayside docked beside the Containers list, with the Dock width menu open in its header: Wider, Narrower and Default Width, which is dimmed while the dock is at its default width.",
+    "route": "#/containers",
+    "steps": [
+      { "wait": 900 },
+      { "press": "Control+j" },
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "Dock width" } },
+      { "wait": 400 }
+    ]
+  }
+]

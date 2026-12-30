@@ -38,6 +38,8 @@ Text with a link or other markup inside it is `<T>`. `{{#name}}…{{/name}}` han
 <T id="labs.hint" message="Turn on {{#labs}}Preview languages{{/labs}} in Labs." values={{ labs: (text) => <Link href="/settings?section=labs">{text}</Link> }} />
 ```
 
+When a Preview language's file doesn't have a `<T>` message yet, `<T>` shows the English with each run of it in a `<span lang="en">`, so screen readers pronounce it as English (WCAG 3.1.2). Values and sections stay where they'd be in English, so a flex row keeps its items, but a rule such as `.row > span + span` can match those spans: give a `<T>` inside such a row a wrapper of its own. `t()` returns a string, so English it falls back to isn't marked. The page's `lang` stays `en` until a language's file has translations.
+
 Dates and numbers follow the language through the helpers in `src/lib/format.ts`, and `formatLocale()` in `src/lib/locale.ts` gives the locale for any other `Intl` formatter. English keeps the system's formats; another language takes the system's region when the system has that language (`de-AT`), and its own defaults otherwise.
 
 ## The catalog

@@ -2193,6 +2193,53 @@ a.port:hover {
   white-space: nowrap;
 }
 
+/* The Run dialog's ports, variables and volumes: one grid per section, so the label over each column
+   lines up with every row's field, and each field is named by its column's label and its row's
+   number. A row and its error are contents of the grid; the error spans the row. */
+.run-table {
+  display: grid;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+}
+
+.run-table-port {
+  grid-template-columns: 7rem auto 7rem auto auto;
+  justify-content: start;
+}
+
+.run-table-env {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.4fr) auto;
+}
+
+.run-table-volume {
+  grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1fr) auto auto;
+}
+
+.run-table .run-row-wrap,
+.run-table .run-row {
+  display: contents;
+}
+
+.run-table .run-row-wrap > :not(.run-row) {
+  grid-column: 1 / -1;
+  margin-top: calc(var(--s1) - var(--s2));
+}
+
+.run-col {
+  align-self: end;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.run-table .checkbox {
+  justify-self: start;
+  justify-content: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+}
+
 .tooltip {
   max-width: 20rem;
   padding: var(--s1) var(--s2);
@@ -3312,6 +3359,55 @@ input[type="search"]::-webkit-search-cancel-button {
 .saved-queries-row {
   display: flex;
   gap: var(--s2);
+}
+
+/* A removed query keeps its place with Undo for 10 seconds; the line along its foot drains with the
+   time, which holds while the pointer or focus is on the row, as the JavaScript's count does. */
+.saved-query-removed {
+  position: relative;
+  padding-inline-start: var(--s2);
+  overflow: clip;
+  background: var(--surface-1);
+}
+
+.saved-query-removed-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding-block: var(--s1);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.saved-query-timer {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background: color-mix(in oklab, var(--accent) 70%, transparent);
+  transform-origin: left center;
+  animation: toast-timer var(--undo-timeout) linear forwards;
+}
+
+.saved-query-removed:is(:hover, :focus-within) .saved-query-timer {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saved-query-timer {
+    display: none;
+  }
+}
+
+:root[data-motion="reduced"] .saved-query-timer {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .saved-query-timer {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 /* Alert rules: the Rules dialog. */
@@ -13556,7 +13652,9 @@ button.step-row[data-focus-visible] {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1) var(--s4);
-  max-width: calc(100% - 15rem);
+  /* Leaves room for the toolbar at the top right: zoom, pan and export. */
+  max-width: calc(100% - 23rem);
+  margin: 0;
   padding: var(--s1-5) var(--s3);
   border: var(--hairline) solid var(--line);
   border-radius: var(--r3);
@@ -13564,6 +13662,7 @@ button.step-row[data-focus-visible] {
   box-shadow: var(--shadow-plate);
   backdrop-filter: blur(8px);
   font-size: var(--text-xs);
+  list-style: none;
 }
 
 .graph-toolbar {
@@ -13609,7 +13708,6 @@ button.step-row[data-focus-visible] {
   font-family: var(--font-mono);
 }
 
-.graph-chip .app-dot,
 .graph-dot {
   background: var(--svc);
 }
@@ -13757,11 +13855,27 @@ a.graph-node[data-hovered] {
   color: var(--ink-2);
 }
 
+/* A network's dot carries its letter as well as its color (WCAG 1.4.1). The letter takes the plate's
+   color: the network colors are tuned to 4.5:1 against every surface, so it reads at 4.5:1 too. */
 .graph-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--r-round);
+  display: inline-grid;
   flex: none;
+  place-items: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: var(--r-round);
+  color: var(--surface-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-4xs);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-none);
+}
+
+@media (forced-colors: active) {
+  .graph-dot {
+    border: var(--hairline) solid CanvasText;
+    color: CanvasText;
+  }
 }
 
 .graph-vol {

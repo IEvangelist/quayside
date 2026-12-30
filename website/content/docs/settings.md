@@ -149,6 +149,8 @@ Quayside is written in English. Turn on **Preview languages** in **Settings** > 
 
 Picking a language changes the window at once, without a restart. Dates, numbers and the labels built into controls (a popover's Dismiss button for screen readers, a table's sort announcements) follow it too. **System** picks the first of your OS's languages that Quayside has. Turning Preview languages off puts the window back in English and keeps your choice for when you turn it on again.
 
+For screen readers, the window says which language it's in once that language has translations. In a translated window, English left in a sentence that carries a link or formatting is marked as English, so a screen reader pronounces it as English; other English text takes the window's language.
+
 **Pseudo-locale** is for checking layouts: text from Quayside's catalog shows accented and about a third longer, in brackets, such as `[Šéţţîñĝš ŏñ]`, so you can see where a translation would be cut off. Text that reads plainly isn't in the catalog yet.
 
 ::shot settings-language-pseudo | Settings in the pseudo-locale at the smallest window: the title, the search field, Appearance's rows and the Language row's note accented, about a third longer and in brackets

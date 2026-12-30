@@ -130,13 +130,13 @@ The [conformance report](https://ievangelist.github.io/quayside/docs/accessibili
 - Character keys (2.1.4): `?` opens the shortcuts sheet whenever focus is outside a text field and can't be turned off or remapped, and `[` and `]` in the Files tab act with focus on no control.
 - Timing (2.2.1): the MCP confirmation and the approval card count as Deny after 2 minutes, and the limit can't be extended. Activity's Notifications tab keeps a toast's text but not its button.
 - Pause (2.2.2): lists and the Stats tab's charts update in place with no way to pause them, and a terminal's blinking cursor ignores **Motion** set to **Reduce** in Quayside, following only the OS setting.
-- Hover and focus (1.4.13): `TooltipLayer` closes a tooltip on any click and on any scroll elsewhere, such as a followed log scrolling, while hover or focus is still on its control.
-- Language (3.1.1, 3.1.2): with Preview languages on, a language that isn't translated yet sets `lang` to it while the text stays English, and that English isn't marked as English.
-- Input purpose (1.3.5): the **User** field in Add Remote Engine turns autocomplete off.
-- Labels (3.3.2): the Run dialog's port, variable and mount rows show only a placeholder, which goes away as you type.
-- Error prevention (3.3.4): removing a saved log query happens at once, with no confirmation or undo.
-- Color and structure (1.4.1, 1.3.1): an app graph's network dots differ only in color, name their network only on hover and are hidden from screen readers.
-- Dragging (2.5.7): a column's width, the Ask dock's width and a graph's position take a drag with a single pointer.
+- Hover and focus (1.4.13): `TooltipLayer` closes a tooltip on any click and on any scroll elsewhere, such as a followed log scrolling, while hover or focus is still on its control. Fixed after 0.12.0: a tooltip stays while the pointer is on its control or on it, or focus is on its control, and closes on Esc, on a click on its control, or once both have left.
+- Language (3.1.1, 3.1.2): with Preview languages on, a language that isn't translated yet sets `lang` to it while the text stays English, and that English isn't marked as English. Fixed after 0.12.0: `lang` stays `en` until a language's catalog has translations, and `<T>` marks a message that falls back to English with `lang="en"`. `t()` returns a string, so English it falls back to isn't marked.
+- Input purpose (1.3.5): the **User** field in Add Remote Engine turns autocomplete off. Fixed after 0.12.0: it's `username`.
+- Labels (3.3.2): the Run dialog's port, variable and mount rows show only a placeholder, which goes away as you type. Fixed after 0.12.0 in the Run dialog's ports, variables and volumes, where a label over each column names its fields with the row's number. A build's arguments and cache sources, a sandbox's ports, and the Run dialog's secrets and devices still show only a placeholder.
+- Error prevention (3.3.4): removing a saved log query happens at once, with no confirmation or undo. Fixed after 0.12.0: **Undo** takes its place for 10 seconds and puts it back where it was.
+- Color and structure (1.4.1, 1.3.1): an app graph's network dots differ only in color, name their network only on hover and are hidden from screen readers. Fixed after 0.12.0: each dot carries its network's letter, the legend is a list that pairs each letter with its network, and each service's node names its networks.
+- Dragging (2.5.7): a column's width, the Ask dock's width and a graph's position take a drag with a single pointer. Fixed after 0.12.0: a column's header menu and the dock's width menu have **Wider** and **Narrower**, and a graph's toolbar has pan buttons.
 - Multiple ways (2.4.5): Sandboxes and Windows containers aren't in the command palette, though each has other ways in.
 
 The audit itself leaves gaps the manual passes cover: its Tab walk stops after 30 stops and doesn't enter dialogs, menus, popovers or the Ask dock once they're open, it doesn't review axe's results that need a person, and when it drops target-size findings under the pinned page header, it reads only a route's first four.
