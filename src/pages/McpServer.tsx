@@ -20,7 +20,7 @@ import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFil
 import { useActivity } from "../lib/activity";
 import { engineNames, type EngineErrorPayload } from "../lib/api";
 import { useFeatures } from "../lib/features";
-import { formatBytes, formatCount, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
 import {
   askedSettings,
   catalogSize,
@@ -41,74 +41,85 @@ import {
   type SettingView,
   type ToolLevel,
 } from "../lib/gateway";
+import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { runtimeLabel } from "../lib/isolation";
 import { hostProblem, parseHosts } from "../lib/sandboxes";
 import { useUi } from "../lib/ui";
 
 /** A tool's calls in a few words: "12 calls, 1 failed, 340 ms on average". */
-function toolStats(t: GatewayTool): string {
-  if (!t.calls) return "Not called yet";
-  const parts = [pluralize(t.calls, "call")];
-  if (t.errors) parts.push(`${formatCount(t.errors)} failed`);
-  if (t.averageMs !== null) parts.push(`${formatCount(t.averageMs)} ms on average`);
-  return parts.join(", ");
+function toolStats(tool: GatewayTool, t: Translate, tag: string): string {
+  if (!tool.calls) return t("mcpServer.tool.notCalled", "Not called yet");
+  const parts = [t("mcpServer.tool.calls", { one: "{{count}} call", other: "{{count}} calls" }, { count: tool.calls })];
+  if (tool.errors) parts.push(t("mcpServer.tool.failed", { one: "{{count}} failed", other: "{{count}} failed" }, { count: tool.errors }));
+  if (tool.averageMs !== null) parts.push(t("mcpServer.tool.average", "{{ms}} ms on average", { ms: tool.averageMs }));
+  return new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(parts);
 }
 
-function ToolRow({ tool: t, onLevel, busy }: { tool: GatewayTool; onLevel: (level: ToolLevel) => void; busy: boolean }) {
+function ToolRow({ tool, onLevel, busy }: { tool: GatewayTool; onLevel: (level: ToolLevel) => void; busy: boolean }) {
+  const t = useT();
+  const { tag } = useLanguage();
   return (
-    <li className="mcp-tool-row" data-level={t.level}>
+    <li className="mcp-tool-row" data-level={tool.level}>
       <div className="mcp-tool-main">
         <p className="mcp-tool-title">
           <span className="mcp-tool-name mono" translate="no">
-            {t.fullName}
+            {tool.fullName}
           </span>
-          {t.title && t.title !== t.name && <span className="mcp-tool-label">{t.title}</span>}
-          {t.destructive && (
-            <span className="mcp-hint-chip" data-tone="warn" title="The server says this tool can delete or overwrite. Quayside asks every time under Ask First.">
-              Destructive, it says
+          {tool.title && tool.title !== tool.name && <span className="mcp-tool-label">{tool.title}</span>}
+          {tool.destructive && (
+            <span className="mcp-hint-chip" data-tone="warn" title={t("mcpServer.tool.destructive.title", "The server says this tool can delete or overwrite. Quayside asks every time under Ask First.")}>
+              {t("mcpServer.tool.destructive.label", "Destructive, it says")}
             </span>
           )}
-          {t.readOnly && !t.destructive && (
-            <span className="mcp-hint-chip" title="The server says this tool only reads. Quayside doesn't rely on it: Ask First still asks.">
-              Read-only, it says
+          {tool.readOnly && !tool.destructive && (
+            <span className="mcp-hint-chip" title={t("mcpServer.tool.readOnly.title", "The server says this tool only reads. Quayside doesn't rely on it: Ask First still asks.")}>
+              {t("mcpServer.tool.readOnly.label", "Read-only, it says")}
             </span>
           )}
         </p>
-        {t.description && (
-          <p className="mcp-tool-description" title={t.description}>
-            {t.description}
+        {tool.description && (
+          <p className="mcp-tool-description" title={tool.description}>
+            {tool.description}
           </p>
         )}
-        <p className="mcp-tool-stats" data-tone={t.errors ? "warn" : undefined}>
-          {toolStats(t)}
-          {t.lastMs ? <span className="subtle"> · last {formatRelative(Math.round(t.lastMs / 1000))}</span> : null}
-          <span className="subtle"> · {formatBytes(t.schemaBytes)} of arguments</span>
+        <p className="mcp-tool-stats" data-tone={tool.errors ? "warn" : undefined}>
+          {toolStats(tool, t, tag)}
+          {tool.lastMs ? <span className="subtle"> · {t("mcpServer.tool.lastCall", "last {{when}}", { when: formatRelative(Math.round(tool.lastMs / 1000)) })}</span> : null}
+          <span className="subtle"> · {t("mcpServer.tool.schema", "{{size}} of arguments", { size: formatBytes(tool.schemaBytes) })}</span>
         </p>
       </div>
-      <Segmented<ToolLevel> label={`${t.fullName}`} value={t.level} options={TOOL_LEVELS} onChange={onLevel} isDisabled={busy} />
+      <Segmented<ToolLevel> label={`${tool.fullName}`} value={tool.level} options={TOOL_LEVELS} onChange={onLevel} isDisabled={busy} />
     </li>
   );
 }
 
 function ToolsTab({ server, onStart, starting }: { server: ServerDetail; onStart: () => void; starting: boolean }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    return q ? server.toolsList.filter((t) => `${t.name} ${t.title ?? ""} ${t.description}`.toLowerCase().includes(q)) : server.toolsList;
+    return q ? server.toolsList.filter((tool) => `${tool.name} ${tool.title ?? ""} ${tool.description}`.toLowerCase().includes(q)) : server.toolsList;
   }, [server.toolsList, filter]);
 
   const setLevel = async (tool: string, level: ToolLevel) => {
-    client.setQueryData<ServerDetail>(serverKey(server.id), (d) => (d ? { ...d, toolsList: d.toolsList.map((t) => (tool === "" || t.name === tool ? { ...t, level } : t)) } : d));
+    client.setQueryData<ServerDetail>(serverKey(server.id), (d) => (d ? { ...d, toolsList: d.toolsList.map((each) => (tool === "" || each.name === tool ? { ...each, level } : each)) } : d));
     setBusy(true);
     try {
       client.setQueryData(serverKey(server.id), await gatewayApi.setTool(server.id, tool, level));
       void client.invalidateQueries({ queryKey: GATEWAY_KEY, exact: true });
     } catch (e) {
       void client.invalidateQueries({ queryKey: serverKey(server.id) });
-      notify({ tone: "danger", title: `Couldn't change ${tool ? `${server.name}.${tool}` : `${server.name}'s tools`}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify(
+        {
+          tone: "danger",
+          title: tool ? t("mcpServer.tools.changeFailed", "Couldn't change {{tool}}", { tool: `${server.name}.${tool}` }) : t("mcpServer.tools.changeAllFailed", "Couldn't change {{name}}'s tools", { name: server.name }),
+          description: (e as EngineErrorPayload).message,
+        },
+        "failure",
+      );
     } finally {
       setBusy(false);
     }
@@ -118,23 +129,27 @@ function ToolsTab({ server, onStart, starting }: { server: ServerDetail; onStart
     return (
       <EmptyState
         art={<Wrench size={22} aria-hidden="true" />}
-        title="Quayside reads its tools the first time it starts"
+        title={t("mcpServer.tools.unknown.title", "Quayside reads its tools the first time it starts")}
         actions={
           server.enabled &&
           server.state !== "needsSecret" &&
           server.state !== "signIn" && (
             <Button variant="primary" icon={PlayIcon} isPending={starting} onPress={onStart}>
-              Start Now
+              {t("mcpServer.tools.unknown.start", "Start Now")}
             </Button>
           )
         }
       >
-        An agent that loads {server.name}'s toolset starts it too. Every tool starts at Ask First; once they're listed here, turn off the ones agents shouldn't use, and allow the ones that may run
-        without asking.
+        {t(
+          "mcpServer.tools.unknown.body",
+          "An agent that loads {{name}}'s toolset starts it too. Every tool starts at Ask First; once they're listed here, turn off the ones agents shouldn't use, and allow the ones that may run without asking.",
+          { name: server.name },
+        )}
       </EmptyState>
     );
   }
-  const counts = TOOL_LEVELS.map((l) => ({ ...l, n: server.toolsList.filter((t) => t.level === l.id).length }));
+  const counts = TOOL_LEVELS.map((l) => ({ ...l, n: server.toolsList.filter((tool) => tool.level === l.id).length }));
+  const size = catalogSize(server);
   return (
     <div className="mcp-tools-tab">
       <div className="mcp-tools-bar">
@@ -142,40 +157,62 @@ function ToolsTab({ server, onStart, starting }: { server: ServerDetail; onStart
           {counts.map((c, i) => (
             <span key={c.id} data-level={c.id}>
               {i > 0 && <span aria-hidden="true"> · </span>}
-              {formatCount(c.n)} {c.label}
+              {t("mcpServer.tools.levelCount", "{{count}} {{level}}", { count: c.n, level: c.label })}
             </span>
           ))}
-          {catalogSize(server) && <span className="subtle"> · agents get {catalogSize(server)} when they load it</span>}
+          {size && <span className="subtle"> · {t("mcpServer.tools.catalogSize", "agents get {{size}} when they load it", { size })}</span>}
         </p>
         <span className="toolbar-spacer" />
         <ActionMenu
-          label="Set every tool"
-          actions={TOOL_LEVELS.map((l) => ({ id: l.id, label: `Set Every Tool to ${l.label}` }))}
+          label={t("mcpServer.tools.setEvery.label", "Set every tool")}
+          actions={TOOL_LEVELS.map((l) => ({
+            id: l.id,
+            label: t(
+              "mcpServer.tools.setEvery.to",
+              { off: "Set Every Tool to Off", ask: "Set Every Tool to Ask First", allow: "Set Every Tool to Allow", other: "Set Every Tool to {{level}}" },
+              { select: l.id, level: l.label },
+            ),
+          }))}
           onAction={(level) => void setLevel("", level as ToolLevel)}
           trigger={
             <Button size="sm" variant="quiet" isDisabled={busy}>
-              Set Every Tool…
+              {t("mcpServer.tools.setEvery.trigger", "Set Every Tool…")}
             </Button>
           }
         />
-        {server.toolsList.length > 8 && <SearchFilter label="Filter tools" value={filter} onChange={setFilter} placeholder="Filter tools…" />}
+        {server.toolsList.length > 8 && (
+          <SearchFilter label={t("mcpServer.tools.filter.label", "Filter tools")} value={filter} onChange={setFilter} placeholder={t("mcpServer.tools.filter.placeholder", "Filter tools…")} />
+        )}
       </div>
       <p className="setting-hint">
-        Off hides a tool from agents and refuses it. Ask First asks you in Quayside each time, or once a session. Allow runs it without asking. What a server says about its own tools never changes
-        that.
+        {t(
+          "mcpServer.tools.levelsHint",
+          "Off hides a tool from agents and refuses it. Ask First asks you in Quayside each time, or once a session. Allow runs it without asking. What a server says about its own tools never changes that.",
+        )}
       </p>
       {shown.length === 0 ? (
-        <NoResults what="tools" query={filter} onClear={() => setFilter("")} />
+        <NoResults
+          what="tools"
+          fact={
+            filter.trim() ? (
+              <T id="mcpServer.tools.noResults.query" message="No tools match “{{query}}”." values={{ query: <span className="no-results-query">{filter.trim()}</span> }} />
+            ) : (
+              t("mcpServer.tools.noResults.filters", "No tools match these filters.")
+            )
+          }
+          query={filter}
+          onClear={() => setFilter("")}
+        />
       ) : (
-        <ul className="mcp-tools-list-rows" aria-label={`${server.name}'s tools`}>
-          {shown.map((t) => (
-            <ToolRow key={t.name} tool={t} busy={busy} onLevel={(level) => void setLevel(t.name, level)} />
+        <ul className="mcp-tools-list-rows" aria-label={t("mcpServer.tools.label", "{{name}}'s tools", { name: server.name })}>
+          {shown.map((tool) => (
+            <ToolRow key={tool.name} tool={tool} busy={busy} onLevel={(level) => void setLevel(tool.name, level)} />
           ))}
         </ul>
       )}
       {server.skipped.length > 0 && (
         <details className="ai-disclosure">
-          <summary>{pluralize(server.skipped.length, "tool")} Quayside leaves out</summary>
+          <summary>{t("mcpServer.tools.skipped", { one: "{{count}} tool Quayside leaves out", other: "{{count}} tools Quayside leaves out" }, { count: server.skipped.length })}</summary>
           <ul className="mcp-unsupported">
             {server.skipped.map((s) => (
               <li key={s.name}>
@@ -185,52 +222,66 @@ function ToolsTab({ server, onStart, starting }: { server: ServerDetail; onStart
           </ul>
         </details>
       )}
-      {server.fetchedMs && <p className="setting-hint">Listed {formatRelative(Math.round(server.fetchedMs / 1000))}, the last time it started.</p>}
+      {server.fetchedMs && <p className="setting-hint">{t("mcpServer.tools.listed", "Listed {{when}}, the last time it started.", { when: formatRelative(Math.round(server.fetchedMs / 1000)) })}</p>}
     </div>
   );
 }
 
 /** A remote server's record: the calls agents made through the gateway, and when it connected. */
 function RemoteRecord({ server }: { server: ServerDetail }) {
+  const t = useT();
   const flight = useQuery({ queryKey: flightKey(server.id), queryFn: () => gatewayApi.flight(server.id), staleTime: 5_000 });
-  if (flight.isPending) return <SkeletonRows rows={3} label="Reading the record" />;
+  if (flight.isPending) return <SkeletonRows rows={3} label={t("mcpServer.record.reading", "Reading the record")} />;
   if (flight.error) {
     return (
-      <Banner tone="danger" icon={CircleAlert} title="Couldn't read the record">
+      <Banner tone="danger" icon={CircleAlert} title={t("mcpServer.record.readFailed", "Couldn't read the record")}>
         {(flight.error as unknown as EngineErrorPayload).message}
       </Banner>
     );
   }
   const events = [...(flight.data?.events ?? [])].reverse();
   if (!events.length) {
-    return <EmptyState title="Nothing recorded yet">Every call an agent makes to {server.name}'s tools shows here, with who made it and how you allowed it.</EmptyState>;
+    return (
+      <EmptyState title={t("mcpServer.record.empty.title", "Nothing recorded yet")}>
+        {t("mcpServer.record.empty.body", "Every call an agent makes to {{name}}'s tools shows here, with who made it and how you allowed it.", { name: server.name })}
+      </EmptyState>
+    );
   }
   return (
-    <ol className="mcp-record" aria-label={`What happened with ${server.name}, newest first`}>
+    <ol className="mcp-record" aria-label={t("mcpServer.record.label", "What happened with {{name}}, newest first", { name: server.name })}>
       {events.map((e, i) => (
         <li key={`${e.atMs}-${i}`} className="mcp-record-row">
           <time className="mcp-record-time num" dateTime={new Date(e.atMs).toISOString()}>
             {formatDateTime(Math.round(e.atMs / 1000))}
           </time>
-          {recordLine(e)}
+          {recordLine(e, t)}
         </li>
       ))}
     </ol>
   );
 }
 
-function recordLine(e: FlightEvent) {
+function recordLine(e: FlightEvent, t: Translate) {
   if (e.kind === "tool") {
-    const t = e as Extract<FlightEvent, { kind: "tool" }>;
+    const call = e as Extract<FlightEvent, { kind: "tool" }>;
+    // i18n-ignore: the consent the gateway records, in its English words.
+    const allowed = call.consent?.startsWith("Allowed");
     return (
       <span className="mcp-record-what">
-        <Lamp spec={t.ok ? { tone: "ok", label: "Ran", icon: Activity } : { tone: "warn", label: t.consent?.startsWith("Allowed") ? "Failed" : "Not run", icon: Ban }} size={12} />
+        <Lamp
+          spec={
+            call.ok
+              ? { tone: "ok", label: t("mcpServer.record.ran", "Ran"), icon: Activity }
+              : { tone: "warn", label: allowed ? t("mcpServer.record.failed", "Failed") : t("mcpServer.record.notRun", "Not run"), icon: Ban }
+          }
+          size={12}
+        />
         <span className="mono" translate="no">
-          {t.tool}
+          {call.tool}
         </span>
         <span className="subtle">
-          {t.by}
-          {t.consent ? `, ${t.consent.toLowerCase()}` : ""}
+          {call.by}
+          {call.consent ? `, ${call.consent.toLowerCase()}` : ""}
         </span>
       </span>
     );
@@ -245,16 +296,23 @@ function recordLine(e: FlightEvent) {
 }
 
 function SettingRow({ setting: s, draft, onDraft }: { setting: SettingView; draft: string | undefined; onDraft: (v: string) => void }) {
+  const t = useT();
   if (s.secret) {
     return (
       <TextField className="field mcp-setting" value={draft ?? ""} onChange={onDraft} type="password" name={s.key}>
         <Label className="field-label">
           {s.label}
-          {s.saved ? <span className="mcp-saved">Saved</span> : s.required ? <span className="mcp-missing">Needed</span> : null}
+          {s.saved ? <span className="mcp-saved">{t("mcpServer.settings.field.saved", "Saved")}</span> : s.required ? <span className="mcp-missing">{t("mcpServer.settings.field.needed", "Needed")}</span> : null}
         </Label>
-        <Input className="input mono" placeholder={s.saved ? "Type a new value to replace it" : "Kept in your credential store"} spellCheck={false} autoComplete="off" />
+        <Input
+          className="input mono"
+          placeholder={s.saved ? t("mcpServer.settings.secret.replace", "Type a new value to replace it") : t("mcpServer.settings.secret.kept", "Kept in your credential store")}
+          spellCheck={false}
+          autoComplete="off"
+        />
         <Text slot="description" className="field-description">
-          {s.description ? `${s.description} ` : ""}Given to this server only, from your credential store.
+          {s.description ? `${s.description} ` : ""}
+          {t("mcpServer.settings.secret.given", "Given to this server only, from your credential store.")}
         </Text>
       </TextField>
     );
@@ -263,7 +321,7 @@ function SettingRow({ setting: s, draft, onDraft }: { setting: SettingView; draf
     <TextField className="field mcp-setting" value={draft ?? s.value ?? ""} onChange={onDraft} name={s.key}>
       <Label className="field-label">
         {s.label}
-        {s.required && !s.value && !s.default ? <span className="mcp-missing">Needed</span> : null}
+        {s.required && !s.value && !s.default ? <span className="mcp-missing">{t("mcpServer.settings.field.needed", "Needed")}</span> : null}
       </Label>
       <Input className="input mono" placeholder={s.default ?? undefined} spellCheck={false} autoComplete="off" />
       {s.description && (
@@ -276,6 +334,7 @@ function SettingRow({ setting: s, draft, onDraft }: { setting: SettingView; draf
 }
 
 function SettingsTab({ server, taken }: { server: ServerDetail; taken: string[] }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [name, setName] = useState<string | null>(null);
@@ -289,9 +348,9 @@ function SettingsTab({ server, taken }: { server: ServerDetail; taken: string[] 
   const hostsNow = hostsText === null ? hosts : parseHosts(hostsText);
   const hostIssue = hostsText === null ? null : (hostsNow.map(hostProblem).find(Boolean) ?? null);
   const nameNow = name ?? server.name;
-  const problem = name !== null && name !== server.name ? nameProblem(name, taken.filter((t) => t !== server.name)) : null;
+  const problem = name !== null && name !== server.name ? nameProblem(name, taken.filter((other) => other !== server.name)) : null;
   const minutes = idle === null ? server.idleMinutes : Number(idle);
-  const idleProblem = !Number.isInteger(minutes) || minutes < 1 || minutes > 1440 ? "Between 1 and 1,440 minutes." : null;
+  const idleProblem = !Number.isInteger(minutes) || minutes < 1 || minutes > 1440 ? t("mcpServer.settings.idle.range", "Between {{min}} and {{max}} minutes.", { min: 1, max: 1440 }) : null;
   const changed = name !== null || idle !== null || hostsText !== null || Object.keys(values).length > 0 || Object.keys(secrets).length > 0;
 
   const save = async () => {
@@ -311,9 +370,16 @@ function SettingsTab({ server, taken }: { server: ServerDetail; taken: string[] 
       setValues({});
       setSecrets({});
       setHostsText(null);
-      notify({ tone: "ok", title: `Saved ${nameNow}'s settings`, description: restarts ? "It starts with them on its next call." : undefined }, "success");
+      notify(
+        {
+          tone: "ok",
+          title: t("mcpServer.settings.saved", "Saved {{name}}'s settings", { name: nameNow }),
+          description: restarts ? t("mcpServer.settings.savedRestart", "It starts with them on its next call.") : undefined,
+        },
+        "success",
+      );
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't save ${server.name}'s settings`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("mcpServer.settings.saveFailed", "Couldn't save {{name}}'s settings", { name: server.name }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setSaving(false);
       void client.invalidateQueries({ queryKey: GATEWAY_KEY });
@@ -330,15 +396,17 @@ function SettingsTab({ server, taken }: { server: ServerDetail; taken: string[] 
       }}
     >
       <TextField className="field" value={nameNow} onChange={setName} isInvalid={!!problem} name="toolset">
-        <Label className="field-label">Toolset name</Label>
+        <Label className="field-label">{t("mcpServer.settings.toolset.label", "Toolset name")}</Label>
         <Input className="input mono" spellCheck={false} autoComplete="off" />
         <Text slot="description" className="field-description">
-          Agents load it by this name and call its tools as {nameNow || "name"}.tool. Renaming forgets what you allowed for this session.
+          {t("mcpServer.settings.toolset.hint", "Agents load it by this name and call its tools as {{name}}.tool. Renaming forgets what you allowed for this session.", {
+            name: nameNow || t("mcpServer.settings.toolset.emptyName", "name"),
+          })}
         </Text>
         <FieldError className="field-error">{problem}</FieldError>
       </TextField>
       <TextField className="field" value={idle ?? String(server.idleMinutes)} onChange={setIdle} isInvalid={!!idleProblem} name="idle" inputMode="numeric">
-        <Label className="field-label">Stop after this many minutes without a call</Label>
+        <Label className="field-label">{t("mcpServer.settings.idle.label", "Stop after this many minutes without a call")}</Label>
         <Input className="input num mcp-idle-input" />
         <FieldError className="field-error">{idleProblem}</FieldError>
       </TextField>
@@ -350,20 +418,20 @@ function SettingsTab({ server, taken }: { server: ServerDetail; taken: string[] 
           onDraft={(v) => (s.secret ? setSecrets((m) => ({ ...m, [s.key]: v })) : setValues((m) => ({ ...m, [s.key]: v })))}
         />
       ))}
-      {asked.length === 0 && <p className="setting-hint">{server.name} takes no settings of its own.</p>}
+      {asked.length === 0 && <p className="setting-hint">{t("mcpServer.settings.none", "{{name}} takes no settings of its own.", { name: server.name })}</p>}
       {server.sandbox && (
         <TextField className="field" value={hostsText ?? hosts.join(", ")} onChange={setHostsText} isInvalid={!!hostIssue} name="hosts">
-          <Label className="field-label">Hosts it can reach</Label>
-          <Input className="input mono" placeholder="None: no network" spellCheck={false} autoComplete="off" />
+          <Label className="field-label">{t("mcpServer.settings.hosts.label", "Hosts it can reach")}</Label>
+          <Input className="input mono" placeholder={t("mcpServer.settings.hosts.placeholder", "None: no network")} spellCheck={false} autoComplete="off" />
           <Text slot="description" className="field-description">
-            Separate hosts with commas or spaces. *.example.com allows every name under it. Its sandbox reaches nothing else.
+            {t("mcpServer.settings.hosts.hint", "Separate hosts with commas or spaces. {{example}} allows every name under it. Its sandbox reaches nothing else.", { example: "*.example.com" })}
           </Text>
           <FieldError className="field-error">{hostIssue}</FieldError>
         </TextField>
       )}
       {server.ignored.length > 0 && (
         <details className="ai-disclosure">
-          <summary>What Quayside leaves out of its entry</summary>
+          <summary>{t("mcpServer.settings.ignored", "What Quayside leaves out of its entry")}</summary>
           <ul className="mcp-unsupported">
             {server.ignored.map((line) => (
               <li key={line}>{line}</li>
@@ -373,7 +441,7 @@ function SettingsTab({ server, taken }: { server: ServerDetail; taken: string[] 
       )}
       <div className="mcp-settings-actions">
         <Button type="submit" variant="primary" isPending={saving} isDisabled={!changed || !!problem || !!idleProblem || !!hostIssue}>
-          Save
+          {t("mcpServer.settings.save", "Save")}
         </Button>
         {changed && (
           <Button
@@ -385,10 +453,10 @@ function SettingsTab({ server, taken }: { server: ServerDetail; taken: string[] 
               setHostsText(null);
             }}
           >
-            Discard
+            {t("mcpServer.settings.discard", "Discard")}
           </Button>
         )}
-        <span className="setting-hint">A change to what it runs with stops it; it starts with the new settings on its next call.</span>
+        <span className="setting-hint">{t("mcpServer.settings.restartHint", "A change to what it runs with stops it; it starts with the new settings on its next call.")}</span>
       </div>
     </form>
   );
@@ -396,14 +464,19 @@ function SettingsTab({ server, taken }: { server: ServerDetail; taken: string[] 
 
 /** Where it runs and what it can reach, from its sandbox; or where a remote server is. */
 function WhereSection({ server }: { server: ServerDetail }) {
+  const t = useT();
   if (server.remote) {
     return (
-      <Section title="Where it runs">
+      <Section title={t("mcpServer.where.title", "Where it runs")}>
         <ul className="sandbox-reach">
           <li>
             <Globe size={16} aria-hidden="true" className="subtle" />
             <span>
-              Elsewhere, at <span className="mono">{server.sourceLabel}</span>. Quayside sends it the arguments of each call you allow, and only the headers you set or your sign-in.
+              <T
+                id="mcpServer.where.remote"
+                message="Elsewhere, at {{address}}. Quayside sends it the arguments of each call you allow, and only the headers you set or your sign-in."
+                values={{ address: <span className="mono">{server.sourceLabel}</span> }}
+              />
             </span>
           </li>
         </ul>
@@ -414,18 +487,18 @@ function WhereSection({ server }: { server: ServerDetail }) {
   if (!s) return null;
   return (
     <Section
-      title="Where it runs"
+      title={t("mcpServer.where.title", "Where it runs")}
       actions={
         <Link className="btn btn-sm btn-quiet" href={`/sandboxes/${encodeURIComponent(s.id)}`}>
           <Box size={14} aria-hidden="true" />
-          <span className="btn-label">Open Its Sandbox</span>
+          <span className="btn-label">{t("mcpServer.where.openSandbox", "Open Its Sandbox")}</span>
         </Link>
       }
     >
       <ReachList lines={s.reach} />
       {s.plain && (
-        <Banner tone="warn" icon={Cpu} title="It shares the engine's kernel" quiet>
-          {s.plain} Its network and folders are limited as above, but a flaw in the kernel would reach past them.
+        <Banner tone="warn" icon={Cpu} title={t("mcpServer.where.plain.title", "It shares the engine's kernel")} quiet>
+          {s.plain} {t("mcpServer.where.plain.body", "Its network and folders are limited as above, but a flaw in the kernel would reach past them.")}
         </Banner>
       )}
     </Section>
@@ -433,6 +506,7 @@ function WhereSection({ server }: { server: ServerDetail }) {
 }
 
 function GatewayOff() {
+  const t = useT();
   const navigate = useNavigate();
   const { data } = useFeatures();
   const feature = data?.features.find((f) => f.id === "mcp-gateway");
@@ -441,24 +515,26 @@ function GatewayOff() {
     <div className="page">
       <EmptyState
         art={<ServerCog size={22} aria-hidden="true" />}
-        title={locked ? "Your organization turned off the MCP gateway" : "The MCP gateway is off"}
+        title={locked ? t("mcpServer.off.lockedTitle", "Your organization turned off the MCP gateway") : t("mcpServer.off.title", "The MCP gateway is off")}
         actions={
           !locked && (
             <Button variant="primary" icon={FlaskConical} onPress={() => navigate("/settings?section=labs&confirm=mcp-gateway")}>
-              Turn On in Labs
+              {t("mcpServer.off.turnOn", "Turn On in Labs")}
             </Button>
           )
         }
       >
         {locked
-          ? "Your organization's policy manages it, so it can't be turned on here."
-          : "Turned on, Quayside runs MCP servers from the MCP Registry in sandboxes and offers their tools to agents, each tool off, asking first or allowed."}
+          ? t("mcpServer.off.lockedBody", "Your organization's policy manages it, so it can't be turned on here.")
+          : t("mcpServer.off.body", "Turned on, Quayside runs MCP servers from the MCP Registry in sandboxes and offers their tools to agents, each tool off, asking first or allowed.")}
       </EmptyState>
     </div>
   );
 }
 
 export function McpServerPage() {
+  const t = useT();
+  const { locale } = useLanguage();
   const { id: raw = "" } = useParams();
   const id = decodeURIComponent(raw);
   const [params, setParams] = useSearchParams();
@@ -477,7 +553,7 @@ export function McpServerPage() {
   if (!features.data || (on && detail.isPending)) {
     return (
       <div className="page">
-        <SkeletonRows rows={3} label="Loading the MCP server" />
+        <SkeletonRows rows={3} label={t("mcpServer.loading", "Loading the MCP server")} />
       </div>
     );
   }
@@ -488,14 +564,14 @@ export function McpServerPage() {
       <div className="page">
         <EmptyState
           art={<ServerCog size={22} aria-hidden="true" />}
-          title="This MCP server isn't in the gateway"
+          title={t("mcpServer.missing.title", "This MCP server isn't in the gateway")}
           actions={
             <Button variant="primary" onPress={() => navigate("/ai?section=mcp-servers")}>
-              Back to Agents
+              {t("mcpServer.missing.back", "Back to Agents")}
             </Button>
           }
         >
-          It may have been removed in another window. {(detail.error as unknown as EngineErrorPayload | null)?.message}
+          {t("mcpServer.missing.body", "It may have been removed in another window.")} {(detail.error as unknown as EngineErrorPayload | null)?.message}
         </EmptyState>
       </div>
     );
@@ -513,32 +589,32 @@ export function McpServerPage() {
       void client.invalidateQueries({ queryKey: GATEWAY_KEY });
     }
   };
-  const start = () => void act("start", () => gatewayApi.start(server.id), `Couldn't start ${server.name}`);
+  const start = () => void act("start", () => gatewayApi.start(server.id), t("mcpServer.actions.startFailed", "Couldn't start {{name}}", { name: server.name }));
   const remove = async () => {
     const ok = await confirm({
-      title: `Remove ${server.name}?`,
+      title: t("mcpServer.remove.title", "Remove {{name}}?", { name: server.name }),
       body: server.remote
-        ? "Agents lose its tools, and Quayside forgets its settings, its secrets and your sign-in."
-        : "Agents lose its tools. Quayside deletes its sandbox and its flight record, and forgets its settings and secrets. Folders you shared are left as they are.",
-      confirmLabel: "Remove Server",
+        ? t("mcpServer.remove.bodyRemote", "Agents lose its tools, and Quayside forgets its settings, its secrets and your sign-in.")
+        : t("mcpServer.remove.body", "Agents lose its tools. Quayside deletes its sandbox and its flight record, and forgets its settings and secrets. Folders you shared are left as they are."),
+      confirmLabel: t("mcpServer.remove.confirm", "Remove Server"),
     });
     if (!ok) return;
     try {
       await gatewayApi.remove(server.id);
       void client.invalidateQueries({ queryKey: GATEWAY_KEY });
-      notify({ tone: "ok", title: `Removed ${server.name}` }, "success");
+      notify({ tone: "ok", title: t("mcpServer.remove.done", "Removed {{name}}", { name: server.name }) }, "success");
       navigate("/ai?section=mcp-servers");
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't remove ${server.name}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("mcpServer.remove.failed", "Couldn't remove {{name}}", { name: server.name }), description: (e as EngineErrorPayload).message }, "failure");
     }
   };
   const title = server.title || server.name;
   const running = server.state === "running";
   const menu = [
-    ...(server.repository ? [{ id: "repo", label: "Open Its Repository", icon: ExternalLink }] : []),
-    ...(server.remote && server.signedIn ? [{ id: "signout", label: "Sign Out", icon: LogOut }] : []),
-    { id: "toggle", label: server.enabled ? "Turn Off" : "Turn On", icon: Power },
-    { id: "remove", label: "Remove Server…", icon: Trash2, danger: true, separatorBefore: true },
+    ...(server.repository ? [{ id: "repo", label: t("mcpServer.menu.repository", "Open Its Repository"), icon: ExternalLink }] : []),
+    ...(server.remote && server.signedIn ? [{ id: "signout", label: t("mcpServer.menu.signOut", "Sign Out"), icon: LogOut }] : []),
+    { id: "toggle", label: server.enabled ? t("mcpServer.menu.turnOff", "Turn Off") : t("mcpServer.menu.turnOn", "Turn On"), icon: Power },
+    { id: "remove", label: t("mcpServer.menu.remove", "Remove Server…"), icon: Trash2, danger: true, separatorBefore: true },
   ];
   const taken = (all.data?.servers ?? []).map((s) => s.name);
 
@@ -547,7 +623,7 @@ export function McpServerPage() {
       <div className="detail-crumbs">
         <Breadcrumbs className="breadcrumbs">
           <Breadcrumb>
-            <Link href="/ai?section=mcp-servers">AI</Link>
+            <Link href="/ai?section=mcp-servers">{t("mcpServer.crumbs.ai", "AI")}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{title}</Link>
@@ -559,41 +635,55 @@ export function McpServerPage() {
         status={
           <>
             <Lamp spec={serverLamp(server)} />
-            <span className="mcp-server-toolset mono" translate="no" title={`Agents call its tools as ${server.name}.<tool>`}>
+            <span className="mcp-server-toolset mono" translate="no" title={t("mcpServer.header.toolset", "Agents call its tools as {{name}}.<tool>", { name: server.name })}>
               {server.name}
             </span>
-            {server.remote ? <span className="labs-chip stencil remote-chip">Remote</span> : <span className="labs-chip stencil">Sandbox</span>}
+            {server.remote ? (
+              <span className="labs-chip stencil remote-chip">{t("mcpServer.header.remote", "Remote")}</span>
+            ) : (
+              <span className="labs-chip stencil">{t("mcpServer.header.sandbox", "Sandbox")}</span>
+            )}
             <MetaItem title={server.registry}>
               <span translate="no">{server.publisher}</span>
             </MetaItem>
-            <MetaItem>Version {server.version}</MetaItem>
+            <MetaItem>{t("mcpServer.header.version", "Version {{version}}", { version: server.version })}</MetaItem>
           </>
         }
         actions={
           <>
             <ActionMenu
-              label={`${server.name} actions`}
+              label={t("mcpServer.header.actions", "{{name}} actions", { name: server.name })}
               actions={menu}
               onAction={(a) => {
                 if (a === "repo" && server.repository) void openUrl(server.repository);
-                else if (a === "signout") void act("signout", () => gatewayApi.signOut(server.id), `Couldn't sign out of ${server.name}`);
-                else if (a === "toggle") void act("toggle", () => gatewayApi.update(server.id, { enabled: !server.enabled }).then(() => undefined), `Couldn't turn ${server.name} ${server.enabled ? "off" : "on"}`);
+                else if (a === "signout") void act("signout", () => gatewayApi.signOut(server.id), t("mcpServer.actions.signOutFailed", "Couldn't sign out of {{name}}", { name: server.name }));
+                else if (a === "toggle")
+                  void act(
+                    "toggle",
+                    () => gatewayApi.update(server.id, { enabled: !server.enabled }).then(() => undefined),
+                    server.enabled ? t("mcpServer.actions.turnOffFailed", "Couldn't turn {{name}} off", { name: server.name }) : t("mcpServer.actions.turnOnFailed", "Couldn't turn {{name}} on", { name: server.name }),
+                  );
                 else if (a === "remove") void remove();
               }}
-              trigger={<IconButton icon={MoreHorizontal} label={`More actions for ${server.name}`} />}
+              trigger={<IconButton icon={MoreHorizontal} label={t("mcpServer.header.more", "More actions for {{name}}", { name: server.name })} />}
             />
             {server.state === "signIn" || (server.remote && server.state === "failed" && !server.signedIn) ? (
-              <Button variant="primary" icon={LogIn} isPending={busy === "signin"} onPress={() => void act("signin", () => gatewayApi.signIn(server.id), `Couldn't sign in to ${server.name}`)}>
-                Sign In
+              <Button
+                variant="primary"
+                icon={LogIn}
+                isPending={busy === "signin"}
+                onPress={() => void act("signin", () => gatewayApi.signIn(server.id), t("mcpServer.actions.signInFailed", "Couldn't sign in to {{name}}", { name: server.name }))}
+              >
+                {t("mcpServer.actions.signIn", "Sign In")}
               </Button>
             ) : running ? (
-              <Button icon={StopIcon} isPending={busy === "stop"} onPress={() => void act("stop", () => gatewayApi.stop(server.id), `Couldn't stop ${server.name}`)}>
-                Stop
+              <Button icon={StopIcon} isPending={busy === "stop"} onPress={() => void act("stop", () => gatewayApi.stop(server.id), t("mcpServer.actions.stopFailed", "Couldn't stop {{name}}", { name: server.name }))}>
+                {t("mcpServer.actions.stop", "Stop")}
               </Button>
             ) : (
               server.enabled && (
                 <Button variant="primary" icon={PlayIcon} isPending={busy === "start" || server.state === "starting"} isDisabled={server.state === "needsSecret"} onPress={start}>
-                  Start
+                  {t("mcpServer.actions.start", "Start")}
                 </Button>
               )
             )}
@@ -604,10 +694,10 @@ export function McpServerPage() {
         <Banner
           tone="danger"
           icon={CircleAlert}
-          title={`${server.name} didn't start`}
+          title={t("mcpServer.failed.title", "{{name}} didn't start", { name: server.name })}
           actions={
             <Button size="sm" isPending={busy === "start"} onPress={start}>
-              Try Again
+              {t("mcpServer.failed.retry", "Try Again")}
             </Button>
           }
         >
@@ -618,59 +708,74 @@ export function McpServerPage() {
         <Banner
           tone="warn"
           icon={KeyRound}
-          title={server.detail ?? "It needs a secret before it can start"}
+          title={server.detail ?? t("mcpServer.needsSecret.title", "It needs a secret before it can start")}
           actions={
             tab !== "settings" && (
               <Button size="sm" onPress={() => setTab("settings")}>
-                Open Settings
+                {t("mcpServer.needsSecret.open", "Open Settings")}
               </Button>
             )
           }
         >
-          Agents see its tools, and a call says what's missing until it's set.
+          {t("mcpServer.needsSecret.body", "Agents see its tools, and a call says what's missing until it's set.")}
         </Banner>
       )}
       {server.state === "off" && (
-        <Banner tone="info" icon={Power} title="Off: agents don't see it" quiet>
-          Its tools leave every agent's list, and nothing starts it. Turn it on from the menu, or on the AI page.
+        <Banner tone="info" icon={Power} title={t("mcpServer.serverOff.title", "Off: agents don't see it")} quiet>
+          {t("mcpServer.serverOff.body", "Its tools leave every agent's list, and nothing starts it. Turn it on from the menu, or on the AI page.")}
         </Banner>
       )}
-      <Facts label={`About ${server.name}`}>
-        <Fact icon={Wrench} label="Tools">
+      <Facts label={t("mcpServer.facts.label", "About {{name}}", { name: server.name })}>
+        <Fact icon={Wrench} label={t("mcpServer.facts.tools", "Tools")}>
           {toolsLine(server)}
         </Fact>
-        <Fact icon={Hash} label="Tool list size">
-          {catalogSize(server) ?? <span className="subtle">Known after its first start</span>}
+        <Fact icon={Hash} label={t("mcpServer.facts.size", "Tool list size")}>
+          {catalogSize(server) ?? <span className="subtle">{t("mcpServer.facts.sizeUnknown", "Known after its first start")}</span>}
         </Fact>
-        <Fact icon={Activity} label="Calls">
-          {server.calls ? pluralize(server.calls, "call") : <span className="subtle">None yet</span>}
+        <Fact icon={Activity} label={t("mcpServer.facts.calls", "Calls")}>
+          {server.calls ? t("mcpServer.facts.callCount", { one: "{{count}} call", other: "{{count}} calls" }, { count: server.calls }) : <span className="subtle">{t("mcpServer.facts.noCalls", "None yet")}</span>}
         </Fact>
-        <Fact icon={PackageOpen} label="Runs">
+        <Fact icon={PackageOpen} label={t("mcpServer.facts.runs", "Runs")}>
           <span className="mono truncate fact-line" title={server.sourceLabel}>
             {server.sourceLabel}
           </span>
         </Fact>
         {server.sandbox && (
-          <Fact icon={Cpu} label="Kernel">
-            {server.sandbox.plain ? <span title={server.sandbox.plain}>Shared with {engineNames[server.sandbox.engine]}</span> : runtimeLabel(server.sandbox.isolation, server.sandbox.runtime)}
+          <Fact icon={Cpu} label={t("mcpServer.facts.kernel", "Kernel")}>
+            {server.sandbox.plain ? (
+              <span title={server.sandbox.plain}>{t("mcpServer.facts.kernelShared", "Shared with {{engine}}", { engine: engineNames[server.sandbox.engine] })}</span>
+            ) : (
+              runtimeLabel(server.sandbox.isolation, server.sandbox.runtime)
+            )}
           </Fact>
         )}
-        <Fact icon={Timer} label="Idle">
-          {idleLine(server.idleMinutes)}
-          {server.lastStartMs ? <span className="subtle">. Its last start took {(server.lastStartMs / 1000).toFixed(1)} s</span> : null}
+        <Fact icon={Timer} label={t("mcpServer.facts.idle", "Idle")}>
+          {server.lastStartMs ? (
+            <T
+              id="mcpServer.facts.idleLastStart"
+              message="{{idle}}{{#subtle}}. Its last start took {{seconds}} s{{/subtle}}"
+              values={{
+                idle: idleLine(server.idleMinutes),
+                seconds: new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(server.lastStartMs / 1000),
+                subtle: (text) => <span className="subtle">{text}</span>,
+              }}
+            />
+          ) : (
+            idleLine(server.idleMinutes)
+          )}
         </Fact>
       </Facts>
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setTab(String(k))}>
         <div className="tabs-bar">
-          <TabList className="tab-list" aria-label="MCP server views">
+          <TabList className="tab-list" aria-label={t("mcpServer.tabs.label", "MCP server views")}>
             <Tab id="tools" className="tab">
-              Tools{server.toolsKnown ? ` (${server.toolsList.length})` : ""}
+              {server.toolsKnown ? t("mcpServer.tabs.toolsCount", "Tools ({{count}})", { count: server.toolsList.length }) : t("mcpServer.tabs.tools", "Tools")}
             </Tab>
             <Tab id="activity" className="tab">
-              Flight Recorder
+              {t("mcpServer.tabs.record", "Flight Recorder")}
             </Tab>
             <Tab id="settings" className="tab">
-              Settings
+              {t("mcpServer.tabs.settings", "Settings")}
             </Tab>
           </TabList>
         </div>

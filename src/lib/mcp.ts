@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, engineNames, type EngineInfo, type McpPolicy, type McpPolicyLevel, type McpPolicyTarget, type McpPrompt, type McpStatus } from "./api";
-import { pluralize } from "./format";
+import { t } from "./i18n";
 import { bindListener } from "./listen";
 
 export const MCP_STATUS_KEY = ["mcp-status"];
@@ -17,10 +17,13 @@ export function useMcpStatus() {
 /** The MCP server in a few words: off, or on and who's connected. */
 export function mcpStateLine(status: McpStatus | undefined): string | null {
   if (!status) return null;
-  if (status.error) return "MCP server stopped with an error";
-  if (!status.enabled) return "MCP server off";
-  const n = status.clients.length;
-  return n ? `MCP server on, ${pluralize(n, "agent")} connected` : "MCP server on, no agents connected";
+  if (status.error) return t("mcp.state.error", "MCP server stopped with an error");
+  if (!status.enabled) return t("mcp.state.off", "MCP server off");
+  return t(
+    "mcp.state.on",
+    { "=0": "MCP server on, no agents connected", one: "MCP server on, {{count}} agent connected", other: "MCP server on, {{count}} agents connected" },
+    { count: status.clients.length },
+  );
 }
 
 /** Connected agents grouped by name, most connections first, and how many haven't said who they are yet. */
@@ -40,9 +43,32 @@ export function mcpAgents(clients: McpStatus["clients"]): { agents: { name: stri
 export type McpAgent = "vscode" | "cli" | "claude";
 
 export const MCP_AGENTS: { id: McpAgent; label: string; where: string }[] = [
-  { id: "vscode", label: "VS Code", where: "Add to .vscode/mcp.json in a workspace, or run MCP: Open User Configuration for every workspace." },
-  { id: "cli", label: "Copilot CLI", where: "Add to ~/.copilot/mcp-config.json (in %USERPROFILE%\\.copilot on Windows), or use /mcp add in the CLI." },
-  { id: "claude", label: "Claude Desktop", where: "Add to claude_desktop_config.json (Settings › Developer › Edit Config), then restart Claude." },
+  {
+    id: "vscode",
+    label: "VS Code",
+    get where() {
+      return t("mcp.agents.vscode.where", "Add to {{file}} in a workspace, or run {{command}} for every workspace.", {
+        file: ".vscode/mcp.json",
+        // i18n-ignore: VS Code's command, typed in its Command Palette as it is.
+        command: "MCP: Open User Configuration",
+      });
+    },
+  },
+  {
+    id: "cli",
+    label: "Copilot CLI",
+    get where() {
+      return t("mcp.agents.cli.where", "Add to {{file}} (in {{folder}} on Windows), or use {{command}} in the CLI.", { file: "~/.copilot/mcp-config.json", folder: "%USERPROFILE%\\.copilot", command: "/mcp add" });
+    },
+  },
+  {
+    id: "claude",
+    // i18n-ignore: a product's name.
+    label: "Claude Desktop",
+    get where() {
+      return t("mcp.agents.claude.where", "Add to {{file}} (Settings › Developer › Edit Config), then restart Claude.", { file: "claude_desktop_config.json" });
+    },
+  },
 ];
 
 /** The configuration each agent expects, running this copy of Quayside with `mcp` (and `--gateway` while the MCP gateway is on). */
@@ -81,7 +107,11 @@ export function useMcpSkillSetups() {
 export function mcpPromptNotice(prompt: Pick<McpPrompt, "client" | "title">): { title: string; body: string } {
   const action = prompt.title.replace(/\?\s*$/, "").trim();
   const what = action.length > 80 ? `${action.slice(0, 79).trimEnd()}…` : action;
-  return { title: `${prompt.client} wants to ${what.charAt(0).toLowerCase()}${what.slice(1)}`, body: "Open Quayside to allow or deny it." };
+  // The action is the request's title, which Quayside's MCP server writes in English.
+  return {
+    title: t("mcp.notice.title", "{{agent}} wants to {{action}}", { agent: prompt.client, action: `${what.charAt(0).toLowerCase()}${what.slice(1)}` }),
+    body: t("mcp.notice.body", "Open Quayside to allow or deny it."),
+  };
 }
 
 export const MCP_POLICIES_KEY = ["mcp-policies"];
@@ -91,9 +121,9 @@ export function useMcpPolicies() {
 }
 
 export const MCP_POLICY_LEVELS: { id: McpPolicyLevel; label: string }[] = [
-  { id: "ask", label: "Ask First" },
-  { id: "allowChanges", label: "Allow Changes" },
-  { id: "readOnly", label: "Read Only" },
+  { id: "ask", get label() { return t("mcp.policy.ask", "Ask First"); } },
+  { id: "allowChanges", get label() { return t("mcp.policy.allowChanges", "Allow Changes"); } },
+  { id: "readOnly", get label() { return t("mcp.policy.readOnly", "Read Only"); } },
 ];
 
 const sameTarget = (a: McpPolicyTarget, b: McpPolicyTarget) =>
@@ -129,9 +159,9 @@ export function mcpPolicyTargets(
     .map((engine) => ({ target: { kind: "engine", engine }, label: engineNames[engine] }));
   const contexts = new Set(kubeContext ? [kubeContext] : []);
   for (const p of policies) if (p.target.kind === "kube") contexts.add(p.target.context);
-  for (const context of [...contexts].sort()) rows.push({ target: { kind: "kube", context }, label: `Kubernetes: ${context}` });
+  for (const context of [...contexts].sort()) rows.push({ target: { kind: "kube", context }, label: t("mcp.policyTarget.kube", "Kubernetes: {{context}}", { context }) });
   const names = new Map(sandboxes.map((s) => [s.id, s.name]));
   for (const p of policies) if (p.target.kind === "sandbox" && !names.has(p.target.id)) names.set(p.target.id, p.target.id);
-  for (const [id, name] of [...names].sort((a, b) => a[1].localeCompare(b[1]))) rows.push({ target: { kind: "sandbox", id }, label: `Sandbox: ${name}` });
+  for (const [id, name] of [...names].sort((a, b) => a[1].localeCompare(b[1]))) rows.push({ target: { kind: "sandbox", id }, label: t("mcp.policyTarget.sandbox", "Sandbox: {{name}}", { name }) });
   return rows;
 }
