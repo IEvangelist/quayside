@@ -42,7 +42,7 @@ Dates and numbers follow the language through the helpers in `src/lib/format.ts`
 
 ## The catalog
 
-`node scripts/i18n.mjs extract` (or `pnpm i18n extract`) collects every message from `src/` into `src/locales/strings.en.json`, nested by id, with tabs as the workflow writes the other languages. Don't edit it by hand. `pnpm test` fails when it's out of date, when two places give one id different English, and when a message isn't a literal it can read. `pnpm i18n check` runs the same checks on their own.
+`node scripts/i18n.mjs extract` (or `pnpm i18n extract`) collects every message from `src/` into `src/locales/strings.en.json`, nested by id, with tabs as the workflow writes the other languages. Don't edit it by hand. `pnpm test` fails when it's out of date, when two places give one id different English, and when a message isn't a literal it can read. `pnpm i18n check` runs the same checks on their own. When you remove a message, or change its placeholders or its plural forms, `extract` also takes its translations out of the other languages' files, so they're translated again; commit those files with yours.
 
 English is never loaded at runtime: it's in the code. Each Preview language's file, `src/locales/strings.<code>.json`, is a chunk of its own that loads when someone picks it. The codes are Azure AI Translator's: `pt` is Portuguese (Brazil).
 

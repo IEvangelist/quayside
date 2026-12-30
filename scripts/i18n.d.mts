@@ -23,6 +23,7 @@ export function flatten(tree: unknown): Map<string, Message>;
 export function translationProblems(english: unknown, translated: unknown): string[];
 export function pendingTranslations(english: unknown, translated: unknown): Record<string, Message>;
 export function fillTranslations(english: unknown, translated: unknown, additions: Record<string, Message>): { tree: Catalog; problems: string[]; added: number };
+export function pruneTranslations(english: unknown, translated: unknown): { tree: Catalog; dropped: string[] };
 export function translations(): Record<string, unknown>;
 export function countUntranslated(scans?: Map<string, Scan>): Record<string, number>;
 export interface Change {

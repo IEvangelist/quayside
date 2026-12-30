@@ -403,6 +403,21 @@ export function fillTranslations(english, translated, additions) {
   return { tree: sortDeep(tree), problems, added };
 }
 
+/**
+ * A language's file without the translations that no longer fit English: an id English dropped, or a
+ * message English now has in another shape or with other placeholders. Those are pending again.
+ */
+export function pruneTranslations(english, translated) {
+  const source = flatten(english);
+  const kept = {};
+  const dropped = [];
+  for (const [id, message] of flatten(translated)) {
+    if (formProblems(id, source.get(id), message).length) dropped.push(id);
+    else kept[id] = message;
+  }
+  return { tree: fillTranslations(english, {}, kept).tree, dropped };
+}
+
 /** The other languages' files: { file code: parsed JSON }. A file that isn't JSON is a problem of its own. */
 export function translations() {
   return Object.fromEntries(
@@ -454,7 +469,20 @@ function main(argv) {
   if (command === "extract" || command === "check") {
     const { catalog, problems } = extract();
     try {
-      for (const [code, tree] of Object.entries(translations())) for (const p of translationProblems(catalog, tree)) problems.push({ file: `src/locales/strings.${code}.json`, line: 0, problem: p });
+      for (let [code, tree] of Object.entries(translations())) {
+        const file = `src/locales/strings.${code}.json`;
+        // Extracting after a message is removed or reworded leaves its old translations behind.
+        if (command === "extract" && !problems.length) {
+          const pruned = pruneTranslations(catalog, tree);
+          if (pruned.dropped.length) {
+            writeFileSync(join(localesDir, `strings.${code}.json`), catalogText(pruned.tree));
+            const n = pruned.dropped.length;
+            console.log(`${file}: ${n === 1 ? "1 translation no longer fits English and is" : `${n} translations no longer fit English and are`} pending again (${pruned.dropped.slice(0, 3).join(", ")}${pruned.dropped.length > 3 ? ", …" : ""}).`);
+            tree = pruned.tree;
+          }
+        }
+        for (const p of translationProblems(catalog, tree)) problems.push({ file, line: 0, problem: p });
+      }
     } catch (e) {
       problems.push({ file: "src/locales", line: 0, problem: e.message });
     }

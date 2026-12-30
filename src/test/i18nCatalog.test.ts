@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { catalogText, compareCounts, countUntranslated, extract, fillTranslations, pendingTranslations, readBaseline, readsAsText, scanFiles, scanSource, translationProblems, translations, type Scan } from "../../scripts/i18n.mjs";
+import { catalogText, compareCounts, countUntranslated, extract, fillTranslations, pendingTranslations, pruneTranslations, readBaseline, readsAsText, scanFiles, scanSource, translationProblems, translations, type Scan } from "../../scripts/i18n.mjs";
 import { LAZY_ARIA_LOCALES } from "../../scripts/vite-i18n.mjs";
 import { LANGUAGES } from "../lib/i18n";
 import ariaSource from "../lib/ariaStrings.ts?raw";
@@ -71,6 +71,14 @@ describe("the Preview languages' files", () => {
     expect(problems).toEqual(['a.greet lost {{name}}: "Hallo"', "z.gone isn't in strings.en.json"]);
     expect(added).toBe(2);
     expect(catalogText(tree)).toBe(catalogText({ a: { count: { one: "{{count}} Artikel", other: "{{count}} Artikel" }, greet: "Hallo {{name}}" }, b: { bye: "Tschüss" } }));
+  });
+
+  it("drop translations English removed or reworded into another shape, so they're pending again", () => {
+    const english = { a: { greet: "Hello {{name}}", count: { one: "{{count}} item", other: "{{count}} items" } }, b: { bye: "Bye" } };
+    const { tree, dropped } = pruneTranslations(english, { a: { greet: "Hallo", count: "Artikel" }, b: { bye: "Tschüss" }, old: { noun: "Volume" } });
+    expect(dropped).toEqual(["a.greet", "a.count", "old.noun"]);
+    expect(catalogText(tree)).toBe(catalogText({ b: { bye: "Tschüss" } }));
+    expect(pruneTranslations(english, { b: { bye: "Tschüss" } }).dropped).toEqual([]);
   });
 
   it("match the languages Quayside lists, and React Aria's strings load for each of them", () => {
