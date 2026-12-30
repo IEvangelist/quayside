@@ -21,7 +21,8 @@ afterEach(() => switchLanguage("en"));
 
 /** A message as the pseudo-locale shows it, placeholders filled. */
 const inPseudo = (english: string, values: Record<string, string> = {}) => pseudo(english).replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name]);
-const empty = () => Promise.resolve(flatten({}));
+// A language counts as the window's once its catalog has a translation; until then it stays English.
+const translated = () => Promise.resolve(flatten({ any: { message: "x" } }));
 
 describe("lists", () => {
   it("join names the way the window's language does, and English without a comma before and", async () => {
@@ -31,9 +32,9 @@ describe("lists", () => {
     expect(formatList(["3 to check", "12 that change"], "unit")).toBe("3 to check, 12 that change");
     expect(listOf(["web", "api", "worker"])).toBe("web, api and worker");
 
-    await switchLanguage("de", { load: empty });
+    await switchLanguage("de", { load: translated });
     expect(formatList(["web", "api", "worker"])).toBe("web, api und worker");
-    await switchLanguage("ja", { load: empty });
+    await switchLanguage("ja", { load: translated });
     expect(formatList(["web", "api", "worker"])).toBe("web、api、worker");
     await switchLanguage("pseudo");
     expect(formatList(["web", "api", "worker"])).toBe("web, api and worker");
