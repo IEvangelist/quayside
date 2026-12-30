@@ -4,10 +4,10 @@
 //! change asks for.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::{
-        Mutex, OnceLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering},
     },
 };
 
@@ -68,6 +68,9 @@ struct Inner {
     links: HashMap<String, Link>,
     stable: Vec<StablePort>,
     forwards: Vec<Forward>,
+    /// One listener per stable port, while any container wants the port.
+    listeners: HashMap<u16, Listener>,
+    next_listener: u64,
 }
 
 struct Pending {
@@ -92,13 +95,26 @@ struct Link {
     held: bool,
 }
 
-/// A stable port listening for one container.
+/// A container's port that a stable port rule names, and how its forward stands.
 struct Forward {
     session: String,
     container: String,
     port: u16,
     stable: u16,
     target: u16,
+    state: ForwardState,
+}
+
+/// A stable port's listener. It forwards for one container at a time; when that one goes, the next
+/// container that wants the port takes it over without the port closing.
+struct Listener {
+    /// Which listener this is, so one that was let go can't report for the next on the same port.
+    id: u64,
+    /// The container and port it forwards for now.
+    container: String,
+    port: u16,
+    /// Where new connections go: that container's published port.
+    target: Arc<AtomicU16>,
     state: ForwardState,
     cancel: CancellationToken,
 }
@@ -107,9 +123,10 @@ struct Forward {
 pub(super) enum ForwardState {
     Starting,
     Listening,
-    /// Couldn't listen: another program has the port, or the OS refused.
+    /// Couldn't listen: another program has the port, or the OS refused. Tried again while a
+    /// container wants the port.
     Failed(String),
-    /// Another container of a session has the port; tried again whenever things change.
+    /// Another container of a session has the port; this one takes it over once that one goes.
     Taken(String),
 }
 
@@ -119,7 +136,7 @@ struct Effects {
     wake: Vec<oneshot::Sender<()>>,
     cancel: Vec<CancellationToken>,
     links: Vec<(String, u16, CancellationToken)>,
-    forwards: Vec<(String, u16, u16, u16, CancellationToken)>,
+    listens: Vec<(u16, u64, Arc<AtomicU16>, CancellationToken)>,
     remove: Vec<(Option<EngineKind>, String)>,
     changed: bool,
 }
@@ -209,6 +226,38 @@ impl Inner {
         }
         let hex = target.len() >= 12 && target.chars().all(|c| c.is_ascii_hexdigit());
         hex.then(|| self.owners.keys().chain(self.pending.iter().map(|p| &p.container.id)).find(|id| id.starts_with(target)).cloned()).flatten()
+    }
+
+    /// A container as the Tests page names it.
+    fn label_of(&self, id: &str) -> String {
+        self.owners
+            .get(id)
+            .and_then(|sid| self.session(sid))
+            .and_then(|s| s.containers.iter().find(|c| c.id == id))
+            .map(TestContainer::label)
+            .unwrap_or_else(|| "another container".into())
+    }
+
+    /// Each forward on `stable` as its listener stands: the container it forwards for shows the
+    /// listener's state, the others wait their turn, and while another program has the port they
+    /// all say so. Returns whether any changed.
+    fn show_listener(&mut self, stable: u16) -> bool {
+        let Some(l) = self.listeners.get(&stable) else { return false };
+        let (container, port, state) = (l.container.clone(), l.port, l.state.clone());
+        let who = self.label_of(&container);
+        let mut changed = false;
+        for f in self.forwards.iter_mut().filter(|f| f.stable == stable) {
+            let next = match &state {
+                ForwardState::Failed(_) => state.clone(),
+                _ if f.container == container && f.port == port => state.clone(),
+                _ => ForwardState::Taken(format!("{stable} is already forwarded to {who}.")),
+            };
+            if f.state != next {
+                f.state = next;
+                changed = true;
+            }
+        }
+        changed
     }
 }
 
@@ -302,8 +351,8 @@ impl Recorder {
         for (sid, port, cancel) in fx.links {
             super::keep::link(self, sid, port, cancel);
         }
-        for (container, port, stable, target, cancel) in fx.forwards {
-            super::ports::forward(self, container, port, stable, target, cancel);
+        for (stable, id, target, cancel) in fx.listens {
+            super::ports::listen(self, stable, id, target, cancel);
         }
         if !fx.remove.is_empty() {
             super::remove_containers(self, fx.remove);
@@ -355,39 +404,67 @@ impl Recorder {
                 }
             }
         }
-        // A port another container had goes to the next one that wants it once that one's gone.
-        inner.forwards.retain(|f| !matches!(f.state, ForwardState::Taken(_)));
+        // One forward per container port a rule names, which keeps that container's port as it is now.
         inner.forwards.retain(|f| {
-            let keep = wanted.iter().any(|w| w.1 == f.container && w.2 == f.port && w.3 == f.stable && w.4 == f.target);
+            let keep = wanted.iter().any(|w| w.1 == f.container && w.2 == f.port && w.3 == f.stable);
+            fx.changed |= !keep;
+            keep
+        });
+        for (session, container, port, stable, target) in wanted {
+            match inner.forwards.iter_mut().find(|f| f.container == container && f.port == port && f.stable == stable) {
+                Some(f) if f.target != target => {
+                    f.target = target;
+                    fx.changed = true;
+                }
+                Some(_) => {}
+                None => {
+                    inner.forwards.push(Forward { session, container, port, stable, target, state: ForwardState::Starting });
+                    fx.changed = true;
+                }
+            }
+        }
+        // One listener per stable port while any container wants it, so a handover never closes it:
+        // a database tool connected to it stays connected, and the next container gets the port.
+        let ports: BTreeSet<u16> = inner.forwards.iter().map(|f| f.stable).collect();
+        inner.listeners.retain(|stable, l| {
+            let keep = ports.contains(stable);
             if !keep {
-                fx.cancel.push(f.cancel.clone());
+                fx.cancel.push(l.cancel.clone());
                 fx.changed = true;
             }
             keep
         });
-        for (session, container, port, stable, target) in wanted {
-            if inner.forwards.iter().any(|f| f.container == container && f.port == port) {
-                continue;
+        for stable in ports {
+            // The container it forwards for while that one still wants it, else the first that does.
+            let held = inner.listeners.get(&stable).map(|l| (l.container.clone(), l.port));
+            let owner = inner
+                .forwards
+                .iter()
+                .find(|f| f.stable == stable && held.as_ref().is_some_and(|(c, p)| *c == f.container && *p == f.port))
+                .or_else(|| inner.forwards.iter().find(|f| f.stable == stable));
+            let Some((container, port, target)) = owner.map(|f| (f.container.clone(), f.port, f.target)) else { continue };
+            if !inner.listeners.contains_key(&stable) {
+                inner.next_listener += 1;
+                let l = Listener {
+                    id: inner.next_listener,
+                    container: container.clone(),
+                    port,
+                    target: Arc::new(AtomicU16::new(target)),
+                    state: ForwardState::Starting,
+                    cancel: CancellationToken::new(),
+                };
+                fx.listens.push((stable, l.id, l.target.clone(), l.cancel.clone()));
+                fx.changed = true;
+                inner.listeners.insert(stable, l);
             }
-            let taken = inner.forwards.iter().find(|f| f.stable == stable && !matches!(f.state, ForwardState::Failed(_) | ForwardState::Taken(_)));
-            let cancel = CancellationToken::new();
-            let state = match taken {
-                Some(other) => {
-                    let who = inner
-                        .owners
-                        .get(&other.container)
-                        .and_then(|sid| inner.session(sid))
-                        .and_then(|s| s.containers.iter().find(|c| c.id == other.container))
-                        .map(|c| c.label());
-                    ForwardState::Taken(format!("{stable} is already forwarded to {}.", who.unwrap_or_else(|| "another container".into())))
-                }
-                None => {
-                    fx.forwards.push((container.clone(), port, stable, target, cancel.clone()));
-                    fx.changed = true;
-                    ForwardState::Starting
-                }
-            };
-            inner.forwards.push(Forward { session, container, port, stable, target, state, cancel });
+            let listener = inner.listeners.get_mut(&stable).expect("made above");
+            if listener.container != container || listener.port != port {
+                listener.container = container;
+                listener.port = port;
+                fx.changed = true;
+            }
+            listener.target.store(target, Ordering::Relaxed);
+            fx.changed |= inner.show_listener(stable);
         }
     }
 
@@ -740,15 +817,15 @@ impl Recorder {
         }
     }
 
-    pub(super) fn forward_state(&self, container: &str, port: u16, state: ForwardState) {
+    /// What a stable port's listener reports: listening, or why it can't. One that was let go, or
+    /// replaced by another on the same port, is no longer heard.
+    pub(super) fn listener_state(&self, stable: u16, id: u64, state: ForwardState) {
         let mut inner = self.inner.lock_safe();
-        if let Some(f) = inner.forwards.iter_mut().find(|f| f.container == container && f.port == port)
-            && f.state != state
-        {
-            f.state = state;
-            drop(inner);
-            self.changed();
-        }
+        let Some(l) = inner.listeners.get_mut(&stable).filter(|l| l.id == id && l.state != state) else { return };
+        l.state = state;
+        inner.show_listener(stable);
+        drop(inner);
+        self.changed();
     }
 
     // ───────────── Settings ─────────────

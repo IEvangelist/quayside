@@ -84,7 +84,9 @@ When the tests give up waiting and close their connection, the session's page sa
 
 Testcontainers publishes each port on a random host port, so a database tool has to be pointed somewhere new every run. A stable port gives a container port from an image a fixed address: while a test container from that image runs, Quayside also listens on `127.0.0.1` at the port you picked and forwards to the random one.
 
-Add one from a session's **Ports** tab with **Keep at a Fixed Port…**, or in **Settings** > **Test sessions**. An image without a tag matches every tag of it. The port has to be from 1024 to 65535, and Quayside keeps up to 50 stable ports. When something else holds the port, the **Ports** tab says why it can't listen. Stable ports are part of the same Labs feature as Keep Containers, and need an engine on this computer.
+Add one from a session's **Ports** tab with **Keep at a Fixed Port…**, or in **Settings** > **Test sessions**. An image without a tag matches every tag of it. The port has to be from 1024 to 65535, and Quayside keeps up to 50 stable ports. When something else holds the port, the **Ports** tab says why it can't listen, and Quayside keeps trying for as long as a container wants the port. Stable ports are part of the same Labs feature as Keep Containers, and need an engine on this computer.
+
+While two test containers from the image run at once, the first keeps the port and the **Ports** tab says so for the second. When the first goes, the port stays open and new connections reach the second; a database tool already connected finishes on the container it reached.
 
 ## From a terminal
 

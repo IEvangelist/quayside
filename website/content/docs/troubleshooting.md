@@ -554,7 +554,7 @@ Keep Containers is holding its first removal, and the test waits for the answer.
 
 ## A stable port doesn't listen
 
-A session's **Ports** tab says why next to the port. Another program or another test container already has it: pick a different port with **Keep at a Fixed Port…**, or stop what holds it, and Quayside listens again on the next container from that image. Stable ports listen only for an engine on this computer.
+A session's **Ports** tab says why next to the port. Another test container already has it: the port passes to the next container when that one goes, without closing. Another program has it: stop that program, or pick a different port with **Keep at a Fixed Port…**. Quayside tries again every few seconds while a container wants the port, and listens as soon as it's free. Stable ports listen only for an engine on this computer.
 
 ## An extension's call is refused
 
