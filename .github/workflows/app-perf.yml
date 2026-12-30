@@ -75,6 +75,14 @@ jobs:
           $compose = docker compose version --short
           "Measured on $os (build $build) with Docker Engine $docker, Compose $compose and five $env:NANOSERVER containers." >> $env:GITHUB_STEP_SUMMARY
       # Each run in a job object, so nothing Quayside starts can keep the step open (e2e/in-job.ps1).
+      # A first launch asks which engine to use: this short run chooses Docker Engine, so both measured
+      # runs start the way a returning user's Quayside does. Its table stays out of the summary.
+      - name: Choose the engine
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          Remove-Item Env:GITHUB_STEP_SUMMARY
+          ./e2e/in-job.ps1 -Minutes 4 -- node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --engine docker --pages containers --idle 5
       - name: Measure with no Labs flag
         timeout-minutes: 30
         shell: pwsh
@@ -93,6 +101,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-perf
-          path: perf.json
+          path: |
+            perf.json
+            perf-failure.png
           retention-days: 30
           if-no-files-found: ignore
