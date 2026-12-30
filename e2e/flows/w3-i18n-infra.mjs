@@ -1,9 +1,8 @@
 // Localization infrastructure (docs/specs/w3-i18n-infra.md): flows over the demo, and the states the
 // accessibility audit visits. Preview languages is the Labs flag (`?flags=preview-languages`); the
 // language lives with the other preferences, so a flow picks it in Settings > Appearance > Language.
-// The Preview languages' files are empty until the translation workflow fills them, so a Preview
-// language changes React Aria's own strings, `<html lang>`, dates and numbers, and the pseudo-locale
-// changes every message that goes through the catalog.
+// A Preview language changes every message in its file, React Aria's own strings, `<html lang>`,
+// dates and numbers, and the pseudo-locale changes every message that goes through the catalog.
 
 const APPEARANCE = "#/settings?section=appearance";
 const FLAGS = ["preview-languages"];
@@ -43,7 +42,7 @@ export const flows = [
       { expectIpc: { cmd: "features_set", args: { id: "preview-languages", on: true } } },
       { go: APPEARANCE },
       { click: picker },
-      { expect: { role: "option", name: /^Deutsch/ }, text: "Not translated yet" },
+      { expect: { role: "option", name: /^Deutsch/ }, text: /\d+% translated/ },
       { expect: { role: "option", name: /^中文（简体）/ }, text: "Chinese (Simplified)" },
       { shot: "picker" },
       option("Pseudo-locale"),
@@ -65,10 +64,13 @@ export const flows = [
       { click: picker },
       option("Deutsch"),
       html("de"),
-      { expect: { text: /Machine translation hasn't reached Deutsch yet, so Quayside shows English/ } },
-      { expect: { role: "link", name: "About Preview languages" } },
+      // The German catalog loads, so the page reads in German without a reload.
+      heading("Einstellungen"),
+      { expect: { text: /Maschinell übersetzt/ } },
+      { expect: { role: "link", name: "Info zu Vorschausprachen" } },
       // React Aria's labels come from the German chunk: a popover's hidden Dismiss button, for one.
-      { click: picker },
+      // The picker's own label is German now, so it's found by its place.
+      { click: trigger },
       { expect: { role: "button", name: "Schließen" }, state: "attached" },
       { expect: { role: "option", name: /^Deutsch/ }, state: "selected" },
       { shot: "deutsch" },
@@ -108,9 +110,10 @@ export const flows = [
     policy: { version: 1, settings: { language: { value: "fr", locked: true } } },
     steps: [
       html("fr"),
-      { expect: picker, state: "disabled" },
-      { expect: picker, text: "Français" },
-      { expect: { text: "Set by your organization" } },
+      // The window is in French, so the picker is found by its place.
+      { expect: trigger, state: "disabled" },
+      { expect: trigger, text: "Français" },
+      { expect: { text: "Défini par votre organisation" } },
       { shot: "locked" },
     ],
   },

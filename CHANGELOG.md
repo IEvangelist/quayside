@@ -31,12 +31,12 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 ### Every engine at once
 
 - The tile of the remote engine in use on the **Engines** page counts its ports forwarded to this computer, with a lamp for any that are reconnecting or that the host refused. The count opens the Ports page, and reading it asks the engine nothing.
+
 ### Other fixes
 
 - [Traces from your tests](https://ievangelist.github.io/quayside/docs/testcontainers#the-handler-in-net) now says to set .NET's trace handler on `TestcontainersSettings.OS`, before the first builder, and the .NET sample does. Testcontainers for .NET keeps one Docker client for each endpoint, so the handler given to a builder with `WithDockerEndpoint`, as 0.12.0 said, never reached it, and no request carried the test's trace.
-### Other fixes
-
 - Ports forwarded from a Podman engine on another computer no longer stop while their container runs. Podman can report a container's stop after it has started again, so Quayside checks the engine's containers before it stops a forward. When a container starts again with its port published on another number, its old forward stops, and Forward This App's Ports forwards the new one.
+
 ### Portability for remote engines and containers
 
 - Each remote engine you've added has a chip, a card and a column of its own on an app's Portability tab, after this computer's engines. Its verdicts come from what its last connection test read of its host: its processor, whether the engine is rootless, its cgroups, its runtimes and its GPUs. Checking still asks the host nothing.
@@ -49,6 +49,7 @@ With **MCP gateway** on in **Settings** > **Labs**, Quayside runs other publishe
 - `quayside check --engine` and the MCP server's `get_portability` take a remote engine's name.
 ### Languages
 
+- Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体） are translated. GitHub Copilot wrote the first translations of Quayside's interface, and Azure AI Translator translates text added after them; native speakers haven't checked them yet. An engine's errors, notification bodies and this website stay in English.
 - With **Preview languages** on in **Settings** > **Labs**, the **Pseudo-locale** and the machine-translated languages now cover Images, Kubernetes, Linux machines, Models, Pods, Ports, Security, Storage, Templates, Tests, Volumes, Networks, Windows containers, extensions' pages and the welcome screen. Switching languages changes them without a reload.
 
 ## [0.12.0] - 2026-12-29

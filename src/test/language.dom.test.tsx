@@ -96,7 +96,7 @@ describe("Settings > Appearance > Language", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Language/ }));
     for (const name of ["Deutsch", "Español", "Français", "日本語", "Português (Brasil)", "中文（简体）"]) {
-      expect(screen.getByRole("option", { name: new RegExp(`^${name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`) }).textContent).toContain("Not translated yet");
+      expect(screen.getByRole("option", { name: new RegExp(`^${name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`) }).textContent).toMatch(/\d+% translated/);
     }
     expect(screen.getByRole("option", { name: /^Deutsch/ }).textContent).toContain("German");
     expect(screen.getByRole("option", { name: /^Pseudo-locale/ })).toBeTruthy();
@@ -104,7 +104,8 @@ describe("Settings > Appearance > Language", () => {
     await user.click(screen.getByRole("option", { name: /^Deutsch/ }));
     await waitFor(() => expect(document.documentElement.lang).toBe("de"));
     expect(JSON.parse(localStorage.getItem(PREFERENCES_KEY)!).language).toBe("de");
-    expect(await screen.findByText(/Machine translation hasn't reached Deutsch yet, so Quayside shows English/)).toBeTruthy();
+    // The German catalog loads, and the page reads in German without a reload.
+    await waitFor(() => expect(screen.getByRole("heading").textContent).toBe("Einstellungen"));
   });
 
   it("shows the pseudo-locale on everything that goes through the catalog", async () => {

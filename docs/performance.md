@@ -664,7 +664,7 @@ The [Language setting](../website/content/docs/settings.md#language) and its cat
 |---|---|---|
 | Startup JavaScript | 10 KB more ([the spec](specs/w3-i18n-infra.md)) | 8,097 bytes more than main's build, 882,601 to 890,698 (`scripts/check-bundle.mjs`): `t()`, `<T>`, the language list and the provider, and a slot for each Preview language in each of React Aria's string tables the app uses |
 | React Aria's strings for a Preview language | Not at startup | 5.9 to 7.3 KB, 2.2 to 2.5 KB gzipped, one chunk per language. `scripts/check-bundle.mjs` fails when one loads at startup or when any of React Aria's other 27 languages gets into the build |
-| A Preview language's catalog | Not at startup | As large as its share of the English catalog, which is 4.8 KB for 72 messages now; the files are empty until the translation workflow first runs |
+| A Preview language's catalog | Not at startup | One chunk per language, loaded when it's picked: 352 KB (中文) to 495 KB (日本語), 114 to 123 KB gzipped, for the 7,878 messages GitHub Copilot translated first (production build, short keys) |
 | The catalog and ratchet test | None | Reads all 349 source files once with Vite's parser, about 1.1 s of `pnpm test` |
 | A message's id in a build | A few bytes | A production build swaps each id for a key of one to three characters, in the code and in the Preview languages' catalogs (`scripts/vite-i18n.mjs`), so `t("containers.list.empty.title", …)` ships as `t("4F", …)`: about 30 bytes saved a message. With 934 of the 11,356 messages still to move sitting in startup code, ids would have added about 30 KB at startup. `scripts/check-bundle.mjs` fails when an id is left at startup; `src/test/i18nIds.test.ts` checks the swap finds every message the catalog does |
 
