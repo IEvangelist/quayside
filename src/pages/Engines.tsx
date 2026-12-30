@@ -52,7 +52,7 @@ import { formatBytes, formatCount, formatPercent, formatRelative } from "../lib/
 import { T, useT, type Translate } from "../lib/i18n";
 import { useListState } from "../lib/list";
 import { formatLocale } from "../lib/locale";
-import { REMOTE_KEY, remoteApi } from "../lib/remoteEngines";
+import { checkRemotes } from "../lib/remoteCheck";
 import { useRemotePorts } from "../lib/remotePorts";
 import { restText, saverLamp, useResourceSaver, useSaverActive, wakeNow } from "../lib/resourceSaver";
 import { useUi } from "../lib/ui";
@@ -435,7 +435,7 @@ function EngineTile({ row, glance, trend, move, drag }: { row: EngineRow; glance
             {where(t, row)}
           </span>
         </div>
-        <span className="engine-tile-lamp">{row.remote && row.inUse ? <LatencyLamp name={row.name} latency={row.remote.latency} /> : <Lamp spec={lamp} size={12} />}</span>
+        <span className="engine-tile-lamp">{row.remote && row.inUse ? <LatencyLamp id={row.remote.id} name={row.name} latency={row.remote.latency} /> : <Lamp spec={lamp} size={12} />}</span>
       </div>
       {row.info.kind === "windows" && <p className="engine-tile-note subtle">{t("engines.overview.windowsOnly", "Runs Windows images only. Linux images need one of your other engines.")}</p>}
       <div className="engine-tile-body">
@@ -702,7 +702,7 @@ export function EnginesPage() {
   const checkAgain = async () => {
     setChecking(true);
     try {
-      await Promise.all([refresh(), remotes.length ? remoteApi.check(true).then((o) => queryClient.setQueryData(REMOTE_KEY, o)) : null]);
+      await Promise.all([refresh(), remotes.length ? checkRemotes(queryClient, true) : null]);
       await queryClient.refetchQueries({ queryKey: ["overview"], type: "active" });
     } catch (e) {
       notify({ tone: "danger", title: t("engines.overview.checkFailed", "Couldn't check the engines"), description: (e as EngineErrorPayload).message }, "failure");

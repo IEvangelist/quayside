@@ -69,11 +69,12 @@ pub struct Upstream {
     exe: PathBuf,
     args: Vec<String>,
     idle: Mutex<Vec<(SendRequest<Body>, Instant)>>,
+    made: std::sync::atomic::AtomicU64,
 }
 
 impl Upstream {
     pub fn new(exe: PathBuf, args: Vec<String>) -> Arc<Self> {
-        Arc::new(Self { exe, args, idle: Mutex::new(Vec::new()) })
+        Arc::new(Self { exe, args, idle: Mutex::new(Vec::new()), made: std::sync::atomic::AtomicU64::new(0) })
     }
 
     /// A connection ready for a request: a kept one when there is one, else a new one. The flag
@@ -93,6 +94,7 @@ impl Upstream {
     }
 
     async fn connect(&self) -> Result<SendRequest<Body>, String> {
+        self.made.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let io = ProcessIo::from_command(cli::command(&self.exe, &self.args)).map_err(|e| format!("Quayside couldn't start ssh: {e}"))?;
         let (mut sender, connection) = hyper::client::conn::http1::Builder::new().handshake(TokioIo::new(io)).await.map_err(|e| e.to_string())?;
         tokio::spawn(async move {
@@ -107,9 +109,42 @@ impl Upstream {
             return;
         }
         let mut idle = self.idle.lock_safe();
+        // Connections nobody took for a while go now, rather than wait for a request to find them stale.
+        idle.retain(|(kept, at)| at.elapsed() <= MAX_IDLE && !kept.is_closed());
         if idle.len() < MAX_IDLE_CONNECTIONS {
             idle.push((sender, Instant::now()));
         }
+    }
+
+    /// `GET path` from the engine's own API, over a kept connection, its body read whole; the
+    /// connection is kept again for the next request. An error means the engine couldn't be
+    /// reached; an answer the engine gave, whatever its status, comes back as it is. A kept
+    /// connection the engine let go is replaced, since a GET is safe to send again.
+    pub async fn get(self: &Arc<Self>, path: &str) -> Result<(StatusCode, Bytes), String> {
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            let (mut sender, kept) = self.sender().await?;
+            let request = Request::get(path).header(http::header::HOST, "docker").body(proxy::empty_body()).map_err(|e| e.to_string())?;
+            let response = match sender.send_request(request).await {
+                Ok(response) => response,
+                Err(_) if kept && attempt < 3 => continue,
+                Err(e) => return Err(e.to_string()),
+            };
+            let status = response.status();
+            let body = match response.into_body().collect().await {
+                Ok(body) => body.to_bytes(),
+                Err(_) if kept && attempt < 3 => continue,
+                Err(e) => return Err(e.to_string()),
+            };
+            self.give_back(sender);
+            return Ok((status, body));
+        }
+    }
+
+    /// How many connections it has made, each an SSH sign-in on the host.
+    pub fn connections_made(&self) -> u64 {
+        self.made.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Opens a connection and sends `GET /_ping` over it, so the first real request doesn't wait

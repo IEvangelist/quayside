@@ -15,12 +15,15 @@ pub mod engines;
 mod live;
 
 use std::{
+    collections::BTreeMap,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
 use tauri::{State, ipc::Channel};
+use tokio_util::sync::CancellationToken;
 
 pub use self::{check::CheckReport, engines::EngineGpus};
 #[cfg(target_os = "macos")]
@@ -32,6 +35,7 @@ use crate::{
         gpus::ContainerGpus,
         model::EngineKind,
     },
+    locks::LockExt,
     state::AppState,
 };
 
@@ -583,7 +587,8 @@ pub fn wanted(reading: &GpuReading, wanted: &[String]) -> bool {
 }
 
 /// GPU use now, for the GPUs a container has (every GPU when `ids` is empty). Reads with
-/// `nvidia-smi`, which only NVIDIA's driver has.
+/// `nvidia-smi`, which only NVIDIA's driver has: one `nvidia-smi` follows the GPUs while something
+/// asks (`Follower`), so a Stats tab asking every 2 seconds starts one process, not one a sample.
 #[crate::telemetry::command]
 pub async fn gpu_sample(ids: Vec<String>) -> EngineResult<GpuSample> {
     sample(&ids).await
@@ -599,13 +604,164 @@ pub async fn sample(ids: &[String]) -> EngineResult<GpuSample> {
             unavailable: Some("Quayside reads GPU use with nvidia-smi, which comes with NVIDIA's driver. This computer doesn't have it.".into()),
         });
     };
-    let query = vec![format!("--query-gpu={SAMPLE_QUERY}"), "--format=csv,noheader,nounits".to_string()];
-    let out = cli::run(&smi, &query, Duration::from_secs(5)).await?;
-    let mut gpus = parse_sample(&out);
+    let mut gpus = follower(smi).latest(FIRST_READING).await?;
     if !ids.is_empty() {
         gpus.retain(|g| wanted(g, ids));
     }
     Ok(GpuSample { gpus, unavailable: None })
+}
+
+// ───────────── GPU use, followed ─────────────
+
+/// How often a followed `nvidia-smi` prints, as often as the Stats tab asks.
+const FOLLOW_EVERY_MS: u64 = 2_000;
+/// How long it runs on after the last ask: the Stats tab asks every 2 seconds while it shows, so
+/// three missed asks mean it closed or the window was hidden.
+const FOLLOW_IDLE: Duration = Duration::from_secs(6);
+/// How long a reading counts as now: two periods and a second.
+const READING_FRESH: Duration = Duration::from_millis(2 * FOLLOW_EVERY_MS + 1_000);
+/// How long the first ask waits for the program's first reading.
+const FIRST_READING: Duration = Duration::from_secs(5);
+
+/// One long-running program that prints a reading of every GPU each period (`nvidia-smi
+/// --query-gpu=… -lms 2000`), started by the first ask and stopped once nobody has asked for `idle`.
+pub struct Follower {
+    exe: PathBuf,
+    args: Vec<String>,
+    idle: Duration,
+    inner: Arc<Mutex<Followed>>,
+    arrived: Arc<tokio::sync::Notify>,
+}
+
+#[derive(Default)]
+struct Followed {
+    /// The latest reading of each GPU, by index, and when it arrived.
+    readings: BTreeMap<u32, (Instant, GpuReading)>,
+    asked: Option<Instant>,
+    /// Asks waiting for a reading, which a program slow to start doesn't stop under.
+    waiting: usize,
+    running: bool,
+    starts: u32,
+    /// Why the program last stopped, when it failed.
+    failed: Option<String>,
+}
+
+/// An ask waiting for a reading, counted while it waits, however it ends.
+struct Waiting<'a>(&'a Mutex<Followed>);
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        let mut inner = self.0.lock_safe();
+        inner.waiting = inner.waiting.saturating_sub(1);
+        inner.asked = Some(Instant::now());
+    }
+}
+
+impl Follower {
+    pub fn new(exe: PathBuf, args: Vec<String>, idle: Duration) -> Self {
+        Self { exe, args, idle, inner: Arc::default(), arrived: Arc::default() }
+    }
+
+    /// The latest reading of every GPU, starting the program when it isn't running and waiting up
+    /// to `wait` for its first reading.
+    pub async fn latest(&self, wait: Duration) -> EngineResult<Vec<GpuReading>> {
+        let deadline = tokio::time::Instant::now() + wait;
+        loop {
+            let arrived = self.arrived.notified();
+            tokio::pin!(arrived);
+            arrived.as_mut().enable();
+            {
+                let mut inner = self.inner.lock_safe();
+                inner.asked = Some(Instant::now());
+                let fresh: Vec<GpuReading> = inner.readings.values().filter(|(at, _)| at.elapsed() < READING_FRESH).map(|(_, r)| r.clone()).collect();
+                if !fresh.is_empty() {
+                    return Ok(fresh);
+                }
+                if !inner.running {
+                    // A run that failed says why once; the next ask starts the program again.
+                    if let Some(reason) = inner.failed.take() {
+                        return Err(EngineError::Command { message: "nvidia-smi stopped reading the GPUs.".into(), detail: Some(reason) });
+                    }
+                    inner.running = true;
+                    inner.starts += 1;
+                    self.spawn();
+                }
+                inner.waiting += 1;
+            }
+            let waiting = Waiting(&self.inner);
+            let arrived = tokio::time::timeout_at(deadline, arrived).await.is_ok();
+            drop(waiting);
+            if !arrived {
+                return Err(EngineError::Timeout(wait.as_secs()));
+            }
+            // The program prints a line a GPU, and the rest of a block follows the first at once.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    fn spawn(&self) {
+        let (exe, args, idle, inner, arrived) = (self.exe.clone(), self.args.clone(), self.idle, self.inner.clone(), self.arrived.clone());
+        tokio::spawn(async move {
+            let cancel = CancellationToken::new();
+            let stop = cancel.clone();
+            let result = crate::streams::stream_lines(&exe, &args, cancel, |signal| match signal {
+                crate::streams::Signal::Line { stderr: false, text } => {
+                    let now = Instant::now();
+                    let read = parse_sample(&text);
+                    if !read.is_empty() {
+                        let mut inner = inner.lock_safe();
+                        for reading in read {
+                            inner.readings.insert(reading.index, (now, reading));
+                        }
+                        drop(inner);
+                        arrived.notify_waiters();
+                    }
+                }
+                crate::streams::Signal::Tick => {
+                    let inner = inner.lock_safe();
+                    if inner.waiting == 0 && inner.asked.is_none_or(|at| at.elapsed() > idle) {
+                        stop.cancel();
+                    }
+                }
+                _ => {}
+            })
+            .await;
+            let mut inner = inner.lock_safe();
+            inner.running = false;
+            inner.readings.clear();
+            inner.failed = match result {
+                Ok(()) => Some("It exited.".into()),
+                Err(EngineError::Cancelled) => None,
+                Err(e) => Some(e.to_string()),
+            };
+            drop(inner);
+            arrived.notify_waiters();
+        });
+    }
+
+    #[cfg(test)]
+    fn starts(&self) -> u32 {
+        self.inner.lock_safe().starts
+    }
+
+    #[cfg(test)]
+    fn running(&self) -> bool {
+        self.inner.lock_safe().running
+    }
+}
+
+static FOLLOWER: Mutex<Option<Arc<Follower>>> = Mutex::new(None);
+
+/// The follower of this `nvidia-smi`.
+fn follower(smi: PathBuf) -> Arc<Follower> {
+    let mut slot = FOLLOWER.lock_safe();
+    if let Some(follower) = slot.as_ref().filter(|f| f.exe == smi) {
+        return follower.clone();
+    }
+    let args = vec![format!("--query-gpu={SAMPLE_QUERY}"), "--format=csv,noheader,nounits".to_string(), "-lms".to_string(), FOLLOW_EVERY_MS.to_string()];
+    let follower = Arc::new(Follower::new(smi, args, FOLLOW_IDLE));
+    *slot = Some(follower.clone());
+    follower
 }
 
 // ───────────── Commands ─────────────
@@ -674,6 +830,45 @@ pub async fn gpu_check(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stand-in for `nvidia-smi … -lms`: prints a reading of two GPUs every 200 ms until killed.
+    /// On Windows it's PowerShell, whose first start on a busy runner can take a while.
+    fn fake_smi() -> (PathBuf, Vec<String>) {
+        let lines = ["0, GPU-aaaa, Fake RTX, 37, 2048, 24564, 51, 88.20", "1, GPU-bbbb, Fake RTX, 0, 0, 12288, 30, 12.00"];
+        if cfg!(windows) {
+            let script = format!(
+                "while($true){{[Console]::Out.WriteLine('{}');[Console]::Out.WriteLine('{}');[Console]::Out.Flush();Start-Sleep -Milliseconds 200}}",
+                lines[0], lines[1]
+            );
+            (
+                PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+                vec!["-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), script],
+            )
+        } else {
+            (PathBuf::from("sh"), vec!["-c".into(), format!("while true; do printf '%s\\n%s\\n' '{}' '{}'; sleep 0.2; done", lines[0], lines[1])])
+        }
+    }
+
+    #[tokio::test]
+    async fn one_followed_program_answers_every_sample_until_nobody_asks() {
+        let (exe, args) = fake_smi();
+        let follower = Follower::new(exe, args, Duration::from_millis(1_500));
+        let first = follower.latest(Duration::from_secs(120)).await.expect("the first reading");
+        assert_eq!(first.iter().map(|g| (g.index, g.utilization)).collect::<Vec<_>>(), [(0, Some(37.0)), (1, Some(0.0))], "every GPU, in order");
+        for _ in 0..5 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert_eq!(follower.latest(Duration::from_secs(10)).await.unwrap().len(), 2);
+        }
+        assert_eq!(follower.starts(), 1, "six samples read one running program");
+
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while follower.running() {
+            assert!(Instant::now() < deadline, "the program outlived the last ask");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(follower.latest(Duration::from_secs(120)).await.unwrap().len(), 2, "asking again starts it again");
+        assert_eq!(follower.starts(), 2);
+    }
 
     #[test]
     fn nvidia_query_rows_become_gpus() {

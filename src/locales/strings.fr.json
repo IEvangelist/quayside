@@ -4593,8 +4593,6 @@
 			"noUsbDevicesPlugged": "Aucun périphérique USB n'est branché",
 			"nothingChanged": "Rien n'a changé",
 			"plugOneShowsHere": "Branchez-en un et il apparaîtra ici en quelques secondes.",
-			"readsSys": "Quayside lit /sys toutes les {{seconds}} secondes tant que cette page est affichée, et jamais sinon. La dernière lecture a pris {{ms}} ms.",
-			"readsUsbipd": "Quayside lit usbipd-win toutes les {{seconds}} secondes tant que cette page est affichée, et jamais sinon. La dernière lecture a pris {{ms}} ms.",
 			"shared": "{{name}} partagé",
 			"sharedDevicesArentPlugged": "Périphériques partagés non branchés",
 			"sharedNotPlugged": "Partagé, non branché",

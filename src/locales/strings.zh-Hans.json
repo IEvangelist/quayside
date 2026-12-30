@@ -4593,8 +4593,6 @@
 			"noUsbDevicesPlugged": "未插入任何 USB 设备",
 			"nothingChanged": "未进行任何更改",
 			"plugOneShowsHere": "插入设备后，它会在几秒钟内显示在这里。",
-			"readsSys": "此页面显示时，Quayside 每 {{seconds}} 秒读取一次 /sys，其他时候完全不读取。上次读取用时 {{ms}} ms。",
-			"readsUsbipd": "此页面显示时，Quayside 每 {{seconds}} 秒读取一次 usbipd-win，其他时候完全不读取。上次读取用时 {{ms}} ms。",
 			"shared": "已共享 {{name}}",
 			"sharedDevicesArentPlugged": "未插入的已共享设备",
 			"sharedNotPlugged": "已共享，未插入",

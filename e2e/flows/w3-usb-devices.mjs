@@ -81,7 +81,7 @@ export const flows = [
       { expect: { role: "button", name: "Copy --device /dev/ttyUSB0" } },
       { expect: { text: "Shared", within: rowOf(UNO) } },
       { expect: { text: "Not shared", within: rowOf(JLINK) } },
-      { expect: { text: /^Quayside reads usbipd-win every 3 seconds while this page shows, and not at all otherwise\./ } },
+      { expect: { text: /^Quayside reads usbipd-win as soon as a device is plugged in or removed, and every 30 seconds while this page shows\. Nothing reads it otherwise\./ } },
       { shot: "devices" },
 
       { click: { role: "button", name: "Share…", within: rowOf(JLINK) } },
@@ -303,6 +303,24 @@ export const flows = [
     ],
   },
   {
+    id: "devices-read-on-change",
+    title: "Plugging a device in or removing one reads usbipd-win at once; between changes the page reads it every 30 seconds",
+    route: PAGE,
+    flags: ON,
+    query: DOCKER,
+    steps: [
+      { waitFor: { text: "In use by", within: rowOf(CH340) } },
+      { expectIpc: { cmd: "usb_devices", count: 1 } },
+      // Past the 3 seconds the page used to wait between reads.
+      { wait: 4000 },
+      { expectIpc: { cmd: "usb_devices", count: 1 } },
+      { emit: "usb://changed" },
+      { expectIpc: { cmd: "usb_devices", count: 2 } },
+      { click: { role: "button", name: "Read Devices Again" } },
+      { expectIpc: { cmd: "usb_devices", count: 3 } },
+    ],
+  },
+  {
     id: "devices-forced",
     title: "A device shared with Force says Windows can't use it until a restart, and one on a hub says where to plug it",
     route: PAGE,
@@ -381,7 +399,7 @@ export const flows = [
       { expect: { role: "list", name: "Paths for USB Serial", text: "/dev/ttyUSB0" } },
       { expect: { role: "button", name: /^(Share…|Attach)$/ }, count: 0 },
       { expect: { role: "region", name: "Share USB devices with WSL" }, count: 0 },
-      { expect: { text: /^Quayside reads \/sys every 3 seconds while this page shows/ } },
+      { expect: { text: /^Quayside reads \/sys as soon as a device is plugged in or removed, and every 30 seconds while this page shows/ } },
       { shot: "linux" },
       ...openRun,
       { waitFor: { role: "group", name: "Devices Quayside found" } },

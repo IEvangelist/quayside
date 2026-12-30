@@ -4593,8 +4593,6 @@
 			"noUsbDevicesPlugged": "USB デバイスが接続されていません",
 			"nothingChanged": "変更はありません",
 			"plugOneShowsHere": "デバイスを接続すると、数秒以内にここに表示されます。",
-			"readsSys": "このページの表示中、Quayside は {{seconds}} 秒ごとに /sys を読み取ります。それ以外のときは読み取りません。前回の読み取りには {{ms}} ms かかりました。",
-			"readsUsbipd": "このページの表示中、Quayside は {{seconds}} 秒ごとに usbipd-win を読み取ります。それ以外のときは読み取りません。前回の読み取りには {{ms}} ms かかりました。",
 			"shared": "{{name}} を共有しました",
 			"sharedDevicesArentPlugged": "接続されていない共有デバイス",
 			"sharedNotPlugged": "共有済み、未接続",

@@ -10,12 +10,14 @@
 //! - Linux: containers take this computer's devices directly; Quayside lists them from sysfs.
 //! - macOS: Docker's, Podman's and Apple's VMs can't reach the Mac's USB devices.
 //!
-//! The Devices page reads usbipd-win's state every few seconds while it shows, and nothing reads it
-//! otherwise. The device nodes inside the engine's VM (`nodes`) are read only when what's attached
-//! changes, since each look starts a process in WSL. While a device is attached, the engine in use
-//! doesn't rest: Resource saver would stop its WSL distro, and WSL with it, which detaches it.
+//! The Devices page reads usbipd-win's state every 30 seconds while it shows, at once when a device
+//! is plugged in or removed (`changes`), and nothing reads it otherwise. The device nodes inside the
+//! engine's VM (`nodes`) are read only when what's attached changes, since each look starts a
+//! process in WSL. While a device is attached, the engine in use doesn't rest: Resource saver would
+//! stop its WSL distro, and WSL with it, which detaches it.
 
 pub mod auto;
+pub mod changes;
 pub mod commands;
 pub mod nodes;
 pub mod usbipd;
@@ -631,27 +633,35 @@ pub fn saver_followed() {
 
 // ───────────── Starting and following the flag ─────────────
 
-/// Reads which devices attach automatically, and follows the flag: turned off, Quayside stops
-/// their loops and lets the engine rest again.
+/// Reads which devices attach automatically, and follows the flag: turned on, Quayside follows
+/// device changes; turned off, it stops their loops and lets the engine rest again.
 pub fn setup(app: &AppHandle, data_dir: &Path) {
     auto::init(data_dir);
+    let follows = Platform::HERE != Platform::Macos;
+    if follows && enabled() {
+        changes::start(app);
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut was = enabled();
-        let mut changes = features::subscribe();
-        while changes.changed().await.is_ok() {
+        let mut flags = features::subscribe();
+        while flags.changed().await.is_ok() {
             let now = enabled();
             if now == was {
                 continue;
             }
             was = now;
             if now {
+                if follows {
+                    changes::start(&app);
+                }
                 if let Some(state) = app.try_state::<AppState>()
                     && let Some(backend) = state.active_backend()
                 {
                     activated(&backend);
                 }
             } else {
+                changes::stop();
                 auto::stop_all();
                 hold(0);
             }

@@ -126,17 +126,23 @@ pub fn lxss_from_registry(key: &crate::policy::RegKey) -> Lxss {
 
 /// WSL's registry entries, read once. Empty where there's no WSL or they couldn't be read.
 pub fn lxss() -> Lxss {
+    try_lxss().unwrap_or_default()
+}
+
+/// WSL's registry entries, or why they couldn't be read. Empty where there's no WSL.
+pub fn try_lxss() -> Result<Lxss, String> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Registry::HKEY_CURRENT_USER;
         match crate::policy::registry::read(HKEY_CURRENT_USER, LXSS_KEY) {
-            Ok(Some(key)) => lxss_from_registry(&key),
-            _ => Lxss::default(),
+            Ok(Some(key)) => Ok(lxss_from_registry(&key)),
+            Ok(None) => Ok(Lxss::default()),
+            Err(e) => Err(e.to_string()),
         }
     }
     #[cfg(not(windows))]
     {
-        Lxss::default()
+        Ok(Lxss::default())
     }
 }
 

@@ -77,6 +77,8 @@ export interface RemoteView extends RemoteEngine {
   info: EngineInfo;
   latency: Latency | null;
   checkedMs: number | null;
+  /** Its state is being read now; the new one follows as `remote://state` (src/lib/remoteCheck.ts). */
+  checking?: boolean;
 }
 
 export interface RemoteOverview {
@@ -175,10 +177,6 @@ export const remoteApi = {
 export const REMOTE_KEY = ["remote-engines"];
 export const LATENCY_EVENT = "remote://latency";
 
-function withLatency(overview: RemoteOverview, latency: Latency): RemoteOverview {
-  return { ...overview, engines: overview.engines.map((e) => (e.id === latency.id ? { ...e, latency } : e)) };
-}
-
 /** Each remote engine goes by its own name, rather than its kind's, wherever an engine's name shows. */
 function named(overview: RemoteOverview): RemoteOverview {
   return { ...overview, engines: overview.engines.map((e) => ({ ...e, info: { ...e.info, displayName: e.name } })) };
@@ -200,13 +198,38 @@ export function useRemoteEngines() {
     const unlisten = [
       bindListener(listen("engine://active", refresh), "engine://active"),
       bindListener(
-        listen<Latency>(LATENCY_EVENT, ({ payload }) => client.setQueryData<RemoteOverview>(REMOTE_KEY, (o) => (o ? withLatency(o, payload) : o))),
+        listen<Latency>(LATENCY_EVENT, ({ payload }) => recordLatency(payload)),
         LATENCY_EVENT,
       ),
     ];
     return () => unlisten.forEach((u) => u());
   }, [client]);
   return useRemoteOverview();
+}
+
+// ───────────── Latency ─────────────
+
+const latencies = new Map<string, Latency>();
+const latencyListeners = new Set<() => void>();
+const onLatency = (listener: () => void) => (latencyListeners.add(listener), () => void latencyListeners.delete(listener));
+
+/**
+ * Keeps a reading from `remote://latency`. Readings live here rather than in the remote engines'
+ * list, so one every 30 seconds renders the lamps that show it and nothing that reads the engine.
+ */
+export function recordLatency(latency: Latency) {
+  const known = latencies.get(latency.id);
+  if (known && known.atMs > latency.atMs) return;
+  latencies.set(latency.id, latency);
+  latencyListeners.forEach((l) => l());
+}
+
+/** A remote engine's latest round trip: the newer of the last reading pushed and the one its list carried. */
+export function useLatency(id: string | null | undefined, listed: Latency | null | undefined): Latency | null {
+  const read = () => (id ? (latencies.get(id) ?? null) : null);
+  const pushed = useSyncExternalStore(onLatency, read, read);
+  if (!pushed || !listed) return pushed ?? listed ?? null;
+  return listed.atMs > pushed.atMs ? listed : pushed;
 }
 
 /** The round trip as a lamp: shape and words, per the Lamp Rule. */

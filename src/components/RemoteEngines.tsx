@@ -11,8 +11,7 @@ import {
   latencyLamp,
   latencySentence,
   openAddRemote,
-  REMOTE_KEY,
-  remoteApi,
+  useLatency,
   remoteSentence,
   useAddRemoteDialog,
   type Latency,
@@ -30,12 +29,13 @@ export function RemoteChip() {
   return <span className="labs-chip stencil remote-chip">{t("engines.plate.remote", "Remote")}</span>;
 }
 
-/** The round trip to a remote engine's host as a lamp, with the full sentence on hover. */
-export function LatencyLamp({ name, latency, size = 10 }: { name: string; latency: Latency | null | undefined; size?: number }) {
+/** The round trip to a remote engine's host as a lamp, with the full sentence on hover. A new reading renders this and nothing around it. */
+export function LatencyLamp({ id, name, latency, size = 10 }: { id: string; name: string; latency: Latency | null | undefined; size?: number }) {
   useT();
+  const now = useLatency(id, latency);
   return (
-    <span className="remote-latency" title={latencySentence(name, latency)}>
-      <Lamp spec={latencyLamp(latency)} size={size} />
+    <span className="remote-latency" title={latencySentence(name, now)}>
+      <Lamp spec={latencyLamp(now)} size={size} />
     </span>
   );
 }
@@ -44,20 +44,25 @@ export function LatencyLamp({ name, latency, size = 10 }: { name: string; latenc
 export function RemoteStatus() {
   useT();
   const { remote, remotes } = useEngine();
+  const view = remote ? remotes.find((r) => r.id === remote.id) : undefined;
+  const latency = useLatency(remote?.id, view?.latency);
   if (!remote) return null;
-  const view = remotes.find((r) => r.id === remote.id);
   return (
-    <span className="statusbar-item remote-status" title={latencySentence(remote.name, view?.latency)}>
+    <span className="statusbar-item remote-status" title={latencySentence(remote.name, latency)}>
       <RemoteChip />
       <span className="truncate mono">{view?.label ?? remote.host}</span>
-      <Lamp spec={latencyLamp(view?.latency)} size={12} />
+      <Lamp spec={latencyLamp(latency)} size={12} />
     </span>
   );
 }
 
-/** A remote engine's lamp: its state once read, or "Not checked" before then. */
+/** A remote engine's lamp: its state once read, "Checking" while it's first read, or "Not checked" before then. */
 export function remoteStateLamp(view: RemoteView, isCurrent: boolean, connected: boolean, t: Translate = translate): LampSpec {
-  if (view.checkedMs == null && !isCurrent && view.info.state.kind !== "ready") return { tone: "idle", label: t("remoteEngineParts.notChecked", "Not checked"), icon: CircleDashed };
+  if (view.checkedMs == null && !isCurrent && view.info.state.kind !== "ready") {
+    return view.checking
+      ? { tone: "idle", label: t("remoteEngineParts.checking", "Checking"), icon: LoaderCircle, spin: true }
+      : { tone: "idle", label: t("remoteEngineParts.notChecked", "Not checked"), icon: CircleDashed };
+  }
   return engineLamp(view.info.state, isCurrent ? connected : true);
 }
 
@@ -79,9 +84,8 @@ export function useRemoteCheck(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    remoteApi
-      .check(false)
-      .then((overview) => live && client.setQueryData(REMOTE_KEY, overview))
+    import("../lib/remoteCheck")
+      .then(({ checkRemotes }) => checkRemotes(client, false))
       .catch(() => undefined)
       .finally(() => live && setChecking(false));
     return () => {
@@ -130,7 +134,7 @@ function RemoteCard({ view, isCurrent, connected, pending, onUse }: { view: Remo
           <RemoteChip />
         </span>
         <span className="engine-card2-state">
-          {isCurrent ? <LatencyLamp name={view.name} latency={view.latency} /> : <Lamp spec={lamp} size={10} />}
+          {isCurrent ? <LatencyLamp id={view.id} name={view.name} latency={view.latency} /> : <Lamp spec={lamp} size={10} />}
         </span>
         <span className="engine-card2-detail mono" title={sentence}>
           {sentence}

@@ -9,7 +9,7 @@
  * use is held to its own budget: read only on a GPU container's Stats tab, once every 2 seconds.
  * Local models' scans of 127.0.0.1 have one too: only the Models page and AI setup ask. So does the
  * Linux machines list, which runs wsl.exe rather than reaching an engine.
- * USB devices are held to theirs: read only on the Devices page, once every 3 seconds.
+ * USB devices are held to theirs: read only on the Devices page, once every 30 seconds.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";

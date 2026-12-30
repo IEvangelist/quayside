@@ -9,7 +9,7 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{AppHandle, State, ipc::Channel};
+use tauri::{AppHandle, Emitter, Manager, State, ipc::Channel};
 
 use super::{
     RemoteEngine, RemoteKind, RemoteRef,
@@ -48,6 +48,8 @@ pub struct RemoteView {
     pub latency: Option<Latency>,
     /// When its state was last read, or none when it hasn't been since Quayside started.
     pub checked_ms: Option<u64>,
+    /// Its state is being read now; the new one follows as `STATE_EVENT`.
+    pub checking: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -70,6 +72,11 @@ pub struct Overview {
 
 static STATES: Mutex<Option<HashMap<String, (EngineState, u64)>>> = Mutex::new(None);
 static CLIENT: Mutex<Option<SshClient>> = Mutex::new(None);
+/// The engines whose state is being read now.
+static CHECKING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// What the window hears as each remote engine's check ends: its `RemoteView`.
+pub const STATE_EVENT: &str = "remote://state";
 
 fn now_ms() -> u64 {
     crate::engine::build::now_ms()
@@ -81,6 +88,10 @@ fn set_state(id: &str, state: EngineState) {
 
 fn state_of(id: &str) -> Option<(EngineState, u64)> {
     STATES.lock_safe().as_ref().and_then(|m| m.get(id).cloned())
+}
+
+fn checking(id: &str) -> bool {
+    CHECKING.lock_safe().iter().any(|c| c == id)
 }
 
 /// The docker CLI for remote Docker engines: one on the PATH (or Docker Desktop's), else the one
@@ -116,7 +127,14 @@ fn view(engine: RemoteEngine, active: Option<&str>) -> RemoteView {
         None => (EngineState::Unreachable { version: None, reason: "Not checked yet.".into() }, None),
     };
     let state = if active == Some(engine.id.as_str()) && !state.is_ready() { EngineState::Ready { version: String::new() } } else { state };
-    RemoteView { label: engine.label(), info: info(&engine, state, Some(engine.url())), latency: heartbeat::last(&engine.id), checked_ms, engine }
+    RemoteView {
+        label: engine.label(),
+        info: info(&engine, state, Some(engine.url())),
+        latency: heartbeat::last(&engine.id),
+        checked_ms,
+        checking: checking(&engine.id),
+        engine,
+    }
 }
 
 fn active_remote(state: &AppState) -> Option<String> {
@@ -144,14 +162,30 @@ pub async fn remote_engines(state: State<'_, AppState>) -> EngineResult<Overview
     Ok(overview(&state).await)
 }
 
-/// Reads each remote engine's state over SSH, at once, unless it was read in the last minute.
+/// Reads each remote engine's state over SSH, all at once, unless it was read in the last minute.
 /// The engine in use isn't asked: it answered when it was chosen, and its event stream says when
-/// it stops.
+/// it stops. The answer comes at once, with the states known; each engine's new state follows as
+/// `STATE_EVENT` when its own check ends, so one host that doesn't answer holds back no other card.
 #[crate::telemetry::command]
-pub async fn remote_engines_check(state: State<'_, AppState>, force: bool) -> EngineResult<Overview> {
-    let active = active_remote(&state);
+pub async fn remote_engines_check(app: AppHandle, state: State<'_, AppState>, force: bool) -> EngineResult<Overview> {
+    drop(start_checks(&app, &state, force));
+    Ok(overview(&state).await)
+}
+
+/// `remote_engines_check` for the command line, which answers once every check has ended.
+pub async fn check_and_wait(app: &AppHandle, state: &AppState, force: bool) -> Overview {
+    for check in start_checks(app, state, force) {
+        let _ = check.await;
+    }
+    overview(state).await
+}
+
+/// Starts reading each engine that's due, unless an earlier check is reading it already: its state
+/// follows from that one.
+fn start_checks(app: &AppHandle, state: &AppState, force: bool) -> Vec<tokio::task::JoinHandle<()>> {
+    let active = active_remote(state);
     let data = state.data_dir();
-    let mut checks = tokio::task::JoinSet::new();
+    let mut checks = Vec::new();
     for engine in super::list() {
         if active.as_deref() == Some(engine.id.as_str()) {
             continue;
@@ -159,14 +193,23 @@ pub async fn remote_engines_check(state: State<'_, AppState>, force: bool) -> En
         if !force && state_of(&engine.id).is_some_and(|(_, at)| now_ms().saturating_sub(at) < CHECKED_FOR) {
             continue;
         }
-        let data = data.clone();
-        checks.spawn(async move {
-            let state = probe_state(&engine, &data).await;
-            set_state(&engine.id, state);
-        });
+        {
+            let mut checking = CHECKING.lock_safe();
+            if checking.contains(&engine.id) {
+                continue;
+            }
+            checking.push(engine.id.clone());
+        }
+        let (app, data) = (app.clone(), data.clone());
+        checks.push(tokio::spawn(crate::telemetry::propagate(async move {
+            let read = probe_state(&engine, &data).await;
+            set_state(&engine.id, read);
+            CHECKING.lock_safe().retain(|c| c != &engine.id);
+            let active = app.try_state::<AppState>().and_then(|s| active_remote(&s));
+            let _ = app.emit(STATE_EVENT, view(engine, active.as_deref()));
+        })));
     }
-    checks.join_all().await;
-    Ok(overview(&state).await)
+    checks
 }
 
 fn checked(engine: &RemoteEngine) -> Checked {

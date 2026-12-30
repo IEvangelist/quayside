@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { emit } from "@tauri-apps/api/event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -219,7 +220,7 @@ describe("The engine switcher", () => {
     const user = await renderApp();
     await user.click(screen.getByRole("button", { name: /^Engine/ }));
     const popover = (await screen.findByRole("heading", { name: "Remote engines" })).closest(".engine-list") as HTMLElement;
-    expect(check).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(1));
     expect(check).toHaveBeenCalledWith(expect.objectContaining({ force: false }));
     expect(popover.querySelectorAll(".remote-chip")).toHaveLength(2);
     expect(within(popover).getByText("Not checked")).toBeTruthy();
@@ -227,5 +228,62 @@ describe("The engine switcher", () => {
     await waitFor(() => expect(select).toHaveBeenCalledWith(expect.objectContaining({ id: "3f9a0c1e" })));
     const plate = await screen.findByRole("button", { name: /^Engine build-box Remote, Docker Engine on build-box\.lan/ });
     expect(plate.querySelector(".remote-chip")).toBeTruthy();
+  }, 20_000);
+
+  it("shows each engine's state as its own check ends, so a host that doesn't answer holds back no other", async () => {
+    const notChecked = { ...engine().info, state: { kind: "unreachable" as const, version: null, reason: "Not checked yet." } };
+    const gpuLab = engine({ id: "b71d24a0", name: "gpu-lab", kind: "podman", label: "ops@gpu-lab:2222", checkedMs: null, info: { ...notChecked, kind: "podman" } });
+    const offline = engine({ id: "0ff11e00", name: "offline-box", label: "dev@offline-box", checkedMs: null, info: notChecked });
+    answer("remote_engines", () => overview([gpuLab, offline]));
+    const check = answer("remote_engines_check", () => overview([{ ...gpuLab, checking: true }, { ...offline, checking: true }]));
+    const user = await renderApp();
+    await user.click(screen.getByRole("button", { name: /^Engine/ }));
+    const popover = (await screen.findByRole("heading", { name: "Remote engines" })).closest(".engine-list") as HTMLElement;
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(within(popover).getAllByText("Checking")).toHaveLength(2));
+
+    await act(() => emit<RemoteView>("remote://state", { ...gpuLab, checkedMs: Date.now(), info: { ...gpuLab.info, state: { kind: "ready", version: "5.4.1" } } }));
+    await within(popover).findByText("ops@gpu-lab:2222 · Podman 5.4.1");
+    expect(within(popover).getAllByText("Checking")).toHaveLength(1);
+
+    await act(() => emit<RemoteView>("remote://state", { ...offline, checkedMs: Date.now(), info: { ...offline.info, state: { kind: "unreachable", version: null, reason: "offline-box didn't answer within 20 seconds." } } }));
+    await within(popover).findByText("dev@offline-box · offline-box didn't answer within 20 seconds.");
+    expect(within(popover).queryByText("Checking")).toBeNull();
+  }, 20_000);
+});
+
+describe("The remote engine in use", () => {
+  it("renders only the lamps that show a latency reading, not everything that reads the engine", async () => {
+    const select = answer("remote_engine_select", () => ({ kind: "docker", generation: 2, remote: { id: "3f9a0c1e", name: "build-box", host: "build-box.lan" } }));
+    answer("remote_engines", () => ({ ...overview([engine()]), active: select.mock.calls.length ? "3f9a0c1e" : null }));
+    let renders = 0;
+    let engineApi: ReturnType<typeof useEngine> | null = null;
+    function Workspace() {
+      engineApi = useEngine();
+      renders += 1;
+      return null;
+    }
+    render(
+      <Providers>
+        <Ready>
+          <Workspace />
+          <footer className="statusbar">
+            <RemoteStatus />
+          </footer>
+        </Ready>
+      </Providers>,
+    );
+    await waitFor(() => expect(engineApi).not.toBeNull(), { timeout: 10_000 });
+    await act(() => engineApi!.selectRemote("3f9a0c1e"));
+    const chip = (await screen.findByText("dev@build-box", { selector: ".remote-status .truncate" })).closest(".remote-status") as HTMLElement;
+    // Let the switch's own reads settle, then count from there.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    const before = renders;
+
+    await act(() => emit("remote://latency", { id: "3f9a0c1e", ms: 87, reach: "near", atMs: Date.now(), reason: null }));
+    await waitFor(() => expect(chip.textContent).toContain("87 ms"));
+    await act(() => emit("remote://latency", { id: "3f9a0c1e", ms: 190, reach: "slow", atMs: Date.now() + 1, reason: null }));
+    await waitFor(() => expect(chip.textContent).toContain("Slow, 190 ms"));
+    expect(renders, "a reading every 30 seconds re-rendered everything that reads the engine").toBe(before);
   }, 20_000);
 });
