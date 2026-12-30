@@ -88,11 +88,11 @@ fn find_top(name: &str) -> Option<&'static Command> {
 /// Whether `main` should run the command line rather than the app: the first argument is a
 /// command, or a word shaped like one (so a typo gets an answer rather than a window), or help or
 /// version. Links (`quayside://…`), `--minimized` and paths still start the app. With no
-/// arguments, only the shim asks for the command line.
+/// arguments, only the shim, or the Store package's `quayside` alias, asks for the command line.
 pub fn requested<I: IntoIterator<Item = OsString>>(args: I) -> bool {
     let mut args = args.into_iter().skip(1);
     match args.next() {
-        None => std::env::var_os(SHIM_ENV).is_some_and(|v| v == "1"),
+        None => std::env::var_os(SHIM_ENV).is_some_and(|v| v == "1") || crate::msix::from_alias(),
         Some(first) => first.to_str().is_some_and(|first| {
             matches!(first, "-h" | "--help" | "-V" | "--version" | "--json" | "--no-launch")
                 || (!matches!(first, "mcp" | "wsl-bridge")

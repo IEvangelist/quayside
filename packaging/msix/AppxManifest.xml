@@ -9,12 +9,12 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
-  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
   xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 uap10 desktop desktop6 rescap">
+  IgnorableNamespaces="uap uap5 desktop desktop4 desktop6 rescap">
 
   <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="{{ARCH}}" />
 
@@ -35,7 +35,7 @@
   </Resources>
 
   <Applications>
-    <Application Id="Quayside" Executable="quayside.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="Quayside" Executable="quayside.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements
         DisplayName="Quayside"
         Description="Run and manage containers on WSL Containers, Docker Engine and Podman."
@@ -51,25 +51,13 @@
         <desktop:Extension Category="windows.startupTask" Executable="quayside.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="QuaysideStartup" Enabled="false" DisplayName="Quayside" />
         </desktop:Extension>
-      </Extensions>
-    </Application>
-
-    <!-- `quayside` in a terminal. A console app, so the shell waits for it and it writes to the
-         terminal it was typed in. Not listed in Start. -->
-    <Application Id="QuaysideCli" Executable="quayside.exe" EntryPoint="Windows.FullTrustApplication" uap10:Subsystem="console" uap10:SupportsMultipleInstances="true">
-      <uap:VisualElements
-        DisplayName="Quayside command line"
-        Description="Quayside from a terminal."
-        BackgroundColor="transparent"
-        Square150x150Logo="Assets\Square150x150Logo.png"
-        Square44x44Logo="Assets\Square44x44Logo.png"
-        AppListEntry="none" />
-      <Extensions>
-        <uap3:Extension Category="windows.appExecutionAlias" Executable="quayside.exe" EntryPoint="Windows.FullTrustApplication">
-          <uap3:AppExecutionAlias>
-            <desktop:ExecutionAlias Alias="quayside.exe" />
-          </uap3:AppExecutionAlias>
-        </uap3:Extension>
+        <!-- `quayside` in a terminal, as a console app, so the shell waits for it and it writes
+             to the terminal it was typed in. The Store doesn't take a second, hidden app for it. -->
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="quayside.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+            <uap5:ExecutionAlias Alias="quayside.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
       </Extensions>
     </Application>
   </Applications>

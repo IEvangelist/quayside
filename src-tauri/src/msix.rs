@@ -42,6 +42,24 @@ pub fn alias() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join(r"Microsoft\WindowsApps\quayside.exe"))
 }
 
+/// Whether a terminal started this copy through the package's `quayside` execution alias. The
+/// alias is a console app, so Windows gives the process a console from the start; a launch from
+/// Start, a link or the command line's own `start` never has one.
+pub fn from_alias() -> bool {
+    active() && has_console()
+}
+
+#[cfg(windows)]
+fn has_console() -> bool {
+    // SAFETY: takes no arguments and only reads this process's console.
+    !unsafe { windows_sys::Win32::System::Console::GetConsoleWindow() }.is_null()
+}
+
+#[cfg(not(windows))]
+fn has_console() -> bool {
+    false
+}
+
 /// Whether Windows started this copy at sign-in. A startup task can't pass `--minimized`, so this
 /// asks how the app was activated.
 pub fn started_at_sign_in() -> bool {
