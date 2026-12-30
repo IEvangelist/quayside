@@ -8,7 +8,7 @@
   },
   {
     "id": "settings-wsl-distros-turn-on",
-    "alt": "Turning Docker on in Alpine. Before it changes anything, Quayside lists eight steps, from copying the 562 KB relay to /root/.quayside/bin and adding its lines to /root/.profile, to setting DOCKER_HOST, creating the quayside Docker context and checking that Docker answers. Make quayside the current Docker context and Set DOCKER_HOST in new shells are checked, and Answer at /var/run/docker.sock isn't. Notes say the docker CLI isn't installed, with apk add docker-cli to get it, and how folders that containers mount from Alpine are shared with the engine. Cancel and Turn On close the card.",
+    "alt": "Turning Docker on in Alpine. Before it changes anything, Quayside lists eight steps, from copying the 619 KB relay to /root/.quayside/bin and adding its lines to /root/.profile, to setting DOCKER_HOST, creating the quayside Docker context and checking that Docker answers. Make quayside the current Docker context and Set DOCKER_HOST in new shells are checked, and Answer at /var/run/docker.sock isn't. Notes say the docker CLI isn't installed, with apk add docker-cli to get it, and how folders that containers mount from Alpine are shared with the engine. Cancel and Turn On close the card.",
     "route": "#/settings?section=wsl-distros",
     "steps": [{ "wait": 600 }, { "click": ".wsl-distro[data-distro=\"Alpine\"] .switch" }, { "wait": 600 }, { "click": ".wsl-option:has-text(\"Set DOCKER_HOST in new shells\") .checkbox" }, { "wait": 600 }],
     "height": 1380,

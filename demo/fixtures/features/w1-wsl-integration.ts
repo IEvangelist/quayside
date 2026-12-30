@@ -110,7 +110,7 @@ function plan(d: Demo, options: WslOptions): WslPlan {
   const socket = `${d.home}/.quayside/docker.sock`;
   const step = (id: string, title: string, detail: string, root = false): PlanStep => ({ id, title, detail, root });
   const steps = [
-    step("relay", "Copy the relay", `quayside-wsl-relay, 562 KB, to ${d.home}/.quayside/bin`),
+    step("relay", "Copy the relay", `quayside-wsl-relay, 619 KB, to ${d.home}/.quayside/bin`),
     step("conf", "Point the relay at Quayside", `${d.home}/.quayside/relay.conf names C:\\Program Files\\Quayside\\quayside.exe`),
     d.systemd
       ? step("start", "Start the relay with the distro", `A systemd user unit, ${d.home}/.config/systemd/user/quayside-wsl-relay.service`)

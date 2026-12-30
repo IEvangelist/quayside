@@ -43,10 +43,10 @@ In **New Sandbox**, choose **OpenVMM microVM** under **Kernel**. On WSL Containe
 | Setting | Starts at | Takes |
 |---|---|---|
 | CPUs | 2 | 1, 2, 4 or 8 |
-| Memory | 2 GB, or 4 GB for an agent | 256 MB to 64 GB |
+| Memory | 1 GB, or 4 GB for an agent | 256 MB to 64 GB |
 | Disk | 16 GB | 1 to 256 GB |
 
-The disk is a sparse file in Quayside's data folder, so it takes only what the sandbox writes. A microVM has no swap and no cap on processes. CPUs and memory change on **Ports and Limits**, and a running microVM takes them when it next starts. The first start makes the disk, and every start after that takes about half a second. An idle microVM holds about 105 MB of this computer's memory with 2 GB, and about 150 MB with 4 GB, nearly all of it memory its Linux has used. Task Manager shows OpenVMM's own 4 MB of that, without the VM's. Stopping one shuts its Linux down and keeps the disk. Quitting Quayside stops every microVM, and none outlives it. Quayside's data folder can't move while one runs.
+The disk is a sparse file in Quayside's data folder, so it takes only what the sandbox writes. A microVM has no swap and no cap on processes. CPUs and memory change on **Ports and Limits**, and a running microVM takes them when it next starts. The first start makes the disk, and every start after that takes about half a second. An idle microVM holds about 82 MB of this computer's memory with 1 GB, about 97 MB with 2 GB and about 150 MB with 4 GB, nearly all of it memory its Linux has used. Task Manager shows OpenVMM's own 4 MB of that, without the VM's. Stopping one shuts its Linux down and keeps the disk. Quitting Quayside stops every microVM, and none outlives it. Quayside's data folder can't move while one runs.
 
 What's different from a sandbox on an engine:
 

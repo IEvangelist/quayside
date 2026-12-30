@@ -115,7 +115,7 @@ export function isMicrovm(s: { isolation: IsolationKind }): boolean {
   return s.isolation === MICROVM;
 }
 
-/** "2 CPUs, 2 GB memory, 16 GB disk": a microVM's machine in a few words. */
+/** "2 CPUs, 1 GB memory, 16 GB disk": a microVM's machine in a few words. */
 export function machineSummary(vm: { processors: number; memoryMb: number; diskGb: number }): string {
   const memory =
     vm.memoryMb >= 1024 && vm.memoryMb % 1024 === 0
@@ -128,8 +128,8 @@ export function machineSummary(vm: { processors: number; memoryMb: number; diskG
   );
 }
 
-/** The defaults `sandbox/microvm/mod.rs` gives a microVM that names none. */
-export const MICROVM_DEFAULTS = { processors: 2, memoryMb: 2048, diskGb: 16 } as const;
+/** The defaults `sandbox/microvm/mod.rs` gives a microVM that names none: a plain sandbox's 1 GB, which 2 GB or more can replace. */
+export const MICROVM_DEFAULTS = { processors: 2, memoryMb: 1024, diskGb: 16 } as const;
 
 /** The Activity title of the runtime's download, in the window's language, so every place that shows it finds the same job. */
 const microvmJobTitle = () => t("microvm.download.jobTitle", "Download the microVM runtime");

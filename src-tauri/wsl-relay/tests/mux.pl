@@ -1,8 +1,12 @@
 use strict; use warnings; use POSIX (); use Fcntl qw(O_RDWR O_NOCTTY F_GETFL F_SETFL O_NONBLOCK); use Socket qw(PF_INET SOCK_STREAM inet_aton pack_sockaddr_in);
-# Quayside's multiplexer: runs in a microVM sandbox as the one workload NVX's guest agent runs, and
-# runs every command Quayside asks for beside it, each on a terminal or on pipes, and opens the
-# connections to the sandbox's ports. Frames both ways are a type byte, a stream id and a length,
-# big-endian, then the payload (src/sandbox/microvm/mux.rs).
+# The Perl multiplexer microVM sandboxes ran through 0.13.0, with Ubuntu's Perl, as the one workload
+# NVX's guest agent runs: every command Quayside asks for runs beside it, each on a terminal or on
+# pipes, and it opens the connections to the sandbox's ports. Frames both ways are a type byte, a
+# stream id and a length, big-endian, then the payload. `quayside-wsl-relay mux` (src/mux/guest.rs)
+# replaced it; tests/mux.rs runs each of its scenarios on both and holds them to the same answers.
+# This copy differs from the one that shipped in one line: it unlocks a new terminal through a
+# variable. ioctl writes back into its argument, Perl won't write into the constant pack('i', 0)
+# folds into, and so the shipped one died whenever a sandbox opened a terminal.
 $SIG{PIPE} = 'IGNORE'; $SIG{CHLD} = sub {}; binmode(STDIN); binmode(STDOUT);
 my ($SPTLCK, $GPTN, $SCTTY, $SWINSZ) = (0x40045431, 0x80045430, 0x540E, 0x5414);
 my %kids; my $buf = ''; my $open = 1;
@@ -29,7 +33,8 @@ sub spawn { my ($id, $p) = @_;
   if ($flags & 1) {
     my $m; if (!sysopen($m, '/dev/ptmx', O_RDWR | O_NOCTTY)) { frame('F', $id, "no terminal: $!"); return }
     my $n = pack('I', 0);
-    if (!ioctl($m, $SPTLCK, pack('i', 0)) || !ioctl($m, $GPTN, $n)) { frame('F', $id, "no terminal: $!"); close $m; return }
+    my $unlock = pack('i', 0);
+    if (!ioctl($m, $SPTLCK, $unlock) || !ioctl($m, $GPTN, $n)) { frame('F', $id, "no terminal: $!"); close $m; return }
     my $slave = '/dev/pts/' . unpack('I', $n); ioctl($m, $SWINSZ, pack('S4', $rows, $cols, 0, 0));
     my $pid = fork(); if (!defined $pid) { frame('F', $id, "fork: $!"); close $m; return }
     if ($pid == 0) { POSIX::setsid(); my $s; sysopen($s, $slave, O_RDWR) or POSIX::_exit(127); ioctl($s, $SCTTY, 0);

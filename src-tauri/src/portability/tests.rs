@@ -634,13 +634,13 @@ fn images_without_the_hosts_processor_block_and_unknown_ones_ask() {
     let arm = crate::engine::remote::info::from_docker(&recorded("docker-29-linux-arm64.json"));
     let report = super::project(&project, &with_remote(target(Docker, arm)));
     let e = report.column("remote:3f9a0c1e").unwrap();
-    let images: Vec<(&str, Verdict, &[String])> =
-        e.findings.iter().filter(|f| f.key == "image-platform").map(|f| (f.title.as_str(), f.verdict, f.services.as_slice())).collect();
+    let images: Vec<(&str, Verdict, Vec<&str>)> =
+        e.findings.iter().filter(|f| f.key == "image-platform").map(|f| (f.title.as_str(), f.verdict, f.services.iter().collect())).collect();
     assert_eq!(
         images,
         [
-            ("api runs an image without linux/arm64", Verdict::Blocker, &["api".to_string()][..]),
-            ("Whether db's image comes for arm64 isn't known", Verdict::Unchecked, &["db".to_string()][..]),
+            ("api runs an image without linux/arm64", Verdict::Blocker, vec!["api"]),
+            ("Whether db's image comes for arm64 isn't known", Verdict::Unchecked, vec!["db"]),
         ],
         "nginx comes for arm64, and a service built here is built there"
     );
@@ -861,10 +861,44 @@ fn a_finding_about_many_services_names_a_few_and_counts_the_rest() {
     let report = super::project(&project, &with_remote(target(Docker, None)));
     let finding = on_remote(&report, "local-bind").unwrap();
     assert_eq!(finding.title, "svc-01, svc-02, svc-03, svc-04, svc-05, svc-06, svc-07 and 5 more mount folders on this computer");
-    assert_eq!(finding.services.len(), 12, "every service is still in the finding");
+    assert_eq!(finding.services.iter().count(), 12, "every service is still in the finding");
     assert!(finding.detail.starts_with("svc-01 mounts ./site-01. svc-02 mounts ./site-02."), "{}", finding.detail);
     assert!(finding.detail.contains("svc-06 mounts ./site-06. 6 more services do the same. Files and folders on this computer"), "{}", finding.detail);
     assert!(!finding.detail.contains("site-07"), "{}", finding.detail);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_service_past_the_first_six_joins_the_sentence_of_one_that_asks_the_same() {
+    let dir = temp("many-same");
+    let mut services: String = (1..=7).map(|n| format!("  svc-{n:02}:\n    image: nginx\n    volumes:\n      - ./site-{n:02}:/site\n")).collect();
+    services.push_str("  svc-08:\n    image: nginx\n    volumes:\n      - ./site-02:/site\n");
+    let project = parse_in(&format!("services:\n{services}"), &dir);
+    let finding = on_remote(&super::project(&project, &with_remote(target(Docker, None))), "local-bind").unwrap().clone();
+    assert!(finding.detail.contains("svc-02 and svc-08 mount ./site-02."), "{}", finding.detail);
+    assert!(finding.detail.contains("svc-06 mounts ./site-06. 1 more service does the same."), "{}", finding.detail);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn findings_and_rows_send_the_window_their_services_names() {
+    let dir = temp("names");
+    let project = parse_in(
+        "services:\n  web:\n    image: nginx\n    privileged: true\n  db:\n    image: postgres\n    privileged: true\nvolumes:\n  media:\n    driver: nfs\n",
+        &dir,
+    );
+    let report = super::project(&project, &with_remote(target(Docker, None)));
+    let sent = serde_json::to_value(&report).unwrap();
+    let wslc = sent["engines"].as_array().unwrap().iter().find(|e| e["id"] == "wslc").unwrap();
+    let privileged = wslc["findings"].as_array().unwrap().iter().find(|f| f["key"] == "privileged").unwrap();
+    assert_eq!(privileged["services"], serde_json::json!(["web", "db"]));
+    let row = sent["rows"].as_array().unwrap().iter().find(|r| r["key"] == "volume-driver").unwrap();
+    assert_eq!(row["services"], serde_json::json!(["media"]), "a volume's own name");
+    // The same finding in every column is made once and copied, so each says the same.
+    let drivers: Vec<&Finding> = report.engines.iter().filter_map(|e| e.findings.iter().find(|f| f.key == "volume-driver")).collect();
+    assert_eq!(drivers.len(), 5, "every engine here and build-box");
+    assert!(drivers.iter().all(|f| *f == drivers[0]), "{drivers:#?}");
+    assert_eq!(drivers[0].title, "The media volume uses a volume driver");
     let _ = fs::remove_dir_all(&dir);
 }
 

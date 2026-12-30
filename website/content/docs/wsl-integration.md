@@ -16,7 +16,7 @@ Turning a distro's switch on changes nothing yet. Quayside looks inside the dist
 
 | Change | Where |
 |---|---|
-| Copy the relay | `~/.quayside/bin/quayside-wsl-relay`, a 562 KB Linux program with no dependencies |
+| Copy the relay | `~/.quayside/bin/quayside-wsl-relay`, a 619 KB Linux program with no dependencies |
 | Point the relay at Quayside | `~/.quayside/relay.conf`, which names Quayside's `quayside.exe` |
 | Start the relay with the distro | A systemd user unit, `~/.config/systemd/user/quayside-wsl-relay.service`, in a distro that runs systemd |
 | Start the relay when a shell opens | In other distros, Quayside's lines in `~/.bashrc`, `~/.zshrc`, `~/.config/fish/conf.d/quayside.fish` or `~/.profile`, for the shell you use |

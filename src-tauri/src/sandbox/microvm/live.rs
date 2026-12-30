@@ -11,6 +11,14 @@
 //! without Windows Hypervisor Platform skips them with a note, unless `QUAYSIDE_LIVE_STRICT` is set.
 //! On a network that refuses registry.npmjs.org, `QUAYSIDE_LIVE_NPM_REGISTRY` names the registry
 //! to install from, then the hosts it sends downloads to.
+//!
+//! Each VM runs `quayside-wsl-relay mux` as its command runner, so build the relay first, where
+//! `mux::program` finds it from the test (or name it with `QUAYSIDE_WSL_RELAY`):
+//!
+//! ```text
+//! $env:CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER = "rust-lld"
+//! cargo build -p quayside-wsl-relay --profile relay --target x86_64-unknown-linux-musl
+//! ```
 
 use std::{
     path::{Path, PathBuf},
@@ -132,6 +140,24 @@ async fn a_microvm_boots_runs_commands_keeps_its_disk_and_is_deleted() {
     assert_eq!(code, 0);
     assert!(out.contains("from the host") && !out.contains("status=0"), "{out}");
     assert!(!folder.join("new").exists());
+
+    // A terminal of its own size, which the Perl multiplexer before 0.13.1 died opening, and the
+    // commands after it still run.
+    let (_live, _, mut events) = spawn_in(&s, &[], vec!["/bin/sh".into(), "-c".into(), "stty size; tty".into()], None, Some((100, 40)), false).unwrap();
+    let mut shown = Vec::new();
+    let code = loop {
+        match tokio::time::timeout(TIMEOUT, events.recv()).await.expect("the terminal ends") {
+            Some(vm::StreamEvent::Out(data)) => shown.extend(data),
+            Some(vm::StreamEvent::Exit(code)) => break code,
+            Some(vm::StreamEvent::Failed(why)) => panic!("no terminal: {why}"),
+            Some(_) => {}
+            None => panic!("the multiplexer went away"),
+        }
+    };
+    let shown = String::from_utf8_lossy(&shown);
+    assert!(code == 0 && shown.contains("40 100") && shown.contains("/dev/pts/"), "{code}: {shown}");
+    let (out, code) = run(&s, "echo still here").await;
+    assert!(code == 0 && out.contains("still here"), "{out}");
 
     // No network at all with the network off.
     let (out, _) = run(&s, "ls /sys/class/net").await;
@@ -305,14 +331,15 @@ async fn a_preset_installs_node_and_its_agent_through_the_proxy() {
 
 /// The budgets in docs/performance.md, "microVM sandboxes": the median cold boot, from starting
 /// OpenVMM to the guest agent answering, and what an idle VM's process holds of this computer's
-/// memory with the default 2 GB and with an agent's 4 GB, the guest's RAM included.
+/// memory with a plain sandbox's 1 GB, with 2 GB and with an agent's 4 GB, the guest's RAM included.
 const BOOT_BUDGET_MS: u64 = 1000;
-const IDLE_BUDGET_2GB: u64 = 120 << 20;
-const IDLE_BUDGET_4GB: u64 = 170 << 20;
+const IDLE_BUDGET_1GB: u64 = 90 << 20;
+const IDLE_BUDGET_2GB: u64 = 110 << 20;
+const IDLE_BUDGET_4GB: u64 = 160 << 20;
 
-/// Times nine boots of three VMs, then measures them idle, and an agent-sized one alone, printing
-/// this computer's own CPU load beside the boots. A busy PC skews both, so the budgets hold only
-/// with `QUAYSIDE_LIVE_BUDGETS` set.
+/// Times nine boots of three plain VMs, then measures them idle, and a 2 GB and an agent's 4 GB one
+/// alone, printing this computer's own CPU load beside the boots. A busy PC skews both, so the
+/// budgets hold only with `QUAYSIDE_LIVE_BUDGETS` set.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "live: needs Windows Hypervisor Platform"]
 async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
@@ -333,9 +360,13 @@ async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
         stop(&s).await.unwrap();
         made_ones.push(s);
     }
-    let agent = made(&dir, "live-microvm-budget-agent", |n| n.limits.memory_mb = Some(4096));
-    boot(&dir, &agent).await;
-    stop(&agent).await.unwrap();
+    let mut sized = Vec::new();
+    for (mb, budget) in [(2048, IDLE_BUDGET_2GB), (4096, IDLE_BUDGET_4GB)] {
+        let s = made(&dir, &format!("live-microvm-budget-{mb}"), |n| n.limits.memory_mb = Some(mb));
+        boot(&dir, &s).await;
+        stop(&s).await.unwrap();
+        sized.push((s, mb, budget));
+    }
     let load = system_times();
     for _ in 0..3 {
         for s in &made_ones {
@@ -357,6 +388,11 @@ async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
         to_agent[to_agent.len() - 1]
     );
     eprintln!("start to running, ms: median {} (min {}, max {})", whole[whole.len() / 2], whole[0], whole[whole.len() - 1]);
+    // What a start takes besides the boot: its disk and proxy before it, and once the guest agent
+    // answers, copying in the multiplexer and starting it.
+    let mut besides: Vec<u64> = boots.iter().map(|b| b.0.saturating_sub(b.1)).collect();
+    besides.sort_unstable();
+    eprintln!("start to running besides the boot, ms: median {} (min {}, max {})", besides[besides.len() / 2], besides[0], besides[besides.len() - 1]);
 
     // Idle: three running, then what each VM process holds of this computer's memory.
     for s in &made_ones {
@@ -372,11 +408,12 @@ async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
     for s in &made_ones {
         let pid = live(&s.id).unwrap().pid;
         let Some(Event::Sample { cpu_pct, .. }) = sample(&s.id, limit) else { panic!("no sample") };
-        eprintln!("{}: {}; CPU {cpu_pct}% idle", s.name, held(pid));
-        idle.push(vm::usage(pid).unwrap().1);
+        eprintln!("{}, {} MB: {}; CPU {cpu_pct}% idle", s.name, limit >> 20, held(pid));
+        idle.push((vm::usage(pid).unwrap().1, memory_mb(&Limits::default()), IDLE_BUDGET_1GB));
     }
-    // The guest's own account of a boot: when its kernel ran /init, and the memory it set aside.
-    let (guest, _) = run(&made_ones[0], "dmesg | grep -E 'Memory:|Run /init'").await;
+    // The guest's own account: when its kernel ran /init, the memory it set aside, and where what
+    // it has used since went, the multiplexer's copy in /dev/shm included.
+    let (guest, _) = run(&made_ones[0], "dmesg | grep -E 'Memory:|Run /init'; grep -E '^(MemTotal|MemFree|Cached|Shmem|AnonPages):' /proc/meminfo").await;
     eprintln!("{}", guest.trim());
     // What Quayside itself spends on them while they idle: each VM's driver and nothing else.
     let (cpu, from) = (own_cpu(), Instant::now());
@@ -386,21 +423,23 @@ async fn idle_microvms_boot_fast_and_take_little_of_this_computer() {
         remove(&dir, s).await.unwrap();
     }
 
-    // An agent's 4 GB reaches past the 4 GB address, where Linux would make a 64 MB bounce buffer.
-    boot(&dir, &agent).await;
-    tokio::time::sleep(Duration::from_secs(10)).await;
-    let pid = live(&agent.id).unwrap().pid;
-    eprintln!("{}, 4 GB: {}", agent.name, held(pid));
-    let agent_idle = vm::usage(pid).unwrap().1;
-    remove(&dir, &agent).await.unwrap();
+    // 2 GB, still a choice, and an agent's 4 GB, which reaches past the 4 GB address, where Linux
+    // would make a 64 MB bounce buffer: each alone.
+    for (s, mb, budget) in &sized {
+        boot(&dir, s).await;
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        let pid = live(&s.id).unwrap().pid;
+        eprintln!("{}, {mb} MB: {}", s.name, held(pid));
+        idle.push((vm::usage(pid).unwrap().1, *mb, *budget));
+        remove(&dir, s).await.unwrap();
+    }
     let _ = std::fs::remove_dir_all(&dir);
 
     if std::env::var_os("QUAYSIDE_LIVE_BUDGETS").is_some() {
         assert!(median < BOOT_BUDGET_MS, "a cold boot's median took {median} ms; its budget is {BOOT_BUDGET_MS} ms");
-        for working in idle {
-            assert!(working < IDLE_BUDGET_2GB, "an idle 2 GB microVM holds {} MB; its budget is {} MB", working >> 20, IDLE_BUDGET_2GB >> 20);
+        for (working, mb, budget) in idle {
+            assert!(working < budget, "an idle {mb} MB microVM holds {} MB; its budget is {} MB", working >> 20, budget >> 20);
         }
-        assert!(agent_idle < IDLE_BUDGET_4GB, "an idle 4 GB microVM holds {} MB; its budget is {} MB", agent_idle >> 20, IDLE_BUDGET_4GB >> 20);
     }
 }
 

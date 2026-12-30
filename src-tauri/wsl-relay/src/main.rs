@@ -7,6 +7,7 @@
 //! quayside-wsl-relay status    whether it runs and when it last carried a connection, as JSON
 //! quayside-wsl-relay check     Docker's /_ping and /version through it, as JSON (--repeat N times N more pings)
 //! quayside-wsl-relay version
+//! quayside-wsl-relay mux       a microVM sandbox's command runner, on its standard input and output
 //! ```
 
 #[cfg(unix)]
