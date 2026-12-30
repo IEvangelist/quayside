@@ -290,9 +290,12 @@ function RecreateList({ containers }: { containers: UsedBy[] }) {
                       <Ban size={14} aria-hidden="true" />
                       <span>{setting.text}</span>
                       {setting.flag && (
-                        <code className="code upd-recreate-flag" translate="no">
-                          {setting.flag}
-                        </code>
+                        <>
+                          {" "}
+                          <code className="code upd-recreate-flag" translate="no">
+                            {setting.flag}
+                          </code>
+                        </>
                       )}
                     </li>
                   );

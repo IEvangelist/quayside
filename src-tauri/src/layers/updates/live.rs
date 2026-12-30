@@ -133,7 +133,7 @@ async fn live_update_keeps_volume_and_settings(b: Backend) {
             (done.names, done.failed, lines)
         })
         .await;
-        assert_eq!(recreated, [name.clone()], "{step}: {failed:?} {lines:?}");
+        assert_eq!(recreated, std::slice::from_ref(&name), "{step}: {failed:?} {lines:?}");
         let after = b.containers().await.unwrap().into_iter().find(|c| c.name == name).unwrap();
         assert_ne!(after.id, before.id, "{step}: a new container");
         assert!(after.image.ends_with(&format!("{name}:{}", to.rsplit(':').next().unwrap())), "{step}: on {to}, not {}", after.image);

@@ -620,6 +620,30 @@ fn a_recreate_puts_a_podman_container_back_in_its_pod() {
 }
 
 #[test]
+fn a_podman_container_is_recreated_on_the_network_it_was_created_on() {
+    let image = json!({ "Id": "812d47f806db497c53f9b47e76bdab38bcf5d724c69d3986df5ee4336c210559", "Config": {} });
+    let mut c = json!({
+        "Id": "c1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
+        "Name": "cache",
+        "ImageName": "docker.io/library/redis:7-alpine",
+        "Image": "812d47f806db497c53f9b47e76bdab38bcf5d724c69d3986df5ee4336c210559",
+        "State": { "Running": true },
+        "Config": { "Hostname": "keeper", "Image": "docker.io/library/redis:7-alpine" },
+        "HostConfig": { "NetworkMode": "bridge" },
+        "Mounts": [],
+        "NetworkSettings": { "Networks": { "shop-net": { "Aliases": ["redis", "c1b2c3d4e5f6"] } } }
+    });
+    let s = created::read(&c, Some(&image), EngineKind::Podman, Purpose::Recreate).unwrap();
+    assert_eq!((s.spec.network.as_deref(), s.spec.network_aliases.clone()), (Some("shop-net"), strings(&["redis"])));
+    assert!(s.networks.is_empty(), "{:?}", s.networks);
+    // One on the default network too is created there and joins the user's after.
+    c["NetworkSettings"]["Networks"]["podman"] = json!({ "Aliases": ["c1b2c3d4e5f6"] });
+    let s = created::read(&c, Some(&image), EngineKind::Podman, Purpose::Recreate).unwrap();
+    assert_eq!((s.spec.network.as_deref(), s.networks.clone()), (None, strings(&["shop-net"])));
+    assert_eq!(s.aliases.get("shop-net"), Some(&strings(&["redis"])));
+}
+
+#[test]
 fn a_recreate_leaves_sandboxes_and_pod_infra_containers_alone() {
     let sandbox = json!({ "Name": "/sb", "Image": "sha256:1", "Config": { "Image": "alpine", "Labels": { "dev.quayside.sandbox": "abc" } } });
     let Err(EngineError::Unsupported(why)) = created::read(&sandbox, None, EngineKind::Docker, Purpose::Recreate) else {

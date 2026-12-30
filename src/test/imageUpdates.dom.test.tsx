@@ -11,7 +11,7 @@ import { installMocks } from "../../demo/fixtures/mock";
 import { jobs } from "../../demo/fixtures/plumbing";
 import { ActivityProvider } from "../lib/activity";
 import { EngineProvider, useEngine } from "../lib/engine";
-import type { AppliedUpdate, ImageUpdates, UpdateCheck } from "../lib/imageUpdates";
+import type { AppliedUpdate, ImageUpdates, UpdateCheck, UpdatePreview, UsedBy } from "../lib/imageUpdates";
 import { pauseLiveUpdates, resumeLiveUpdates } from "../lib/liveUpdates";
 import { PreferencesProvider } from "../lib/preferences";
 import { UiProvider } from "../lib/ui";
@@ -217,6 +217,57 @@ describe("Updates tab", () => {
         }),
       ),
     );
+  }, 30_000);
+
+  it("lists how each container is recreated and what one leaves out, and the question before the update says the same", async () => {
+    const side = { digest: LATEST, platformDigest: null, platform: "linux/amd64", created: null, size: 1, layers: 13, signed: false, localOnly: false };
+    const used = (name: string, over: Partial<UsedBy> = {}): UsedBy => ({ id: `${name}-id`, name, running: true, app: null, service: null, recreation: "alone", leftOut: [], problem: null, ...over });
+    const containers = [
+      used("shop-db-1", { app: "shop", service: "db", recreation: "app" }),
+      used("pg-reports"),
+      used("pg-scratch", { leftOut: [{ key: "restartLimit", value: "5", detail: null }, { key: "publishAll", value: "", detail: null }] }),
+      used("agent-db", { recreation: "refused", problem: "This container is a sandbox." }),
+    ];
+    const preview: UpdatePreview = {
+      reference: "postgres:17-alpine",
+      imageId: postgres.id,
+      current: side,
+      latest: side,
+      published: null,
+      samePlatform: false,
+      layers: { shared: 9, changed: 4, added: 0, removed: 0, downloadBytes: 41_000_000 },
+      config: [],
+      packages: null,
+      packagesNote: null,
+      vulnerabilities: null,
+      vulnerabilitiesNote: null,
+      containers,
+    };
+    answer("image_updates", () => cached([postgresUpdate]));
+    answer("image_update_preview", () => preview);
+    answer("image_verify", original.image_verify);
+    const update = answer("image_update", original.image_update);
+    updatesTab();
+    const user = userEvent.setup({ delay: null });
+
+    const list = await screen.findByRole("region", { name: "Containers it recreates" }, MOUNTED);
+    expect(within(list).getByText("shop's Apply Changes recreates it from the compose file, and it keeps its anonymous volumes.")).toBeTruthy();
+    expect(within(list).getByText("Through its app")).toBeTruthy();
+    expect(within(list).getByText("Keeps everything")).toBeTruthy();
+    expect(within(list).getByText("2 settings left out")).toBeTruthy();
+    const scratch = within(list).getByRole("list", { name: "Left out of pg-scratch" });
+    expect(within(scratch).getAllByRole("listitem").map((i) => i.textContent)).toEqual(["the limit of 5 restarts", "every port the image exposes, on a random host port --publish-all"]);
+    expect(within(list).getByText("It stays on the current image: This container is a sandbox.")).toBeTruthy();
+    expect(within(list).getByText("Not recreated")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Update and Recreate 4 Containers" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/anonymous volumes included, except what's named below\./)).toBeTruthy();
+    expect(within(dialog).getByText("Leaves out the limit of 5 restarts and every port the image exposes, on a random host port (--publish-all)")).toBeTruthy();
+    expect(within(dialog).getByText("Stays on the current image: This container is a sandbox.")).toBeTruthy();
+    expect(within(dialog).getByText("Through shop's Apply Changes")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(update).not.toHaveBeenCalled();
   }, 30_000);
 
   it("offers a check when the image hasn't been checked, without asking a registry on its own", async () => {
