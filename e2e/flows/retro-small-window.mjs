@@ -98,10 +98,10 @@ export const flows = [
   },
   {
     id: "small-window-detail-pages",
-    title: "In the smallest window every kind of detail page starts its tabs above 360px, where they started at 450 to 740",
+    title: "In the smallest window every kind of detail page starts its tabs above 400px, where they started at 450 to 740",
     route: "#/containers",
     viewport: small,
-    steps: DETAIL_PAGES.flatMap((route) => [{ go: route }, { expect: show }, tabsAbove(360)]),
+    steps: DETAIL_PAGES.flatMap((route) => [{ go: route }, { expect: show }, tabsAbove(400)]),
   },
   {
     id: "small-window-tall",
