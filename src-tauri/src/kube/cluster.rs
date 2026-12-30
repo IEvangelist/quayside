@@ -1229,21 +1229,31 @@ pub async fn own_kubeconfig(data_dir: &Path, engines: &dyn Engines) -> EngineRes
     OwnKubeconfig::write(&yaml, s.port)
 }
 
-/// Waits until `want` nodes are Ready and pods can be made in `default`.
+/// How long the nodes and the API server get to be ready.
+const READY_WAIT: Duration = Duration::from_secs(240);
+
+/// Answers in a row, a second apart, that count as the API server answering steadily.
+const STEADY_ANSWERS: usize = 4;
+
+/// Waits until `want` nodes are Ready, pods can be made in `default`, and the API server says it's
+/// ready, and keeps saying so, through the kubeconfig's address. Right after a start, k3s lists
+/// the nodes it had before it stopped as soon as it first answers, then can drop connections for
+/// a moment while it finishes starting (its serving certificate changes when its address has), so
+/// one answer isn't enough.
 async fn wait_nodes(k: &super::Kubectl, want: usize, token: &CancellationToken, log: Log<'_>) -> EngineResult<usize> {
     let started = Instant::now();
     let mut said = 0;
-    loop {
+    let ready = loop {
         if token.is_cancelled() {
             return Err(EngineError::Cancelled);
         }
         let nodes = k.run(super::args(["get", "nodes", "-o", "json"]), QUERY_TIMEOUT).await.ok().and_then(|out| serde_json::from_str::<Value>(&out).ok());
         let ready = nodes.as_ref().map_or(0, ready_nodes);
         if ready >= want && k.run(super::args(["get", "serviceaccount", "default", "-n", "default", "-o", "name"]), QUERY_TIMEOUT).await.is_ok() {
-            return Ok(ready);
+            break ready;
         }
         let waited = started.elapsed().as_secs();
-        if waited > 240 {
+        if waited > READY_WAIT.as_secs() {
             return Err(EngineError::Command { message: format!("{ready} of {want} nodes were Ready after 4 minutes."), detail: None });
         }
         if waited / 15 > said {
@@ -1251,6 +1261,46 @@ async fn wait_nodes(k: &super::Kubectl, want: usize, token: &CancellationToken, 
             log(format!("{ready} of {want} nodes Ready ({waited}s)…"));
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
+    };
+    let readyz = || {
+        let waited = started.elapsed().as_secs();
+        if waited / 15 > said {
+            said = waited / 15;
+            log(format!("{ready} of {want} nodes Ready; waiting for the API server ({waited}s)…"));
+        }
+        async move { k.run(super::args(["get", "--raw", "/readyz"]), QUERY_TIMEOUT).await.is_ok() }
+    };
+    if !answers_steadily(readyz, STEADY_ANSWERS, Duration::from_secs(1), READY_WAIT.saturating_sub(started.elapsed()), token).await? {
+        let s = if ready == 1 { "" } else { "s" };
+        return Err(EngineError::Command {
+            message: format!("{ready} node{s} Ready, but the API server didn't answer steadily within 4 minutes."),
+            detail: None,
+        });
+    }
+    Ok(ready)
+}
+
+/// Whether `answer` succeeds `need` times in a row, `every` apart, within `within`. An answer that
+/// fails starts the count again.
+async fn answers_steadily<F, Fut>(mut answer: F, need: usize, every: Duration, within: Duration, token: &CancellationToken) -> EngineResult<bool>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    let deadline = tokio::time::Instant::now() + within;
+    let mut run = 0;
+    loop {
+        if token.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
+        run = if answer().await { run + 1 } else { 0 };
+        if run >= need {
+            return Ok(true);
+        }
+        if tokio::time::Instant::now() + every > deadline {
+            return Ok(false);
+        }
+        tokio::time::sleep(every).await;
     }
 }
 
@@ -2724,6 +2774,36 @@ mod tests {
             { "status": {} },
         ] });
         assert_eq!(ready_nodes(&list), 1);
+    }
+
+    /// A k3d cluster on Podman, just started, answered once and then dropped the next connection
+    /// (EOF): the ready step waits for answers in a row, gives up within its time, and stops when
+    /// cancelled.
+    #[tokio::test(start_paused = true)]
+    async fn the_api_server_answers_steadily_only_after_answers_in_a_row() {
+        let token = CancellationToken::new();
+        let script = [false, true, false, true, true, true, true];
+        let mut asked = 0;
+        let answer = || {
+            let answered = script.get(asked).copied().unwrap_or(true);
+            asked += 1;
+            async move { answered }
+        };
+        assert!(answers_steadily(answer, 4, Duration::from_secs(1), Duration::from_secs(60), &token).await.unwrap());
+        assert_eq!(asked, 7, "one answer, then a dropped one, isn't steady");
+
+        let started = tokio::time::Instant::now();
+        let mut answered = false;
+        let flapping = || {
+            answered = !answered;
+            std::future::ready(answered)
+        };
+        assert!(!answers_steadily(flapping, 4, Duration::from_secs(1), Duration::from_secs(10), &token).await.unwrap(), "one that keeps dropping never counts");
+        assert!(started.elapsed() <= Duration::from_secs(10), "and the wait stops within its time: {:?}", started.elapsed());
+
+        token.cancel();
+        let cancelled = answers_steadily(|| std::future::ready(true), 4, Duration::from_secs(1), Duration::from_secs(60), &token).await;
+        assert!(matches!(cancelled, Err(EngineError::Cancelled)), "{cancelled:?}");
     }
 
     /// Sets up the cluster in `QUAYSIDE_LIVE_CLUSTER_DIR` (or starts the one there), loads an image

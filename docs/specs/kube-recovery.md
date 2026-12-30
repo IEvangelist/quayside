@@ -13,7 +13,7 @@ Why: Quayside's cluster in a WSL distro (`quayside-k3s`) stops whenever WSL stop
 ## Quayside's own cluster
 
 - When the current context is Quayside's cluster and kubectl can't reach it, the page reads `kube_cluster_status` and says what's wrong in place of its content:
-  - Stopped: "Quayside's cluster is stopped", with Start Cluster. The start's steps stream as setup's do, and the page loads when the API server answers.
+  - Stopped: "Quayside's cluster is stopped", with Start Cluster. The start's steps stream as setup's do, and the page loads when the API server answers. For a cluster in containers, the step that waits for the nodes also waits until the API server's `/readyz` answers four times in a row, a second apart, through the kubeconfig's address, within the same 4 minutes: right after a start, k3s lists the nodes it had before it stopped and then can drop a connection while it finishes starting.
   - In containers, with its network gone: "Its network was removed, so it can't start", with Repair, which makes the network again as k3d made it (name and labels) and starts the cluster.
   - In containers, with a container or volume gone: Reset Cluster, which makes it again, empty, after a confirmation that names what's lost.
   - The WSL distro unregistered: Set Up Again.
