@@ -197,6 +197,8 @@ Tests: the guard tests, `PageHeading` in German, and the demo's tests. Docs: loc
 
 Tests: DOM tests or flows for each, and the audit's pseudo and narrow modes. Docs: screenshots of the pages that change, and DESIGN.md for the Refresh and disabled-with-a-reason patterns.
 
+As built: Ports, Models, Tests and Engines read their checks again from their page's Refresh (its `also`, which F5 runs too), since each header's Check Again was that page's refresh; Check Again stays for setup checklists, findings, update checks and empty states. `Button` takes `unavailable` (the reason), built on React Aria's pending state so a menu's or dialog's trigger can't open either; Images' Check for Updates and Networks' Trace a Request use it too. Toasts beside the dock read its edge and the sidebar's with CSS anchor positioning, stack under the dock's header in full screen, and with the Activity panel open stay off the sidebar, waiting in its Notifications tab below 64rem. An engine on this computer with an update shows it on its Engines page tile.
+
 ## retro-small-window
 
 - C2: below 760px of window height, detail pages (container, image, app, pod, build, volume, network) fold their fact tiles into one summary line that opens on demand. At 960x640 a container's tab bar starts above 300px, and its Logs tab shows at least 15 lines. Focus mode is remembered per tab.

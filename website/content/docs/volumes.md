@@ -25,7 +25,7 @@ Tick the checkboxes to delete several volumes at once. **Delete…** first check
 
 **Create Volume** asks for a name that starts with a letter or number and continues with letters, numbers, `_`, `.` or `-`, up to 128 characters. Mount the new volume with `-v name:/path`, or pick it under Volumes in the [Run a Container](/docs/containers) dialog.
 
-**Remove Unused** lists the anonymous volumes no container uses and deletes them, with their data, once you confirm. Named volumes stay until you delete them, even when nothing uses them, and so do the parts of Quayside's Kubernetes cluster. Every engine works this way in Quayside, though Podman's own `volume prune` also takes named volumes.
+**Remove Unused** lists the anonymous volumes no container uses and deletes them, with their data, once you confirm. Named volumes stay until you delete them, even when nothing uses them, and so do the parts of Quayside's Kubernetes cluster. Every engine works this way in Quayside, though Podman's own `volume prune` also takes named volumes. With nothing to remove, the button stays dimmed in its place, and its tooltip says so.
 
 ### The app each volume came from
 

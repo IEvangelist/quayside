@@ -756,7 +756,7 @@ export function AppsPage() {
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
-          <SearchFilter label={t("apps.filterApps", "Filter apps")} value={list.query} onChange={list.setQuery} placeholder={t("apps.filterAppFolderNamespace", "Filter by app, folder, namespace or service…")} />
+          <SearchFilter label={t("apps.filterApps", "Filter apps")} value={list.query} onChange={list.setQuery} placeholder={t("apps.filter.placeholder", "Filter by app, folder or service…")} />
         </div>
       )}
 

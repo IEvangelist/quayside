@@ -1020,7 +1020,6 @@
 		},
 		"devContainer": "开发容器",
 		"dropOpenApp": "放到此处以打开应用",
-		"filterAppFolderNamespace": "按应用、文件夹、命名空间或服务筛选…",
 		"filterApps": "筛选应用",
 		"kubeListActions": {
 			"deleteApp": "删除应用",
@@ -5947,7 +5946,6 @@
 			"updateTo": "将 {{engine}} 更新到 {{version}}"
 		},
 		"notice": {
-			"detail": "请在设置的引擎部分中更新。",
 			"title": "{{engine}} {{version}} 现已可用"
 		},
 		"releaseNotes": "发行说明",
@@ -6000,7 +5998,6 @@
 				"started": "{{name}} 已启动",
 				"stopped": "{{name}} 已停止"
 			},
-			"checkAgain": "重新检查",
 			"checkFailed": "无法检查引擎",
 			"cpuHint": "其正在运行的容器的用量总和：100% 表示一个 CPU",
 			"cpuTrend": "{{engine}} 上的 CPU",
@@ -12220,7 +12217,6 @@
 			"reading": "正在读取 {{name}} 上的内容",
 			"retry": "重试"
 		},
-		"refresh": "刷新",
 		"running": "正在移动。你可以离开此页面；移动会在活动中继续。",
 		"ssh": {
 			"atLeast": "总计至少 {{size}}，Quayside 正在统计卷的大小。",
@@ -14528,8 +14524,7 @@
 			"title": "检查端口"
 		},
 		"checkAgain": {
-			"error": "无法检查端口",
-			"label": "重新检查"
+			"error": "无法检查端口"
 		},
 		"columns": {
 			"actions": "操作",
@@ -16433,7 +16428,6 @@
 				"other": "{{count}} 个沙盒"
 			},
 			"new": "新建沙盒",
-			"refresh": "刷新",
 			"title": "沙盒"
 		},
 		"picker": {
@@ -18331,7 +18325,6 @@
 			"reclaimable": "可回收"
 		},
 		"reclaimable": "{{size}} 可回收",
-		"refresh": "刷新",
 		"row": {
 			"sizeUnknown": "未报告大小"
 		},
@@ -18839,8 +18832,7 @@
 				"minutes": "{{count}} 分钟前"
 			},
 			"check": {
-				"failed": "无法检查会话",
-				"label": "重新检查"
+				"failed": "无法检查会话"
 			},
 			"clear": {
 				"confirmBody": "所有已结束的会话都将被忘记。正在运行的会话会保留，且不会影响任何容器。",

@@ -108,6 +108,8 @@ Saving, loading and importing run in Activity, where you can cancel them.
 | **Remove Untagged Images…** | Images with no name or tag, such as earlier builds of an image | Tagged images and anything a container uses |
 | **Remove Unused Images…** | Every image no container uses, tagged or not | Images that containers use, and pinned images |
 
+With no untagged images, **Remove Untagged Images…** is greyed out and marked *None untagged*. With no images at all, **Clean Up** stays dimmed in its place, and its tooltip says why.
+
 The [Storage](/docs/storage) page shows how much space unused images take.
 
 ## Pin an image

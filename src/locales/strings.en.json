@@ -1020,7 +1020,9 @@
 		},
 		"devContainer": "dev container",
 		"dropOpenApp": "Drop to open the app",
-		"filterAppFolderNamespace": "Filter by app, folder, namespace or service…",
+		"filter": {
+			"placeholder": "Filter by app, folder or service…"
+		},
 		"filterApps": "Filter apps",
 		"kubeListActions": {
 			"deleteApp": "Delete App",
@@ -3875,6 +3877,7 @@
 			"filters": "No containers match these filters.",
 			"query": "No containers match “{{query}}”."
 		},
+		"noneStopped": "No stopped containers",
 		"pending": {
 			"kill": "Killing…",
 			"pause": "Pausing…",
@@ -5947,7 +5950,7 @@
 			"updateTo": "Update {{engine}} to {{version}}"
 		},
 		"notice": {
-			"detail": "Update it from Settings, under Engines.",
+			"open": "Open Settings",
 			"title": "{{engine}} {{version}} is available"
 		},
 		"releaseNotes": "Release Notes",
@@ -6000,7 +6003,6 @@
 				"started": "{{name}} started",
 				"stopped": "{{name}} stopped"
 			},
-			"checkAgain": "Check Again",
 			"checkFailed": "Couldn't check the engines",
 			"cpuHint": "What its running containers use, added up: 100% is one CPU",
 			"cpuTrend": "CPU on {{engine}}",
@@ -8674,6 +8676,7 @@
 		},
 		"check": {
 			"label": "Check for Updates",
+			"noneTagged": "No tagged images to check",
 			"progress": "Checking {{done}} of {{total}}…",
 			"started": "Checking…"
 		},
@@ -8686,9 +8689,11 @@
 					"one": "Remove {{count}} untagged image?",
 					"other": "Remove {{count}} untagged images?"
 				},
-				"menu": "Remove Untagged Images…"
+				"menu": "Remove Untagged Images…",
+				"none": "None untagged"
 			},
 			"label": "Clean up images",
+			"none": "No images to clean up",
 			"unused": {
 				"confirmBody": "Every image that no container uses is deleted, including tagged ones. Pinned images stay. You'll need to pull the others again to use them.",
 				"confirmLabel": "Remove Unused Images",
@@ -12220,7 +12225,6 @@
 			"reading": "Reading what's on {{name}}",
 			"retry": "Try Again"
 		},
-		"refresh": "Refresh",
 		"running": "Moving. You can leave this page; the move continues in Activity.",
 		"ssh": {
 			"atLeast": "At least {{size}} in all, while Quayside counts the volumes.",
@@ -14528,8 +14532,7 @@
 			"title": "Check a Port"
 		},
 		"checkAgain": {
-			"error": "Couldn't check the ports",
-			"label": "Check Again"
+			"error": "Couldn't check the ports"
 		},
 		"columns": {
 			"actions": "Actions",
@@ -14552,7 +14555,7 @@
 		},
 		"filter": {
 			"label": "Filter ports",
-			"placeholder": "Filter by port, address or container…"
+			"placeholder": "Filter by port or container…"
 		},
 		"forward": {
 			"error": "Couldn't stop the port-forward",
@@ -15532,8 +15535,10 @@
 				"filters": "No networks match these filters.",
 				"query": "No networks match “{{query}}”."
 			},
+			"noneRunning": "No running container to trace from",
 			"prune": {
 				"label": "Remove Unused",
+				"none": "No unused networks",
 				"title": "Remove unused networks?"
 			},
 			"remove": {
@@ -15640,7 +15645,9 @@
 				"query": "No volumes match “{{query}}”."
 			},
 			"prune": {
+				"checking": "Checking which volumes are in use…",
 				"label": "Remove Unused",
+				"none": "No anonymous volumes are unused. Named volumes stay until you delete them.",
 				"title": "Remove unused volumes?"
 			},
 			"row": {
@@ -16433,7 +16440,6 @@
 				"other": "{{count}} sandboxes"
 			},
 			"new": "New Sandbox",
-			"refresh": "Refresh",
 			"title": "Sandboxes"
 		},
 		"picker": {
@@ -18344,7 +18350,6 @@
 			"reclaimable": "Reclaimable"
 		},
 		"reclaimable": "{{size}} reclaimable",
-		"refresh": "Refresh",
 		"row": {
 			"sizeUnknown": "Size not reported"
 		},
@@ -18852,8 +18857,7 @@
 				"minutes": "{{count}} min ago"
 			},
 			"check": {
-				"failed": "Couldn't check the sessions",
-				"label": "Check Again"
+				"failed": "Couldn't check the sessions"
 			},
 			"clear": {
 				"confirmBody": "Every session that ended is forgotten. Running sessions stay, and no container is touched.",

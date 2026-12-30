@@ -4,6 +4,7 @@ import { registerMenu } from "../lib/contextMenu";
 import { useT } from "../lib/i18n";
 import { shortcutKeys, shortcutText } from "../lib/platform";
 import { afterStartup } from "./afterStartup";
+import { Tip } from "./Tooltips";
 import {
   Button as AriaButton,
   Dialog,
@@ -44,20 +45,31 @@ export interface ButtonProps extends AriaButtonProps {
   size?: "md" | "sm";
   icon?: IconType;
   children?: ReactNode;
+  /**
+   * Why the action can't run now, such as "No unused networks"; false or null while it can. The button
+   * stays in the tab order, reads as unavailable, ignores presses and says why in its tooltip, where
+   * `isDisabled` would leave nobody the wiser. Pass it on every render, so the tooltip comes and goes in place.
+   */
+  unavailable?: string | false | null;
 }
 
 const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(" ");
 
-export function Button({ variant = "default", size = "md", icon: Icon, children, className, ...props }: ButtonProps) {
-  return (
+export function Button({ variant = "default", size = "md", icon: Icon, children, className, unavailable, isPending, ...props }: ButtonProps) {
+  const button = (
     <AriaButton
       {...props}
+      // React Aria's pending state keeps a button focusable and drops its presses, a menu's or dialog's
+      // trigger included; data-unavailable gives it the unavailable look instead of a busy one.
+      isPending={isPending || !!unavailable}
+      data-unavailable={unavailable ? "" : undefined}
       className={cx("btn", variant !== "default" && `btn-${variant}`, size === "sm" && "btn-sm", typeof className === "string" && className)}
     >
       {Icon && <Icon size={size === "sm" ? 14 : 16} aria-hidden="true" />}
       {children && <span className="btn-label">{children}</span>}
     </AriaButton>
   );
+  return unavailable === undefined ? button : <Tip content={unavailable}>{button}</Tip>;
 }
 
 export interface IconButtonProps extends Omit<AriaButtonProps, "children"> {

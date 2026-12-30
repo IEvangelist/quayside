@@ -1020,7 +1020,6 @@
 		},
 		"devContainer": "conteneur de développement",
 		"dropOpenApp": "Déposer pour ouvrir l'application",
-		"filterAppFolderNamespace": "Filtrer par application, dossier, espace de noms ou service…",
 		"filterApps": "Filtrer les applications",
 		"kubeListActions": {
 			"deleteApp": "Supprimer l'application",
@@ -5947,7 +5946,6 @@
 			"updateTo": "Mettre à jour {{engine}} vers {{version}}"
 		},
 		"notice": {
-			"detail": "Mettez-le à jour depuis Paramètres, sous Moteurs.",
 			"title": "{{engine}} {{version}} est disponible"
 		},
 		"releaseNotes": "Notes de publication",
@@ -6000,7 +5998,6 @@
 				"started": "{{name}} a démarré",
 				"stopped": "{{name}} s'est arrêté"
 			},
-			"checkAgain": "Vérifier à nouveau",
 			"checkFailed": "Impossible de vérifier les moteurs",
 			"cpuHint": "Utilisation cumulée de ses conteneurs en cours d'exécution : 100 % correspond à un CPU",
 			"cpuTrend": "CPU sur {{engine}}",
@@ -12224,7 +12221,6 @@
 			"reading": "Lecture de ce qui se trouve sur {{name}}",
 			"retry": "Réessayer"
 		},
-		"refresh": "Actualiser",
 		"running": "Déplacement en cours. Vous pouvez quitter cette page ; le déplacement se poursuit dans Activité.",
 		"ssh": {
 			"atLeast": "Au moins {{size}} au total, le temps que Quayside compte les volumes.",
@@ -14532,8 +14528,7 @@
 			"title": "Vérifier un port"
 		},
 		"checkAgain": {
-			"error": "Impossible de vérifier les ports",
-			"label": "Vérifier à nouveau"
+			"error": "Impossible de vérifier les ports"
 		},
 		"columns": {
 			"actions": "Actions",
@@ -16438,7 +16433,6 @@
 				"other": "{{count}} bacs à sable"
 			},
 			"new": "Nouveau bac à sable",
-			"refresh": "Actualiser",
 			"title": "Bacs à sable"
 		},
 		"picker": {
@@ -18336,7 +18330,6 @@
 			"reclaimable": "Récupérable"
 		},
 		"reclaimable": "Récupérable : {{size}}",
-		"refresh": "Actualiser",
 		"row": {
 			"sizeUnknown": "Taille non signalée"
 		},
@@ -18845,8 +18838,7 @@
 				"minutes": "il y a {{count}} min"
 			},
 			"check": {
-				"failed": "Impossible de vérifier les sessions",
-				"label": "Vérifier à nouveau"
+				"failed": "Impossible de vérifier les sessions"
 			},
 			"clear": {
 				"confirmBody": "Toutes les sessions terminées sont oubliées. Les sessions en cours restent, et aucun conteneur n'est touché.",

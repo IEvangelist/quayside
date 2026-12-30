@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Blocks, Boxes, Check, CircleCheck, CircleSlash, CircleX, HardDrive, Layers, LoaderCircle, RefreshCw, TriangleExclamationPoint, Truck } from "lucide-react";
+import { ArrowRight, Blocks, Boxes, Check, CircleCheck, CircleSlash, CircleX, HardDrive, Layers, LoaderCircle, TriangleExclamationPoint, Truck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Checkbox, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { PageHeading } from "../components/PageHeading";
+import { RefreshButton } from "../components/RefreshButton";
 import { RemoteChip, useRemoteCheck } from "../components/RemoteEngines";
 import { Banner, Button, EmptyState, SkeletonRows } from "../components/ui";
 import { api, type EngineErrorPayload, type EngineKind, type MoveItemStatus, type MovePlan, type MoveRequest } from "../lib/api";
@@ -362,9 +363,7 @@ export function MovePage() {
       </div>
       {plan.data && !move.request && (
         <div className="header-actions">
-          <Button variant="quiet" icon={RefreshCw} isPending={plan.isRefetching} onPress={() => void plan.refetch()}>
-            {t("move.refresh", "Refresh")}
-          </Button>
+          <RefreshButton watch={["move-plan", source?.id]} also={() => plan.refetch()} />
         </div>
       )}
     </header>

@@ -4,9 +4,21 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Other changes
+
+- Every list page has the same **Refresh** button, with when its list was last read beside it. Sandboxes, Storage and Move now use it, and on Ports, Models, Tests and Engines it replaces the header's **Check Again**: it reads the page again and asks each port, model server, test session or engine again, as <kbd>F5</kbd> does there. **Check Again** stays where it runs a check again, such as a setup checklist or a page's findings.
+- The engine update notice has **Open Settings**, and comes only for the engine in use. An update for another engine shows in **Settings** > **Engines** and on its tile on the Engines page, with **Release Notes** and **Update to** the new version.
+- Below 1,100 pixels wide, the Networks page opens on its list. The network map never shrinks its names below 11 pixels: when it doesn't fit, it opens at its top left, and you pan to the rest.
+
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
+- An app's tabs stay on one line at the smallest window instead of wrapping and hiding **Notes**. A row of tabs that doesn't fit scrolls sideways and fades at the edge that has more.
+- Notifications appear to the left of Ask Quayside's panel instead of over its question field and **Send**, and with the Activity panel open they no longer land on the sidebar.
+- **Remove Unused** on Networks and Volumes, **Remove Stopped** on Containers, **Clean Up** and **Check for Updates** on Images, and **Trace a Request…** stay reachable from the keyboard when they can't run, and their tooltip says why, such as "No unused networks". **Remove Untagged Images…** says "None untagged".
+- Filter boxes grow with the window, so their hints show in full, and the hints on Apps and Ports are shorter.
+- Move to Another Engine wraps a long image name inside its card instead of cutting it off.
+- Typing in the Templates filter box updates the page's address once you pause, so each key draws the page once.
 
 ## [0.13.0] - 2026-12-30
 

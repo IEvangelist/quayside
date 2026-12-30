@@ -17,7 +17,8 @@ const changed = () => listeners.forEach((fn) => fn());
 /**
  * A tooltip with markup for any element, focusable or not: `<Tip content={<>…</>}><span>…</span></Tip>`.
  * The child must pass `data-*` props through to its element, as DOM elements and React Aria's do.
- * For plain text, a `title` attribute is enough: the tooltip layer draws it the same way.
+ * For plain text, a `title` attribute is enough: the tooltip layer draws it the same way. With no
+ * content it draws nothing, so a tooltip that comes and goes keeps its element in place.
  */
 export function Tip({ content, children }: { content: ReactNode; children: ReactElement<Record<string, unknown>> }) {
   const id = useId();
@@ -32,7 +33,7 @@ export function Tip({ content, children }: { content: ReactNode; children: React
     },
     [id],
   );
-  return cloneElement(children, { "data-tip": id });
+  return cloneElement(children, content || content === 0 ? { "data-tip": id } : {});
 }
 
 interface Shown {

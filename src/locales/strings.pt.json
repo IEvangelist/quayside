@@ -1020,7 +1020,6 @@
 		},
 		"devContainer": "contêiner de desenvolvimento",
 		"dropOpenApp": "Solte para abrir o aplicativo",
-		"filterAppFolderNamespace": "Filtrar por aplicativo, pasta, namespace ou serviço…",
 		"filterApps": "Filtrar aplicativos",
 		"kubeListActions": {
 			"deleteApp": "Excluir aplicativo",
@@ -5947,7 +5946,6 @@
 			"updateTo": "Atualizar {{engine}} para {{version}}"
 		},
 		"notice": {
-			"detail": "Atualize em Configurações, na seção Mecanismos.",
 			"title": "{{engine}} {{version}} está disponível"
 		},
 		"releaseNotes": "Notas de versão",
@@ -6000,7 +5998,6 @@
 				"started": "{{name}} foi iniciado",
 				"stopped": "{{name}} parou"
 			},
-			"checkAgain": "Verificar novamente",
 			"checkFailed": "Não foi possível verificar os mecanismos",
 			"cpuHint": "Soma do uso dos contêineres em execução: 100% equivale a uma CPU",
 			"cpuTrend": "CPU em {{engine}}",
@@ -12220,7 +12217,6 @@
 			"reading": "Lendo o que há em {{name}}",
 			"retry": "Tentar novamente"
 		},
-		"refresh": "Atualizar",
 		"running": "Movendo. Você pode sair desta página; a movimentação continua em Atividade.",
 		"ssh": {
 			"atLeast": "Pelo menos {{size}} no total, enquanto o Quayside conta os volumes.",
@@ -14528,8 +14524,7 @@
 			"title": "Verificar uma porta"
 		},
 		"checkAgain": {
-			"error": "Não foi possível verificar as portas",
-			"label": "Verificar novamente"
+			"error": "Não foi possível verificar as portas"
 		},
 		"columns": {
 			"actions": "Ações",
@@ -16434,7 +16429,6 @@
 				"other": "{{count}} áreas restritas"
 			},
 			"new": "Nova área restrita",
-			"refresh": "Atualizar",
 			"title": "Áreas restritas"
 		},
 		"picker": {
@@ -18332,7 +18326,6 @@
 			"reclaimable": "Recuperável"
 		},
 		"reclaimable": "{{size}} recuperáveis",
-		"refresh": "Atualizar",
 		"row": {
 			"sizeUnknown": "Tamanho não informado"
 		},
@@ -18841,8 +18834,7 @@
 				"minutes": "há {{count}} min"
 			},
 			"check": {
-				"failed": "Não foi possível verificar as sessões",
-				"label": "Verificar novamente"
+				"failed": "Não foi possível verificar as sessões"
 			},
 			"clear": {
 				"confirmBody": "Todas as sessões encerradas serão esquecidas. As sessões em execução permanecem, e nenhum contêiner é alterado.",

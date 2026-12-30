@@ -311,18 +311,17 @@ export function ImagesPage() {
           <ActionMenu
             label={t("images.cleanUp.label", "Clean up images")}
             actions={[
-              { id: "dangling", label: t("images.cleanUp.dangling.menu", "Remove Untagged Images…"), disabled: dangling === 0 },
+              { id: "dangling", label: t("images.cleanUp.dangling.menu", "Remove Untagged Images…"), disabled: dangling === 0, hint: dangling === 0 ? t("images.cleanUp.dangling.none", "None untagged") : undefined },
               { id: "unused", label: t("images.cleanUp.unused.menu", "Remove Unused Images…"), danger: true },
             ]}
             onAction={(id) => void cleanUp(id as "dangling" | "unused")}
             trigger={
-              <AriaButton className="btn btn-quiet" isDisabled={all.length === 0}>
-                <Eraser size={16} aria-hidden="true" />
-                <span className="btn-label">{t("images.cleanUp.button", "Clean Up")}</span>
-              </AriaButton>
+              <Button variant="quiet" icon={Eraser} unavailable={all.length === 0 && t("images.cleanUp.none", "No images to clean up")}>
+                {t("images.cleanUp.button", "Clean Up")}
+              </Button>
             }
           />
-          <Button icon={CircleArrowUp} isPending={checking} isDisabled={all.every((i) => !reference(i))} onPress={() => void checkUpdates(null, true)}>
+          <Button icon={CircleArrowUp} isPending={checking} unavailable={all.every((i) => !reference(i)) && t("images.check.noneTagged", "No tagged images to check")} onPress={() => void checkUpdates(null, true)}>
             {checkLabel}
           </Button>
           <ButtonGroup label={t("images.getImages", "Get images")}>

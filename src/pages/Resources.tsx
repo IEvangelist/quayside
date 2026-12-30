@@ -218,7 +218,11 @@ export function VolumesPage() {
           <Button
             variant="quiet"
             icon={Eraser}
-            isDisabled={unused.length === 0}
+            unavailable={
+              usedBy.isLoading
+                ? t("resources.volumes.prune.checking", "Checking which volumes are in use…")
+                : unused.length === 0 && t("resources.volumes.prune.none", "No anonymous volumes are unused. Named volumes stay until you delete them.")
+            }
             isPending={prune.isPending}
             onPress={async () => {
               const ok = await confirm({
@@ -471,7 +475,11 @@ export function NetworksPage() {
   const t = useT();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const view = params.get("view") === "list" ? "list" : "map";
+  // Below 1,100px wide the map shrinks its names past reading, so the page opens on List there; the
+  // window's width when it opens decides, so resizing doesn't swap the view under you.
+  const [narrow] = useState(() => window.innerWidth < 1100);
+  const asked = params.get("view");
+  const view = asked === "list" || asked === "map" ? asked : narrow ? "list" : "map";
   const containers = useContainers();
   const { data, isPending, error, refetch, isRefetching } = useNetworks();
   const { confirm } = useUi();
@@ -575,7 +583,7 @@ export function NetworksPage() {
           <Button
             variant="quiet"
             icon={Eraser}
-            isDisabled={unused.length === 0}
+            unavailable={unused.length === 0 && t("resources.networks.prune.none", "No unused networks")}
             isPending={prune.isPending}
             onPress={async () => {
               const ok = await confirm({
@@ -595,7 +603,11 @@ export function NetworksPage() {
           >
             {t("resources.networks.prune.label", "Remove Unused")}
           </Button>
-          <Button icon={Route} isDisabled={!containers.data?.some((c) => c.state === "running")} onPress={() => setParams((p) => (p.set("trace", "1"), p), { replace: true })}>
+          <Button
+            icon={Route}
+            unavailable={!containers.data?.some((c) => c.state === "running") && t("resources.networks.noneRunning", "No running container to trace from")}
+            onPress={() => setParams((p) => (p.set("trace", "1"), p), { replace: true })}
+          >
             {t("resources.networks.trace", "Trace a Request…")}
           </Button>
           <Button variant="primary" icon={Plus} onPress={openCreate}>
@@ -615,7 +627,7 @@ export function NetworksPage() {
           <Segmented<"list" | "map">
             label={t("resources.networks.view.label", "View")}
             value={view}
-            onChange={(v) => setParams((p) => (v === "list" ? p.set("view", "list") : p.delete("view"), p), { replace: true })}
+            onChange={(v) => setParams((p) => (p.set("view", v), p), { replace: true })}
             options={[
               { id: "map", label: t("resources.networks.view.map", "Map") },
               { id: "list", label: t("resources.networks.view.list", "List") },

@@ -60,6 +60,8 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
 /** Fit never blows a small graph past this, so three nodes don't turn into billboards. */
 const FIT_MAX = 1.5;
+/** The network map never fits smaller than this, which keeps its names at 11px; it pans instead. */
+const MAP_FIT_MIN = 0.85;
 const EDGE = 32;
 /** Room above the graph for the legend and toolbar. */
 const TOP = 60;
@@ -93,6 +95,7 @@ export function GraphFrame({
   mermaid,
   nodeMenu,
   onClear,
+  fitMin = MIN_ZOOM,
   children,
 }: {
   label: string;
@@ -104,6 +107,8 @@ export function GraphFrame({
   mermaid: () => string;
   nodeMenu: (id: string) => MenuSpec | null;
   onClear: () => void;
+  /** The smallest scale fitting may use: a graph that doesn't fit at it opens at its top left, to pan. */
+  fitMin?: number;
   children: ReactNode;
 }) {
   const t = useT();
@@ -131,10 +136,10 @@ export function GraphFrame({
     (smooth: boolean): View => {
       const aw = Math.max(1, size.w - EDGE * 2);
       const ah = Math.max(1, size.h - TOP - EDGE);
-      const z = clamp(Math.min(aw / width, ah / height), MIN_ZOOM, FIT_MAX);
-      return { z, x: (size.w - width * z) / 2, y: Math.max(TOP, (size.h - height * z) / 2), fit: true, smooth };
+      const z = clamp(Math.min(aw / width, ah / height), fitMin, FIT_MAX);
+      return { z, x: width * z > aw ? EDGE : (size.w - width * z) / 2, y: height * z > ah ? TOP : Math.max(TOP, (size.h - height * z) / 2), fit: true, smooth };
     },
-    [size, width, height],
+    [size, width, height, fitMin],
   );
 
   // Stay fitted as the window or the graph changes, until someone zooms or pans.
@@ -982,7 +987,7 @@ export function NetworkMap({ networks, containers }: { networks: Network[]; cont
   };
 
   return (
-    <GraphFrame label={t("graphs.networks.label", "Network map")} name="networks" width={model.width} height={model.height} doc={doc} mermaid={mermaid} nodeMenu={nodeMenu} onClear={hl.clear}>
+    <GraphFrame label={t("graphs.networks.label", "Network map")} name="networks" width={model.width} height={model.height} doc={doc} mermaid={mermaid} nodeMenu={nodeMenu} onClear={hl.clear} fitMin={MAP_FIT_MIN}>
       <div className="graph-canvas" style={{ width: model.width, height: model.height }}>
         <svg className="graph-edges" width={model.width} height={model.height} aria-hidden="true">
           {links.map(({ n, c }) => (

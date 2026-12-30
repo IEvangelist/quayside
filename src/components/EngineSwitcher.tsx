@@ -255,7 +255,7 @@ export function EngineSwitcher() {
   const client = useQueryClient();
   const navigate = useNavigate();
   const t = useT();
-  useEngineUpdateNotices(engines);
+  useEngineUpdateNotices(engines, active && !active.remote ? active.kind : null);
   const lamp = engineLamp(activeInfo?.state, connected);
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState(false);

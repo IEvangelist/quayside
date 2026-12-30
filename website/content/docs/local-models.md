@@ -23,7 +23,7 @@ Quayside asks each server at the address it listens on by default, on this compu
 | Podman AI Lab | `127.0.0.1:10434` | Its models, and the ones in memory |
 | llama.cpp server | `127.0.0.1:8080` | The model it serves. Something else answering on 8080 doesn't count |
 
-Each address is tried on `127.0.0.1` and `::1`, and nothing else: Quayside never asks a server on another computer. It asks only while the Models page or AI setup is open, every 30 seconds while the window shows and never while it's hidden. With no server running, the check takes under a second. **Check Again** asks right away.
+Each address is tried on `127.0.0.1` and `::1`, and nothing else: Quayside never asks a server on another computer. It asks only while the Models page or AI setup is open, every 30 seconds while the window shows and never while it's hidden. With no server running, the check takes under a second. **Refresh** at the top of the Models page (<kbd>F5</kbd>), or **Check Again** when it found none, asks right away.
 
 Servers that don't answer fold into **Not running** at the bottom of the page, each with where Quayside looked. Foundry Local picks a new port each time it starts, so Quayside asks its `foundry` command where it is; without the command, the row says so.
 

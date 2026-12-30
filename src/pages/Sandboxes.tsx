@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { Box, Camera, Check, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleX, Cpu, FileCode, FlaskConical, FolderOpen, Info, KeyRound, MoreHorizontal, Plus, RefreshCw, ServerCog, ShieldCheck, Sparkles, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
+import { Box, Camera, Check, ChevronRight, CircleCheck, CircleDashed, CircleDot, CircleX, Cpu, FileCode, FlaskConical, FolderOpen, Info, KeyRound, MoreHorizontal, Plus, ServerCog, ShieldCheck, Sparkles, SquareTerminal, Trash2, TriangleExclamationPoint, Unplug, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Link, Modal, ModalOverlay, Radio, RadioGroup, Text, TextArea, TextField } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -12,6 +12,7 @@ import { Section } from "../components/Section";
 import { Snippet } from "../components/Snippet";
 import { Lamp, type LampSpec } from "../components/status";
 import { ActionMenu, Banner, Button, DialogBody, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { useActivity } from "../lib/activity";
 import { api, engineNames, type EngineErrorPayload, type McpPolicyLevel, type NewSandbox, type Sandbox, type SandboxAgent, type SandboxIsolation, type SandboxLimits } from "../lib/api";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -1043,9 +1044,7 @@ export function SandboxesPage() {
           {sandboxes.data && <span className="page-meta">{t("sandboxes.page.count", { one: "{{count}} sandbox", other: "{{count}} sandboxes" }, { count: list.length })}</span>}
         </div>
         <div className="header-actions">
-          <Button variant="quiet" icon={RefreshCw} isPending={sandboxes.isRefetching} onPress={() => void sandboxes.refetch()}>
-            {t("sandboxes.page.refresh", "Refresh")}
-          </Button>
+          <RefreshButton list="sandboxes" />
           <Button variant="primary" icon={Plus} isDisabled={!canCreate} onPress={() => setCreating(true)}>
             {t("sandboxes.page.new", "New Sandbox")}
           </Button>

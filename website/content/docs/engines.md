@@ -120,7 +120,7 @@ New networks use Windows' `nat` driver, and containers on one find each other by
 
 ## Detection and readiness
 
-Quayside asks each engine for its version and whether it answers: `wslc version` and `wslc info`, `docker version`, `podman --version`, `podman machine list` and `podman info`, or `container system status`. For Windows containers it reads the service's state and asks the engine on its pipe. It checks every engine at startup, when you press **Check Again**, and after you start or switch one. Each state comes with the button for its next step:
+Quayside asks each engine for its version and whether it answers: `wslc version` and `wslc info`, `docker version`, `podman --version`, `podman machine list` and `podman info`, or `container system status`. For Windows containers it reads the service's state and asks the engine on its pipe. It checks every engine at startup, when you press **Check Again** in the engine switcher or **Refresh** on the Engines page, and after you start or switch one. Each state comes with the button for its next step:
 
 | Lamp | Meaning | Button |
 |---|---|---|
@@ -143,7 +143,7 @@ The engine in use shows **In use** instead of a button. The status bar also show
 
 **Settings** > **Engines** shows each engine's version, and the version of its daemon or machine when that differs from the CLI. Quayside compares them with the newest stable release on GitHub once a day.
 
-- An update in the version you have gets an **Update to** button, and Quayside mentions it once per release.
+- An update in the version you have gets an **Update to** button, here and on the engine's tile on the [Engines page](#every-engine-at-once). For the engine in use, Quayside also says so in a toast once per release, with **Open Settings**; an engine you aren't using waits here and on its tile until you switch to it.
 - A new major version is offered next to its release notes, without the nudge, because it can change behavior.
 - When the CLI and the engine are on different versions, Quayside says so, and the update targets the older one.
 
@@ -235,7 +235,7 @@ The tile of a running engine shows:
 
 The tile of the remote engine in use also counts its ports [forwarded to this computer](#forward-ports-to-this-computer), with a lamp for any that are reconnecting or that the host refused. The count opens the [Ports](/docs/ports) page.
 
-The tile of an engine that isn't running says why, and Quayside doesn't start it. Each tile's button is the engine switcher's: **Use Docker Engine** on a ready engine, **Start** on a stopped Podman machine, **Wake Now** on an engine [Resource saver](#resource-saver) rests. Switching asks first when an app has something the new engine refuses, as the switcher does. Windows containers' tile says it runs Windows images only.
+The tile of an engine that isn't running says why, and Quayside doesn't start it. Each tile's button is the engine switcher's: **Use Docker Engine** on a ready engine, **Start** on a stopped Podman machine, **Wake Now** on an engine [Resource saver](#resource-saver) rests. Switching asks first when an app has something the new engine refuses, as the switcher does. Windows containers' tile says it runs Windows images only, and an engine on this computer with an [update](#versions-and-updates) out says which version, with **Release Notes** and **Update to** it.
 
 **Move Here** opens [Move](#move-to-another-engine) from that engine to the one in use, with the app, container or image ticked and how it will run there. Dragging a row by its grip onto the engine in use does the same, and <kbd>Esc</kbd> cancels the drag. A remote engine's rows offer it too, and what moves crosses SSH. Windows containers and the Linux engines don't offer it to each other, since an image built for one doesn't run on the other.
 
@@ -247,7 +247,7 @@ Type in **Engines** > **Find on every engine**, or type in the command palette a
 
 ### Reading every 10 seconds
 
-While the page is open, Quayside reads each running engine every 10 seconds, with one container list and, when containers run, one `stats` reading. The trend lines come from those reads, so they cost nothing more. A remote engine is read over SSH, as the engine switcher checks it. The disk an engine takes is measured in the background at most every 5 minutes, so a new tile says **Measuring…** at first. Leaving the page stops the reads, a resting engine isn't read until it wakes, and the foot of the page says how long the slowest read took. **Pause Live Updates** at the foot stops the reads, and the tiles and trend lines hold still, until **Resume Live Updates** (see [Live updates](/docs/accessibility#live-updates)).
+While the page is open, Quayside reads each running engine every 10 seconds, with one container list and, when containers run, one `stats` reading. The trend lines come from those reads, so they cost nothing more. A remote engine is read over SSH, as the engine switcher checks it. The disk an engine takes is measured in the background at most every 5 minutes, so a new tile says **Measuring…** at first. Leaving the page stops the reads, a resting engine isn't read until it wakes, and the foot of the page says how long the slowest read took. **Refresh** in the header (<kbd>F5</kbd>) detects every engine again and reads them now. **Pause Live Updates** at the foot stops the reads, and the tiles and trend lines hold still, until **Resume Live Updates** (see [Live updates](/docs/accessibility#live-updates)).
 
 Agents get the same view with `glance_engines` and `find_on_engines` in the [MCP server](/docs/mcp-server)'s `overview` toolset.
 

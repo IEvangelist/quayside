@@ -1,7 +1,7 @@
 [
   {
     "id": "tests-sessions",
-    "alt": "Tests page with 5 sessions, newest first: orders in Java running, inventory in Go finished, payments in .NET cleaned up by Ryuk, Python session 5d2c4a1e with 1 of 1 container left behind, and web in Node.js finished. Each row has a language mark, the library and its images, the outcome, how many containers, how long it took and when it started, under Clear History, Check Again, a row saying Keep containers after a run is in Labs with Turn On in Labs, and a filter.",
+    "alt": "Tests page with 5 sessions, newest first: orders in Java running, inventory in Go finished, payments in .NET cleaned up by Ryuk, Python session 5d2c4a1e with 1 of 1 container left behind, and web in Node.js finished. Each row has a language mark, the library and its images, the outcome, how many containers, how long it took and when it started, under Clear History and Refresh, a row saying Keep containers after a run is in Labs with Turn On in Labs, and a filter.",
     "route": "?now=2026-12-21T16:30:00Z#/tests",
     "settle": 900
   },

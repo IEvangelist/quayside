@@ -18,6 +18,7 @@ import { Section } from "../components/Section";
 import { Snippet } from "../components/Snippet";
 import { Lamp } from "../components/status";
 import { ActionMenu, Banner, Button, ConfirmDialog, EmptyState, IconButton, SkeletonRows, type MenuAction } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { PullModelDialog, TestModelDialog, UseForAiDialog, type ModelTarget } from "../components/models/ModelDialogs";
 import { useActivity, type Job } from "../lib/activity";
 import { useAi } from "../lib/ai";
@@ -532,9 +533,7 @@ function ModelsOn() {
           {view && <span className="page-meta">{summary(view)}</span>}
         </div>
         <div className="header-actions">
-          <Button variant="quiet" icon={RotateCw} isPending={checking} onPress={() => void checkAgain()}>
-            {t("models.page.checkAgain", "Check Again")}
-          </Button>
+          <RefreshButton watch={MODELS_KEY} also={checkAgain} busy={checking} />
           <Button variant="primary" icon={Download} isDisabled={!view} onPress={() => openPull(null)}>
             {t("models.page.pull", "Pull a Model…")}
           </Button>
