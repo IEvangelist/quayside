@@ -271,20 +271,23 @@ const titles: [RegExp, string | ((t: Translate) => string)][] = [
 
 /** A slim bar pinned above the page while the engine is unreachable or restarting. */
 function ConnectionBanner() {
+  const t = useT();
   const { connected, restarting, active, activeInfo, engines, disconnectReason, disconnectCode, reconnect } = useEngine();
   const restartEngine = useRestartEngine();
   const navigate = useNavigate();
   const { notify } = useActivity();
   const [trying, setTrying] = useState(false);
-  const name = activeInfo?.displayName ?? "the engine";
+  // An engine without a name yet is "the engine", in a message of its own.
+  const name = activeInfo?.displayName ?? "";
+  const named = { select: name ? "named" : "unnamed", name };
 
   if (restarting) {
     return (
       <div className="connection-bar" data-tone="info" role="status">
         <LoaderCircle className="connection-bar-icon pull-spinner" size={16} aria-hidden="true" />
         <span className="connection-bar-text">
-          <strong>Restarting {name}…</strong>
-          <span>Containers with a restart policy come back on their own.</span>
+          <strong>{t("app.connection.restarting", { unnamed: "Restarting the engine…", other: "Restarting {{name}}…" }, named)}</strong>
+          <span>{t("app.connection.restartingHint", "Containers with a restart policy come back on their own.")}</span>
         </span>
       </div>
     );
@@ -298,8 +301,16 @@ function ConnectionBanner() {
     <div className="connection-bar" data-tone="warn" role="status">
       <Unplug className="connection-bar-icon" size={16} aria-hidden="true" />
       <span className="connection-bar-text">
-        <strong>Can't reach {name}</strong>
-        <span>{stuck ? disconnectReason : `${disconnectReason ? `${disconnectReason} ` : ""}Lists may be out of date; Quayside keeps trying.`}</span>
+        <strong>{t("app.connection.unreachable", { unnamed: "Can't reach the engine", other: "Can't reach {{name}}" }, named)}</strong>
+        <span>
+          {stuck
+            ? disconnectReason
+            : t(
+                "app.connection.outOfDate",
+                { withReason: "{{reason}} Lists may be out of date; Quayside keeps trying.", other: "Lists may be out of date; Quayside keeps trying." },
+                { select: disconnectReason ? "withReason" : "other", reason: disconnectReason ?? "" },
+              )}
+        </span>
       </span>
       <span className="connection-bar-actions">
         <Button
@@ -312,22 +323,22 @@ function ConnectionBanner() {
               await reconnect();
             } catch (e) {
               const error = e as EngineErrorPayload;
-              notify({ tone: "danger", title: `${name} still isn't answering`, description: error.detail ?? error.message }, "failure");
+              notify({ tone: "danger", title: t("app.connection.stillDown", { unnamed: "The engine still isn't answering", other: "{{name}} still isn't answering" }, named), description: error.detail ?? error.message }, "failure");
             } finally {
               setTrying(false);
             }
           }}
         >
-          Try Again
+          {t("app.connection.tryAgain", "Try Again")}
         </Button>
         {!active?.remote && (
           <Button size="sm" variant={stuck ? "primary" : "default"} icon={RotateCw} onPress={() => void restartEngine()}>
-            Restart Engine
+            {t("app.connection.restart", "Restart Engine")}
           </Button>
         )}
         {others && (
           <Button size="sm" variant="default" onPress={() => navigate("/settings?section=engines")}>
-            Choose Another Engine
+            {t("app.connection.chooseAnother", "Choose Another Engine")}
           </Button>
         )}
       </span>
@@ -391,7 +402,7 @@ function Workspace() {
   return (
     <div className="shell">
       <a className="skip-link" href="#main" onClick={(e) => (e.preventDefault(), main.current?.focus())}>
-        Skip to content
+        {t("app.skipToContent", "Skip to content")}
       </a>
       <Sidebar />
       <Suspense fallback={null}>
