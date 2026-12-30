@@ -14,7 +14,8 @@ export const flows = [
       { expect: { role: "dialog", name: "Run a Container" } },
       { fill: { role: "textbox", name: "Name" }, value: "web-preview" },
       { fill: { role: "textbox", name: "Host port" }, value: "8088" },
-      { expect: { role: "radio", name: "Never" }, state: "checked" },
+      // The restart policy waits under More Options, at Never, which the run below sends as "no".
+      { expect: { role: "button", name: /^More Options/ }, state: "collapsed" },
       { shot: "run-dialog" },
       { click: { role: "button", name: "Run Container" } },
       {

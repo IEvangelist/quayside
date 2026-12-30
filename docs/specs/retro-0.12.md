@@ -210,6 +210,8 @@ Tests: flows at 960x640 for the tab bar's position and the visible log lines, th
 - C7: the Run dialog shows Name and Ports, with the rest under More Options; a section with values opens on its own, as when editing or duplicating.
 - C3: palette commands get keywords; new commands: Run <image>…, Remove Stopped Containers, Remove Unused Images, Volumes and Networks, Clear Build Cache, View Logs of <name>, Restart <name>, Remove <name> and Open Labs. With nothing typed, recent items come first, then containers, images and apps, then commands; Turn On rows and templates show only when the query matches them.
 
+As built: the cleanups open the confirmation their page owns (`?cleanup=` on Storage, and on Networks for networks), so a cleanup started from the palette lists what goes the way that page's does. What's about the page you're on (the open container's commands, AI's assists) stays ahead of Recent, as DESIGN.md has it.
+
 Tests: a flow that runs a container starting from Containers, and one from its empty state; palette tests for each new command and the order; the Run dialog's sections. Docs: the containers, running and palette pages, with screenshots.
 
 ## retro-ci-release

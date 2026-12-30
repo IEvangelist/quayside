@@ -220,7 +220,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           isOpen={pullOpen}
           initial={reference}
           intent={pullIntent}
-          engine={{ kind: active.kind, name: activeInfo?.displayName ?? "" }}
+          engine={activeInfo}
           onClose={() => setPullOpen(false)}
           onPull={(r) => {
             void pull(active.kind, r);

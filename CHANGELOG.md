@@ -4,6 +4,16 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Run a container from Containers, and a palette for everyday work
+
+Containers has a **Run…** button. It lists the images already on the engine, newest first, and searches Docker Hub, Quay and Microsoft's registry as you type, and choosing one opens the Run a Container dialog. With no containers yet, the page offers **Run…** and **Templates**.
+
+- The Pull an Image dialog has **Pull and Run**, which opens the Run dialog while the image downloads. **Run Container** waits for the pull to finish. A finished pull's notification offers **Run…** where it offered **View Images**.
+- The Run dialog shows the name and the ports, and keeps the variables, volumes, command, limits, GPUs, restart policy and the rest under **More Options**, which lists what it holds. A section with something in it shows on its own, so editing a container shows the settings it has. At the smallest window the dialog fits without scrolling; it held 811 pixels of fields in a 448-pixel frame.
+- With nothing typed, the command palette lists the commands you ran from it lately, then containers to open, images to run and apps, then its other commands. The first container used to be its 79th entry. Labs switches and templates join the list once what you type matches them.
+- The palette has Run a Container…, which opens the same list, Run and each image's name, and View Logs of, Restart and Remove… for each container. It also has Remove Stopped Containers…, Remove Unused Images…, Remove Unused Volumes…, Remove Unused Networks…, Clear Build Cache… and Open Labs, and each cleanup opens the confirmation its page shows. Commands answer to the words people use for them, so "prune" finds the cleanups and "docker run" finds Run a Container….
+- Images, an image's page and Explore no longer ask the engine for its sandbox runtimes until the Run dialog opens.
+
 ### Other fixes
 
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.

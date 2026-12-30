@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react
 import { BadgeCheck, Download, LoaderCircle, Search, Star, TriangleExclamationPoint, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, SearchField, Text, TextField } from "react-aria-components";
-import { api, type EngineKind, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
+import { api, type EngineInfo, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { formatAge, formatBytes, formatRelative } from "../lib/format";
 import { T, useT } from "../lib/i18n";
 import { findLocal, localImages, matchLocal, type LocalImage } from "../lib/localImages";
@@ -82,7 +82,7 @@ export function PullDialog({
   initial: string;
   intent?: "pull" | "run";
   /** The engine in use, whose images Run… offers first. */
-  engine?: { kind: EngineKind; name: string };
+  engine?: Pick<EngineInfo, "kind" | "displayName">;
   onClose: () => void;
   onPull: (reference: string) => void;
   /** Opens the Run dialog for the image, pulling it first when it isn't here. Without it there's no Pull and Run. */
@@ -261,7 +261,7 @@ export function PullDialog({
 
             {picking && (found.length > 0 || !term) && (
               <div className="pull-results pull-picks" onKeyDown={onResultsKeyDown}>
-                <LocalImages key={term} images={found} engine={engine?.name ?? ""} loading={images.isPending} onChoose={(name) => {
+                <LocalImages key={term} images={found} engine={engine?.displayName ?? ""} loading={images.isPending} onChoose={(name) => {
                   onRun?.(name, false);
                   onClose();
                 }} />

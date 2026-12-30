@@ -372,9 +372,9 @@ export function RunDialog({
     restart: t("run.restart.label", "Restart"),
   };
   // Once the loaded values have rendered, the sections holding them stay open for this image.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per load, not on every keystroke.
   useEffect(() => {
     setKept(new Set(offered.filter((s) => filled[s])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per load, not on every keystroke.
   }, [loads]);
   const toggleMore = () => {
     // Closing keeps what was filled in on screen, so nothing typed goes out of sight.
