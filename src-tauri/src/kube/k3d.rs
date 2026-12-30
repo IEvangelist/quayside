@@ -9,6 +9,7 @@
 //! newer k3s and keep what the cluster stores.
 
 use std::{
+    net::Ipv4Addr,
     path::{Path, PathBuf},
     process::Stdio,
     sync::atomic::{AtomicU64, Ordering},
@@ -535,12 +536,68 @@ pub async fn start(runner: &Runner, name: &str, cancel: &CancellationToken, log:
 }
 
 /// Starts a stopped cluster's containers through the engine, servers first, then the agents and
-/// the load balancer, for Podman. `k3d cluster start` waits on a line from each node's log, and
-/// after a restart Podman doesn't always pass those lines on, so k3d gives up on a cluster that
-/// started. The caller then waits for the nodes to be Ready.
+/// the load balancer, for Podman. The caller then waits for the nodes to be Ready.
+///
+/// Each stopped node is pinned to the address it was made with first (`pin_steps`). Podman gives a
+/// container a new address each time it starts, and k3s stops as it starts when the address its
+/// node has in the cluster isn't one of the container's ("failed to find interface with specified
+/// node ip"), so Podman's restart policy started it again on yet another address, over and over,
+/// and the load balancer kept dialing an address that was gone. `k3d cluster start` meets the same
+/// loop and gives up on it when a node's log stream ends.
 pub async fn start_containers(backend: &Backend, spec: &Spec) -> EngineResult<()> {
+    pin_nodes(backend, spec).await?;
     for container in spec.nodes().into_iter().chain([format!("k3d-{}-serverlb", spec.name)]) {
         backend.run(strings(&["start", &container]), ACTION_TIMEOUT).await?;
+    }
+    Ok(())
+}
+
+/// The address a node keeps on Podman in a network of `subnet`: the one k3d's cluster gave it.
+/// Podman hands out a new network's addresses in the order containers start, after the gateway,
+/// and k3d starts its tools node first, then the servers, then the agents, so the server was made
+/// on the subnet's third address and each agent on the next. None for a subnet too small to hold
+/// it.
+pub fn node_address(subnet: &str, index: usize) -> Option<Ipv4Addr> {
+    let (base, bits) = subnet.split_once('/')?;
+    let base: Ipv4Addr = base.parse().ok()?;
+    let bits: u32 = bits.parse().ok().filter(|b| (8..=30).contains(b))?;
+    let size = 1u32 << (32 - bits);
+    let network = u32::from(base) & !(size - 1);
+    let address = network.checked_add(3)?.checked_add(u32::try_from(index).ok()?)?;
+    (address < network + size - 1).then(|| Ipv4Addr::from(address))
+}
+
+/// The engine commands that pin each of `nodes` that isn't in `running` to its `node_address`,
+/// in the order the nodes come, so a node has the same address every time it starts: off the
+/// network (which fails when it isn't on it), then on it again at that address.
+pub fn pin_steps(network: &str, subnet: &str, nodes: &[String], running: &[String]) -> Vec<RepairStep> {
+    let mut steps = Vec::new();
+    for (index, node) in nodes.iter().enumerate() {
+        let Some(address) = node_address(subnet, index).filter(|_| !running.contains(node)) else { continue };
+        steps.push(RepairStep { args: strings(&["network", "disconnect", "--force", network, node]), may_fail: true });
+        steps.push(RepairStep { args: strings(&["network", "connect", "--ip", &address.to_string(), network, node]), may_fail: false });
+    }
+    steps
+}
+
+/// Pins the cluster's stopped nodes to their addresses (`pin_steps`). When Podman can't say what the
+/// network's IPv4 subnet is or which containers run, the nodes start as they are; a node whose
+/// address another container holds goes back on the network on whatever address Podman gives it.
+async fn pin_nodes(backend: &Backend, spec: &Spec) -> EngineResult<()> {
+    let network = network_name(&spec.name);
+    let subnets = backend.run(strings(&["network", "inspect", "--format", "{{range .Subnets}}{{.Subnet}} {{end}}", &network]), QUERY_TIMEOUT).await;
+    let Some(subnet) = subnets.as_deref().unwrap_or_default().split_whitespace().find(|s| s.contains('.')).map(str::to_string) else { return Ok(()) };
+    let Ok(containers) = backend.containers().await else { return Ok(()) };
+    let running: Vec<String> =
+        containers.into_iter().filter(|c| matches!(c.state, ContainerState::Running)).map(|c| c.name.trim_start_matches('/').to_string()).collect();
+    for step in pin_steps(&network, &subnet, &spec.nodes(), &running) {
+        let out = cli::capture(&backend.exe, &backend.argv(step.args.clone()), ACTION_TIMEOUT).await?;
+        if !out.success
+            && !step.may_fail
+            && let Some(node) = step.args.last()
+        {
+            backend.run(strings(&["network", "connect", &network, node]), ACTION_TIMEOUT).await?;
+        }
     }
     Ok(())
 }
@@ -938,5 +995,39 @@ mod tests {
         assert_eq!(volume.containers, ["k3d-quayside-server-0"]);
         assert_eq!(volume.volumes, ["k3d-quayside-server-0-data", "k3d-quayside-server-0-node"]);
         assert!(!volume.network);
+    }
+
+    /// On Podman a node got a new address each time it started, and k3s stopped as it started when
+    /// its node's address in the cluster wasn't the container's, so a stopped cluster never came back.
+    #[test]
+    fn a_node_starts_on_the_same_address_every_time() {
+        let nodes = spec(2).nodes();
+        let steps = |running: &[String]| -> Vec<(String, bool)> {
+            pin_steps("k3d-quayside", "10.89.0.0/24", &nodes, running).iter().map(|s| (s.args.join(" "), s.may_fail)).collect()
+        };
+        let first = steps(&[]);
+        assert_eq!(
+            first,
+            [
+                ("network disconnect --force k3d-quayside k3d-quayside-server-0".into(), true),
+                ("network connect --ip 10.89.0.3 k3d-quayside k3d-quayside-server-0".into(), false),
+                ("network disconnect --force k3d-quayside k3d-quayside-agent-0".into(), true),
+                ("network connect --ip 10.89.0.4 k3d-quayside k3d-quayside-agent-0".into(), false),
+                ("network disconnect --force k3d-quayside k3d-quayside-agent-1".into(), true),
+                ("network connect --ip 10.89.0.5 k3d-quayside k3d-quayside-agent-1".into(), false),
+            ],
+            "the addresses k3d made them on: its tools node took .2"
+        );
+        assert_eq!(steps(&[]), first, "the next start pins them to the same addresses");
+
+        // A node that runs keeps its address and its connection; the others keep theirs.
+        let partial = steps(&["k3d-quayside-server-0".into()]);
+        assert_eq!(partial, first[2..], "agent-0 still gets .4");
+
+        assert_eq!(node_address("10.88.0.0/16", 1), Some(Ipv4Addr::new(10, 88, 0, 4)));
+        assert_eq!(node_address("10.89.7.130/24", 0), Some(Ipv4Addr::new(10, 89, 7, 3)), "the subnet's, whatever address names it");
+        assert_eq!(node_address("10.89.0.0/30", 0), None, "no room before the broadcast address");
+        assert_eq!(node_address("fd00::/64", 0), None);
+        assert!(pin_steps("k3d-quayside", "not a subnet", &nodes, &[]).is_empty(), "left on whatever address Podman gives");
     }
 }

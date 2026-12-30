@@ -1240,11 +1240,10 @@ const STEADY_WAIT: Duration = Duration::from_secs(30);
 
 /// Waits until `want` nodes are Ready, pods can be made in `default`, and the API server answers
 /// steadily through the kubeconfig's address. Right after a start, k3s lists the nodes it had
-/// before it stopped as soon as it first answers, then can drop connections for a moment while it
-/// finishes starting (its serving certificate changes when its address has), so one answer isn't
-/// enough. It asks for `/version`, which doesn't wait on k3s's own checks: on Podman, `/readyz`
-/// didn't answer four times in a row within 4 minutes of a restart, while the cluster worked. When
-/// the answers aren't steady after `STEADY_WAIT`, the start goes on, as it did before it waited.
+/// before it stopped as soon as it first answers, and a node whose address in the cluster isn't
+/// its container's stops as it starts until the two agree (`k3d::start_containers`), so one answer
+/// isn't enough. It asks for `/version`, which doesn't wait on k3s's own checks. When the answers
+/// aren't steady after `STEADY_WAIT`, the start goes on, as it did before it waited.
 async fn wait_nodes(k: &super::Kubectl, want: usize, token: &CancellationToken, log: Log<'_>) -> EngineResult<usize> {
     let started = Instant::now();
     let mut said = 0;
