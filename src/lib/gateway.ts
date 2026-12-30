@@ -367,7 +367,7 @@ export function addSentences(preview: Pick<Preview, "isolating">, way: Way, name
       kind: "remote",
       text: name
         ? t("gateway.review.remote.named", "Quayside connects to {{url}} when an agent first calls one of {{name}}'s tools, and sends it only the headers you set here or your sign-in.", { url, name })
-        : t("gateway.review.remote.unnamed", "Quayside connects to {{url}} when an agent first calls one of it's tools, and sends it only the headers you set here or your sign-in.", { url }),
+        : t("gateway.review.remote.unnamed", "Quayside connects to {{url}} when an agent first calls one of its tools, and sends it only the headers you set here or your sign-in.", { url }),
     });
     out.push({ kind: "leaves", text: t("gateway.review.leaves", "Its tools run there, not on this computer, so what an agent sends them leaves this computer.") });
   } else {
