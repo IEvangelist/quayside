@@ -83,6 +83,15 @@ function pseudoRegExp(re) {
 }
 
 /**
+ * A CSS selector ending in `:has-text("…")`, split into the selector before it and its text, so the
+ * text can be matched in the pseudo-locale too. Null for any other selector.
+ */
+export function hasTextParts(selector) {
+  const m = selector.match(/^(.+?):has-text\("((?:[^"\\]|\\.)*)"\)$/);
+  return m ? [m[1], JSON.parse(`"${m[2]}"`)] : null;
+}
+
+/**
  * The name to find a control by in the pseudo-locale, for a step's English `name`: a string with
  * `exact` is the whole name, otherwise any part of it in any case, as Playwright matches strings.
  */
