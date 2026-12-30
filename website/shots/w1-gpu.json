@@ -25,7 +25,7 @@
   },
   {
     "id": "run-dialog-gpu",
-    "alt": "The Run a Container dialog for python:3.12-slim on WSL Containers, scrolled to GPUs, set to All with CUDA and DirectX 12 chips. The sentence under it says containers get every GPU with --gpus all: CUDA on the NVIDIA GeForce RTX 4090, and DirectX 12 on all of them, and that WSL Containers gives a container every GPU or none.",
+    "alt": "The Run a Container dialog for python:3.12-slim on WSL Containers with More Options open and GPUs set to All, with CUDA and DirectX 12 chips. The sentence under it says containers get every GPU with --gpus all: CUDA on the NVIDIA GeForce RTX 4090, and DirectX 12 on all of them, and that WSL Containers gives a container every GPU or none.",
     "route": "?scenario=w1-gpu-nvidia#/images/python%3A3.12-slim",
     "steps": [
       { "click": { "role": "button", "name": "/^Run/" } },

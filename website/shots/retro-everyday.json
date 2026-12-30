@@ -1,7 +1,7 @@
 [
   {
     "id": "run-picker",
-    "alt": "Run… on the Containers page: the Run a Container dialog with an Image search box and, under On WSL Containers, the six newest images here with their sizes and ages, such as nginx:1.29-alpine and redis:8-alpine, and Show all.",
+    "alt": "Run… on the Containers page: the Run a Container dialog with an Image search box and, under On WSL Containers, the six newest images here with their sizes and ages, such as shop-api:latest, postgres:17-alpine and redis:8-alpine, and Show all 9.",
     "route": "#/containers",
     "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Run…" } }, { "wait": 600 }]
   },
@@ -22,7 +22,7 @@
   },
   {
     "id": "command-palette-empty",
-    "alt": "The command palette with nothing typed over the Containers page: Containers to open, running ones first, then the newest images to run, then the shop app, before Actions.",
+    "alt": "The command palette with nothing typed over the Containers page: Open for each of the seven containers with its image, running ones first, then Images, with Run for the newest images and their sizes.",
     "route": "#/containers",
     "steps": [{ "wait": 600 }, { "press": "Control+k" }, { "wait": 500 }],
     "height": 1000
