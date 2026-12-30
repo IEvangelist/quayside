@@ -13,7 +13,6 @@ import {
   LockKeyhole,
   Pause,
   Pin,
-  RefreshCw,
   ScrollText,
   Server,
   TestTubeDiagonal,
@@ -31,6 +30,7 @@ import { ClientHostList } from "../components/DockerClients";
 import { ListStates } from "../components/ListStates";
 import { Logs } from "../components/LogViewer";
 import { PageHeading } from "../components/PageHeading";
+import { RefreshButton } from "../components/RefreshButton";
 import { Lamp, type LampSpec } from "../components/status";
 import { StablePortDialog, type StablePortTarget } from "../components/StablePortDialog";
 import { LangMark, Swimlane } from "../components/TestSwimlane";
@@ -268,11 +268,11 @@ export function TestsPage() {
   const [checking, setChecking] = useState(false);
 
   // Once as the page opens: which running sessions' containers are still there. That check is quiet:
-  // while a resting engine holds it, Check Again stays ready rather than spinning.
+  // while a resting engine holds it, Refresh stays ready rather than spinning.
   const checked = useRef(false);
   const check = (quiet: boolean) => {
     if (!quiet) setChecking(true);
-    void testsApi
+    return testsApi
       .check(engine)
       .then(
         (view) => client.setQueryData(TESTS_KEY, view),
@@ -283,7 +283,7 @@ export function TestsPage() {
   useEffect(() => {
     if (checked.current) return;
     checked.current = true;
-    check(true);
+    void check(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -324,9 +324,7 @@ export function TestsPage() {
           <Button variant="quiet" icon={Eraser} isDisabled={!all.some((s) => s.ended != null)} onPress={() => void actions.clear()}>
             {t("tests.page.clear.label", "Clear History")}
           </Button>
-          <Button icon={RefreshCw} isPending={checking} onPress={() => check(false)}>
-            {t("tests.page.check.label", "Check Again")}
-          </Button>
+          <RefreshButton watch={TESTS_KEY} also={() => check(false)} busy={checking} />
         </div>
       </header>
       <p className="muted page-lede">

@@ -40,6 +40,7 @@ import { Section } from "../components/Section";
 import { Snippet } from "../components/Snippet";
 import { Lamp, openPort, type LampSpec } from "../components/status";
 import { ActionMenu, Banner, Button, DialogBody, EmptyState, IconButton, type MenuAction, SearchFilter, Segmented, SkeletonRows } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { RemoteAddress, RemoteHolder, remoteStatus, useForwarding } from "../components/RemotePorts";
 import { useActivity } from "../lib/activity";
 import { engineCli, engineNames } from "../lib/api";
@@ -465,11 +466,12 @@ export function PortsPage() {
   const layout = useColumnLayout("ports", specs, [visible, probes.byCheck, owners.data, routes], visible.map((e) => e.id).join(","));
   const columns = layout.columns;
 
-  const checkAgain = async () => {
+  // With Refresh and F5, which read the containers again: what answers at each port, asked now
+  // rather than from the last minute's answers.
+  const checkPorts = async () => {
+    if (!probes.checks.length) return;
     setChecking(true);
     try {
-      // The shared container list, so a refresh costs the same as the other pages' own.
-      await queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
       const fresh = await endpointsApi.probe(probes.checks, true, probes.owners);
       queryClient.setQueryData(probesKey(probes.checks, probes.owners), fresh);
       void queryClient.invalidateQueries({ queryKey: ["port-owners"] });
@@ -621,9 +623,7 @@ export function PortsPage() {
           )}
         </div>
         <div className="header-actions">
-          <Button variant="quiet" icon={RotateCw} isPending={checking} isDisabled={all.length === 0} onPress={() => void checkAgain()}>
-            {t("ports.checkAgain.label", "Check Again")}
-          </Button>
+          <RefreshButton list="containers" also={checkPorts} busy={checking} />
           <Button variant="primary" icon={ScanSearch} onPress={() => setParams((p) => (p.set("check", "1"), p), { replace: true })}>
             {t("ports.check.open", "Check a Port…")}
           </Button>
@@ -636,7 +636,7 @@ export function PortsPage() {
             label={t("ports.filter.label", "Filter ports")}
             value={list.query}
             onChange={list.setQuery}
-            placeholder={t("ports.filter.placeholder", "Filter by port, address or container…")}
+            placeholder={t("ports.filter.placeholder", "Filter by port or container…")}
           />
           <Segmented<Show>
             label={t("ports.show.label", "Show")}

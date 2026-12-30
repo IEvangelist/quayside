@@ -1019,7 +1019,6 @@
 		},
 		"devContainer": "開発コンテナー",
 		"dropOpenApp": "ドロップしてアプリを開く",
-		"filterAppFolderNamespace": "アプリ、フォルダー、名前空間、サービスでフィルター…",
 		"filterApps": "アプリをフィルター",
 		"kubeListActions": {
 			"deleteApp": "アプリを削除",
@@ -5917,7 +5916,6 @@
 			"updateTo": "{{engine}} を {{version}} に更新"
 		},
 		"notice": {
-			"detail": "設定のエンジンから更新してください。",
 			"title": "{{engine}} {{version}} が利用可能です"
 		},
 		"releaseNotes": "リリース ノート",
@@ -5970,7 +5968,6 @@
 				"started": "{{name}} が開始しました",
 				"stopped": "{{name}} が停止しました"
 			},
-			"checkAgain": "再確認",
 			"checkFailed": "エンジンを確認できませんでした",
 			"cpuHint": "実行中のコンテナーの使用量の合計 (100% が CPU 1 個分)",
 			"cpuTrend": "{{engine}} の CPU",
@@ -12131,7 +12128,6 @@
 			"reading": "{{name}} の内容を読み取り中",
 			"retry": "再試行"
 		},
-		"refresh": "最新の情報に更新",
 		"running": "移動しています。このページを離れても、移動はアクティビティで続行されます。",
 		"ssh": {
 			"atLeast": "合計で {{size}} 以上です (Quayside がボリュームを集計しています)。",
@@ -14428,8 +14424,7 @@
 			"title": "ポートの確認"
 		},
 		"checkAgain": {
-			"error": "ポートを確認できませんでした",
-			"label": "再確認"
+			"error": "ポートを確認できませんでした"
 		},
 		"columns": {
 			"actions": "操作",
@@ -16305,7 +16300,6 @@
 				"other": "{{count}} 個のサンドボックス"
 			},
 			"new": "新しいサンドボックス",
-			"refresh": "最新の情報に更新",
 			"title": "サンドボックス"
 		},
 		"picker": {
@@ -18181,7 +18175,6 @@
 			"reclaimable": "解放可能"
 		},
 		"reclaimable": "{{size}} を解放可能",
-		"refresh": "最新の情報に更新",
 		"row": {
 			"sizeUnknown": "サイズ不明"
 		},
@@ -18686,8 +18679,7 @@
 				"minutes": "{{count}} 分前"
 			},
 			"check": {
-				"failed": "セッションを確認できませんでした",
-				"label": "再確認"
+				"failed": "セッションを確認できませんでした"
 			},
 			"clear": {
 				"confirmBody": "終了したセッションはすべて履歴から削除されます。実行中のセッションは残り、コンテナーには一切影響しません。",

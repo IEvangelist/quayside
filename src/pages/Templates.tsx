@@ -288,14 +288,20 @@ const SORTS = ["category", "name", "size"] as const;
 
 type Write = ReturnType<typeof useParamWriter>;
 
+/** How long the filter box waits after the last key before it writes `?q=`. */
+const QUERY_WRITE_MS = 300;
+
 /**
- * The filter box's text, kept here and sent to the URL on every keystroke, as `useListState` does
- * (src/lib/list.tsx): a navigation lands after the keystroke that caused it, so a field read
- * straight from the URL would lose keys typed meanwhile. The URL wins when it changes on its own.
+ * The filter box's text, kept here and sent to the URL once typing pauses, so a keystroke renders the
+ * page once instead of again when the URL catches up. A navigation lands after the keystroke that
+ * caused it, so a field read straight from the URL would lose keys typed meanwhile. The URL wins when
+ * it changes on its own (Back, a link), and the write still waiting is dropped.
  */
 function useQueryText(urlQuery: string, write: Write) {
   const [query, setQuery] = useState(urlQuery);
   const sent = useRef<{ q: string; at: number }[]>([]);
+  const waiting = useRef(0);
+  useEffect(() => () => window.clearTimeout(waiting.current), []);
   useEffect(() => {
     const now = Date.now();
     const pending = sent.current.filter((s) => now - s.at < 2000);
@@ -303,18 +309,24 @@ function useQueryText(urlQuery: string, write: Write) {
     if (at >= 0) sent.current = pending.slice(at + 1);
     else {
       sent.current = [];
+      window.clearTimeout(waiting.current);
       setQuery(urlQuery);
     }
   }, [urlQuery]);
-  /** Sets the text, and makes any other change to the URL in the same write. */
+  /** Sets the text. Another change to the URL comes with it, written at once in the same write. */
   const set = (q: string, also?: (params: URLSearchParams) => void) => {
-    sent.current.push({ q, at: Date.now() });
     setQuery(q);
-    write((p) => {
-      if (q) p.set("q", q);
-      else p.delete("q");
-      also?.(p);
-    });
+    window.clearTimeout(waiting.current);
+    const send = () => {
+      sent.current.push({ q, at: Date.now() });
+      write((p) => {
+        if (q) p.set("q", q);
+        else p.delete("q");
+        also?.(p);
+      });
+    };
+    if (also) send();
+    else waiting.current = window.setTimeout(send, QUERY_WRITE_MS);
   };
   return [query, set] as const;
 }
@@ -364,7 +376,13 @@ export function TemplatesPage() {
     for (const l of launches.data ?? []) counts.set(l.template, (counts.get(l.template) ?? 0) + 1);
     return counts;
   }, [launches.data]);
-  const filters = useMemo(() => (catalog.data ? { ...readFilters(params, catalog.data), query } : null), [params, catalog.data, query]);
+  // The URL's other choices: `q` catching up with the filter box doesn't filter the list again.
+  const choices = useMemo(() => {
+    const rest = new URLSearchParams(params);
+    rest.delete("q");
+    return rest.toString();
+  }, [params]);
+  const filters = useMemo(() => (catalog.data ? { ...readFilters(new URLSearchParams(choices), catalog.data), query } : null), [choices, catalog.data, query]);
   const view = useMemo(() => (catalog.data && filters ? viewTemplates(catalog.data, filters, launchedIds) : null), [catalog.data, filters, launchedIds]);
   const dialogTemplate = dialog && catalog.data?.templates.find((t) => t.id === dialog.template);
   const total = catalog.data?.templates.length ?? 0;

@@ -1019,7 +1019,6 @@
 		},
 		"devContainer": "Dev Container",
 		"dropOpenApp": "Zum Öffnen der App ablegen",
-		"filterAppFolderNamespace": "Nach App, Ordner, Namespace oder Dienst filtern…",
 		"filterApps": "Apps filtern",
 		"kubeListActions": {
 			"deleteApp": "App löschen",
@@ -5917,7 +5916,6 @@
 			"updateTo": "{{engine}} auf {{version}} aktualisieren"
 		},
 		"notice": {
-			"detail": "Aktualisieren Sie sie in den Einstellungen unter Engines.",
 			"title": "{{engine}} {{version}} ist verfügbar"
 		},
 		"releaseNotes": "Versionshinweise",
@@ -5970,7 +5968,6 @@
 				"started": "{{name}} wurde gestartet",
 				"stopped": "{{name}} wurde beendet"
 			},
-			"checkAgain": "Erneut prüfen",
 			"checkFailed": "Die Engines konnten nicht geprüft werden",
 			"cpuHint": "Was ihre laufenden Container zusammen nutzen: 100% entspricht einer CPU",
 			"cpuTrend": "CPU auf {{engine}}",
@@ -12131,7 +12128,6 @@
 			"reading": "Quayside liest, was {{name}} enthält",
 			"retry": "Erneut versuchen"
 		},
-		"refresh": "Aktualisieren",
 		"running": "Wird verschoben. Sie können diese Seite verlassen; das Verschieben läuft unter Aktivität weiter.",
 		"ssh": {
 			"atLeast": "Insgesamt mindestens {{size}}, während Quayside die Volumes zählt.",
@@ -14428,8 +14424,7 @@
 			"title": "Port prüfen"
 		},
 		"checkAgain": {
-			"error": "Die Ports konnten nicht geprüft werden",
-			"label": "Erneut prüfen"
+			"error": "Die Ports konnten nicht geprüft werden"
 		},
 		"columns": {
 			"actions": "Aktionen",
@@ -16306,7 +16301,6 @@
 				"other": "{{count}} Sandboxes"
 			},
 			"new": "Neue Sandbox",
-			"refresh": "Aktualisieren",
 			"title": "Sandboxes"
 		},
 		"picker": {
@@ -18182,7 +18176,6 @@
 			"reclaimable": "Freigebbar"
 		},
 		"reclaimable": "{{size}} freigebbar",
-		"refresh": "Aktualisieren",
 		"row": {
 			"sizeUnknown": "Größe nicht gemeldet"
 		},
@@ -18687,8 +18680,7 @@
 				"minutes": "vor {{count}} min"
 			},
 			"check": {
-				"failed": "Die Sitzungen konnten nicht geprüft werden",
-				"label": "Erneut prüfen"
+				"failed": "Die Sitzungen konnten nicht geprüft werden"
 			},
 			"clear": {
 				"confirmBody": "Alle beendeten Sitzungen werden vergessen. Laufende Sitzungen bleiben, und kein Container wird angetastet.",

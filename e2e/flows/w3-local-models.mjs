@@ -57,7 +57,8 @@ export const flows = [
       more("google/gemma-3-12b"),
       { expect: { role: "menuitem", name: "Remove in LM Studio" }, state: "disabled" },
       { press: "Escape" },
-      { click: { role: "button", name: "Check Again" } },
+      // The page's Refresh looks for model servers again, past the cached answer.
+      { click: { role: "button", name: "Refresh", exact: true } },
       { expectIpc: { cmd: "models_scan", args: { refresh: true } } },
     ],
   },

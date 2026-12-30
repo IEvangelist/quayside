@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /**
  * The Templates page's render budget (docs/testing.md, "Rendering") with a 500-template catalog: a
- * keystroke in the filter box commits the page at most three times and a filter change at most
- * twice, and rows that stay on screen don't render again.
+ * keystroke in the filter box commits the page at most three times, the URL catches up once typing
+ * pauses, a filter change commits at most twice, and rows that stay on screen don't render again.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
-import { MemoryRouter, useNavigate } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handlers } from "../../../demo/fixtures/handlers";
 import { installMocks } from "../../../demo/fixtures/mock";
@@ -35,6 +35,7 @@ const SIZE = 500;
 const original = { ...handlers };
 let catalog: Catalog;
 let go: (to: string) => void = () => {};
+let search = "";
 
 beforeAll(() => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
@@ -71,6 +72,7 @@ function Connected() {
 
 function Navigator() {
   const navigate = useNavigate();
+  search = useLocation().search;
   go = (to) => navigate(to, { replace: true });
   return null;
 }
@@ -118,21 +120,31 @@ describe("the Templates page's render budget", () => {
       </PreferencesProvider>,
     );
     await waitFor(() => expect(shown()).toBe(SIZE), { timeout: 30_000 });
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(screen.getByRole("searchbox", { name: "Filter templates" }));
     await settle(100);
 
-    // Each keystroke: the field, React Aria's state for it, then the URL catching up. Narrowing
-    // takes rows away and renders none of the rest. A busy machine can split the URL's catch-up
-    // into one more commit, so typed changes get one to spare; the rows rendered stay exact.
+    // Each keystroke: the field and React Aria's state for it, with one to spare. Narrowing takes
+    // rows away and renders none of the rest. The keys come one after another without handing the
+    // event loop to timers, as typing outpaces the 300 ms the address waits for on any machine.
     for (const key of "postgres") {
       const [from, before] = [commits, shown()];
       rows.rendered = 0;
       await user.keyboard(key);
-      await settle(30);
-      expect(commits - from, `commits for "${key}"`).toBeLessThanOrEqual(4);
+      await act(async () => {});
+      expect(commits - from, `commits for "${key}"`).toBeLessThanOrEqual(3);
       expect(shown()).toBeLessThanOrEqual(before);
       expect(rows.rendered, `rows rendered for "${key}"`).toBe(0);
+    }
+    // The address catches up once typing pauses: one write, which filters nothing again.
+    expect(search, "the address waits for typing to pause").toBe("");
+    {
+      const from = commits;
+      rows.rendered = 0;
+      await waitFor(() => expect(search).toBe("?q=postgres"), { timeout: 5_000 });
+      await settle(50);
+      expect(commits - from, "commits for the address catching up").toBeLessThanOrEqual(3);
+      expect(rows.rendered, "rows rendered as the address catches up").toBe(0);
     }
 
     // Each filter change, as the controls write it to the URL. Rows that stay don't render again;
@@ -150,7 +162,7 @@ describe("the Templates page's render budget", () => {
     const url = (to: string, expected: "none" | "added" | "all") => step(() => act(async () => go(to)), to, expected, 2);
     await url("?q=postgres&kind=container", "none");
     // Emptying the box is a keystroke too.
-    await step(() => user.clear(screen.getByRole("searchbox", { name: "Filter templates" })), "clearing the text", "added", 4);
+    await step(() => user.clear(screen.getByRole("searchbox", { name: "Filter templates" })), "clearing the text", "added", 3);
     await url("?kind=container&category=databases", "none");
     await url("?kind=container&category=databases&has=no-license", "none");
     await url("?kind=container&has=no-license", "added");

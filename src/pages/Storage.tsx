@@ -1,7 +1,8 @@
-import { Boxes, Eraser, HardDrive, Hammer, Info, Layers, RefreshCw, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
+import { Boxes, Eraser, HardDrive, Hammer, Info, Layers, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Banner, Button, SkeletonRows } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { supportOf, type PruneTarget, type UsageKind } from "../lib/api";
 import { useEngine } from "../lib/engine";
 import { T, useT, type Translate } from "../lib/i18n";
@@ -109,17 +110,7 @@ export function StoragePage() {
         </div>
         <div className="header-actions">
           {free.button}
-          <Button
-            variant="quiet"
-            icon={RefreshCw}
-            isPending={usage.isRefetching}
-            onPress={() => {
-              void usage.refetch();
-              if (onWindows) void queryClient.invalidateQueries({ queryKey: BREAKDOWN_KEY });
-            }}
-          >
-            {t("storage.refresh", "Refresh")}
-          </Button>
+          <RefreshButton list="disk" also={onWindows ? () => queryClient.invalidateQueries({ queryKey: BREAKDOWN_KEY }) : undefined} />
         </div>
       </header>
       {free.panel}

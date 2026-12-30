@@ -1208,6 +1208,21 @@ button.engine-card2[data-hovered] .engine-card2-action:not([data-primary]) {
   opacity: var(--opacity-half);
 }
 
+/* An action that can't run now (the `unavailable` prop): dimmed like a disabled one, but focusable,
+   with its tooltip saying why. It's pending to React Aria, so the busy look is taken back off. */
+.btn[data-unavailable] {
+  opacity: var(--opacity-half);
+  cursor: default;
+}
+
+.btn[data-unavailable] .btn-label {
+  opacity: 1;
+}
+
+.btn-icon[data-unavailable] svg {
+  animation: none;
+}
+
 .btn-primary {
   border-color: var(--accent);
   background: var(--accent);
@@ -1372,6 +1387,14 @@ button.engine-card2[data-hovered] .engine-card2-action:not([data-primary]) {
 
 .search[data-empty] .search-clear {
   display: none;
+}
+
+/* A list's filter box grows with its toolbar, so its placeholder shows whole; the bar wraps before
+   the box gets narrower than its basis. */
+.toolbar > .search {
+  flex: 1 1 16rem;
+  width: auto;
+  max-width: 28rem;
 }
 
 .search input::-webkit-search-cancel-button {
@@ -2790,20 +2813,76 @@ a.port:hover {
   min-height: 0;
 }
 
+/* A row of tabs that outgrows its box scrolls sideways without a scrollbar, and fades at an edge
+   while there's more past it (below). The padding keeps each tab's focus ring and the selected tab's
+   line inside the scroller's clip, and the matching negative margin gives that room back, so the tabs
+   sit where they would without it. The rule under the tabs is a background, so the selected tab's
+   line still lies over it. */
 .tab-list {
   display: flex;
   gap: var(--s4);
-  border-bottom: var(--hairline) solid var(--line);
+  margin: calc(-1 * var(--s1));
+  padding: var(--s1);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--s8);
+  background: linear-gradient(var(--line), var(--line)) left bottom / 100% var(--hairline) no-repeat content-box;
 }
 
+.tab-list::-webkit-scrollbar {
+  display: none;
+}
+
+/* A tab's name never wraps: a row that doesn't fit scrolls instead (DESIGN.md, Layout). */
 .tab {
   position: relative;
+  flex: none;
   padding: var(--s2) 0;
   color: var(--ink-2);
   font-weight: var(--weight-medium);
+  white-space: nowrap;
   outline: none;
   cursor: pointer;
   transition: color var(--dur-1);
+}
+
+/* The fade follows the scroll: none at the start until you scroll, none at the end once you're there,
+   and none at all while the tabs fit. Keyboard focus keeps a tab clear of it (scroll-padding above). */
+@property --tab-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tab-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll()) {
+  .tab-list {
+    mask-image: linear-gradient(to right, transparent, var(--mask-solid) var(--tab-fade-start), var(--mask-solid) calc(100% - var(--tab-fade-end)), transparent);
+    animation: tab-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes tab-fade {
+  0% {
+    --tab-fade-start: 0px;
+    --tab-fade-end: var(--s8);
+  }
+  8%,
+  92% {
+    --tab-fade-start: var(--s8);
+    --tab-fade-end: var(--s8);
+  }
+  100% {
+    --tab-fade-start: var(--s8);
+    --tab-fade-end: 0px;
+  }
 }
 
 .tab[data-hovered] {
@@ -4411,6 +4490,11 @@ input[type="search"]::-webkit-search-cancel-button {
   font-weight: var(--weight-semibold);
 }
 
+/* The panel's head has no rule under its tabs. */
+.activity-head .tab-list {
+  background: none;
+}
+
 .activity-list {
   display: grid;
   margin: 0;
@@ -4521,10 +4605,45 @@ input[type="search"]::-webkit-search-cancel-button {
   translate: 0 calc(-1 * (var(--selection-clearance, 2.75rem) + var(--s5)));
 }
 
-/* With the Activity panel open, toasts step aside rather than landing underneath it. */
+/* Ask Quayside's dock, beside the page or over it: toasts sit to its left, between it and the
+   sidebar, so they never cover its composer. In full screen they stack from the top, under its
+   header. Each edge is read from the dock itself, so they follow it as it's resized. */
+@supports (anchor-name: --a) {
+  .sidebar {
+    anchor-name: --sidebar;
+  }
+
+  .ask-dock {
+    anchor-name: --ask-dock;
+  }
+
+  .ask-dock-head {
+    anchor-name: --ask-dock-head;
+  }
+
+  :root:has(.ask-dock:not([hidden], [data-full])) .toast-region {
+    left: calc(anchor(--sidebar right, 0px) + var(--s3));
+    right: calc(anchor(--ask-dock left) + var(--s3));
+    width: auto;
+    max-width: 26rem;
+    margin-left: auto;
+  }
+
+  :root:has(.ask-dock[data-full]:not([hidden])) .toast-region {
+    top: calc(anchor(--ask-dock-head bottom) + var(--s3));
+    bottom: auto;
+    flex-direction: column;
+  }
+}
+
+/* With the Activity panel open, toasts step aside rather than landing underneath it (or under the
+   dock, which it covers), and stay off the sidebar; below 64rem there's no room beside it, so they
+   wait in its Notifications tab (see data-activity below). */
 :root:has(.popover .activity) .toast-region {
+  left: auto;
   right: calc(var(--s4) + min(var(--activity-w), 92vw) + var(--s3));
-  width: min(24rem, calc(100vw - min(var(--activity-w), 92vw) - 3rem));
+  width: min(24rem, calc(100vw - var(--sidebar) - min(var(--activity-w), 92vw) - var(--s4) - 2 * var(--s3)));
+  margin-left: 0;
 }
 
 /* While a dialog is open, toasts stack from the top corner, beside its title, so they never sit over
@@ -5698,23 +5817,12 @@ button.files-crumb[data-focus-visible] {
   border-bottom: var(--hairline) solid var(--line);
 }
 
-/* Tabs that outgrow the bar, as at 200% text, scroll sideways without a scrollbar instead of running
-   under what sits beside them. The padding keeps each tab's focus ring and the selected tab's line
-   inside the scroller's clip, and the matching negative margin gives that room back, so the tabs
-   sit where they would without it. */
+/* The bar draws the rule under the tabs, so buttons beside them sit on it too; the list scrolls
+   sideways inside it (.tab-list). */
 .tabs-bar .tab-list {
   flex: 1;
   min-width: 0;
-  margin: calc(-1 * var(--s1));
-  padding: var(--s1);
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  border-bottom: 0;
-}
-
-.tabs-bar .tab-list::-webkit-scrollbar {
-  display: none;
+  background: none;
 }
 
 /* ───────────── Inspect summary ───────────── */
@@ -8076,8 +8184,9 @@ button.files-crumb[data-focus-visible] {
   right: calc(var(--s4) + min(var(--popover-w), 92vw) + var(--s3));
 }
 
-/* Too narrow to sit side by side; the panel's Notifications tab already shows them. */
-@media (max-width: 56rem) {
+/* Too narrow to sit side by side without landing on the sidebar; the panel's Notifications tab
+   already shows them. */
+@media (max-width: 64rem) {
   :root[data-activity="open"] .toast-region {
     display: none;
   }
@@ -18461,6 +18570,7 @@ a.btn {
 .move-list,
 .move-items {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   border: var(--hairline) solid var(--line);
@@ -18497,14 +18607,17 @@ a.btn {
   overflow-wrap: anywhere;
 }
 
+/* Image names and other long values wrap inside the card, as the name does. */
 .move-pick-detail {
   color: var(--ink-2);
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .move-pick-note {
   color: var(--ink-3);
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 .move-item {
@@ -26114,6 +26227,37 @@ button.flight-row-head[data-focus-visible] {
   margin: 0;
   color: var(--ink-2);
   font-size: var(--text-sm);
+}
+
+/* An update that's out for this engine: the icon, what's new, then Release Notes and Update. */
+.engine-tile-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--info-soft);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.engine-tile-update > svg {
+  flex: none;
+  color: var(--info);
+}
+
+.engine-tile-update-text {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.engine-tile-update-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-left: auto;
 }
 
 .engine-tile-why p {

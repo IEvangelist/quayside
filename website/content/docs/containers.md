@@ -81,7 +81,7 @@ Each row has a start or stop button and a **More actions** menu, which also open
 
 When [AI](/docs/ai) is on, a container that stopped with an error or fails its health check also offers **Explain Why It Stopped** or **Explain Why It's Unhealthy**.
 
-**Remove Stopped** in the page header lists every stopped container with the space its files take, and the total, then deletes them once you confirm. Their images and volumes stay. The containers of Quayside's [Kubernetes cluster](/docs/kubernetes) stay too, so a stopped cluster can start again, and the list says why. When it's done, a notification gives how many went and the space freed.
+**Remove Stopped** in the page header lists every stopped container with the space its files take, and the total, then deletes them once you confirm. Their images and volumes stay. The containers of Quayside's [Kubernetes cluster](/docs/kubernetes) stay too, so a stopped cluster can start again, and the list says why. When it's done, a notification gives how many went and the space freed. With none stopped, it stays dimmed in its place, and its tooltip says *No stopped containers* when you point at it or tab to it.
 
 > [!NOTE]
 > WSL Containers can't pause containers, so on that engine **Pause** is greyed out with *Not on WSL Containers* beside it. Docker Engine and Podman can pause and resume.

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHOW_DELAY, Tip, TooltipLayer } from "../components/Tooltips";
+import { ActionMenu, Button } from "../components/ui";
 
 const hover = (el: Element) => fireEvent.pointerOver(el, { pointerType: "mouse" });
 const wait = (ms = SHOW_DELAY) => act(() => void vi.advanceTimersByTime(ms));
@@ -217,5 +218,61 @@ describe("a tooltip stays while hover or focus is on its control (WCAG 1.4.13)",
     under = screen.getByText("worker");
     fireEvent.scroll(screen.getByTestId("list"));
     expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+});
+
+describe("an action that can't run says why (DESIGN.md, Buttons)", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] }));
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("keeps its tab stop, ignores presses and gives the reason on focus; the same button works once it can run", () => {
+    const pressed = vi.fn();
+    const page = (reason: string | false) => (
+      <>
+        <Button unavailable={reason} onPress={pressed}>
+          Remove Unused
+        </Button>
+        <TooltipLayer />
+      </>
+    );
+    const { rerender } = render(page("No unused networks"));
+    const button = screen.getByRole("button", { name: "Remove Unused" });
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    act(() => button.focus());
+    const tip = screen.getByRole("tooltip");
+    expect(tip.textContent).toBe("No unused networks");
+    expect(button.getAttribute("aria-describedby")).toBe(tip.firstElementChild?.id);
+    fireEvent.click(button);
+    fireEvent.keyDown(button, { key: "Enter" });
+    fireEvent.keyUp(button, { key: "Enter" });
+    expect(pressed).not.toHaveBeenCalled();
+
+    // Nothing is remounted, so focus stays where it was.
+    rerender(page(false));
+    expect(screen.getByRole("button", { name: "Remove Unused" })).toBe(button);
+    expect(document.activeElement).toBe(button);
+    expect(button.hasAttribute("aria-disabled")).toBe(false);
+    expect(button.hasAttribute("data-tip")).toBe(false);
+    fireEvent.click(button);
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't open its menu as a menu's trigger", () => {
+    render(
+      <ActionMenu
+        label="Clean up images"
+        actions={[{ id: "unused", label: "Remove Unused Images…" }]}
+        onAction={() => {}}
+        trigger={<Button unavailable="No images to clean up">Clean Up</Button>}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Clean Up" });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

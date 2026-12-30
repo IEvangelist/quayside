@@ -1019,7 +1019,6 @@
 		},
 		"devContainer": "contenedor de desarrollo",
 		"dropOpenApp": "Suelta para abrir la aplicación",
-		"filterAppFolderNamespace": "Filtrar por aplicación, carpeta, espacio de nombres o servicio…",
 		"filterApps": "Filtrar aplicaciones",
 		"kubeListActions": {
 			"deleteApp": "Eliminar aplicación",
@@ -5917,7 +5916,6 @@
 			"updateTo": "Actualizar {{engine}} a {{version}}"
 		},
 		"notice": {
-			"detail": "Actualízalo desde Configuración, en Motores.",
 			"title": "{{engine}} {{version}} está disponible"
 		},
 		"releaseNotes": "Notas de la versión",
@@ -5970,7 +5968,6 @@
 				"started": "{{name}} se inició",
 				"stopped": "{{name}} se detuvo"
 			},
-			"checkAgain": "Volver a comprobar",
 			"checkFailed": "No se pudieron comprobar los motores",
 			"cpuHint": "La suma de lo que usan sus contenedores en ejecución: 100% es una CPU",
 			"cpuTrend": "CPU en {{engine}}",
@@ -12131,7 +12128,6 @@
 			"reading": "Leyendo lo que hay en {{name}}",
 			"retry": "Reintentar"
 		},
-		"refresh": "Actualizar",
 		"running": "Moviendo. Puedes salir de esta página; el traslado continúa en Actividad.",
 		"ssh": {
 			"atLeast": "Al menos {{size}} en total, mientras Quayside cuenta los volúmenes.",
@@ -14428,8 +14424,7 @@
 			"title": "Comprobar un puerto"
 		},
 		"checkAgain": {
-			"error": "No se pudieron comprobar los puertos",
-			"label": "Volver a comprobar"
+			"error": "No se pudieron comprobar los puertos"
 		},
 		"columns": {
 			"actions": "Acciones",
@@ -16306,7 +16301,6 @@
 				"other": "{{count}} espacios aislados"
 			},
 			"new": "Nuevo espacio aislado",
-			"refresh": "Actualizar",
 			"title": "Espacios aislados"
 		},
 		"picker": {
@@ -18182,7 +18176,6 @@
 			"reclaimable": "Recuperable"
 		},
 		"reclaimable": "{{size}} recuperables",
-		"refresh": "Actualizar",
 		"row": {
 			"sizeUnknown": "Tamaño no indicado"
 		},
@@ -18688,8 +18681,7 @@
 				"minutes": "hace {{count}} min"
 			},
 			"check": {
-				"failed": "No se pudieron comprobar las sesiones",
-				"label": "Volver a comprobar"
+				"failed": "No se pudieron comprobar las sesiones"
 			},
 			"clear": {
 				"confirmBody": "Se olvidan todas las sesiones terminadas. Las sesiones en ejecución se quedan y no se toca ningún contenedor.",

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handlers, type Handler } from "../../demo/fixtures/handlers";
 import { installMocks } from "../../demo/fixtures/mock";
+import { TooltipLayer } from "../components/Tooltips";
 import type { Container, Network, Volume, VolumeUser } from "../lib/api";
 import { ActivityProvider } from "../lib/activity";
 import { EngineProvider, useEngine } from "../lib/engine";
@@ -154,11 +155,26 @@ describe("Networks say where they came from", () => {
     await waitFor(() => expect(prune).toHaveBeenCalledWith(expect.objectContaining({ target: "networks", ids: ["quayside-containerize-live-wslc-11948_default"] })));
   }, 30_000);
 
-  it("can't Remove Unused when every custom network has a container or is the cluster's", async () => {
+  it("can't Remove Unused when every custom network has a container or is the cluster's, and says why where the keyboard reaches it", async () => {
     answer("networks_list", () => NETWORKS.filter((n) => !n.name.startsWith("quayside-")));
-    show("/networks?view=list", <NetworksPage />);
+    const prune = answer("prune", () => "Removed 0 networks.");
+    const user = show(
+      "/networks?view=list",
+      <>
+        <NetworksPage />
+        <TooltipLayer />
+      </>,
+    );
     await screen.findByRole("link", { name: "View details for shop_default" }, { timeout: 10_000 });
-    expect(screen.getByRole("button", { name: "Remove Unused" }).hasAttribute("disabled") || screen.getByRole("button", { name: "Remove Unused" }).getAttribute("aria-disabled") === "true").toBe(true);
+    const button = screen.getByRole("button", { name: "Remove Unused" });
+    // Not natively disabled, which would take it out of the tab order with no way to say why.
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    act(() => button.focus());
+    expect(screen.getByRole("tooltip").textContent).toBe("No unused networks");
+    await user.click(button);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(prune).not.toHaveBeenCalled();
   }, 30_000);
 
   it("warns before the cluster's network is removed by hand", async () => {
@@ -232,5 +248,34 @@ describe("Volumes say where they came from", () => {
     expect(usedBy).not.toHaveBeenCalled();
     const button = screen.getByRole("button", { name: "Remove Unused" });
     expect(button.hasAttribute("disabled") || button.getAttribute("aria-disabled") === "true").toBe(true);
+  }, 30_000);
+});
+
+describe("The Networks page opens where its names stay readable", () => {
+  const SHOP = [network("bridge", { builtin: true }), network("shop_default", { app: "shop" }), network("blog_default", { app: "blog" })];
+  const width = (px: number) => Object.defineProperty(window, "innerWidth", { configurable: true, value: px });
+  afterEach(() => {
+    width(1024);
+    delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+  });
+
+  it("opens on the list in a window under 1,100px wide, and shows the map once it's chosen", async () => {
+    answer("networks_list", () => SHOP);
+    width(960);
+    const user = show("/networks", <NetworksPage />);
+    expect(await screen.findByRole("grid", { name: "Networks" }, { timeout: 10_000 })).toBeTruthy();
+    expect(screen.queryByRole("toolbar", { name: "Network map view" })).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "Map" }));
+    expect(await screen.findByRole("toolbar", { name: "Network map view" })).toBeTruthy();
+    expect(screen.queryByRole("grid", { name: "Networks" })).toBeNull();
+  }, 30_000);
+
+  it("opens on the map from 1,100px wide, and never fits it smaller than 85%", async () => {
+    answer("networks_list", () => SHOP);
+    width(1600);
+    // A short frame: fitting the whole map would take it far below 85%.
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 140 });
+    show("/networks", <NetworksPage />);
+    expect(await screen.findByRole("button", { name: "Zoom 85%. Reset to actual size" }, { timeout: 10_000 })).toBeTruthy();
   }, 30_000);
 });

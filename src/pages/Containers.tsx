@@ -503,7 +503,7 @@ export function ContainersPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="containers" />
-          <Button icon={Eraser} variant="quiet" isDisabled={stopped === 0 || removeStopped.isPending} isPending={removeStopped.isPending} onPress={() => void removeStopped.start()}>
+          <Button icon={Eraser} variant="quiet" unavailable={stopped === 0 && t("containers.noneStopped", "No stopped containers")} isPending={removeStopped.isPending} onPress={() => void removeStopped.start()}>
             {t("containers.removeStopped", "Remove Stopped")}
           </Button>
         </div>

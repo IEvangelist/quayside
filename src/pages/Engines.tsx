@@ -1,11 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Circle, CircleX, GripVertical, Layers, LoaderCircle, Moon, RefreshCw, Truck, Unplug } from "lucide-react";
+import { Ban, Check, Circle, CircleArrowUp, CircleX, GripVertical, Layers, LoaderCircle, Moon, Truck, Unplug } from "lucide-react";
 import { useCallback, useDeferredValue, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { EngineGlyph } from "../components/art";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
+import { EngineUpdateButton, versionSentence } from "../components/EngineUpdateButton";
+import { updateStep, useEngineVersions, versionsOf } from "../components/EngineUpdates";
 import { NoResults } from "../components/NoResults";
 import { PageHeading } from "../components/PageHeading";
 import { LiveUpdatesButton, pausedTime } from "../components/LiveUpdatesControls";
@@ -14,8 +16,9 @@ import { AddRemoteButton, LatencyLamp, RemoteChip, remoteStateLamp, useRemoteChe
 import { Sparkline } from "../components/Sparkline";
 import { containerLamp, engineLamp, Lamp, type LampSpec } from "../components/status";
 import { Button, SearchFilter, SkeletonRows } from "../components/ui";
+import { RefreshButton } from "../components/RefreshButton";
 import { useActivity } from "../lib/activity";
-import { engineNames, type EngineErrorPayload } from "../lib/api";
+import { engineNames, type EngineErrorPayload, type EngineInfo } from "../lib/api";
 import { enginesElsewhere, useEngine } from "../lib/engine";
 import {
   cargoOf,
@@ -150,6 +153,26 @@ function TileAction({ row }: { row: EngineRow }) {
   if (row.resting) return <WakeButton row={row} />;
   if (row.remote) return <UseRemote row={row} />;
   return <EngineAction info={row.info} isCurrent={false} />;
+}
+
+/**
+ * An engine on this computer with an update out: what's new, and the button that installs it. The
+ * engine in use also says so in a toast once per release; the others only here and in Settings.
+ */
+function TileUpdate({ info }: { info: EngineInfo }) {
+  const versions = useEngineVersions();
+  const v = versionsOf(versions.data, info.kind);
+  // A missing or outdated engine gets its install or update from the tile's own button.
+  if (!v || info.state.kind === "missing" || info.state.kind === "outdated" || updateStep(v, info)?.action !== "update") return null;
+  return (
+    <div className="engine-tile-update">
+      <CircleArrowUp size={14} aria-hidden="true" />
+      <span className="engine-tile-update-text">{versionSentence(v)}</span>
+      <span className="engine-tile-update-actions">
+        <EngineUpdateButton info={info} primary={false} />
+      </span>
+    </div>
+  );
 }
 
 // ───────────── What's on an engine ─────────────
@@ -438,6 +461,7 @@ function EngineTile({ row, glance, trend, move, drag }: { row: EngineRow; glance
         <span className="engine-tile-lamp">{row.remote && row.inUse ? <LatencyLamp id={row.remote.id} name={row.name} latency={row.remote.latency} /> : <Lamp spec={lamp} size={12} />}</span>
       </div>
       {row.info.kind === "windows" && <p className="engine-tile-note subtle">{t("engines.overview.windowsOnly", "Runs Windows images only. Linux images need one of your other engines.")}</p>}
+      {!row.remote && <TileUpdate info={row.info} />}
       <div className="engine-tile-body">
         <TileBody row={row} glance={glance} trend={trend} move={move} />
       </div>
@@ -728,9 +752,7 @@ export function EnginesPage() {
           )}
         </div>
         <div className="header-actions">
-          <Button variant="quiet" icon={RefreshCw} isPending={checking || checkingRemotes} onPress={() => void checkAgain()}>
-            {t("engines.overview.checkAgain", "Check Again")}
-          </Button>
+          <RefreshButton also={checkAgain} busy={checking || checkingRemotes} />
           <AddRemoteButton variant="default" size="md" />
         </div>
       </header>

@@ -10,7 +10,7 @@ The Networks page shows the networks on the active engine and the containers on 
 
 ## The map
 
-The page opens as a map, with networks on the left and the containers on them on the right, joined by lines. A container on more than one network is marked with the count, such as *Bridges 2*. Hovering over a network or a container highlights what it's linked to, and selecting it opens its page. The filter box narrows the map as well as the list.
+In a window 1,100 pixels wide or more, the page opens as a map, with networks on the left and the containers on them on the right, joined by lines; a narrower window opens on [the list](#the-list), and **Map** next to the filter box shows the map there too. The map shrinks to fit the window, but never below 85%, so its names stay readable: when it doesn't fit at that size, it opens at its top left, and you pan to the rest. A container on more than one network is marked with the count, such as *Bridges 2*. Hovering over a network or a container highlights what it's linked to, and selecting it opens its page. The filter box narrows the map as well as the list.
 
 Right-click a network for **Open Network**, **Highlight Connections**, **Copy Name** and **Remove…**, which is unavailable for built-in networks and networks that containers still use. A container offers the same menu as a node in an [app's graph](/docs/app-details), and the map zooms, pans and exports the same way.
 
@@ -26,7 +26,7 @@ Select **List** next to the filter box to see the networks as a table.
 | ID | The first 12 characters of the network ID |
 | Created | How long ago it was created |
 
-Each row's **More actions** menu has **Copy Name** and **Remove…**. The engine refuses to remove a network while containers are connected to it, and built-in networks can't be removed at all. **Remove Unused** lists the custom networks no container is on, running or stopped, and removes them once you confirm. It keeps any network a container is on, even a stopped one, so that container can start again. The parts of Quayside's Kubernetes cluster stay too, even while the cluster is stopped. The list shows each network that stays, with why.
+Each row's **More actions** menu has **Copy Name** and **Remove…**. The engine refuses to remove a network while containers are connected to it, and built-in networks can't be removed at all. **Remove Unused** lists the custom networks no container is on, running or stopped, and removes them once you confirm. It keeps any network a container is on, even a stopped one, so that container can start again. The parts of Quayside's Kubernetes cluster stay too, even while the cluster is stopped. The list shows each network that stays, with why. With none to remove, it stays dimmed in its place, and its tooltip says *No unused networks* when you point at it or tab to it.
 
 ::shot leftovers-remove-unused | Remove 1 unused network? lists todo_default to go, then k3d-quayside, part of Quayside's Kubernetes cluster, and the shop app's two networks with the containers on them
 

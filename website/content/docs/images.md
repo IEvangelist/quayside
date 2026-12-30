@@ -112,6 +112,8 @@ The confirmation lists every image the choice would remove, each with its size a
 
 ::shot cleanup-images | Remove 3 unused images? lists an untagged build at 170 MB, node:22-alpine at 146 MB and python:3.12-slim at 71.2 MB, then the pinned Aspire dashboard and the images containers use, each with why it stays, and a total of 387 MB
 
+With no untagged images, **Remove Untagged Images…** is greyed out and marked *None untagged*. With no images at all, **Clean Up** stays dimmed in its place, and its tooltip says why.
+
 The [Storage](/docs/storage) page shows how much space unused images take.
 
 ## Pin an image

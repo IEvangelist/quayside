@@ -28,7 +28,7 @@ With [local domains](/docs/local-domains) on, a **Name** column shows the name e
 
 ## Status
 
-While the page is open, Quayside asks each port what it is once a minute, at most 8 at a time, and waits a second for each answer. **Check Again** asks now. The checks go only to your computer's loopback address (`127.0.0.1`), never through a proxy, and they stop when you leave the page.
+While the page is open, Quayside asks each port what it is once a minute, at most 8 at a time, and waits a second for each answer. **Refresh** in the header (<kbd>F5</kbd>) reads the list again and asks each port now. The checks go only to your computer's loopback address (`127.0.0.1`), never through a proxy, and they stop when you leave the page.
 
 | Status | Means |
 |---|---|

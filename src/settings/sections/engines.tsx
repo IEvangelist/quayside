@@ -1,7 +1,8 @@
 import { useNavigate } from "react-router";
 import { EngineAction, engineSentence } from "../../components/EngineSwitcher";
 import { EngineReset } from "../../components/EngineReset";
-import { EngineUpdateButton, useEngineVersions, versionHint } from "../../components/EngineUpdates";
+import { EngineUpdateButton, versionHint } from "../../components/EngineUpdateButton";
+import { useEngineVersions } from "../../components/EngineUpdates";
 import { GpuSettings } from "../../components/GpuSettings";
 import { elsewhereLamp, engineLamp, Lamp } from "../../components/status";
 import { Button } from "../../components/ui";

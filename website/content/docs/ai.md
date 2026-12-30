@@ -31,9 +31,9 @@ Once AI is on, ask anything, from anywhere: press <kbd>Ctrl</kbd> <kbd>J</kbd>, 
 
 Each question goes with what's on screen: the page you're on and the container, app, image, volume, network or build you're looking at. The panel says what the next question is about ("Asking about Container api"), and before the first question it suggests a few for the page. **New Conversation** starts over, and <kbd>Esc</kbd> or <kbd>Ctrl</kbd> <kbd>J</kbd> closes the panel without losing anything.
 
-The question field stays at the bottom of the panel while the conversation scrolls above it. <kbd>Enter</kbd> asks and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line. The model name beside it switches models; with GitHub Copilot the next follow-up already uses the new one, and with other providers the next conversation does.
+The question field stays at the bottom of the panel while the conversation scrolls above it. <kbd>Enter</kbd> asks and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line. The model name beside it switches models; with GitHub Copilot the next follow-up already uses the new one, and with other providers the next conversation does. While the panel is open, notifications appear to its left, so they never cover the question field.
 
-To change how wide the panel is, drag its left edge, use the arrow keys with the edge focused, or choose **Dock width** in its header for **Wider**, **Narrower** and **Default Width**. Quayside keeps the width you pick. **Full Screen** fills the window with the conversation.
+To change how wide the panel is, drag its left edge, use the arrow keys with the edge focused, or choose **Dock width** in its header for **Wider**, **Narrower** and **Default Width**. Quayside keeps the width you pick. **Full Screen** fills the window with the conversation, and notifications then appear at the top, under the panel's header.
 
 ::shot ask-dock-width | Ask Quayside beside the Containers page, with its width menu open: Wider, Narrower and Default Width
 

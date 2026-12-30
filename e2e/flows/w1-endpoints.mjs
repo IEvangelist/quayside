@@ -57,7 +57,9 @@ export const flows = [
       { expect: { role: "button", name: "Expand Reserved by Windows" }, state: "collapsed" },
       { shot: "list" },
       { axe: true },
-      { click: { role: "button", name: "Check Again" } },
+      // Refresh reads the containers again and asks each port now, not from the last minute's answers.
+      { click: { role: "button", name: "Refresh", exact: true } },
+      { expectIpc: { cmd: "containers_list" } },
       { expectIpc: { cmd: "endpoints_probe", args: { fresh: true } } },
       { click: { role: "link", name: "shop / web", within: row("localhost:8080") } },
       { expectUrl: "#/apps/shop" },
@@ -158,7 +160,9 @@ export const flows = [
     steps: [
       { waitFor: { text: "No published ports" } },
       { expect: table, count: 0 },
-      { expect: { role: "button", name: "Check Again" }, state: "disabled" },
+      // Refresh still reads the list, in case a port has come since; there's nothing to ask yet.
+      { click: { role: "button", name: "Refresh", exact: true } },
+      { expectIpc: { cmd: "containers_list" } },
       { expectIpc: { cmd: "endpoints_probe", count: 0 } },
       { shot: "empty" },
       { click: { role: "button", name: "Check a Port…", nth: "last" } },

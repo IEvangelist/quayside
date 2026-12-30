@@ -20,6 +20,11 @@ Before you take an update, the image's Updates tab lists the containers it recre
 - Coming back to Quayside's window no longer reads every list again. The page you're on reads its own list once it's 30 seconds old, so what you changed in a terminal still shows.
 - Apps and Sandboxes start about half as many container lists, since lists asked for at the same moment share one answer. A container that keeps restarting has the list read every 10 seconds after its first 30, rather than every 2.
 - Quayside asks up to four WSL distros at once when it looks for Docker Engine in them. The Apps list parses a compose file again only when it changes, the Security page reads only each scan's totals, and the Docker API endpoint starts its connections to the engine when the first client connects.
+### Other changes
+
+- Every list page has the same **Refresh** button, with when its list was last read beside it. Sandboxes, Storage and Move now use it, and on Ports, Models, Tests and Engines it replaces the header's **Check Again**: it reads the page again and asks each port, model server, test session or engine again, as <kbd>F5</kbd> does there. **Check Again** stays where it runs a check again, such as a setup checklist or a page's findings.
+- The engine update notice has **Open Settings**, and comes only for the engine in use. An update for another engine shows in **Settings** > **Engines** and on its tile on the Engines page, with **Release Notes** and **Update to** the new version.
+- Below 1,100 pixels wide, the Networks page opens on its list. The network map never shrinks its names below 11 pixels: when it doesn't fit, it opens at its top left, and you pan to the rest.
 
 ### Other fixes
 
@@ -83,6 +88,12 @@ Before you take an update, the image's Updates tab lists the containers it recre
 - Other focus rings that a list or cell cut off show whole too: the Built from, Transparency log and Workflow run links on an image's Trust tab, and in Windows contrast themes, a build's steps and the steps of setting up Windows containers.
 - While you type in a terminal, shortcuts that use Ctrl or Alt go to the shell: Ctrl+K deletes to the end of the line instead of opening the command palette, Ctrl+B reaches tmux, and Ctrl+J or Ctrl+2 no longer leave the page and end the session. F6 moves focus out of the terminal, and the shortcuts work again.
 - Focus stays where you put it while something finishes loading. Tabbing to Cancel while a debug shell starts no longer sends your next Enter to the shell, and the same holds in Dive and Dredge, the AI assistant, Explore's search box and Diagnostics' call log.
+- An app's tabs stay on one line at the smallest window instead of wrapping and hiding **Notes**. A row of tabs that doesn't fit scrolls sideways and fades at the edge that has more.
+- Notifications appear to the left of Ask Quayside's panel instead of over its question field and **Send**, and with the Activity panel open they no longer land on the sidebar.
+- **Remove Unused** on Networks and Volumes, **Remove Stopped** on Containers, **Clean Up** and **Check for Updates** on Images, and **Trace a Request…** stay reachable from the keyboard when they can't run, and their tooltip says why, such as "No unused networks". **Remove Untagged Images…** says "None untagged".
+- Filter boxes grow with the window, so their hints show in full, and the hints on Apps and Ports are shorter.
+- Move to Another Engine wraps a long image name inside its card instead of cutting it off.
+- Typing in the Templates filter box updates the page's address once you pause, so each key draws the page once.
 
 ## [0.13.0] - 2026-12-30
 

@@ -6,7 +6,7 @@ import { RefreshButton } from "../components/RefreshButton";
 import { toastQueue } from "../lib/activity";
 import { refreshEngine } from "../lib/refresh";
 
-vi.mock("../lib/engine", () => ({ useActiveKind: () => "wslc" }));
+vi.mock("../lib/engine", () => ({ useActiveKind: () => "wslc", useActiveKindOrNull: () => "wslc" }));
 
 function Page({ images }: { images: () => Promise<string[]> }) {
   useQuery({ queryKey: ["wslc", "images"], queryFn: images });
@@ -66,4 +66,37 @@ describe("the Refresh button", () => {
     await refreshEngine(new QueryClient(), "wslc");
     expect(toastQueue.visibleToasts.map((t) => t.content.title)).toEqual(["Refreshed"]);
   });
+
+  it("reads what else its page shows, from the button and from F5, and gives the time of the query it watches", async () => {
+    toastQueue.visibleToasts.forEach((t) => toastQueue.close(t.key));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const probe = vi.fn(() => Promise.resolve([]));
+    let also = vi.fn(() => client.fetchQuery({ queryKey: ["endpoint-probes"], queryFn: probe, staleTime: 0 }));
+    function Ports() {
+      useQuery({ queryKey: ["endpoint-probes"], queryFn: probe });
+      return <RefreshButton watch={["endpoint-probes"]} also={() => also()} />;
+    }
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <Ports />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(shown()).toBe("Updated now"), { timeout: 4000 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(shown()).toBe("Refreshed"));
+    expect(also).toHaveBeenCalledTimes(1);
+    expect(probe).toHaveBeenCalledTimes(2);
+
+    // F5 runs the page's own reads too, and a failing one doesn't stop the refresh.
+    also = vi.fn(() => Promise.reject(new Error("the port didn't answer")));
+    await refreshEngine(client, "wslc");
+    expect(also).toHaveBeenCalledTimes(1);
+
+    // Once the page is gone, F5 reads only the engine's lists, and says so in a toast.
+    unmount();
+    await refreshEngine(client, "wslc");
+    expect(also).toHaveBeenCalledTimes(1);
+    expect(toastQueue.visibleToasts.map((t) => t.content.title)).toEqual(["Refreshed"]);
+  }, 15_000);
 });
