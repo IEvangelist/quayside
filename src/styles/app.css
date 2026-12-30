@@ -5575,6 +5575,17 @@ button.files-crumb[data-focus-visible] {
   right: var(--s2);
 }
 
+/* The corner has room for an icon button. A text link reads under the value instead, so a longer
+   label or link never runs into the other. */
+.fact[data-action]:has(.fact-action > .link) {
+  padding-right: var(--s3);
+}
+
+.fact-action:has(> .link) {
+  position: static;
+  display: block;
+}
+
 .endpoints {
   display: flex;
   flex-wrap: wrap;
@@ -10589,6 +10600,17 @@ button.step-row[data-focus-visible] {
   .trace-form.doctor-form:not(:has(.trace-source)) {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* A source's name longer than its column, as a translation's can be, ends in an ellipsis rather than
+   pushing the select past the field. The list shows it whole. */
+.trace-form .select-trigger,
+.trace-form .select-trigger .react-aria-SelectValue {
+  min-width: 0;
+}
+
+.trace-form .select-trigger .truncate {
+  display: block;
 }
 
 /* Network Doctor's path: one station per hop along a line. The break is written under its station,
@@ -19474,6 +19496,12 @@ a.btn {
 .c2k-item-lamp {
   padding-top: var(--s0-5);
   font-size: var(--text-sm);
+}
+
+/* A status longer than its column, as a translation can be, wraps beside its dot. */
+.c2k-item-lamp .lamp {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .c2k-item-text {
