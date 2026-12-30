@@ -29,6 +29,7 @@ import {
   type Setting,
   type Way,
 } from "../../lib/gateway";
+import { T, useT } from "../../lib/i18n";
 import { hostProblem, parseHosts } from "../../lib/sandboxes";
 import { NoResults } from "../NoResults";
 import { Banner, Button, SearchFilter, SkeletonRows } from "../ui";
@@ -46,6 +47,7 @@ function useDebounced<T>(value: T, ms: number) {
 const REGISTRY_STALE = 5 * 60_000;
 
 function CatalogRow({ entry, onPick }: { entry: CatalogEntry; onPick: () => void }) {
+  const t = useT();
   const kinds = [...new Set(entry.ways.map((w) => sourceKind(w.source)))];
   const runnable = supportedWays(entry).length > 0;
   const title = entry.title || entry.name;
@@ -74,14 +76,23 @@ function CatalogRow({ entry, onPick }: { entry: CatalogEntry; onPick: () => void
             {k}
           </span>
         ))}
-        {entry.added && <span className="mcp-way-chip" data-tone="ok">Added as {entry.added}</span>}
-        {!runnable && <span className="mcp-way-chip" data-tone="warn">Can't run here</span>}
+        {entry.added && (
+          <span className="mcp-way-chip" data-tone="ok">
+            {t("gateway.add.catalog.added", "Added as {{name}}", { name: entry.added })}
+          </span>
+        )}
+        {!runnable && (
+          <span className="mcp-way-chip" data-tone="warn">
+            {t("gateway.add.catalog.cantRun", "Can't run here")}
+          </span>
+        )}
       </span>
     </li>
   );
 }
 
 function Browse({ onPick, onClose }: { onPick: (entry: CatalogEntry) => void; onClose: () => void }) {
+  const t = useT();
   const [draft, setDraft] = useState("");
   const query = useDebounced(draft.trim(), 300);
   const catalog = useInfiniteQuery({
@@ -98,35 +109,63 @@ function Browse({ onPick, onClose }: { onPick: (entry: CatalogEntry) => void; on
   return (
     <>
       <Heading slot="title" className="dialog-title">
-        Add an MCP Server
+        {t("gateway.add.browse.title", "Add an MCP Server")}
       </Heading>
       <div className="dialog-body mcp-add-body">
         <p className="muted">
-          Servers from the MCP Registry. Pick one to see what adding it does: nothing is saved or run until you add it, and it starts only when an agent first calls one of its tools.
+          {t(
+            "gateway.add.browse.intro",
+            "Servers from the MCP Registry. Pick one to see what adding it does: nothing is saved or run until you add it, and it starts only when an agent first calls one of its tools.",
+          )}
         </p>
-        <SearchFilter label="Search the MCP Registry" value={draft} onChange={setDraft} placeholder="Search servers, such as github or postgres…" autoFocus />
-        <h3 className="stencil mcp-catalog-heading">{recommended && !query ? "Recommended" : `Servers matching ${query}`}</h3>
+        <SearchFilter
+          label={t("gateway.add.browse.search", "Search the MCP Registry")}
+          value={draft}
+          onChange={setDraft}
+          placeholder={t("gateway.add.browse.searchPlaceholder", "Search servers, such as github or postgres…")}
+          autoFocus
+        />
+        <h3 className="stencil mcp-catalog-heading">
+          {recommended && !query ? t("gateway.add.browse.recommended", "Recommended") : t("gateway.add.browse.matching", "Servers matching {{query}}", { query })}
+        </h3>
         {searching && entries.length === 0 ? (
-          <SkeletonRows rows={3} label="Searching the MCP Registry" />
+          <SkeletonRows rows={3} label={t("gateway.add.browse.searching", "Searching the MCP Registry")} />
         ) : catalog.error ? (
           <Banner
             tone="danger"
             icon={TriangleExclamationPoint}
-            title="Couldn't reach the MCP Registry"
+            title={t("gateway.add.browse.error", "Couldn't reach the MCP Registry")}
             actions={
               <Button size="sm" isPending={catalog.isRefetching} onPress={() => void catalog.refetch()}>
-                Try Again
+                {t("gateway.add.retry", "Try Again")}
               </Button>
             }
           >
             {(catalog.error as unknown as EngineErrorPayload).message}
           </Banner>
         ) : entries.length === 0 ? (
-          <NoResults what="servers in the MCP Registry" query={query} onClear={() => setDraft("")} clearLabel="Clear Search">
-            Try a shorter word, or the name of the service the server works with.
+          <NoResults
+            // i18n-ignore: with a fact, `what` only picks the quip
+            what="servers in the MCP Registry"
+            fact={
+              query ? (
+                <T id="gateway.add.browse.noResults.query" message="No servers in the MCP Registry match “{{query}}”." values={{ query: <span className="no-results-query">{query}</span> }} />
+              ) : (
+                t("gateway.add.browse.noResults.filters", "No servers in the MCP Registry match these filters.")
+              )
+            }
+            query={query}
+            onClear={() => setDraft("")}
+            clearLabel={t("gateway.add.browse.clear", "Clear Search")}
+          >
+            {t("gateway.add.browse.noResults.hint", "Try a shorter word, or the name of the service the server works with.")}
           </NoResults>
         ) : (
-          <ul className="mcp-catalog" aria-label={recommended && !query ? "Recommended servers" : "Servers found"} data-stale={searching || undefined}>
+          <ul
+            className="mcp-catalog"
+            aria-label={recommended && !query ? t("gateway.add.browse.recommendedList", "Recommended servers") : t("gateway.add.browse.foundList", "Servers found")}
+            data-stale={searching || undefined}
+          >
             {entries.map((e) => (
               <CatalogRow key={`${e.name}@${e.version}`} entry={e} onPick={() => onPick(e)} />
             ))}
@@ -134,12 +173,12 @@ function Browse({ onPick, onClose }: { onPick: (entry: CatalogEntry) => void; on
         )}
         {catalog.hasNextPage && (
           <Button size="sm" variant="quiet" isPending={catalog.isFetchingNextPage} onPress={() => void catalog.fetchNextPage()}>
-            More Results
+            {t("gateway.add.browse.more", "More Results")}
           </Button>
         )}
       </div>
       <div className="dialog-actions">
-        <Button onPress={onClose}>Cancel</Button>
+        <Button onPress={onClose}>{t("gateway.add.cancel", "Cancel")}</Button>
       </div>
     </>
   );
@@ -147,11 +186,16 @@ function Browse({ onPick, onClose }: { onPick: (entry: CatalogEntry) => void; on
 
 /** One setting's field: secrets are masked and go to the credential store, folders get Choose. */
 function SettingField({ setting: s, value, onChange }: { setting: Setting; value: string; onChange: (v: string) => void }) {
+  const t = useT();
   const choose = async () => {
-    const picked = await openDialog({ directory: true, multiple: false, title: `Choose the folder for ${s.label}` });
+    const picked = await openDialog({ directory: true, multiple: false, title: t("gateway.add.setting.chooseFolder", "Choose the folder for {{setting}}", { setting: s.label }) });
     if (typeof picked === "string") onChange(picked);
   };
-  const hint = [s.description, s.secret ? "Kept in your credential store, and given to this server only." : null, s.folder ? "Shared with its sandbox, readable and writable." : null]
+  const hint = [
+    s.description,
+    s.secret ? t("gateway.add.setting.secretHint", "Kept in your credential store, and given to this server only.") : null,
+    s.folder ? t("gateway.add.setting.folderHint", "Shared with its sandbox, readable and writable.") : null,
+  ]
     .filter(Boolean)
     .join(" ");
   if (s.choices && s.choices.length > 0 && s.choices.length <= 6) {
@@ -177,13 +221,13 @@ function SettingField({ setting: s, value, onChange }: { setting: Setting; value
     <TextField className="field mcp-setting" value={value} onChange={onChange} type={s.secret ? "password" : "text"} isRequired={s.required} name={s.key}>
       <Label className="field-label">
         {s.label}
-        {!s.required && <span className="subtle"> (optional)</span>}
+        {!s.required && <span className="subtle"> {t("gateway.add.setting.optional", "(optional)")}</span>}
       </Label>
       <span className="mcp-setting-input">
         <Input className="input mono" placeholder={s.default ?? undefined} spellCheck={false} autoComplete="off" />
         {s.folder && (
           <Button size="sm" icon={FolderOpen} onPress={() => void choose()}>
-            Choose…
+            {t("gateway.add.setting.choose", "Choose…")}
           </Button>
         )}
       </span>
@@ -199,6 +243,7 @@ function SettingField({ setting: s, value, onChange }: { setting: Setting; value
 const LINE_ICONS: Record<AddLineKind, LucideIcon> = { kernel: Cpu, network: Globe, starts: Play, remote: Cloud, leaves: Send, secrets: KeyRound, asks: ShieldCheck };
 
 function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken: string[]; onBack: () => void; onClose: () => void }) {
+  const t = useT();
   const client = useQueryClient();
   const navigate = useNavigate();
   const { notify } = useActivity();
@@ -238,7 +283,15 @@ function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken:
       const added = await gatewayApi.add({ registry: data.name, way: way.index, name: toolset.trim(), values: filled, secrets: given, hosts: local ? hosts : [] });
       void client.invalidateQueries({ queryKey: GATEWAY_KEY });
       notify(
-        { tone: "ok", title: `Added ${added.name}`, description: `Agents connected with quayside mcp --gateway can load it as ${added.name}. It starts on its first call.` },
+        {
+          tone: "ok",
+          title: t("gateway.add.review.added", "Added {{name}}", { name: added.name }),
+          description: t("gateway.add.review.addedDescription", "Agents connected with {{command}} can load it as {{name}}. It starts on its first call.", {
+            // i18n-ignore: a command typed as it is
+            command: "quayside mcp --gateway",
+            name: added.name,
+          }),
+        },
         "success",
       );
       onClose();
@@ -261,38 +314,42 @@ function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken:
       }}
     >
       <Heading slot="title" className="dialog-title">
-        Add {title}
+        {t("gateway.add.review.title", "Add {{title}}", { title })}
       </Heading>
       <div className="dialog-body mcp-add-body">
         <div className="mcp-review-about">
           <p className="mcp-review-who">
-            Published by <strong translate="no">{entry.publisher}</strong>, version {entry.version}.{" "}
-            <span className="subtle">The MCP Registry checked that the publisher owns this name.</span>
+            <T
+              id="gateway.add.review.publisher"
+              message="Published by {{publisher}}, version {{version}}."
+              values={{ publisher: <strong translate="no">{entry.publisher}</strong>, version: entry.version }}
+            />{" "}
+            <span className="subtle">{t("gateway.add.review.verified", "The MCP Registry checked that the publisher owns this name.")}</span>
           </p>
           {entry.description && <p className="muted">{entry.description}</p>}
           {entry.repository && (
             <Button size="sm" variant="quiet" icon={ExternalLink} onPress={() => void openUrl(entry.repository!)}>
-              Open Its Repository
+              {t("gateway.add.review.repository", "Open Its Repository")}
             </Button>
           )}
         </div>
         {preview.isPending ? (
-          <SkeletonRows rows={3} label={`Reading ${title}'s entry`} />
+          <SkeletonRows rows={3} label={t("gateway.add.review.loading", "Reading {{title}}'s entry", { title })} />
         ) : preview.error ? (
           <Banner
             tone="danger"
             icon={TriangleExclamationPoint}
-            title="Couldn't read the server's entry"
+            title={t("gateway.add.review.error", "Couldn't read the server's entry")}
             actions={
               <Button size="sm" isPending={preview.isRefetching} onPress={() => void preview.refetch()}>
-                Try Again
+                {t("gateway.add.retry", "Try Again")}
               </Button>
             }
           >
             {(preview.error as unknown as EngineErrorPayload).message}
           </Banner>
         ) : !way ? (
-          <Banner tone="warn" icon={Ban} title={`Quayside can't run ${title}`}>
+          <Banner tone="warn" icon={Ban} title={t("gateway.add.review.unsupported", "Quayside can't run {{title}}", { title })}>
             <ul className="mcp-unsupported">
               {data!.ways.map((w) => (
                 <li key={w.index}>
@@ -305,21 +362,32 @@ function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken:
           <>
             {ways.length > 1 && (
               <RadioGroup className="field" value={String(way.index)} onChange={(v) => setWayIndex(Number(v))} orientation="horizontal">
-                <Label className="field-label">How it runs</Label>
+                <Label className="field-label">{t("gateway.add.review.way", "How it runs")}</Label>
                 <div className="models-pull-choices">
                   {ways.map((w) => (
                     <Radio key={w.index} value={String(w.index)} className="radio-chip">
-                      {w.source.kind === "remote" ? "Remote" : `${sourceKind(w.source)} in a sandbox`}
+                      {w.source.kind === "remote"
+                        ? t("gateway.add.review.wayRemote", "Remote")
+                        : t(
+                            "gateway.add.review.waySandbox",
+                            { npm: "npm in a sandbox", pypi: "PyPI in a sandbox", oci: "Image in a sandbox", other: "Other in a sandbox" },
+                            { select: w.source.kind },
+                          )}
                     </Radio>
                   ))}
                 </div>
               </RadioGroup>
             )}
             <TextField className="field" value={toolset} onChange={setName} isInvalid={tried && !!problem} isRequired name="toolset" id={nameId}>
-              <Label className="field-label">Toolset name</Label>
+              <Label className="field-label">{t("gateway.add.review.toolset", "Toolset name")}</Label>
               <Input className="input mono" spellCheck={false} autoComplete="off" />
               <Text slot="description" className="field-description">
-                Agents load it by this name and call its tools as <span className="mono">{toolset || "name"}.tool</span>.
+                <T
+                  id="gateway.add.review.toolsetHint"
+                  message="Agents load it by this name and call its tools as {{call}}."
+                  // i18n-ignore: the call as agents write it, toolset.tool
+                  values={{ call: <span className="mono">{toolset || "name"}.tool</span> }}
+                />
               </Text>
               <FieldError className="field-error">{problem}</FieldError>
             </TextField>
@@ -333,20 +401,20 @@ function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken:
             ))}
             {local && (
               <TextField className="field" value={hostsText ?? hosts.join(", ")} onChange={setHostsText} isInvalid={!!hostIssue} name="hosts">
-                <Label className="field-label">Hosts it can reach</Label>
-                <Input className="input mono" spellCheck={false} autoComplete="off" placeholder="None: no network" />
+                <Label className="field-label">{t("gateway.add.review.hosts", "Hosts it can reach")}</Label>
+                <Input className="input mono" spellCheck={false} autoComplete="off" placeholder={t("gateway.add.review.hostsPlaceholder", "None: no network")} />
                 <Text slot="description" className="field-description">
-                  From its entry: where its package comes from and the services it works with. Its sandbox reaches nothing else.
+                  {t("gateway.add.review.hostsHint", "From its entry: where its package comes from and the services it works with. Its sandbox reaches nothing else.")}
                 </Text>
                 <FieldError className="field-error">{hostIssue}</FieldError>
               </TextField>
             )}
             <section className="mcp-review-changes" aria-labelledby={`${nameId}-changes`}>
               <h3 className="stencil" id={`${nameId}-changes`}>
-                What adding it does
+                {t("gateway.add.review.changes", "What adding it does")}
               </h3>
               <ul className="sandbox-reach">
-                {addSentences(data!, way, toolset || "it", hosts).map((line) => {
+                {addSentences(data!, way, toolset, hosts).map((line) => {
                   const Icon = LINE_ICONS[line.kind];
                   return (
                     <li key={line.text} data-kind={line.kind}>
@@ -358,12 +426,12 @@ function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken:
               </ul>
               {data!.isolating?.plain && local && (
                 <p className="mcp-review-plain" data-tone="warn">
-                  It shares the engine's kernel. Its network and folders are limited as above, but a flaw in the kernel would reach past them.
+                  {t("gateway.add.review.sharedKernel", "It shares the engine's kernel. Its network and folders are limited as above, but a flaw in the kernel would reach past them.")}
                 </p>
               )}
               {way.ignored.length > 0 && (
                 <details className="ai-disclosure">
-                  <summary>What Quayside leaves out of its entry</summary>
+                  <summary>{t("gateway.add.review.ignored", "What Quayside leaves out of its entry")}</summary>
                   <ul className="mcp-unsupported">
                     {way.ignored.map((line) => (
                       <li key={line}>{line}</li>
@@ -373,17 +441,17 @@ function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken:
               )}
             </section>
             {blocked && (
-              <Banner tone="warn" icon={Ban} title="This engine can't run it">
+              <Banner tone="warn" icon={Ban} title={t("gateway.add.review.blocked", "This engine can't run it")}>
                 {blocked}
               </Banner>
             )}
             {tried && missing.length > 0 && (
               <p className="field-error" role="alert">
-                Fill in {missing.join(", ")} first.
+                {t("gateway.add.review.missing", "Fill in {{settings}} first.", { settings: missing.join(", ") })}
               </p>
             )}
             {failure && (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't add it">
+              <Banner tone="danger" icon={TriangleExclamationPoint} title={t("gateway.add.review.failed", "Couldn't add it")}>
                 {failure}
               </Banner>
             )}
@@ -392,12 +460,12 @@ function Review({ entry, taken, onBack, onClose }: { entry: CatalogEntry; taken:
       </div>
       <div className="dialog-actions">
         <Button icon={ArrowLeft} onPress={onBack}>
-          Back
+          {t("gateway.add.review.back", "Back")}
         </Button>
         <span className="toolbar-spacer" />
-        <Button onPress={onClose}>Cancel</Button>
+        <Button onPress={onClose}>{t("gateway.add.cancel", "Cancel")}</Button>
         <Button type="submit" variant="primary" icon={Plus} isPending={saving} isDisabled={!way || !!blocked}>
-          Add Server
+          {t("gateway.add.review.submit", "Add Server")}
         </Button>
       </div>
     </form>

@@ -12,6 +12,7 @@ import { useActivity } from "../../lib/activity";
 import type { EngineErrorPayload } from "../../lib/api";
 import { formatCount } from "../../lib/format";
 import { GATEWAY_KEY, gatewayApi, serverFacts, serverLamp, useGateway, type GatewayServer, type GatewayView } from "../../lib/gateway";
+import { T, useT } from "../../lib/i18n";
 import { Lamp } from "../status";
 import { Banner, Button, IconButton, PlayIcon, SkeletonRows, StopIcon, SwitchControl } from "../ui";
 
@@ -26,6 +27,7 @@ function problemOf(s: GatewayServer): { text: string; tone: "danger" | "warn" } 
 }
 
 function ServerRow({ server: s }: { server: GatewayServer }) {
+  const t = useT();
   const client = useQueryClient();
   const { notify } = useActivity();
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,10 @@ function ServerRow({ server: s }: { server: GatewayServer }) {
   };
   const setEnabled = (enabled: boolean) => {
     client.setQueryData<GatewayView>(GATEWAY_KEY, (v) => (v ? { ...v, servers: v.servers.map((x) => (x.id === s.id ? { ...x, enabled } : x)) } : v));
-    void act(() => gatewayApi.update(s.id, { enabled }), `Couldn't turn ${s.name} ${enabled ? "on" : "off"}`);
+    void act(
+      () => gatewayApi.update(s.id, { enabled }),
+      enabled ? t("gateway.servers.row.turnOnFailed", "Couldn't turn {{name}} on", { name: s.name }) : t("gateway.servers.row.turnOffFailed", "Couldn't turn {{name}} off", { name: s.name }),
+    );
   };
   const problem = problemOf(s);
   return (
@@ -54,10 +59,14 @@ function ServerRow({ server: s }: { server: GatewayServer }) {
           <Link className="mcp-server-name" href={href}>
             {s.title || s.name}
           </Link>
-          <span className="mcp-server-toolset mono" translate="no" title={`Agents call its tools as ${s.name}.<tool>`}>
+          <span className="mcp-server-toolset mono" translate="no" title={t("gateway.servers.row.toolset", "Agents call its tools as {{call}}", { call: `${s.name}.<tool>` })}>
             {s.name}
           </span>
-          {s.remote ? <span className="labs-chip stencil remote-chip">Remote</span> : <span className="labs-chip stencil">Sandbox</span>}
+          {s.remote ? (
+            <span className="labs-chip stencil remote-chip">{t("gateway.servers.row.remote", "Remote")}</span>
+          ) : (
+            <span className="labs-chip stencil">{t("gateway.servers.row.sandbox", "Sandbox")}</span>
+          )}
         </p>
         <p className="mcp-server-facts">
           <span translate="no">{s.publisher}</span>
@@ -74,33 +83,46 @@ function ServerRow({ server: s }: { server: GatewayServer }) {
         {s.state === "needsSecret" ? (
           <Link className="btn btn-sm" href={`${href}?tab=settings`}>
             <KeyRound size={14} aria-hidden="true" />
-            <span className="btn-label">Add Secret</span>
+            <span className="btn-label">{t("gateway.servers.row.addSecret", "Add Secret")}</span>
           </Link>
         ) : s.state === "signIn" ? (
-          <Button size="sm" icon={LogIn} isPending={busy} onPress={() => void act(() => gatewayApi.signIn(s.id), `Couldn't sign in to ${s.name}`)}>
-            Sign In
+          <Button
+            size="sm"
+            icon={LogIn}
+            isPending={busy}
+            onPress={() => void act(() => gatewayApi.signIn(s.id), t("gateway.servers.row.signInFailed", "Couldn't sign in to {{name}}", { name: s.name }))}
+          >
+            {t("gateway.servers.row.signIn", "Sign In")}
           </Button>
         ) : s.state === "running" ? (
-          <IconButton size="sm" icon={StopIcon} label={`Stop ${s.name}`} tooltip="Stop" isDisabled={busy} onPress={() => void act(() => gatewayApi.stop(s.id), `Couldn't stop ${s.name}`)} />
+          <IconButton
+            size="sm"
+            icon={StopIcon}
+            label={t("gateway.servers.row.stop", "Stop {{name}}", { name: s.name })}
+            tooltip={t("gateway.servers.row.stopTooltip", "Stop")}
+            isDisabled={busy}
+            onPress={() => void act(() => gatewayApi.stop(s.id), t("gateway.servers.row.stopFailed", "Couldn't stop {{name}}", { name: s.name }))}
+          />
         ) : (
           s.enabled && (
             <IconButton
               size="sm"
               icon={PlayIcon}
-              label={`Start ${s.name} now`}
-              tooltip={s.toolsKnown ? "Start now" : "Start now to read its tools"}
+              label={t("gateway.servers.row.start", "Start {{name}} now", { name: s.name })}
+              tooltip={s.toolsKnown ? t("gateway.servers.row.startTooltip", "Start now") : t("gateway.servers.row.startToRead", "Start now to read its tools")}
               isDisabled={busy || s.state === "starting"}
-              onPress={() => void act(() => gatewayApi.start(s.id), `Couldn't start ${s.name}`)}
+              onPress={() => void act(() => gatewayApi.start(s.id), t("gateway.servers.row.startFailed", "Couldn't start {{name}}", { name: s.name }))}
             />
           )
         )}
-        <SwitchControl label={`Offer ${s.name} to agents`} isSelected={s.enabled} isDisabled={busy} onChange={setEnabled} />
+        <SwitchControl label={t("gateway.servers.row.offer", "Offer {{name}} to agents", { name: s.name })} isSelected={s.enabled} isDisabled={busy} onChange={setEnabled} />
       </div>
     </li>
   );
 }
 
 export default function McpServers() {
+  const t = useT();
   const gateway = useGateway();
   const [adding, setAdding] = useState(false);
   const [params] = useSearchParams();
@@ -121,26 +143,31 @@ export default function McpServers() {
     <section className="ai-pane mcp-gateway" aria-labelledby="ai-mcp-servers">
       <div className="mcp-gateway-head">
         <h3 className="ai-pane-title" id="ai-mcp-servers">
-          MCP servers{servers.length > 0 && <span className="mcp-tools-count num"> {formatCount(servers.length)}</span>}
+          {t("gateway.servers.title", "MCP servers")}
+          {servers.length > 0 && <span className="mcp-tools-count num"> {formatCount(servers.length)}</span>}
         </h3>
         <Button size="sm" variant={servers.length || gateway.isPending ? "default" : "primary"} icon={Plus} onPress={() => setAdding(true)}>
-          Add Server…
+          {t("gateway.servers.add", "Add Server…")}
         </Button>
       </div>
       <p className="setting-hint">
-        Servers from the MCP Registry, each in a sandbox of its own or reached remotely. Agents connected with <span className="mono">quayside mcp --gateway</span> load each one as a
-        toolset, and every tool is off, asks you first, or runs.
+        <T
+          id="gateway.servers.hint"
+          message="Servers from the MCP Registry, each in a sandbox of its own or reached remotely. Agents connected with {{command}} load each one as a toolset, and every tool is off, asks you first, or runs."
+          // i18n-ignore: a command typed as it is
+          values={{ command: <span className="mono">quayside mcp --gateway</span> }}
+        />
       </p>
       {gateway.isPending ? (
-        <SkeletonRows rows={2} label="Loading MCP servers" />
+        <SkeletonRows rows={2} label={t("gateway.servers.loading", "Loading MCP servers")} />
       ) : gateway.error ? (
         <Banner
           tone="danger"
           icon={ServerCog}
-          title="Couldn't read the MCP servers"
+          title={t("gateway.servers.error", "Couldn't read the MCP servers")}
           actions={
             <Button size="sm" isPending={gateway.isRefetching} onPress={() => void gateway.refetch()}>
-              Try Again
+              {t("gateway.servers.retry", "Try Again")}
             </Button>
           }
         >
@@ -148,11 +175,13 @@ export default function McpServers() {
         </Banner>
       ) : servers.length === 0 ? (
         <p className="summary-empty mcp-gateway-empty">
-          No servers yet. Add one from the MCP Registry, such as GitHub or Playwright: Quayside shows what it can reach before anything runs, and starts it only when an agent first calls one of
-          its tools.
+          {t(
+            "gateway.servers.empty",
+            "No servers yet. Add one from the MCP Registry, such as GitHub or Playwright: Quayside shows what it can reach before anything runs, and starts it only when an agent first calls one of its tools.",
+          )}
         </p>
       ) : (
-        <ul className="mcp-servers" aria-label="MCP servers">
+        <ul className="mcp-servers" aria-label={t("gateway.servers.title", "MCP servers")}>
           {servers.map((s) => (
             <ServerRow key={s.id} server={s} />
           ))}
