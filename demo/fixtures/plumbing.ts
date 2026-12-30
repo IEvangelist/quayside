@@ -13,7 +13,9 @@ interface Internals {
   runCallback: (id: number, data: unknown) => void;
   invoke: (cmd: string, args?: unknown, options?: unknown) => Promise<unknown>;
 }
-export const internals = () => (window as unknown as { __TAURI_INTERNALS__: Internals }).__TAURI_INTERNALS__;
+/** What a fixture's late timer reaches after a test closed its window: nothing listens any more. */
+const gone: Internals = { runCallback: () => undefined, invoke: () => Promise.resolve(undefined) };
+export const internals = () => (typeof window === "undefined" ? gone : (window as unknown as { __TAURI_INTERNALS__: Internals }).__TAURI_INTERNALS__);
 
 const sent = new WeakMap<object, number>();
 /** Sends one message over a Channel the UI passed in, in order. */
@@ -67,6 +69,8 @@ export function timeline<T>(jobId: string | undefined, gap: number, steps: (() =
   return job<T>(jobId, (resolve) => {
     let i = 0;
     const timer = window.setInterval(() => {
+      // A test can end while a job runs; once its window is gone, nothing is left to tell.
+      if (typeof window === "undefined") return;
       if (i < steps.length) steps[i++]();
       else {
         window.clearInterval(timer);
