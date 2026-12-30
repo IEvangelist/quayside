@@ -75,7 +75,7 @@ A boolean can be `true` and `false`, `1` and `0`, or a registry DWORD.
 
 | Name | Values |
 |---|---|
-| `language` | `system`, `en`, `de`, `es`, `fr`, `ja`, `pt-BR` or `zh-Hans`. The Preview languages (all but `system` and `en`) apply only while `features.preview-languages` is on; until then the window is in English (see [Language](/docs/settings#language)) |
+| `language` | `system`, `en`, `de`, `es`, `fr`, `ja`, `pt-BR` or `zh-Hans`. `en` keeps the window in English (see [Language](/docs/settings#language)) |
 | `theme` | `system`, `light` or `dark` |
 | `palette` | `galvanized`, `harbor`, `graphite`, `linen`, `sage`, `dusk`, `ink`, `mondrian`, `midnight` or `contrast` |
 | `accent` | `pinkink`, `orange`, `blue`, `maroon`, `green`, `teal`, `violet`, `rose`, `mondrian`, `amber` or `graphite` |

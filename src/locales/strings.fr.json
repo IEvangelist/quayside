@@ -17105,8 +17105,6 @@
 				"docs": "À propos des langues en préversion",
 				"failed": "Impossible de charger {{language}}, Quayside reste donc en {{current}} : {{reason}}",
 				"hint": "Système suit la langue de {{os}} si Quayside la propose.",
-				"hintEnglish": "Quayside est en anglais.",
-				"hintOff": "Quayside est en anglais. Les langues traduites automatiquement se trouvent dans Labs, sous Langues en préversion.",
 				"keywords": "langue paramètres régionaux traduction traduit localisation préversion pseudo",
 				"label": "Langue",
 				"loading": "Chargement de {{language}}…",
@@ -17123,9 +17121,7 @@
 				},
 				"retry": "Réessayer",
 				"system": "Système",
-				"testingHeading": "Pour vérifier les mises en page",
-				"turnOn": "Activer dans Labs",
-				"waiting": "{{language}} revient quand Langues en préversion est activé."
+				"testingHeading": "Pour vérifier les mises en page"
 			},
 			"motion": {
 				"hint": {

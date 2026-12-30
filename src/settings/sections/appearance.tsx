@@ -2,7 +2,7 @@ import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useContext, useMemo, useState } from "react";
 import { Radio, RadioGroup } from "react-aria-components";
 import { FontPicker, FontSample, PalettePicker } from "../../components/Appearance";
-import { LanguagePicker, LanguageStatus, usePreviewLanguages } from "../../components/LanguagePicker";
+import { LanguagePicker, LanguageStatus } from "../../components/LanguagePicker";
 import type { FontRole } from "../../lib/fonts";
 import { LANGUAGES, useLanguage, useT } from "../../lib/i18n";
 import { osName, platform } from "../../lib/platform";
@@ -43,7 +43,6 @@ export function useSection(): SettingsSection {
   const t = useT();
   const { locale } = useLanguage();
   const { preferences, update } = usePreferences();
-  const preview = usePreviewLanguages();
   const [fontPreview, setFontPreview] = useState<Record<FontRole, string | null>>({ ui: null, mono: null, prose: null });
   const previewFont = useMemo(
     () => Object.fromEntries((["ui", "mono", "prose"] as const).map((r) => [r, (family: string | null) => setFontPreview((p) => (p[r] === family ? p : { ...p, [r]: family }))])) as Record<FontRole, (family: string | null) => void>,
@@ -70,11 +69,7 @@ export function useSection(): SettingsSection {
         id: "language",
         keys: ["language"],
         label: t("settings.appearance.language.label", "Language"),
-        hint: preview.on
-          ? t("settings.appearance.language.hint", "System follows {{os}}'s language when Quayside has it.", { os: osName })
-          : preview.canTurnOn
-            ? t("settings.appearance.language.hintOff", "Quayside is in English. Machine-translated languages are in Labs, under Preview languages.")
-            : t("settings.appearance.language.hintEnglish", "Quayside is in English."),
+        hint: t("settings.appearance.language.hint", "System follows {{os}}'s language when Quayside has it.", { os: osName }),
         keywords: `${t("settings.appearance.language.keywords", "language locale translation translated localization preview pseudo")} ${LANGUAGES.map((l) => `${l.name} ${l.english}`).join(" ")}`,
         preview: () => <LanguageStatus />,
         render: () => <LanguagePicker />,

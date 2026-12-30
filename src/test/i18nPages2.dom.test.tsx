@@ -152,7 +152,7 @@ beforeAll(async () => {
   Element.prototype.scrollIntoView = () => {};
   if (!("fonts" in document)) Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} } });
 
-  window.history.replaceState(null, "", "/?flags=preview-languages,local-models,linux-machines,windows-containers,quayside-extensions");
+  window.history.replaceState(null, "", "/?flags=local-models,linux-machines,windows-containers,quayside-extensions");
   const { installMocks } = await import("../../demo/fixtures/mock");
   installMocks({ log: true });
   await Promise.all([

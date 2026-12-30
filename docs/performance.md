@@ -716,7 +716,7 @@ A sandbox's [flight recorder](../website/content/docs/sandboxes.md#flight-record
 
 ## Languages
 
-The [Language setting](../website/content/docs/settings.md#language) and its catalog ([localization.md](localization.md)) load nothing for English: the English messages are the code. A Preview language loads two chunks when someone picks it, its catalog and React Aria's strings for it, and the window changes once both are in; the pseudo-locale loads its 0.8 KB transform the same way. A window that opens in a Preview language loads it before its first render, waiting 300 ms at most; one in English waits for nothing and asks the backend for nothing. Nothing polls: the language changes when the setting, the policy or the Preview languages flag does.
+The [Language setting](../website/content/docs/settings.md#language) and its catalog ([localization.md](localization.md)) load nothing for English: the English messages are the code. A Preview language loads two chunks when someone picks it, its catalog and React Aria's strings for it, and the window changes once both are in; the pseudo-locale loads its 0.8 KB transform the same way. A window that opens in a Preview language loads it before its first render, waiting 300 ms at most; one in English waits for nothing and asks the backend for nothing. Nothing polls: the language changes when the setting or the policy does.
 
 | Measure | Budget | Now |
 |---|---|---|

@@ -84,7 +84,7 @@ jobs:
           body: |
             ${{ steps.translate.outputs.summary-details }}
 
-            Azure AI Translator wrote these for the Preview languages in Settings > Labs. A native speaker can correct any of them by editing its file; the next run keeps the edit unless the English changes (docs/localization.md).
+            Azure AI Translator wrote these for the Preview languages in Settings > Appearance > Language. A native speaker can correct any of them by editing its file; the next run keeps the edit unless the English changes (docs/localization.md).
 
       - name: Run CI on the pull request's branch
         if: steps.pr.outputs.pull-request-number

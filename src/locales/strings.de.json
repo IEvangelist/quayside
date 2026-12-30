@@ -17101,8 +17101,6 @@
 				"docs": "Info zu Vorschausprachen",
 				"failed": "{{language}} konnte nicht geladen werden, daher bleibt Quayside auf {{current}}: {{reason}}",
 				"hint": "System folgt der Sprache von {{os}}, sofern Quayside sie anbietet.",
-				"hintEnglish": "Quayside ist auf Englisch.",
-				"hintOff": "Quayside ist auf Englisch. Maschinell übersetzte Sprachen finden Sie in Labs unter Vorschausprachen.",
 				"keywords": "sprache gebietsschema übersetzung übersetzt lokalisierung vorschau pseudo",
 				"label": "Sprache",
 				"loading": "{{language}} wird geladen…",
@@ -17119,9 +17117,7 @@
 				},
 				"retry": "Erneut versuchen",
 				"system": "System",
-				"testingHeading": "Zum Prüfen von Layouts",
-				"turnOn": "In Labs aktivieren",
-				"waiting": "{{language}} ist wieder verfügbar, sobald Vorschausprachen aktiviert ist."
+				"testingHeading": "Zum Prüfen von Layouts"
 			},
 			"motion": {
 				"hint": {

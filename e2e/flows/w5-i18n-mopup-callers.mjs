@@ -6,7 +6,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const FLAGS = ["preview-languages"];
 const APPEARANCE = "#/settings?section=appearance";
 const REGISTRIES = "#/settings?section=registries";
 // Found by its place, since its own label changes with the language.
@@ -47,7 +46,6 @@ export const flows = [
     id: "mopup-callers-settings-live",
     title: "Settings' hints, its sign-ins and the shortcuts sheet change with the language while Settings is open, and back",
     route: REGISTRIES,
-    flags: FLAGS,
     steps: [
       { expect: { text: "Signed in as contoso-dev with the GitHub CLI." } },
       { expect: { text: /^Signed in with the Azure CLI\. The token expires after a few hours;/ } },
@@ -78,7 +76,7 @@ export const flows = [
     id: "mopup-callers-pages",
     title: "A timeline's days, the change before a crash and a debug shell's engines read in the language picked, in whole sentences",
     route: APPEARANCE,
-    flags: [...FLAGS, "change-timeline"],
+    flags: ["change-timeline"],
     scenario: "w1-debug-shell-toolbox",
     steps: [
       ...pick("Pseudo-locale"),
@@ -101,7 +99,6 @@ export const flows = [
     id: "mopup-callers-units",
     title: "When a Podman unit starts reads as a whole message in the language picked, and in English again after",
     route: APPEARANCE,
-    flags: FLAGS,
     query: { engine: "podman" },
     steps: [
       ...pick("Pseudo-locale"),
@@ -119,7 +116,6 @@ export const flows = [
     id: "mopup-callers-app-job",
     title: "An app's lamp keeps saying what its job does when the language changes while the job runs",
     route: "#/apps",
-    flags: FLAGS,
     // Slow enough that the job is still running after a trip to Appearance and back.
     query: { pace: 5 },
     steps: [

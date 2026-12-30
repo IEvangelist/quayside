@@ -133,7 +133,6 @@ export const flows = [
     id: "a11y2-language-of-parts",
     title: "German marks the page as German, and English it hasn't translated yet as English",
     route: "#/settings?section=appearance",
-    flags: ["preview-languages"],
     steps: [
       { run: ({ page }) => page.route(GERMAN, withoutHint), title: "Take Pull an Image's hint out of German's file" },
       { expect: { css: "html" }, attr: { lang: "en" } },

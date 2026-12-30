@@ -136,7 +136,7 @@ beforeAll(async () => {
   Element.prototype.scrollIntoView = () => {};
   if (!("fonts" in document)) Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} } });
 
-  window.history.replaceState(null, "", "/?flags=preview-languages,mcp-gateway&engine=docker");
+  window.history.replaceState(null, "", "/?flags=mcp-gateway&engine=docker");
   const { installMocks } = await import("../../demo/fixtures/mock");
   installMocks({ log: true });
   await Promise.all([

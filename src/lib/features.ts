@@ -26,7 +26,6 @@ export type FeatureId =
   | "energy"
   | "linux-machines"
   | "quayside-extensions"
-  | "preview-languages"
   | "org-reporting";
 
 /** The kind of change a flag makes, which picks its icon. */

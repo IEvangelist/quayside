@@ -130,7 +130,7 @@ See [Updates](/docs/updates).
 
 | Setting | Options |
 |---|---|
-| Language | **System** (default) uses your OS's language when Quayside has it, and English otherwise. **English** keeps it in English. With **Preview languages** on in Labs, the machine-translated languages are here too (see [Language](#language)) |
+| Language | **System** (default) uses your OS's language when Quayside has it, and English otherwise. **English** keeps it in English. The machine-translated languages and the pseudo-locale are listed after them (see [Language](#language)) |
 | Theme | **System** (default) follows your OS, including Windows high contrast. **Light** and **Dark** fix it |
 | Palette | Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Ink, Mondrian, Midnight or High Contrast, each previewed as a small Quayside window |
 | Accent color | The color of primary actions, selection and progress. Pink Ink is the default |
@@ -143,17 +143,17 @@ See [Updates](/docs/updates).
 
 ### Language
 
-Quayside is written in English. Turn on **Preview languages** in **Settings** > **Labs** and the Language list adds machine-translated languages: Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）. Each is listed in its own name, with its name in your current language and how much of Quayside it covers so far. GitHub Copilot wrote the first translations, Azure AI Translator translates text added after them, and native speakers haven't checked them yet, so anything not translated shows in English. Text that comes from an engine or from Quayside's backend stays in English in every language: an engine's errors, insights, desktop notifications and the confirmations MCP clients ask for. This website is in English too.
+Quayside is written in English, and the Language list also has machine-translated languages: Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）. Each is listed in its own name, with its name in your current language and how much of Quayside it covers so far. GitHub Copilot wrote the first translations, Azure AI Translator translates text added after them, and native speakers haven't checked them yet, so anything not translated shows in English. Text that comes from an engine or from Quayside's backend stays in English in every language: an engine's errors, insights, desktop notifications and the confirmations MCP clients ask for. This website is in English too.
 
-::shot settings-language | The Language list with Preview languages on: System and English, then Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）, each with its English name and how much of Quayside it covers, and the pseudo-locale for checking layouts
+::shot settings-language | The Language list: System and English, then Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）, each with its English name and how much of Quayside it covers, and the pseudo-locale for checking layouts
 
-Picking a language changes the window at once, without a restart. Dates, numbers and the labels built into controls (a popover's Dismiss button for screen readers, a table's sort announcements) follow it too. **System** picks the first of your OS's languages that Quayside has. Turning Preview languages off puts the window back in English and keeps your choice for when you turn it on again.
+Picking a language changes the window at once, without a restart. Dates, numbers and the labels built into controls (a popover's Dismiss button for screen readers, a table's sort announcements) follow it too. **System** picks the first of your OS's languages that Quayside has.
+
+::shot settings-language-german | Settings in German, with Deutsch picked and a note on how much of it is machine-translated
 
 For screen readers, the window says which language it's in once that language has translations. In a translated window, English left in a sentence that carries a link or formatting is marked as English, so a screen reader pronounces it as English; other English text takes the window's language.
 
 **Pseudo-locale** is for checking layouts: text from Quayside's catalog shows accented and about a third longer, in brackets, such as `[Šéţţîñĝš ŏñ]`, so you can see where a translation would be cut off. Text that reads plainly isn't in the catalog yet.
-
-::shot settings-language-pseudo | Settings in the pseudo-locale at the smallest window: the title, the search field, Appearance's rows and the Language row's note accented, about a third longer and in brackets
 
 An organization can set the language with the `language` setting (see [Managed settings](/docs/managed-settings#settings-a-policy-can-set)). To correct a translation or add a language, see [Localization](https://github.com/IEvangelist/quayside/blob/main/docs/localization.md) in Quayside's repository.
 

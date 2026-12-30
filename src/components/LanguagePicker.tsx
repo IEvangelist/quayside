@@ -1,20 +1,16 @@
 /**
- * Settings > Appearance > Language (docs/localization.md). English and the system's language always;
- * with Preview languages on in Labs, the machine-translated languages, each with how much of
- * Quayside its file covers, and the pseudo-locale for checking layouts.
+ * Settings > Appearance > Language (docs/localization.md): System and English, the machine-translated
+ * languages, each with how much of Quayside its file covers, and the pseudo-locale for checking layouts.
  */
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ChevronDown, CircleAlert, FlaskConical, LoaderCircle, RotateCw } from "lucide-react";
+import { ChevronDown, CircleAlert, LoaderCircle, RotateCw } from "lucide-react";
 import { useContext, useMemo } from "react";
 import { Button as AriaButton, Header, Label, Link, ListBox, ListBoxItem, ListBoxSection, Popover, Select, SelectValue } from "react-aria-components";
-import { useNavigate } from "react-router";
 import { messages, translated } from "virtual:quayside/i18n-meta";
 import { DOCS_URL } from "../lib/docs";
-import { changeable, isOn, useFeatures } from "../lib/features";
 import { LANGUAGES, languageInfo, languageName, resolveLanguage, useLanguage, useT, type LanguageChoice, type LanguageId, type UiLanguage } from "../lib/i18n";
 import { SettingLocked } from "../lib/policy";
 import { useSetting } from "../lib/preferences";
-import { Choice } from "../settings/controls";
 import { showLanguage } from "./LanguageProvider";
 import { Button } from "./ui";
 
@@ -34,26 +30,11 @@ export function LanguagePicker() {
   const nameOf = useNameOf();
   const { value, set } = useSetting("language");
   const locked = useContext(SettingLocked);
-  const preview = usePreviewLanguages().on;
   const { tag, locale } = useLanguage();
   const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }), [locale]);
   const label = t("settings.appearance.language.label", "Language");
   const system = t("settings.appearance.language.system", "System");
   const english = languageInfo("en")!.name;
-
-  if (!preview) {
-    return (
-      <Choice<LanguageChoice>
-        label={label}
-        value={value === "en" ? "en" : "system"}
-        onChange={set}
-        options={[
-          { id: "system", label: system },
-          { id: "en", label: english },
-        ]}
-      />
-    );
-  }
 
   const coverage = (id: LanguageId) => {
     const count = translatedCount(id);
@@ -74,7 +55,7 @@ export function LanguagePicker() {
             <ListBoxSection>
               <ListBoxItem id="system" className="menu-item language-option" textValue={system}>
                 <span className="menu-item-label">{system}</span>
-                <span className="language-option-detail">{nameOf(resolveLanguage("system", true))}</span>
+                <span className="language-option-detail">{nameOf(resolveLanguage("system"))}</span>
               </ListBoxItem>
               <ListBoxItem id="en" className="menu-item language-option" textValue={english}>
                 <span className="menu-item-label" lang="en">
@@ -107,20 +88,10 @@ export function LanguagePicker() {
   );
 }
 
-/** Whether Preview languages is on, and whether Labs can turn it on here. */
-export function usePreviewLanguages(): { on: boolean; canTurnOn: boolean } {
-  const { data } = useFeatures();
-  const feature = data?.features.find((f) => f.id === "preview-languages");
-  return { on: isOn(data, "preview-languages"), canTurnOn: !!feature && feature.shipped && !feature.hidden && !feature.on && changeable(feature) };
-}
-
 /** Under the row's hint: what the language shown is, one on its way, or one that couldn't load. */
 export function LanguageStatus() {
   const t = useT();
   const nameOf = useNameOf();
-  const navigate = useNavigate();
-  const { value } = useSetting("language");
-  const preview = usePreviewLanguages();
   const { language, loading, failed } = useLanguage();
 
   if (loading) {
@@ -143,20 +114,6 @@ export function LanguageStatus() {
         <Button size="sm" icon={RotateCw} onPress={() => void showLanguage(failed.language)}>
           {t("settings.appearance.language.retry", "Try Again")}
         </Button>
-      </div>
-    );
-  }
-  if (!preview.on) {
-    const waiting = value !== "system" && value !== "en" ? nameOf(value) : null;
-    if (!waiting && !preview.canTurnOn) return null;
-    return (
-      <div className="language-status">
-        {waiting && <p>{t("settings.appearance.language.waiting", "{{language}} comes back when Preview languages is on.", { language: waiting })}</p>}
-        {preview.canTurnOn && (
-          <Button size="sm" icon={FlaskConical} onPress={() => navigate("/settings?section=labs&confirm=preview-languages")}>
-            {t("settings.appearance.language.turnOn", "Turn On in Labs")}
-          </Button>
-        )}
       </div>
     );
   }

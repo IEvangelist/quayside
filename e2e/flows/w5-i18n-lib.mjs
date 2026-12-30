@@ -6,14 +6,12 @@
 
 const APPEARANCE = "#/settings?section=appearance";
 const KEYBOARD = "#/settings?section=keyboard";
-const FLAGS = ["preview-languages"];
 
 export const flows = [
   {
     id: "lib-text-follows-language",
     title: "Names Quayside's helpers build change with the language, without a reload",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       // An accent's name comes from src/lib/preferences.tsx.
       { expect: { role: "radio", name: "Pink Ink", exact: true } },

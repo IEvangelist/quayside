@@ -52,12 +52,11 @@ pub enum FeatureId {
     Energy,
     LinuxMachines,
     QuaysideExtensions,
-    PreviewLanguages,
     OrgReporting,
 }
 
 impl FeatureId {
-    pub const ALL: [FeatureId; 16] = [
+    pub const ALL: [FeatureId; 15] = [
         FeatureId::ResourceSaver,
         FeatureId::LocalDomains,
         FeatureId::McpGateway,
@@ -72,7 +71,6 @@ impl FeatureId {
         FeatureId::Energy,
         FeatureId::LinuxMachines,
         FeatureId::QuaysideExtensions,
-        FeatureId::PreviewLanguages,
         FeatureId::OrgReporting,
     ];
 
@@ -93,7 +91,6 @@ impl FeatureId {
             FeatureId::Energy => "energy",
             FeatureId::LinuxMachines => "linux-machines",
             FeatureId::QuaysideExtensions => "quayside-extensions",
-            FeatureId::PreviewLanguages => "preview-languages",
             FeatureId::OrgReporting => "org-reporting",
         }
     }
@@ -190,7 +187,7 @@ pub struct Meta {
 use EffectKind::*;
 
 /// Every flag, in `FeatureId` order. A feature fills in its entry as it lands.
-pub const CATALOG: [Meta; 16] = [
+pub const CATALOG: [Meta; 15] = [
     Meta {
         id: FeatureId::ResourceSaver,
         title: "Resource saver",
@@ -385,18 +382,6 @@ pub const CATALOG: [Meta; 16] = [
         engines: &[],
         needs_policy: None,
         docs: "extension-api",
-        restart: false,
-        shipped: true,
-    },
-    Meta {
-        id: FeatureId::PreviewLanguages,
-        title: "Preview languages",
-        summary: "Lists machine-translated languages under Appearance before native speakers have checked them, with a pseudo-locale that shows where longer text gets cut off.",
-        effects: &[fx(Changes, "Shows machine-translated languages and the pseudo-locale under Appearance")],
-        os: &[],
-        engines: &[],
-        needs_policy: None,
-        docs: "settings#language",
         restart: false,
         shipped: true,
     },

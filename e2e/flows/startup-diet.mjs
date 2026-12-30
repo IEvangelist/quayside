@@ -27,14 +27,14 @@ function held(chunk) {
 const LANGUAGES = [
   { suffix: "", label: "", name: (english) => english },
   // Matches the accented form and the English, so the steps read the same as in English.
-  { suffix: "-pseudo", label: ", in the pseudo-locale", flags: ["preview-languages"], name: (english, exact) => pseudoName(english, exact) },
+  { suffix: "-pseudo", label: ", in the pseudo-locale", pseudo: true, name: (english, exact) => pseudoName(english, exact) },
 ];
 
 /** Reloads, so the page asks for the chunk again, in the flow's language. */
 const reload = (lang) => [
   {
     run: async ({ page }) => {
-      if (lang.flags)
+      if (lang.pseudo)
         await page.addInitScript(() => {
           const key = "quayside.preferences.v1";
           localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), language: "pseudo" }));
@@ -42,9 +42,9 @@ const reload = (lang) => [
       await page.reload({ waitUntil: "load" });
       await appReady(page);
     },
-    title: lang.flags ? "Reload in the pseudo-locale" : "Reload",
+    title: lang.pseudo ? "Reload in the pseudo-locale" : "Reload",
   },
-  ...(lang.flags ? [{ expect: { css: "html" }, attr: { lang: "en-XA" } }] : []),
+  ...(lang.pseudo ? [{ expect: { css: "html" }, attr: { lang: "en-XA" } }] : []),
 ];
 function activity(lang) {
   const { hold, release } = held("ActivityPanel");
@@ -54,7 +54,6 @@ function activity(lang) {
     id: `startup-diet-activity${lang.suffix}`,
     title: `Open Activity from the keyboard while its panel is still loading, then from the status bar${lang.label}`,
     route: "#/containers",
-    ...(lang.flags ? { flags: lang.flags } : {}),
     steps: [
       hold,
       ...reload(lang),
@@ -103,7 +102,6 @@ function mcp(lang) {
     title: `An agent's request at startup and one that arrives before the dialog has loaded both wait for it, then Escape denies each${lang.label}`,
     route: "#/containers",
     scenario: "mcp-confirm",
-    ...(lang.flags ? { flags: lang.flags } : {}),
     steps: [
       hold,
       ...reload(lang),
@@ -132,7 +130,6 @@ function noResults(lang) {
     id: `startup-diet-no-results${lang.suffix}`,
     title: `Filter the containers to nothing while the empty state's art is still loading: the yard shows whole when it arrives, and Clear Filters brings the list back${lang.label}`,
     route: "#/containers",
-    ...(lang.flags ? { flags: lang.flags } : {}),
     steps: [
       hold,
       ...reload(lang),

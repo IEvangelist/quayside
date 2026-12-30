@@ -1,10 +1,9 @@
 // Every string through the catalog, components A to E (docs/specs/w5-i18n-sweep.md): the window's
 // language changes the text these components show the moment it's picked, without a reload. The
 // pseudo-locale accents every message that goes through the catalog, so a message that reads plainly
-// in it hasn't. Preview languages is the Labs flag the pseudo-locale needs.
+// in it hasn't.
 
 const APPEARANCE = "#/settings?section=appearance";
-const FLAGS = ["preview-languages"];
 // React Aria names a select's button by its value, then its label: "System Language". In the
 // pseudo-locale the label is accented, so the button is found by its place there.
 const picker = { role: "button", name: /Language$/ };
@@ -43,7 +42,6 @@ export const flows = [
     id: "w5-components-1-live",
     title: "Picking a language changes the status bar and the Activity panel at once, and English puts them back, without a reload",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       button("Activity and notifications"),
       button("Keyboard shortcuts"),
@@ -78,7 +76,6 @@ export const flows = [
     id: "w5-components-1-pages",
     title: "Builds, About, Resources and a container's summary show the language picked in Appearance once you move to them",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       mark,
       { click: picker },

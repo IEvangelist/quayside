@@ -4,7 +4,7 @@
  *
  *   t("settings.appearance.language.label", "Language")
  *   t("settings.sections.count", { one: "{{count}} section", other: "{{count}} sections" }, { count })
- *   <T id="settings.appearance.language.off" message="Turn on {{#labs}}Preview languages{{/labs}} in Labs." values={{ labs: (text) => <a href="#/settings?section=labs">{text}</a> }} />
+ *   <T id="settings.labs.hint" message="Turn it on in {{#labs}}Labs{{/labs}}." values={{ labs: (text) => <a href="#/settings?section=labs">{text}</a> }} />
  *
  * `pnpm i18n extract` collects every message into src/locales/strings.en.json, the translation
  * workflow translates that file into each Preview language, and the window loads a language's file
@@ -32,7 +32,7 @@ export interface Language {
   file: string;
   /** The locale of React Aria's strings for it. */
   aria: string;
-  /** Machine-translated: listed only while Preview languages is on in Labs. */
+  /** Machine-translated, before native speakers have checked it. */
   preview: boolean;
 }
 
@@ -77,16 +77,10 @@ export function matchLanguage(system: readonly string[], available: readonly Lan
   return null;
 }
 
-/**
- * The language a choice shows. Preview languages and the pseudo-locale need Preview languages on in
- * Labs; without it they, like System, come down to English unless the system's language is one
- * Quayside has.
- */
-export function resolveLanguage(choice: LanguageChoice, preview: boolean, system: readonly string[] = systemLocales()): UiLanguage {
-  const available = LANGUAGES.filter((l) => preview || !l.preview).map((l) => l.id);
-  if (choice === "pseudo" && preview) return "pseudo";
-  if (choice !== "system" && choice !== "pseudo" && available.includes(choice)) return choice;
-  return matchLanguage(system, available) ?? "en";
+/** The language a choice shows: System is the first of the system's languages Quayside has, or English. */
+export function resolveLanguage(choice: LanguageChoice, system: readonly string[] = systemLocales()): UiLanguage {
+  if (choice !== "system") return choice;
+  return matchLanguage(system, LANGUAGES.map((l) => l.id)) ?? "en";
 }
 
 /**

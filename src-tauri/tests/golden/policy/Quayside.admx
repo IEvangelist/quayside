@@ -176,17 +176,6 @@
         </enum>
       </elements>
     </policy>
-    <policy name="features_preview_languages" class="Both" displayName="$(string.features_preview_languages)" explainText="$(string.features_preview_languages_Help)" presentation="$(presentation.features_preview_languages)" key="Software\Policies\Quayside\Features">
-      <parentCategory ref="Features" />
-      <supportedOn ref="SUPPORTED_Quayside" />
-      <elements>
-        <enum id="Rule" valueName="preview-languages" required="true">
-          <item displayName="$(string.Rule_on)"><value><decimal value="1" /></value></item>
-          <item displayName="$(string.Rule_off)"><value><decimal value="0" /></value></item>
-          <item displayName="$(string.Rule_hidden)"><value><decimal value="2" /></value></item>
-        </enum>
-      </elements>
-    </policy>
     <policy name="features_org_reporting" class="Both" displayName="$(string.features_org_reporting)" explainText="$(string.features_org_reporting_Help)" presentation="$(presentation.features_org_reporting)" key="Software\Policies\Quayside\Features">
       <parentCategory ref="Features" />
       <supportedOn ref="SUPPORTED_Quayside" />

@@ -8,6 +8,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - The Aspire dashboard template now pulls `mcr.microsoft.com/aspire/dashboard:13.6.5` instead of the old `mcr.microsoft.com/dotnet/aspire-dashboard` repository. The digest is unchanged.
 - On Podman, Quayside's cluster in containers starts again after it's stopped. Podman gave each node a new address every time it started, and k3s stops as it starts when its node's address in the cluster isn't the container's, so Podman started it again on yet another address and it never stayed up. Each node now starts on the address it was made with, every time. A cluster that already failed to start this way may stop and start k3s a few more times before it settles.
+- The machine-translated languages are out of Labs. Deutsch, Español, Français, 日本語, Português (Brasil), 中文（简体） and the pseudo-locale are always in **Settings** > **Appearance** > **Language**, and **System** picks one of them when it's your OS's language. An organization that wants English sets the `language` setting to `en`; a policy that names `features.preview-languages` now lists it as a key Quayside doesn't know.
 
 ## [0.12.1] - 2026-12-30
 

@@ -152,7 +152,7 @@ Docker Desktop extensions install from Docker Hub's catalog and run inside Quays
 
 ## Make it yours
 
-Ten palettes, a set of accents, light and dark, density and motion settings, all in a searchable Settings page. Quayside targets WCAG 2.2 AA in every theme, follows Windows high contrast, respects reduced motion and is built to be used from the keyboard; its [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) answers each WCAG 2.2 criterion with the evidence behind it. `Ctrl+K` opens a command palette that reaches every action and every container. With **Preview languages** on in Labs, the interface also comes in Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）, machine-translated and not yet checked by native speakers.
+Ten palettes, a set of accents, light and dark, density and motion settings, all in a searchable Settings page. Quayside targets WCAG 2.2 AA in every theme, follows Windows high contrast, respects reduced motion and is built to be used from the keyboard; its [accessibility conformance report](https://ievangelist.github.io/quayside/docs/accessibility-conformance) answers each WCAG 2.2 criterion with the evidence behind it. `Ctrl+K` opens a command palette that reaches every action and every container. The interface also comes in Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）, machine-translated and not yet checked by native speakers.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/appearance-dark.png">
@@ -169,7 +169,7 @@ Features that change your system, need administrator rights, open a listener or 
 - Resource saver, which stops an idle engine and starts it again when anything needs it.
 - Linux machines: WSL distros, Lima instances, Apple's container machines and Podman machines on one page, with snapshots you can restore.
 - Local models from Ollama, Docker Model Runner, LM Studio and other servers on your computer, for your apps and for Quayside's AI.
-- The MCP gateway, microVM sandboxes, parallel stacks, a change timeline, log alert rules, energy estimates, Quayside's own extensions, test containers kept for a look inside, Preview languages and organization reporting.
+- The MCP gateway, microVM sandboxes, parallel stacks, a change timeline, log alert rules, energy estimates, Quayside's own extensions, test containers kept for a look inside and organization reporting.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/labs-dark.png">

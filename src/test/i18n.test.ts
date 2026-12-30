@@ -101,14 +101,12 @@ describe("choosing the language", () => {
     expect(matchLanguage(["C", "x-bogus"], [...all])).toBeNull();
   });
 
-  it("offers Preview languages and the pseudo-locale only while Preview languages is on", () => {
-    expect(resolveLanguage("system", true, ["de-DE"])).toBe("de");
-    expect(resolveLanguage("system", false, ["de-DE"])).toBe("en");
-    expect(resolveLanguage("en", true, ["de-DE"])).toBe("en");
-    expect(resolveLanguage("ja", true, ["en-US"])).toBe("ja");
-    expect(resolveLanguage("ja", false, ["en-US"])).toBe("en");
-    expect(resolveLanguage("pseudo", true, ["en-US"])).toBe("pseudo");
-    expect(resolveLanguage("pseudo", false, ["fr-FR"])).toBe("en");
+  it("shows the language picked, or for System the first of the system's languages Quayside has", () => {
+    expect(resolveLanguage("system", ["de-DE"])).toBe("de");
+    expect(resolveLanguage("system", ["it-IT"])).toBe("en");
+    expect(resolveLanguage("en", ["de-DE"])).toBe("en");
+    expect(resolveLanguage("ja", ["en-US"])).toBe("ja");
+    expect(resolveLanguage("pseudo", ["fr-FR"])).toBe("pseudo");
   });
 
   it("keeps the system's formats for English, and takes the system's region for another language when it can", () => {

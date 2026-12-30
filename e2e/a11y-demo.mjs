@@ -193,7 +193,7 @@ const MODE = {
   narrow: { theme: "light", viewport: { width: 960, height: 640 }, density: "compact", checks: ["axe", "clip", "overlap", "spill", "tables"] },
   // The narrow window again in the pseudo-locale: every message through the catalog accented and a third
   // longer, so text a translation would cut off shows up (docs/localization.md). It's a Preview language.
-  pseudo: { theme: "light", viewport: { width: 960, height: 640 }, density: "compact", language: "pseudo", flags: ["preview-languages"], checks: ["clip", "overlap", "spill", "tables"] },
+  pseudo: { theme: "light", viewport: { width: 960, height: 640 }, density: "compact", language: "pseudo", checks: ["clip", "overlap", "spill", "tables"] },
 };
 
 /** Checks of where things are drawn, which a page still updating can fail for a moment. */

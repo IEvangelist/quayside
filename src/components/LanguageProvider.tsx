@@ -2,11 +2,9 @@
  * Puts the window in the language the Language setting picks (src/lib/i18n.tsx). The catalog,
  * React Aria's own strings and `<html lang>` change together, and dates and numbers follow.
  */
-import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
 import { I18nProvider } from "react-aria-components";
 import { fillAriaStrings } from "../lib/ariaStrings";
-import { FEATURES_KEY, featuresApi, isOn, useFeatures } from "../lib/features";
 import { languageInfo, resolveLanguage, switchLanguage, useLanguage, type UiLanguage } from "../lib/i18n";
 import { defaultPreferences, PREFERENCES_KEY, sanitizePreferences, usePreferences } from "../lib/preferences";
 import { readJson } from "../lib/storage";
@@ -29,29 +27,21 @@ export const showLanguage = (language: UiLanguage) => switchLanguage(language, {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const { preferences } = usePreferences();
-  const { data } = useFeatures();
-  // Until the flags arrive, a Preview language can't be told from one that's off; the window keeps what it shows.
-  const target = data ? resolveLanguage(preferences.language, isOn(data, "preview-languages")) : null;
+  const target = resolveLanguage(preferences.language);
   useEffect(() => {
-    if (target) void showLanguage(target);
+    void showLanguage(target);
   }, [target]);
   const { locale, language } = useLanguage();
   return <I18nProvider locale={ariaLocale(locale, language)}>{children}</I18nProvider>;
 }
 
 /**
- * Before the first render: a window that will show a Preview language loads it first, so it opens
- * in that language instead of flashing English. Asks for the flags only when the setting could pick
- * one, and waits at most 300 ms.
+ * Before the first render: a window that will show another language loads it first, so it opens in
+ * that language instead of flashing English. Waits at most 300 ms.
  */
-export async function prepareLanguage(client: QueryClient): Promise<void> {
+export async function prepareLanguage(): Promise<void> {
   const choice = sanitizePreferences(readJson<unknown>(PREFERENCES_KEY, null)).language ?? defaultPreferences.language;
-  if (resolveLanguage(choice, true) === "en") return;
-  const work = (async () => {
-    const view = await featuresApi.list();
-    client.setQueryData(FEATURES_KEY, view);
-    const language = resolveLanguage(choice, isOn(view, "preview-languages"));
-    if (language !== "en") await showLanguage(language);
-  })();
-  await Promise.race([work.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 300))]);
+  const language = resolveLanguage(choice);
+  if (language === "en") return;
+  await Promise.race([showLanguage(language).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 300))]);
 }

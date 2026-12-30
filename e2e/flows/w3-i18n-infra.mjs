@@ -1,11 +1,9 @@
 // Localization infrastructure (docs/specs/w3-i18n-infra.md): flows over the demo, and the states the
-// accessibility audit visits. Preview languages is the Labs flag (`?flags=preview-languages`); the
-// language lives with the other preferences, so a flow picks it in Settings > Appearance > Language.
-// A Preview language changes every message in its file, React Aria's own strings, `<html lang>`,
+// accessibility audit visits. The language lives with the other preferences, so a flow picks it in
+// Settings > Appearance > Language. A machine-translated language changes every message in its file, React Aria's own strings, `<html lang>`,
 // dates and numbers, and the pseudo-locale changes every message that goes through the catalog.
 
 const APPEARANCE = "#/settings?section=appearance";
-const FLAGS = ["preview-languages"];
 // React Aria names a select's button by its value, then its label: "System Language".
 const picker = { role: "button", name: /Language$/ };
 // In the pseudo-locale the label reads "[Ļáñĝûáĝé …]", so the button is found by its place.
@@ -20,27 +18,16 @@ const FRENCH = /strings\.fr-[\w-]+\.js$/;
 /** Extra routes for e2e/a11y-demo.mjs, in its ROUTES shape. `--only language` runs them all. */
 export const a11y = [
   // Found by its place, since the `pseudo` mode renames it.
-  { id: "language-picker", route: `?flags=preview-languages${APPEARANCE}`, steps: [{ wait: 700 }, { click: trigger.css }, { wait: 300 }], probe: "[role=listbox]" },
-  { id: "language-off", route: APPEARANCE, steps: [{ wait: 700 }] },
+  { id: "language-picker", route: APPEARANCE, steps: [{ wait: 700 }, { click: trigger.css }, { wait: 300 }], probe: "[role=listbox]" },
 ];
 
 export const flows = [
   {
-    id: "language-turn-on",
-    title: "Turn on Preview languages from Appearance and switch to the pseudo-locale",
+    id: "language-listed",
+    title: "Every language is in the Language list without Labs, and the pseudo-locale accents the window",
     route: APPEARANCE,
     steps: [
-      { waitFor: { role: "radiogroup", name: "Language" } },
-      { expect: { role: "radio", name: "System" }, state: "checked" },
-      { expect: { role: "radio", name: "English" } },
-      { expect: { text: "Quayside is in English. Machine-translated languages are in Labs, under Preview languages." } },
-      { shot: "off" },
-      { click: { role: "button", name: "Turn On in Labs" } },
-      { expect: { role: "group", name: "Turn on Preview languages?" } },
-      { expect: { text: "Shows machine-translated languages and the pseudo-locale under Appearance" } },
-      { click: { role: "button", name: "Turn On", exact: true } },
-      { expectIpc: { cmd: "features_set", args: { id: "preview-languages", on: true } } },
-      { go: APPEARANCE },
+      { expect: { text: /^System follows .+'s language when Quayside has it\.$/ } },
       { click: picker },
       { expect: { role: "option", name: /^Deutsch/ }, text: /\d+% translated/ },
       { expect: { role: "option", name: /^中文（简体）/ }, text: "Chinese (Simplified)" },
@@ -59,7 +46,6 @@ export const flows = [
     id: "language-preview",
     title: "Switch to a Preview language, which brings its dates, numbers and React Aria's own labels, then back to English",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       { click: picker },
       option("Deutsch"),
@@ -83,30 +69,9 @@ export const flows = [
     ],
   },
   {
-    id: "language-flag-off",
-    title: "Turning Preview languages off puts the window back in English and keeps the choice for later",
-    route: APPEARANCE,
-    flags: FLAGS,
-    steps: [
-      { click: picker },
-      option("Pseudo-locale"),
-      heading(PSEUDO_SETTINGS),
-      { go: "#/settings?section=labs" },
-      // React Aria draws a switch as a label around a hidden input, so the drawn track takes the click.
-      { click: '.labs-flag:has-text("Preview languages") .labs-switch' },
-      { expectIpc: { cmd: "features_set", args: { id: "preview-languages", on: false } } },
-      heading("Settings"),
-      html("en"),
-      { go: APPEARANCE },
-      { expect: { text: "Pseudo-locale comes back when Preview languages is on." } },
-      { expect: { role: "radio", name: "System" }, state: "checked" },
-    ],
-  },
-  {
     id: "language-locked",
     title: "An organization's policy sets the language, and the setting says so",
     route: APPEARANCE,
-    flags: FLAGS,
     policy: { version: 1, settings: { language: { value: "fr", locked: true } } },
     steps: [
       html("fr"),
@@ -121,7 +86,6 @@ export const flows = [
     id: "language-load-fails",
     title: "A language whose file can't load leaves the window in the one it shows, says why, and loads on Try Again",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       { run: ({ page }) => page.route(FRENCH, (route) => route.abort()), title: "Make French's file fail to load" },
       { click: picker },
@@ -139,7 +103,6 @@ export const flows = [
     id: "language-pseudo-narrow",
     title: "The pseudo-locale's longer text still fits Settings at the smallest window",
     route: APPEARANCE,
-    flags: FLAGS,
     viewport: { width: 960, height: 640 },
     steps: [
       { click: picker },

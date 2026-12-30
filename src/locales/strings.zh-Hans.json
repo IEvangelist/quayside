@@ -17100,8 +17100,6 @@
 				"docs": "关于预览语言",
 				"failed": "无法加载 {{language}}，因此 Quayside 仍使用 {{current}}：{{reason}}",
 				"hint": "系统会在 Quayside 支持时跟随 {{os}} 的语言。",
-				"hintEnglish": "Quayside 当前为英语。",
-				"hintOff": "Quayside 当前为英语。机器翻译的语言位于 Labs 中的预览语言下。",
 				"keywords": "语言 区域设置 翻译 已翻译 本地化 预览 伪",
 				"label": "语言",
 				"loading": "正在加载 {{language}}…",
@@ -17118,9 +17116,7 @@
 				},
 				"retry": "重试",
 				"system": "系统",
-				"testingHeading": "用于检查布局",
-				"turnOn": "在 Labs 中打开",
-				"waiting": "打开预览语言后，将恢复 {{language}}。"
+				"testingHeading": "用于检查布局"
 			},
 			"motion": {
 				"hint": {

@@ -5,7 +5,7 @@
 // arrives after a reload. Steps name only these files' text; other files' messages belong to other
 // shards, so the flows move between pages by route.
 
-const FLAGS = ["preview-languages", "mcp-gateway"];
+const FLAGS = ["mcp-gateway"];
 const DOCKER = { engine: "docker" };
 const APPEARANCE = "#/settings?section=appearance";
 const SANDBOX = "#/sandboxes/1a2b3c4d";
@@ -113,7 +113,7 @@ export const flows = [
     steps: [
       ...toPseudo,
       // The demo starts again with an agent waiting on an approval; the language is kept with the preferences.
-      { go: "?flags=preview-languages,mcp-gateway&engine=docker&scenario=w3-mcp-gateway-ask#/ai" },
+      { go: "?flags=mcp-gateway&engine=docker&scenario=w3-mcp-gateway-ask#/ai" },
       { expect: { role: "alertdialog" } },
       { expect: { css: "html" }, attr: { lang: "en-XA" } },
       { expect: { role: "alertdialog" }, text: accent("is asking through Quayside's MCP server.") },

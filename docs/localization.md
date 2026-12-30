@@ -1,6 +1,6 @@
 # Localization
 
-Quayside's interface is written in English, and its messages go through a catalog that machine translation fills in for the Preview languages: Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）. People turn them on with **Preview languages** in Settings > Labs and pick one in Settings > Appearance > Language ([docs](../website/content/docs/settings.md#language)). This page is for contributors: writing messages, the catalog, the translation workflow, correcting a translation, the pseudo-locale and the ratchet that keeps untranslated text from growing.
+Quayside's interface is written in English, and its messages go through a catalog that machine translation fills in for the Preview languages: Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）. People pick one in Settings > Appearance > Language ([docs](../website/content/docs/settings.md#language)). This page is for contributors: writing messages, the catalog, the translation workflow, correcting a translation, the pseudo-locale and the ratchet that keeps untranslated text from growing.
 
 ## Writing a message
 
@@ -37,7 +37,7 @@ t("settings.appearance.theme.hint", { windows: "…including high contrast.", ot
 Text with a link or other markup inside it is `<T>`. `{{#name}}…{{/name}}` hands the text between to a function in `values`, and `{{name}}` takes a node:
 
 ```tsx
-<T id="labs.hint" message="Turn on {{#labs}}Preview languages{{/labs}} in Labs." values={{ labs: (text) => <Link href="/settings?section=labs">{text}</Link> }} />
+<T id="labs.hint" message="Turn it on in {{#labs}}Labs{{/labs}}." values={{ labs: (text) => <Link href="/settings?section=labs">{text}</Link> }} />
 ```
 
 When a Preview language's file doesn't have a `<T>` message yet, `<T>` shows the English with each run of it in a `<span lang="en">`, so screen readers pronounce it as English (WCAG 3.1.2). Values and sections stay where they'd be in English, so a flex row keeps its items, but a rule such as `.row > span + span` can match those spans: give a `<T>` inside such a row a wrapper of its own. `t()` returns a string, so English it falls back to isn't marked. The page's `lang` stays `en` until a language's file has translations.

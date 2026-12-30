@@ -17101,8 +17101,6 @@
 				"docs": "Sobre os idiomas em versão prévia",
 				"failed": "Não foi possível carregar {{language}}, então o Quayside continua em {{current}}: {{reason}}",
 				"hint": "Sistema usa o idioma do {{os}} quando o Quayside está disponível nele.",
-				"hintEnglish": "O Quayside está em inglês.",
-				"hintOff": "O Quayside está em inglês. Os idiomas com tradução automática estão em Labs, em Idiomas em versão prévia.",
 				"keywords": "idioma localidade tradução traduzido localização versão prévia pseudo",
 				"label": "Idioma",
 				"loading": "Carregando {{language}}…",
@@ -17119,9 +17117,7 @@
 				},
 				"retry": "Tentar novamente",
 				"system": "Sistema",
-				"testingHeading": "Para verificar layouts",
-				"turnOn": "Ativar em Labs",
-				"waiting": "{{language}} volta quando Idiomas em versão prévia estiver ativado."
+				"testingHeading": "Para verificar layouts"
 			},
 			"motion": {
 				"hint": {

@@ -140,7 +140,7 @@ export const flows = [
     title: "The README's Labs picture: every Labs feature off, each with its switch",
     route: "#/settings?section=labs",
     steps: [
-      { expect: { css: '#settings-labs input[role="switch"]' }, count: 16, state: "attached" },
+      { expect: { css: '#settings-labs input[role="switch"]' }, count: 15, state: "attached" },
       { expect: { css: '#settings-labs input[role="switch"]:checked' }, count: 0 },
       { expect: { text: "Change timeline", exact: true } },
     ],

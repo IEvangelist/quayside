@@ -17100,8 +17100,6 @@
 				"docs": "プレビュー言語について",
 				"failed": "{{language}} を読み込めなかったため、Quayside は {{current}} のままです: {{reason}}",
 				"hint": "[システム] では、Quayside が対応している場合、{{os}} の言語に従います。",
-				"hintEnglish": "Quayside は英語で表示されています。",
-				"hintOff": "Quayside は英語で表示されています。機械翻訳された言語は、Labs のプレビュー言語にあります。",
 				"keywords": "言語 ロケール 翻訳 翻訳済み ローカライズ プレビュー 疑似",
 				"label": "言語",
 				"loading": "{{language}} を読み込んでいます…",
@@ -17118,9 +17116,7 @@
 				},
 				"retry": "再試行",
 				"system": "システム",
-				"testingHeading": "レイアウトの確認用",
-				"turnOn": "Labs でオンにする",
-				"waiting": "プレビュー言語がオンになると、{{language}} に戻ります。"
+				"testingHeading": "レイアウトの確認用"
 			},
 			"motion": {
 				"hint": {

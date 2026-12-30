@@ -5,7 +5,6 @@
 // English is unchanged, so the other flows read the same text as before.
 
 const APPEARANCE = "#/settings?section=appearance";
-const FLAGS = ["preview-languages"];
 // React Aria names a select's button by its value, then its label: "System Language".
 const picker = { role: "button", name: /Language$/ };
 // In the pseudo-locale the label reads "[Ļáñĝûáĝé …]", so the button is found by its place.
@@ -28,7 +27,6 @@ export const flows = [
     id: "w5-i18n-components-2-settings",
     title: "Switch to the pseudo-locale and Settings' GPU, proxy and Labs rows follow without a reload, then switch back to English",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       { expect: { role: "list", name: "What each engine can give containers", exact: true } },
       ...toPseudo,
@@ -51,7 +49,6 @@ export const flows = [
     id: "w5-i18n-components-2-pages",
     title: "In the pseudo-locale, a container's files, Helm releases, an image's layers and Trace a Request show their text from the catalog",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       ...toPseudo,
       // Files.
@@ -75,7 +72,6 @@ export const flows = [
     id: "w5-i18n-components-2-narrow",
     title: "Create Network's longer text in the pseudo-locale still fits the smallest window",
     route: APPEARANCE,
-    flags: FLAGS,
     viewport: { width: 960, height: 640 },
     steps: [
       ...toPseudo,

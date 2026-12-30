@@ -57,8 +57,8 @@ function EngineWithNotifications({ children }: { children: React.ReactNode }) {
   );
 }
 
-// A window that opens in a Preview language loads it before the first render (at most 300 ms); English doesn't wait.
-void prepareLanguage(queryClient)
+// A window that opens in another language loads it before the first render (at most 300 ms); English doesn't wait.
+void prepareLanguage()
   .catch(() => undefined)
   .then(() =>
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

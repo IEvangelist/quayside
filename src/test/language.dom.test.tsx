@@ -1,36 +1,14 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installMocks } from "../../demo/fixtures/mock";
 import { LanguagePicker, LanguageStatus } from "../components/LanguagePicker";
 import { ariaLocale, LanguageProvider, prepareLanguage } from "../components/LanguageProvider";
-import { call } from "../lib/api";
-import { FEATURES_KEY, type Feature, type FeaturesView } from "../lib/features";
 import { currentLanguage, flatten, switchLanguage, T, useT } from "../lib/i18n";
 import { SettingLocked } from "../lib/policy";
 import { managedPreferences, PREFERENCES_KEY, PreferencesProvider } from "../lib/preferences";
-
-const flag = (on: boolean, over: Partial<Feature> = {}): Feature => ({
-  id: "preview-languages",
-  title: "Preview languages",
-  summary: "Lists machine-translated languages under Appearance.",
-  effects: [{ kind: "changes", text: "Shows machine-translated languages" }],
-  docs: "settings#language",
-  restart: false,
-  shipped: true,
-  on,
-  active: on,
-  hidden: false,
-  lock: null,
-  available: true,
-  reason: null,
-  confirmed: on,
-  ...over,
-});
-const view = (f: Feature): FeaturesView => ({ features: [f], environment: null });
 
 beforeAll(() => installMocks({ log: true }));
 
@@ -40,59 +18,31 @@ afterEach(async () => {
   await act(() => switchLanguage("en"));
 });
 
-function Where() {
-  const location = useLocation();
-  return <output data-testid="where">{location.pathname + location.search}</output>;
-}
-
 function Heading() {
   const t = useT();
   return <h1>{t("settings.title", "Settings")}</h1>;
 }
 
-function renderLanguage({ features, language, locked = false }: { features: FeaturesView; language?: string; locked?: boolean }) {
+function renderLanguage({ language, locked = false }: { language?: string; locked?: boolean } = {}) {
   localStorage.setItem(PREFERENCES_KEY, JSON.stringify(language ? { language } : {}));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(FEATURES_KEY, features);
   render(
     <PreferencesProvider>
-      <QueryClientProvider client={client}>
-        <LanguageProvider>
-          <MemoryRouter initialEntries={["/settings?section=appearance"]}>
-            <Heading />
-            <SettingLocked.Provider value={locked}>
-              <LanguagePicker />
-            </SettingLocked.Provider>
-            <LanguageStatus />
-            <Where />
-          </MemoryRouter>
-        </LanguageProvider>
-      </QueryClientProvider>
+      <LanguageProvider>
+        <MemoryRouter initialEntries={["/settings?section=appearance"]}>
+          <Heading />
+          <SettingLocked.Provider value={locked}>
+            <LanguagePicker />
+          </SettingLocked.Provider>
+          <LanguageStatus />
+        </MemoryRouter>
+      </LanguageProvider>
     </PreferencesProvider>,
   );
-  return client;
 }
 
 describe("Settings > Appearance > Language", () => {
-  it("offers System and English while Preview languages is off, and Labs to turn it on", async () => {
-    renderLanguage({ features: view(flag(false)) });
-    expect(screen.getByRole("radiogroup", { name: "Language" })).toBeTruthy();
-    expect((screen.getByRole("radio", { name: "System" }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByRole("radio", { name: "English" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Language/ })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Turn On in Labs" }));
-    expect(screen.getByTestId("where").textContent).toBe("/settings?section=labs&confirm=preview-languages");
-  });
-
-  it("keeps a Preview language chosen before for when Preview languages is on again", async () => {
-    renderLanguage({ features: view(flag(false, { lock: { by: "policy", rule: "off", source: "HKLM" } })), language: "de" });
-    expect(await screen.findByText("Deutsch comes back when Preview languages is on.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Turn On in Labs" })).toBeNull();
-    expect(currentLanguage().language).toBe("en");
-  });
-
-  it("lists each Preview language in itself with how much is translated, and switches to it", async () => {
-    renderLanguage({ features: view(flag(true)) });
+  it("lists each machine-translated language in itself with how much is translated, without Labs, and switches to it", async () => {
+    renderLanguage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Language/ }));
     for (const name of ["Deutsch", "Español", "Français", "日本語", "Português (Brasil)", "中文（简体）"]) {
@@ -109,33 +59,21 @@ describe("Settings > Appearance > Language", () => {
   });
 
   it("shows the pseudo-locale on everything that goes through the catalog", async () => {
-    renderLanguage({ features: view(flag(true)), language: "pseudo" });
+    renderLanguage({ language: "pseudo" });
     await waitFor(() => expect(screen.getByRole("heading").textContent).toMatch(/^\[Šéţţîñĝš/));
     expect(document.documentElement.lang).toBe("en-XA");
     expect(screen.getByText(/^\[Ţéẋţ ƒŕöɱ Ǫûáýšîðé'š çáţáļöĝ/)).toBeTruthy();
   });
 
-  it("goes back to English when Preview languages is turned off", async () => {
-    const client = renderLanguage({ features: view(flag(true)), language: "pseudo" });
-    await waitFor(() => expect(document.documentElement.lang).toBe("en-XA"));
-    act(() => client.setQueryData(FEATURES_KEY, view(flag(false))));
-    await waitFor(() => expect(screen.getByRole("heading").textContent).toBe("Settings"));
-    expect(document.documentElement.lang).toBe("en");
-    expect(screen.getByText("Pseudo-locale comes back when Preview languages is on.")).toBeTruthy();
-  });
-
   it("can't be changed while the organization's policy sets it", () => {
-    renderLanguage({ features: view(flag(true)), locked: true });
+    renderLanguage({ locked: true });
     expect(screen.getByRole("button", { name: /Language/ }).hasAttribute("disabled")).toBe(true);
-    cleanup();
-    renderLanguage({ features: view(flag(false)), locked: true });
-    expect((screen.getByRole("radio", { name: "English" }) as HTMLInputElement).disabled).toBe(true);
     expect(managedPreferences({ managed: true, sources: [], entries: [], unknown: [], issues: [], readMs: 0, settings: [{ key: "language", value: "ja", locked: true, source: "HKLM" }] }).locked).toEqual({ language: "ja" });
     expect(managedPreferences({ managed: true, sources: [], entries: [], unknown: [], issues: [], readMs: 0, settings: [{ key: "language", value: "tlh", locked: true, source: "HKLM" }] }).locked).toEqual({});
   });
 
   it("says when a language couldn't load, stays in the one it shows, and tries again", async () => {
-    renderLanguage({ features: view(flag(true)) });
+    renderLanguage();
     await act(() => switchLanguage("fr", { load: () => Promise.reject(new Error("the chunk is missing")) }));
     expect(screen.getByRole("alert").textContent).toBe("Couldn't load Français, so Quayside stays in English: the chunk is missing");
     expect(document.documentElement.lang).toBe("en");
@@ -217,20 +155,16 @@ describe("<T>", () => {
 });
 
 describe("starting in a language", () => {
-  it("asks for the flags and loads the language before the first render when the setting could pick one", async () => {
-    await call("features_set", { id: "preview-languages", on: true });
+  it("loads the language before the first render", async () => {
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ language: "pseudo" }));
-    const client = new QueryClient();
-    await prepareLanguage(client);
+    await prepareLanguage();
     expect(currentLanguage().language).toBe("pseudo");
-    expect((client.getQueryData(FEATURES_KEY) as FeaturesView).features.find((f) => f.id === "preview-languages")?.on).toBe(true);
-    await call("features_set", { id: "preview-languages", on: false });
   });
 
   it("doesn't wait for anything when the window will be in English", async () => {
     localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ language: "en" }));
     const before = window.__quaysideIpc!.length;
-    await prepareLanguage(new QueryClient());
+    await prepareLanguage();
     expect(window.__quaysideIpc!.slice(before).map((c) => c.cmd)).toEqual([]);
     expect(currentLanguage().language).toBe("en");
   });

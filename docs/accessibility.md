@@ -28,7 +28,7 @@ pnpm a11y
 | `reduced` | 1280×800, `prefers-reduced-motion` | anything still animating |
 | `text200` | 1920×1080, root font size 200% | overlap, content cut off by the window, spill, tables |
 | `narrow` | 960×640, compact density | axe, overlap, content cut off by the window, spill, tables |
-| `pseudo` | 960×640, compact density, the pseudo-locale (Preview languages on) | overlap, content cut off by the window, spill, tables, with every message from the catalog accented and about a third longer ([localization.md](localization.md#the-pseudo-locale)) |
+| `pseudo` | 960×640, compact density, the pseudo-locale | overlap, content cut off by the window, spill, tables, with every message from the catalog accented and about a third longer ([localization.md](localization.md#the-pseudo-locale)) |
 
 Text at 200% sets the root font size, which is what Quayside's own **Text size** setting changes, so every `rem` (type, spacing, controls, column minimums) scales as it would.
 

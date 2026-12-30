@@ -5,7 +5,6 @@
 // each page opened after it. Steps only name this shard's text; pages and their buttons belong to
 // other shards, so the flow moves between them by route.
 
-const FLAGS = ["preview-languages"];
 const APPEARANCE = "#/settings?section=appearance";
 const img = (ref, query = "") => `#/images/${encodeURIComponent(ref)}${query}`;
 // Found by its place, since its own label changes with the language.
@@ -28,7 +27,6 @@ export const flows = [
     id: "components-3-language-live",
     title: "Switch to the pseudo-locale, see the title bar and the pages after it change without a reload, then switch back",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       { expect: { role: "button", name: "Report a bug" } },
       ...pick("Pseudo-locale"),

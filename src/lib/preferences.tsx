@@ -21,7 +21,7 @@ export type UpdateMode = "auto" | "notify" | "manual";
 export type ImageUpdateChecks = "off" | "daily" | "weekly";
 
 export interface Preferences {
-  /** The window's language: the system's, English, or a Preview language while Preview languages is on in Labs. */
+  /** The window's language: the system's, English, a machine-translated language or the pseudo-locale. */
   language: LanguageChoice;
   theme: Theme;
   palette: Palette;

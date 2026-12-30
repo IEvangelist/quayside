@@ -17101,8 +17101,6 @@
 				"docs": "Acerca de los idiomas en versión preliminar",
 				"failed": "No se pudo cargar {{language}}, así que Quayside sigue en {{current}}: {{reason}}",
 				"hint": "Sistema sigue el idioma de {{os}} cuando Quayside lo tiene.",
-				"hintEnglish": "Quayside está en inglés.",
-				"hintOff": "Quayside está en inglés. Los idiomas con traducción automática están en Labs, en Idiomas en versión preliminar.",
 				"keywords": "idioma configuración regional traducción traducido localización versión preliminar pseudo",
 				"label": "Idioma",
 				"loading": "Cargando {{language}}…",
@@ -17119,9 +17117,7 @@
 				},
 				"retry": "Reintentar",
 				"system": "Sistema",
-				"testingHeading": "Para comprobar diseños",
-				"turnOn": "Activar en Labs",
-				"waiting": "{{language}} vuelve cuando se activa Idiomas en versión preliminar."
+				"testingHeading": "Para comprobar diseños"
 			},
 			"motion": {
 				"hint": {

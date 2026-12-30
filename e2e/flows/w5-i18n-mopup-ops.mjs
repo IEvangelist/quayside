@@ -6,7 +6,6 @@
 // from the catalog. English is unchanged, so every other flow reads the same text as before.
 
 const APPEARANCE = "#/settings?section=appearance";
-const FLAGS = ["preview-languages"];
 // Found by its place, since its own label changes with the language.
 const trigger = { css: ".language-picker .select-trigger" };
 
@@ -63,7 +62,6 @@ export const flows = [
     id: "w5-i18n-mopup-ops-move",
     title: "In the pseudo-locale, Move counts what it moves, asks and reports in whole messages, and English comes back without a reload",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       mark,
       ...toPseudo,
@@ -98,7 +96,6 @@ export const flows = [
     id: "w5-i18n-mopup-ops-container",
     title: "In the pseudo-locale, a container's page and its Duplicate dialog show their text from the catalog",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       ...toPseudo,
       { go: "#/containers/shop-api-1?tab=stats" },
@@ -119,7 +116,6 @@ export const flows = [
     id: "w5-i18n-mopup-ops-palette",
     title: "In the pseudo-locale, the command palette's commands come from the catalog, and so does what it offers for any text typed",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       ...toPseudo,
       { go: "#/containers/shop-api-1" },
@@ -138,7 +134,6 @@ export const flows = [
     id: "w5-i18n-mopup-ops-remote",
     title: "In the pseudo-locale, Add a Remote Engine and its connection test speak the language",
     route: APPEARANCE,
-    flags: FLAGS,
     timeout: 90_000,
     steps: [
       ...toPseudo,
@@ -160,7 +155,6 @@ export const flows = [
     id: "w5-i18n-mopup-ops-portability",
     title: "In the pseudo-locale, an app's Portability tab, its chips and its table come from the catalog",
     route: APPEARANCE,
-    flags: FLAGS,
     steps: [
       ...toPseudo,
       { go: "#/apps/shop?tab=portability" },
@@ -175,7 +169,7 @@ export const flows = [
     id: "w5-i18n-mopup-ops-saver",
     title: "In the pseudo-locale, a resting engine's banner says when and why Quayside stopped it in a whole message",
     route: APPEARANCE,
-    flags: [...FLAGS, "resource-saver"],
+    flags: ["resource-saver"],
     scenario: "w2-resource-saver-resting",
     steps: [
       ...toPseudo,
@@ -190,7 +184,7 @@ export const flows = [
     id: "w5-i18n-mopup-ops-windows",
     title: "In the pseudo-locale, Windows containers' verdict and each image's fit come from the catalog",
     route: APPEARANCE,
-    flags: [...FLAGS, "windows-containers"],
+    flags: ["windows-containers"],
     query: { engine: "windows" },
     steps: [
       ...toPseudo,
