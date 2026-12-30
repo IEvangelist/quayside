@@ -153,7 +153,7 @@ Picking a language changes the window at once, without a restart. Dates, numbers
 
 For screen readers, the window says which language it's in once that language has translations. In a translated window, English left in a sentence that carries a link or formatting is marked as English, so a screen reader pronounces it as English; other English text takes the window's language.
 
-**Pseudo-locale** is for checking layouts: text from Quayside's catalog shows accented and about a third longer, in brackets, such as `[Šéţţîñĝš ŏñ]`, so you can see where a translation would be cut off. Text that reads plainly isn't in the catalog yet.
+**Pseudo-locale** is for checking layouts: text from Quayside's catalog shows accented and about a third longer, in brackets, so you can see where a translation would be cut off. Text that reads plainly isn't in the catalog yet.
 
 An organization can set the language with the `language` setting (see [Managed settings](/docs/managed-settings#settings-a-policy-can-set)). To correct a translation or add a language, see [Localization](https://github.com/IEvangelist/quayside/blob/main/docs/localization.md) in Quayside's repository.
 
