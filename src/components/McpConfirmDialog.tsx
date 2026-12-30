@@ -110,7 +110,7 @@ export function McpConfirmDialog({ queue, onDone }: { queue: McpPrompt[]; onDone
                 <p className="mcp-confirm-who">
                   <Bot size={16} aria-hidden="true" />
                   <span>
-                    <strong>{current.client}</strong> is asking through Quayside's MCP server.
+                    <T id="mcp.confirm.who" message="{{client}} is asking through Quayside's MCP server." values={{ client: <strong>{current.client}</strong> }} />
                   </span>
                 </p>
                 <p id={`mcp-confirm-detail-${current.id}`}>{current.detail}</p>
@@ -128,30 +128,32 @@ export function McpConfirmDialog({ queue, onDone }: { queue: McpPrompt[]; onDone
                 {reaching && <HostAccess items={current.host!} />}
                 <p className="mcp-confirm-note">
                   {current.destructive
-                    ? "Quayside asks every time an agent wants to delete or overwrite something."
+                    ? t("mcp.confirm.note.destructive", "Quayside asks every time an agent wants to delete or overwrite something.")
                     : reaching
                       ? t("mcp.confirm.note.reaching", "Quayside asks every time an agent wants to reach this computer past its containers.")
-                      : `Allow for This Session lets ${current.client} do this again without asking until it disconnects.`}{" "}
-                  Unanswered requests are denied after 2 minutes.{" "}
+                      : t("mcp.confirm.note.session", "Allow for This Session lets {{client}} do this again without asking until it disconnects.", { client: current.client })}{" "}
+                  {t("mcp.confirm.note.expiry", "Unanswered requests are denied after 2 minutes.")}{" "}
                   {current.server ? (
                     t("mcp.confirm.note.server", "Set {{tool}} to Allow or Off on the server's page to stop being asked.", { tool: current.tool })
                   ) : (
                     t("mcp.confirm.note.engine", "Engine: {{engine}}.", { engine: engineNames[current.engine] })
                   )}
                 </p>
-                {queue.length > 1 && <p className="mcp-confirm-note">{queue.length - 1} more waiting after this one.</p>}
+                {queue.length > 1 && (
+                  <p className="mcp-confirm-note">{t("mcp.confirm.waiting", { one: "{{count}} more waiting after this one.", other: "{{count}} more waiting after this one." }, { count: queue.length - 1 })}</p>
+                )}
               </div>
               <div className="dialog-actions">
                 <Button autoFocus isDisabled={busy} onPress={() => void answer("deny")}>
-                  Deny
+                  {t("mcp.confirm.deny", "Deny")}
                 </Button>
                 {!current.destructive && !reaching && (
                   <Button isDisabled={!armed || busy} onPress={() => void answer("allowSession")}>
-                    Allow for This Session
+                    {t("mcp.confirm.allowSession", "Allow for This Session")}
                   </Button>
                 )}
                 <Button variant={current.destructive && !current.diff?.length && !current.files?.length ? "danger" : "primary"} isDisabled={!armed || busy} onPress={() => void answer("allow")}>
-                  Allow
+                  {t("mcp.confirm.allow", "Allow")}
                 </Button>
               </div>
             </>
