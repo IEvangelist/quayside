@@ -18147,7 +18147,8 @@
 			},
 			"filter": {
 				"label": "Filtrar plantillas",
-				"placeholder": "Filtrar plantillas…"
+				"placeholder": "Filtrar plantillas…",
+				"what": "plantillas"
 			},
 			"flight": {
 				"cancelled": "Cancelado",
