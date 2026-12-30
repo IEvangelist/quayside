@@ -236,7 +236,7 @@ A failure names the route and each command's count:
 
 The `dialogs-bulk-many` flow opens the confirmation for 501 volumes in the demo, fails unless every row is in the dialog when it arrives, and prints how long it took to show after its rows were known. Hosted runners are too uneven to hold that to a frame, so it fails only past 2 seconds.
 
-`src/test/perf/templatesRender.dom.test.tsx` gives the Templates page 500 templates. A keystroke in its filter box commits the page at most three times (the text, React Aria's state for the field, then the URL catching up) and a filter change at most twice. Rows that stay on screen don't render again, so narrowing the list or sorting the one list again renders no rows, and filtering the catalog itself takes well under a millisecond.
+`src/test/perf/templatesRender.dom.test.tsx` gives the Templates page 500 templates. A keystroke in its filter box commits the page three times (the text, React Aria's state for the field, then the URL catching up), with one more allowed because a busy machine can split the URL's catch-up, and a filter change at most twice. Rows that stay on screen don't render again, so narrowing the list or sorting the one list again renders no rows, and filtering the catalog itself takes well under a millisecond.
 
 ### Startup and bundle
 
