@@ -101,7 +101,7 @@ import {
   volumes,
 } from "./world";
 import { internals, job, jobs, saveAnswers, sender, timeline, type Args, type FeatureApp, type Handler } from "./plumbing";
-import { BUILT_IN_SCENARIOS, demoEngine } from "./params";
+import { BUILT_IN_SCENARIOS, demoEngine, pace } from "./params";
 import { dashboardPortability } from "./features/w2-portability";
 
 /** Apps the feature fixtures add (their `apps`), filled in with the rest of their exports below. */
@@ -1307,7 +1307,7 @@ export const handlers: Record<string, Handler> = {
     const op = a.op as AppOp;
     const verb = op.action === "stop" ? "Stopped" : op.action === "down" ? "Removed" : op.action === "restart" ? "Restarted" : "Started";
     const services = op.name === "blog" ? ["mysql", "ghost"] : ["cache", "db", "api", "worker", "web"];
-    return timeline(a.jobId, 380, lines(send, [...services.map((s) => ` Container ${op.name}-${s}-1  ${op.action === "stop" ? "Stopping" : "Starting"}`), ...services.map((s) => ` Container ${op.name}-${s}-1  ${verb}`)]), () => null);
+    return timeline(a.jobId, 380 * pace, lines(send, [...services.map((s) => ` Container ${op.name}-${s}-1  ${op.action === "stop" ? "Stopping" : "Starting"}`), ...services.map((s) => ` Container ${op.name}-${s}-1  ${verb}`)]), () => null);
   },
   mounts_view: (a) => mountsFor(a.scope as MountScope),
   app_notes: (a) => notesOf(a),
