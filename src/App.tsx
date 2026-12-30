@@ -303,13 +303,15 @@ function ConnectionBanner() {
       <span className="connection-bar-text">
         <strong>{t("app.connection.unreachable", { unnamed: "Can't reach the engine", other: "Can't reach {{name}}" }, named)}</strong>
         <span>
-          {stuck
-            ? disconnectReason
-            : t(
-                "app.connection.outOfDate",
-                { withReason: "{{reason}} Lists may be out of date; Quayside keeps trying.", other: "Lists may be out of date; Quayside keeps trying." },
-                { select: disconnectReason ? "withReason" : "other", reason: disconnectReason ?? "" },
-              )}
+          {stuck ? (
+            disconnectReason
+          ) : (
+            <>
+              {/* The engine's reason is a sentence of its own, in its words. */}
+              {disconnectReason ? `${disconnectReason} ` : ""}
+              {t("app.connection.outOfDate", "Lists may be out of date; Quayside keeps trying.")}
+            </>
+          )}
         </span>
       </span>
       <span className="connection-bar-actions">
