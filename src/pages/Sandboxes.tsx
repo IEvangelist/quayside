@@ -16,8 +16,8 @@ import { useActivity } from "../lib/activity";
 import { api, engineNames, type EngineErrorPayload, type McpPolicyLevel, type NewSandbox, type Sandbox, type SandboxAgent, type SandboxIsolation, type SandboxLimits } from "../lib/api";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { useFeature } from "../lib/features";
-import { formatRelative, pluralize } from "../lib/format";
-import { t, useT } from "../lib/i18n";
+import { formatRelative } from "../lib/format";
+import { T, t, useT } from "../lib/i18n";
 import { MCP_AGENTS, MCP_POLICIES_KEY, MCP_POLICY_LEVELS, mcpPolicyLevel, useMcpPolicies, useMcpStatus } from "../lib/mcp";
 import { isMicrovm, machineSummary, MICROVM_DEFAULTS, useMicrovmSetup, type MicrovmSetup } from "../lib/microvm";
 import { mcpDefault, usePolicy } from "../lib/policy";
@@ -56,12 +56,16 @@ import {
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
 
+/** "A or B or C" and "A and B", with the word in the window's language. */
+const orList = (items: string[]) => (items.length ? items.reduce((a, b) => t("sandboxes.join.or", "{{a}} or {{b}}", { a, b })) : "");
+const andList = (items: string[]) => (items.length ? items.reduce((a, b) => t("sandboxes.join.and", "{{a}} and {{b}}", { a, b })) : "");
+
 function sandboxLamp(s: Sandbox): LampSpec {
-  if (s.status === "otherEngine") return { tone: "idle", label: `On ${engineNames[s.engine]}`, icon: Unplug };
-  if (s.needsReview) return { tone: "warn", label: "Needs review", icon: CircleDashed };
-  if (s.status === "running") return { tone: "ok", label: "Running", icon: CircleCheck };
-  if (s.status === "stopped") return { tone: "idle", label: "Stopped", icon: CircleDashed };
-  return { tone: "idle", label: "Not started", icon: CircleDashed };
+  if (s.status === "otherEngine") return { tone: "idle", label: t("sandboxes.lamp.otherEngine", "On {{engine}}", { engine: engineNames[s.engine] }), icon: Unplug };
+  if (s.needsReview) return { tone: "warn", label: t("sandboxes.lamp.needsReview", "Needs review"), icon: CircleDashed };
+  if (s.status === "running") return { tone: "ok", label: t("sandboxes.lamp.running", "Running"), icon: CircleCheck };
+  if (s.status === "stopped") return { tone: "idle", label: t("sandboxes.lamp.stopped", "Stopped"), icon: CircleDashed };
+  return { tone: "idle", label: t("sandboxes.lamp.notStarted", "Not started"), icon: CircleDashed };
 }
 
 function useRefresh() {
@@ -75,6 +79,7 @@ function useRefresh() {
 
 /** The runtimes that give containers their own kernel on this engine, each checked by starting one. */
 function IsolationSection({ isolation, loading }: { isolation: SandboxIsolation | undefined; loading: boolean }) {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const { notify } = useActivity();
@@ -84,27 +89,27 @@ function IsolationSection({ isolation, loading }: { isolation: SandboxIsolation 
     try {
       client.setQueryData(isolationKey(engine), await api.sandboxCheck(engine, runtime));
     } catch (e) {
-      notify({ tone: "danger", title: "The isolation check didn't run", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxes.isolation.checkFailed", "The isolation check didn't run"), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setChecking(null);
     }
   };
   return (
-    <Section title="Isolation" count={isolation?.runtimes.length}>
+    <Section title={t("sandboxes.isolation.title", "Isolation")} count={isolation?.runtimes.length}>
       {loading ? (
-        <SkeletonRows rows={1} label="Reading the engine's runtimes" />
+        <SkeletonRows rows={1} label={t("sandboxes.isolation.loading", "Reading the engine's runtimes")} />
       ) : !isolation || isolation.reason ? (
-        <Banner tone="info" icon={Info} title={`${engineNames[engine]} can't run sandboxes here`}>
-          {isolation?.reason ?? "Quayside couldn't read the engine's runtimes."}
+        <Banner tone="info" icon={Info} title={t("sandboxes.isolation.unavailable", "{{engine}} can't run sandboxes here", { engine: engineNames[engine] })}>
+          {isolation?.reason ?? t("sandboxes.isolation.unread", "Quayside couldn't read the engine's runtimes.")}
         </Banner>
       ) : (
-        <ul className="storage-rows" aria-label="Runtimes that give containers their own kernel">
+        <ul className="storage-rows" aria-label={t("sandboxes.isolation.list", "Runtimes that give containers their own kernel")}>
           {isolation.runtimes.map((r) => {
             const lamp: LampSpec = !r.check
-              ? { tone: "idle", label: "Not checked", icon: CircleDashed }
+              ? { tone: "idle", label: t("sandboxes.isolation.notChecked", "Not checked"), icon: CircleDashed }
               : r.check.ok
-                ? { tone: "ok", label: "Own kernel", icon: CircleCheck }
-                : { tone: "danger", label: "Didn't isolate", icon: CircleX };
+                ? { tone: "ok", label: t("sandboxes.isolation.ownKernel", "Own kernel"), icon: CircleCheck }
+                : { tone: "danger", label: t("sandboxes.isolation.notIsolated", "Didn't isolate"), icon: CircleX };
             return (
               <li key={r.name ?? r.kind} className="storage-row">
                 <span className="fact-icon" aria-hidden="true">
@@ -112,11 +117,11 @@ function IsolationSection({ isolation, loading }: { isolation: SandboxIsolation 
                 </span>
                 <span className="storage-row-text">
                   <span className="storage-row-title">{runtimeLabel(r.kind, r.name)}</span>
-                  <span className="subtle">{r.check?.message ?? "Check starts one small container with it and one without, and compares their kernels."}</span>
+                  <span className="subtle">{r.check?.message ?? t("sandboxes.isolation.checkHint", "Check starts one small container with it and one without, and compares their kernels.")}</span>
                 </span>
                 <Lamp spec={lamp} />
                 <Button size="sm" variant="quiet" icon={ShieldCheck} isPending={checking === (r.name ?? "")} isDisabled={checking !== null} onPress={() => void check(r.name)}>
-                  {r.check ? "Check Again" : "Check"}
+                  {r.check ? t("sandboxes.isolation.checkAgain", "Check Again") : t("sandboxes.isolation.check", "Check")}
                 </Button>
               </li>
             );
@@ -135,19 +140,28 @@ let nextRow = 1;
 type Start = { kind: "blank" } | { kind: "preset"; preset: SandboxPreset } | { kind: "devcontainer" };
 
 function startLine(p: SandboxPreset) {
-  const [first, ...rest] = p.hosts;
-  return `${p.vendor}. Reaches ${first}${rest.length ? ` and ${pluralize(rest.length, "more host")}` : ""}; reads ${p.keys.join(" or ")}.`;
+  const [first = "", ...rest] = p.hosts;
+  return t(
+    "sandboxes.start.preset",
+    {
+      "=0": "{{vendor}}. Reaches {{host}}; reads {{keys}}.",
+      one: "{{vendor}}. Reaches {{host}} and {{count}} more host; reads {{keys}}.",
+      other: "{{vendor}}. Reaches {{host}} and {{count}} more hosts; reads {{keys}}.",
+    },
+    { count: rest.length, vendor: p.vendor, host: first, keys: orList(p.keys) },
+  );
 }
 
 /** Step one: what the sandbox starts from, as choice cards. */
 function StartPicker({ value, onChange, presets }: { value: string; onChange: (v: string) => void; presets: SandboxPreset[] }) {
+  const t = useT();
   return (
-    <RadioGroup className="choice-list sandbox-starts" value={value} onChange={onChange} aria-label="Start from">
+    <RadioGroup className="choice-list sandbox-starts" value={value} onChange={onChange} aria-label={t("sandboxes.start.label", "Start from")}>
       <Radio value="blank" className="choice">
         <span className="choice-mark" aria-hidden="true" />
         <span className="choice-text">
-          <span className="choice-title">An empty sandbox</span>
-          <span className="subtle">Ubuntu 24.04 with no network and no folders, for code you don't trust.</span>
+          <span className="choice-title">{t("sandboxes.start.blank", "An empty sandbox")}</span>
+          <span className="subtle">{t("sandboxes.start.blankHint", "Ubuntu 24.04 with no network and no folders, for code you don't trust.")}</span>
         </span>
       </Radio>
       {presets.map((p) => (
@@ -162,8 +176,8 @@ function StartPicker({ value, onChange, presets }: { value: string; onChange: (v
       <Radio value="devcontainer" className="choice">
         <span className="choice-mark" aria-hidden="true" />
         <span className="choice-text">
-          <span className="choice-title">From a devcontainer.json</span>
-          <span className="subtle">A project's Dev Container: its image or Dockerfile, ports and post-create command.</span>
+          <span className="choice-title">{t("sandboxes.start.devcontainer", "From a devcontainer.json")}</span>
+          <span className="subtle">{t("sandboxes.start.devcontainerHint", "A project's Dev Container: its image or Dockerfile, ports and post-create command.")}</span>
         </span>
       </Radio>
     </RadioGroup>
@@ -172,28 +186,43 @@ function StartPicker({ value, onChange, presets }: { value: string; onChange: (v
 
 /** What Quayside read from a devcontainer.json, and what it leaves out. */
 function PlanSummary({ plan }: { plan: DevcontainerPlan }) {
+  const t = useT();
   const guessed = installHosts(plan.install);
   const facts = [
-    plan.dockerfile ? `Builds ${plan.dockerfile.split(/[\\/]/).slice(-2).join("/")}` : `Starts from ${plan.image}`,
-    plan.ports.length ? `opens ${plan.ports.length === 1 ? "port" : "ports"} ${plan.ports.join(", ")}` : null,
-    plan.env.length ? `sets ${pluralize(plan.env.length, "variable")}` : null,
-    plan.install ? `runs ${plan.install} once` : null,
+    plan.dockerfile
+      ? t("sandboxes.plan.builds", "Builds {{file}}", { file: plan.dockerfile.split(/[\\/]/).slice(-2).join("/") })
+      : t("sandboxes.plan.image", "Starts from {{image}}", { image: plan.image ?? "" }),
+    plan.ports.length ? t("sandboxes.plan.ports", { one: "opens port {{ports}}", other: "opens ports {{ports}}" }, { count: plan.ports.length, ports: plan.ports.join(", ") }) : null,
+    plan.env.length ? t("sandboxes.plan.variables", { one: "sets {{count}} variable", other: "sets {{count}} variables" }, { count: plan.env.length }) : null,
+    plan.install ? t("sandboxes.plan.install", "runs {{command}} once", { command: plan.install }) : null,
   ].filter(Boolean);
   return (
     <div className="devcontainer-plan">
       <p className="devcontainer-plan-line">
         <FileCode size={14} aria-hidden="true" className="subtle" />
         <span>
-          <span className="mono">{plan.name ?? plan.file.split(/[\\/]/).slice(-2).join("/")}</span>: {facts.join(", ")}. The project folder appears at <span className="mono">{plan.workspace}</span>.
+          <T
+            id="sandboxes.plan.summary"
+            message="{{name}}: {{facts}}. The project folder appears at {{path}}."
+            values={{
+              name: <span className="mono">{plan.name ?? plan.file.split(/[\\/]/).slice(-2).join("/")}</span>,
+              facts: facts.join(", "),
+              path: <span className="mono">{plan.workspace}</span>,
+            }}
+          />
         </span>
       </p>
-      {guessed.length > 0 && <p className="field-description">{`Network lists ${guessed.join(" and ")}, where ${plan.install} downloads from. Add any other host it needs.`}</p>}
+      {guessed.length > 0 && (
+        <p className="field-description">
+          {t("sandboxes.plan.hosts", "Network lists {{hosts}}, where {{command}} downloads from. Add any other host it needs.", { hosts: andList(guessed), command: plan.install ?? "" })}
+        </p>
+      )}
       {plan.features.length > 0 && (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title="Features aren't installed yet">
-          {`It asks for ${plan.features.join(", ")}. Sandboxes don't install Dev Container features yet, so it starts without them.`}
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={t("sandboxes.plan.featuresTitle", "Features aren't installed yet")}>
+          {t("sandboxes.plan.features", "It asks for {{features}}. Sandboxes don't install Dev Container features yet, so it starts without them.", { features: plan.features.join(", ") })}
         </Banner>
       )}
-      {plan.skipped.length > 0 && <p className="field-description">Also left out: {plan.skipped.join("; ")}.</p>}
+      {plan.skipped.length > 0 && <p className="field-description">{t("sandboxes.plan.skipped", "Also left out: {{items}}.", { items: plan.skipped.join("; ") })}</p>}
     </div>
   );
 }
@@ -264,17 +293,22 @@ function NewSandboxDialog({
   const built = !inVm && start.kind === "devcontainer" && !!plan?.dockerfile;
   const hostList = parseHosts(hosts);
   const hostErrors = hostList.map(hostProblem).filter(Boolean) as string[];
-  const nameProblem = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/.test(name.trim()) ? null : "Use up to 40 letters, numbers, spaces, _ . or -, starting with a letter or number.";
-  const networkProblem = mode === "allow" && hostList.length === 0 ? "List at least one host, or turn the network off." : (hostErrors[0] ?? null);
-  const shareProblem = (row: ShareRow) => (!row.host.trim() ? "Choose a folder on this computer." : !row.target.trim().startsWith("/") || row.target.trim() === "/" ? "Use a full path in the sandbox, like /work." : null);
+  const nameProblem = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/.test(name.trim()) ? null : t("sandboxes.new.nameProblem", "Use up to 40 letters, numbers, spaces, _ . or -, starting with a letter or number.");
+  const networkProblem = mode === "allow" && hostList.length === 0 ? t("sandboxes.new.noHosts", "List at least one host, or turn the network off.") : (hostErrors[0] ?? null);
+  const shareProblem = (row: ShareRow) =>
+    !row.host.trim()
+      ? t("sandboxes.new.noFolder", "Choose a folder on this computer.")
+      : !row.target.trim().startsWith("/") || row.target.trim() === "/"
+        ? t("sandboxes.new.notFullPath", "Use a full path in the sandbox, like {{path}}.", { path: "/work" })
+        : null;
   const portRows = ports.map((p) => ({ port: Number(p.port), hostPort: p.hostPort.trim() ? Number(p.hostPort) : Number(p.port) }));
-  const portRowProblem = (row: PortRow, i: number) => (row.port.trim() ? portProblem(portRows[i].port, portRows[i].hostPort, portRows.filter((_, j) => j !== i)) : "Give the port a program in the sandbox listens on.");
+  const portRowProblem = (row: PortRow, i: number) => (row.port.trim() ? portProblem(portRows[i].port, portRows[i].hostPort, portRows.filter((_, j) => j !== i)) : t("sandboxes.new.noPort", "Give the port a program in the sandbox listens on."));
   const limitValues: SandboxLimits = inVm
     ? { cpus: numberOrUndefined(limits.cpus), memoryMb: numberOrUndefined(limits.memory) }
     : { cpus: numberOrUndefined(limits.cpus), memoryMb: numberOrUndefined(limits.memory), swapMb: numberOrUndefined(limits.swap), pids: numberOrUndefined(limits.pids) };
   const diskGb = numberOrUndefined(disk) ?? null;
   const limitProblem = inVm ? microvmProblem(limitValues, diskGb) : limitsProblem(limitValues);
-  const folderProblem = start.kind === "devcontainer" && !plan ? "Choose a folder with a devcontainer.json." : null;
+  const folderProblem = start.kind === "devcontainer" && !plan ? t("sandboxes.new.noDevcontainer", "Choose a folder with a devcontainer.json.") : null;
   const kernelProblem = kernels.length === 0 ? (vmRefused ?? t("sandboxes.new.noKernel", "Nothing here gives this sandbox its own kernel.")) : null;
   const problems = [
     nameProblem,
@@ -392,7 +426,15 @@ function NewSandboxDialog({
     }
   };
 
-  const title = step === "pick" ? "New Sandbox" : preset ? `New ${preset.name} Sandbox` : start.kind === "devcontainer" ? "New Sandbox from devcontainer.json" : "New Sandbox";
+  const title =
+    step === "pick"
+      ? t("sandboxes.new.title", "New Sandbox")
+      : preset
+        ? t("sandboxes.new.titlePreset", "New {{agent}} Sandbox", { agent: preset.name })
+        : start.kind === "devcontainer"
+          ? t("sandboxes.new.titleDevcontainer", "New Sandbox from devcontainer.json")
+          : t("sandboxes.new.title", "New Sandbox");
+  const folderLabel = start.kind === "devcontainer" ? t("sandboxes.new.devcontainerFolder", "Project with a devcontainer.json") : t("sandboxes.new.projectFolder", "Project folder");
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && !pending && onClose()} isDismissable={!pending}>
       <Modal className="modal modal-wide">
@@ -416,40 +458,43 @@ function NewSandboxDialog({
             </div>
             {step === "pick" ? (
               presets.isPending ? (
-                <SkeletonRows rows={3} label="Reading the agent presets" />
+                <SkeletonRows rows={3} label={t("sandboxes.new.loadingPresets", "Reading the agent presets")} />
               ) : (
                 <StartPicker value={choice} onChange={setChoice} presets={presets.data ?? []} />
               )
             ) : (
               <>
                 {error && (
-                  <Banner tone="danger" icon={TriangleExclamationPoint} title="The sandbox wasn't saved">
+                  <Banner tone="danger" icon={TriangleExclamationPoint} title={t("sandboxes.new.saveFailed", "The sandbox wasn't saved")}>
                     {error}
                   </Banner>
                 )}
                 <TextField className="field" value={name} onChange={setName} name="sandbox-name" autoFocus>
-                  <Label className="field-label">Name</Label>
+                  <Label className="field-label">{t("sandboxes.new.name", "Name")}</Label>
+                  {/* i18n-ignore: an example name */}
                   <Input className="input" placeholder="web-dev…" spellCheck={false} autoComplete="off" />
                   {submitted && nameProblem && <Text slot="errorMessage" className="field-error">{nameProblem}</Text>}
                 </TextField>
                 {start.kind !== "blank" && (
                   <div className="field">
-                    <span className="field-label">{start.kind === "devcontainer" ? "Project with a devcontainer.json" : "Project folder"}</span>
+                    <span className="field-label">{folderLabel}</span>
                     <div className="folder-pick">
-                      <Input className="input mono" aria-label={start.kind === "devcontainer" ? "Project with a devcontainer.json" : "Project folder"} value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={`${FOLDER_EXAMPLE}…`} spellCheck={false} />
+                      <Input className="input mono" aria-label={folderLabel} value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={`${FOLDER_EXAMPLE}…`} spellCheck={false} />
                       <Button icon={FolderOpen} isPending={reading} onPress={() => void chooseFolder()}>
-                        Choose…
+                        {t("sandboxes.new.choose", "Choose…")}
                       </Button>
                       {start.kind === "devcontainer" && (
                         <Button variant="quiet" isDisabled={!folder.trim() || reading} onPress={() => void readPlan(folder.trim())}>
-                          Read
+                          {t("sandboxes.new.read", "Read")}
                         </Button>
                       )}
                     </div>
                     <Text className="field-description">
                       {start.kind === "devcontainer"
-                        ? "Quayside reads its .devcontainer/devcontainer.json. The folder is shared read-write."
-                        : `Shared read-write at ${WORKSPACE}, where ${preset?.name ?? "the agent"} starts. Leave it empty to share nothing.`}
+                        ? t("sandboxes.new.devcontainerHint", "Quayside reads its {{file}}. The folder is shared read-write.", { file: ".devcontainer/devcontainer.json" })
+                        : preset
+                          ? t("sandboxes.new.folderHint", "Shared read-write at {{path}}, where {{agent}} starts. Leave it empty to share nothing.", { path: WORKSPACE, agent: preset.name })
+                          : t("sandboxes.new.folderHintAgent", "Shared read-write at {{path}}, where the agent starts. Leave it empty to share nothing.", { path: WORKSPACE })}
                     </Text>
                     {planError && <p className="field-error">{planError}</p>}
                     {submitted && folderProblem && !planError && <p className="field-error">{folderProblem}</p>}
@@ -491,19 +536,20 @@ function NewSandboxDialog({
                   )
                 )}
                 <fieldset className="run-section">
-                  <legend className="field-label">Network</legend>
+                  <legend className="field-label">{t("sandboxes.new.network", "Network")}</legend>
                   <Segmented<"off" | "allow">
-                    label="Network"
+                    label={t("sandboxes.new.network", "Network")}
                     value={mode}
                     onChange={setMode}
                     options={[
-                      { id: "off", label: "Off" },
-                      { id: "allow", label: "Only Listed Hosts" },
+                      { id: "off", label: t("sandboxes.new.networkOff", "Off") },
+                      { id: "allow", label: t("sandboxes.new.networkAllow", "Only Listed Hosts") },
                     ]}
                   />
                   {mode === "allow" && (
                     <TextField className="field" value={hosts} onChange={setHosts} name="sandbox-hosts">
-                      <Label className="field-label-sm">Allowed hosts</Label>
+                      <Label className="field-label-sm">{t("sandboxes.new.allowedHosts", "Allowed hosts")}</Label>
+                      {/* i18n-ignore: example hosts, typed as they are */}
                       <TextArea className="input mono" rows={4} placeholder={"github.com\n*.npmjs.org\n140.82.112.0/20"} spellCheck={false} />
                       <Text slot="description" className="field-description">
                         {inVm
@@ -516,17 +562,21 @@ function NewSandboxDialog({
                 </fieldset>
                 {preset && preset.saved.length > 0 && (
                   <fieldset className="run-section">
-                    <legend className="field-label">Keys</legend>
+                    <legend className="field-label">{t("sandboxes.new.keys", "Keys")}</legend>
                     {refusedKeys ? (
-                      <Banner tone="info" icon={KeyRound} title={`${preset.name} signs in inside the sandbox here`}>
+                      <Banner tone="info" icon={KeyRound} title={t("sandboxes.new.keysRefused", "{{agent}} signs in inside the sandbox here", { agent: preset.name })}>
                         {refusedKeys}
                       </Banner>
                     ) : (
                       <>
                         <Text className="field-description">
-                          {`${preset.name} reads ${preset.keys.join(" or ")} from its environment. A key you save here stays in your credential store and reaches the sandbox when it starts. Without one, ${preset.name} asks you to sign in.`}
+                          {t(
+                            "sandboxes.new.keysHint",
+                            "{{agent}} reads {{keys}} from its environment. A key you save here stays in your credential store and reaches the sandbox when it starts. Without one, {{agent}} asks you to sign in.",
+                            { agent: preset.name, keys: orList(preset.keys) },
+                          )}
                         </Text>
-                        <ul className="key-rows-plain" aria-label="Keys it reads">
+                        <ul className="key-rows-plain" aria-label={t("sandboxes.new.keysList", "Keys it reads")}>
                           {preset.saved.map((k) => (
                             <KeyRow key={k.name} name={k.name} saved={k.saved} />
                           ))}
@@ -537,10 +587,10 @@ function NewSandboxDialog({
                 )}
                 {start.kind !== "blank" && (
                   <TextField className="field" value={install} onChange={setInstall} name="sandbox-install">
-                    <Label className="field-label">Install command</Label>
+                    <Label className="field-label">{t("sandboxes.new.install", "Install command")}</Label>
                     <Input className="input mono" spellCheck={false} autoComplete="off" />
                     <Text slot="description" className="field-description">
-                      Runs once inside the sandbox, the first time it starts, through its network.
+                      {t("sandboxes.new.installHint", "Runs once inside the sandbox, the first time it starts, through its network.")}
                     </Text>
                   </TextField>
                 )}
@@ -552,7 +602,7 @@ function NewSandboxDialog({
                   {more && (
                     <div id={moreId} className="run-more-panel">
                       <fieldset className="run-section">
-                        <legend className="field-label">Ports on 127.0.0.1</legend>
+                        <legend className="field-label">{t("sandboxes.new.ports", "Ports on 127.0.0.1")}</legend>
                         {refusedPorts && <Text className="field-description">{refusedPorts}</Text>}
                         {!refusedPorts &&
                           ports.map((row, i) => {
@@ -561,12 +611,12 @@ function NewSandboxDialog({
                           return (
                             <div key={row.id} className="run-row-wrap">
                               <div className="run-row sandbox-port-row">
-                                <Input className="input mono" aria-label="Port in the sandbox" placeholder="5173" inputMode="numeric" value={row.port} onChange={(e) => update({ port: e.target.value })} />
+                                <Input className="input mono" aria-label={t("sandboxes.new.sandboxPort", "Port in the sandbox")} placeholder="5173" inputMode="numeric" value={row.port} onChange={(e) => update({ port: e.target.value })} />
                                 <span className="subtle" aria-hidden="true">
-                                  at 127.0.0.1:
+                                  {t("sandboxes.new.portAt", "at 127.0.0.1:")}
                                 </span>
-                                <Input className="input mono" aria-label="Port on this computer" placeholder={row.port || "Same"} inputMode="numeric" value={row.hostPort} onChange={(e) => update({ hostPort: e.target.value })} />
-                                <IconButton size="sm" label="Remove port" icon={X} onPress={() => setPorts((list) => list.filter((p) => p.id !== row.id))} />
+                                <Input className="input mono" aria-label={t("sandboxes.new.hostPort", "Port on this computer")} placeholder={row.port || t("sandboxes.new.hostPortSame", "Same")} inputMode="numeric" value={row.hostPort} onChange={(e) => update({ hostPort: e.target.value })} />
+                                <IconButton size="sm" label={t("sandboxes.new.removePort", "Remove port")} icon={X} onPress={() => setPorts((list) => list.filter((p) => p.id !== row.id))} />
                               </div>
                               {problem && <p className="field-error">{problem}</p>}
                             </div>
@@ -574,7 +624,7 @@ function NewSandboxDialog({
                         })}
                         {!refusedPorts && (
                           <Button size="sm" variant="quiet" icon={Plus} onPress={() => setPorts((list) => [...list, { id: nextRow++, port: "", hostPort: "" }])}>
-                            Add Port
+                            {t("sandboxes.new.addPort", "Add Port")}
                           </Button>
                         )}
                       </fieldset>
@@ -631,58 +681,59 @@ function NewSandboxDialog({
                         {limitProblem && <p className="field-error">{limitProblem}</p>}
                       </fieldset>
                       <fieldset className="run-section">
-                        <legend className="field-label">More folders</legend>
-                        <Text className="field-description">Share a folder like {FOLDER_EXAMPLE}. It's read-only unless you mark it writable.</Text>
+                        <legend className="field-label">{t("sandboxes.new.folders", "More folders")}</legend>
+                        <Text className="field-description">{t("sandboxes.new.foldersHint", "Share a folder like {{path}}. It's read-only unless you mark it writable.", { path: FOLDER_EXAMPLE })}</Text>
                         {shares.map((row) => {
                           const problem = submitted || row.host || row.target ? shareProblem(row) : null;
                           const update = (patch: Partial<ShareRow>) => setShares((list) => list.map((s) => (s.id === row.id ? { ...s, ...patch } : s)));
                           return (
                             <div key={row.id} className="run-row-wrap">
                               <div className="run-row run-row-volume">
-                                <Input className="input mono" aria-label="Folder on this computer" placeholder="Folder…" value={row.host} onChange={(e) => update({ host: e.target.value })} spellCheck={false} />
+                                <Input className="input mono" aria-label={t("sandboxes.new.shareHost", "Folder on this computer")} placeholder={t("sandboxes.new.shareHostPlaceholder", "Folder…")} value={row.host} onChange={(e) => update({ host: e.target.value })} spellCheck={false} />
                                 <span className="subtle" aria-hidden="true">
                                   →
                                 </span>
-                                <Input className="input mono" aria-label="Path in the sandbox" placeholder="/work…" value={row.target} onChange={(e) => update({ target: e.target.value })} spellCheck={false} />
+                                {/* i18n-ignore: an example path */}
+                                <Input className="input mono" aria-label={t("sandboxes.new.shareTarget", "Path in the sandbox")} placeholder="/work…" value={row.target} onChange={(e) => update({ target: e.target.value })} spellCheck={false} />
                                 <Checkbox className="checkbox" isSelected={row.writable} onChange={(writable) => update({ writable })}>
                                   {({ isSelected }) => (
                                     <>
                                       <span className="checkbox-box" aria-hidden="true">
                                         {isSelected && <Check size={12} strokeWidth={3} />}
                                       </span>
-                                      Writable
+                                      {t("sandboxes.new.writable", "Writable")}
                                     </>
                                   )}
                                 </Checkbox>
-                                <IconButton size="sm" label="Remove folder" icon={X} onPress={() => setShares((list) => list.filter((s) => s.id !== row.id))} />
+                                <IconButton size="sm" label={t("sandboxes.new.removeFolder", "Remove folder")} icon={X} onPress={() => setShares((list) => list.filter((s) => s.id !== row.id))} />
                               </div>
                               {problem && <p className="field-error">{problem}</p>}
                             </div>
                           );
                         })}
                         <Button size="sm" variant="quiet" icon={Plus} onPress={() => setShares((list) => [...list, { id: nextRow++, host: "", target: "", writable: false }])}>
-                          Add Folder
+                          {t("sandboxes.new.addFolder", "Add Folder")}
                         </Button>
                       </fieldset>
                     </div>
                   )}
                 </div>
                 {submitted && problems.length > 0 && !more && (limitProblem || ports.some((p, i) => portRowProblem(p, i)) || shares.some(shareProblem)) && (
-                  <p className="field-error">Check More: something there needs fixing.</p>
+                  <p className="field-error">{t("sandboxes.new.checkMore", "Check More: something there needs fixing.")}</p>
                 )}
               </>
             )}
             <div className="dialog-actions">
               {step === "details" && (
                 <Button variant="quiet" onPress={() => setStep("pick")} isDisabled={pending}>
-                  Back
+                  {t("sandboxes.new.back", "Back")}
                 </Button>
               )}
               <Button onPress={onClose} isDisabled={pending}>
-                Cancel
+                {t("sandboxes.new.cancel", "Cancel")}
               </Button>
               <Button type="submit" variant="primary" isPending={pending} isDisabled={step === "pick" && presets.isPending}>
-                {step === "pick" ? "Next" : "Review"}
+                {step === "pick" ? t("sandboxes.new.next", "Next") : t("sandboxes.new.review", "Review")}
               </Button>
             </div>
           </form>
@@ -694,6 +745,7 @@ function NewSandboxDialog({
 
 /** Gives one agent a key to this sandbox, and only this sandbox. */
 function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => void }) {
+  const t = useT();
   const engine = useActiveKind();
   const client = useQueryClient();
   const refresh = useRefresh();
@@ -717,7 +769,7 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
       void client.invalidateQueries({ queryKey: MCP_POLICIES_KEY });
       refresh();
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't hand ${sandbox.name} to an agent`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxes.handOff.failed", "Couldn't hand {{name}} to an agent", { name: sandbox.name }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       setPending(false);
     }
@@ -726,17 +778,17 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
     try {
       await api.sandboxRevoke(engine, sandbox.id);
       setKey(null);
-      notify({ tone: "ok", title: `Revoked the agent's access to ${sandbox.name}` }, "success");
+      notify({ tone: "ok", title: t("sandboxes.handOff.revoked", "Revoked the agent's access to {{name}}", { name: sandbox.name }) }, "success");
       refresh();
     } catch (e) {
-      notify({ tone: "danger", title: "Access wasn't revoked", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxes.handOff.revokeFailed", "Access wasn't revoked"), description: (e as EngineErrorPayload).message }, "failure");
     }
   };
   const setLevel = async (next: McpPolicyLevel) => {
     try {
       client.setQueryData(MCP_POLICIES_KEY, await api.mcpSetPolicy(target, next));
     } catch (e) {
-      notify({ tone: "danger", title: "The policy wasn't changed", description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxes.handOff.policyFailed", "The policy wasn't changed"), description: (e as EngineErrorPayload).message }, "failure");
     }
   };
 
@@ -745,22 +797,24 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
       <Modal className="modal modal-wide">
         <Dialog className="dialog">
           <Heading slot="title" className="dialog-title">
-            Hand {sandbox.name} to an Agent
+            {t("sandboxes.handOff.title", "Hand {{name}} to an Agent", { name: sandbox.name })}
           </Heading>
           <div className="dialog-body sandbox-handoff">
             <p className="muted">
-              The agent gets six tools for this sandbox (read it, start it, stop it, run commands in it, open its ports and read its flight record) and nothing else in Quayside. Its key replaces any
-              earlier one.
+              {t(
+                "sandboxes.handOff.intro",
+                "The agent gets six tools for this sandbox (read it, start it, stop it, run commands in it, open its ports and read its flight record) and nothing else in Quayside. Its key replaces any earlier one.",
+              )}
             </p>
             {!status.data?.enabled && (
-              <Banner tone="warn" icon={Info} title="The MCP server is off">
-                Turn it on on the AI page, or the agent can't connect.
+              <Banner tone="warn" icon={Info} title={t("sandboxes.handOff.serverOff", "The MCP server is off")}>
+                {t("sandboxes.handOff.serverOffHint", "Turn it on on the AI page, or the agent can't connect.")}
               </Banner>
             )}
             <div className="field">
-              <span className="field-label">Agent</span>
+              <span className="field-label">{t("sandboxes.handOff.agent", "Agent")}</span>
               <Segmented<SandboxAgent>
-                label="Agent"
+                label={t("sandboxes.handOff.agent", "Agent")}
                 value={agent}
                 onChange={(a) => {
                   setAgent(a);
@@ -771,29 +825,37 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
             </div>
             {key ? (
               <>
-                <Snippet text={sandboxSnippet(agent, command, sandbox, key)} label="Copy configuration" ariaLabel={`${sandbox.name} configuration`} />
+                <Snippet
+                  text={sandboxSnippet(agent, command, sandbox, key)}
+                  label={t("sandboxes.handOff.copy", "Copy configuration")}
+                  ariaLabel={t("sandboxes.handOff.configuration", "{{name}} configuration", { name: sandbox.name })}
+                />
                 <p className="field-description">
-                  {where} The configuration holds a key, shown only now: keep it in your private settings, and don't commit it or paste it into a prompt.
+                  {t("sandboxes.handOff.keyHint", "{{where}} The configuration holds a key, shown only now: keep it in your private settings, and don't commit it or paste it into a prompt.", {
+                    where: where ?? "",
+                  })}
                 </p>
               </>
             ) : (
               <Button variant="primary" icon={KeyRound} isDisabled={pending} onPress={() => void create()}>
-                {sandbox.agent ? "Make a New Key" : "Make a Key"}
+                {sandbox.agent ? t("sandboxes.handOff.newKey", "Make a New Key") : t("sandboxes.handOff.makeKey", "Make a Key")}
               </Button>
             )}
             <div className="field">
-              <span className="field-label">Changes inside it</span>
-              <Segmented<McpPolicyLevel> label={`Agents in ${sandbox.name}`} value={level} options={MCP_POLICY_LEVELS} onChange={(l) => void setLevel(l)} />
-              <Text className="field-description">Allow Changes lets the agent start, stop, open ports and run commands without a dialog. It applies to this sandbox only.</Text>
+              <span className="field-label">{t("sandboxes.handOff.changes", "Changes inside it")}</span>
+              <Segmented<McpPolicyLevel> label={t("sandboxes.handOff.changesLabel", "Agents in {{name}}", { name: sandbox.name })} value={level} options={MCP_POLICY_LEVELS} onChange={(l) => void setLevel(l)} />
+              <Text className="field-description">
+                {t("sandboxes.handOff.changesHint", "Allow Changes lets the agent start, stop, open ports and run commands without a dialog. It applies to this sandbox only.")}
+              </Text>
             </div>
           </div>
           <div className="dialog-actions">
             {sandbox.agent && (
               <Button variant="danger" onPress={() => void revoke()}>
-                Revoke Access
+                {t("sandboxes.handOff.revoke", "Revoke Access")}
               </Button>
             )}
-            <Button onPress={onClose}>Done</Button>
+            <Button onPress={onClose}>{t("sandboxes.handOff.done", "Done")}</Button>
           </div>
         </Dialog>
       </Modal>
@@ -841,17 +903,17 @@ function SandboxRow({
   };
   const remove = async () => {
     const ok = await confirm({
-      title: `Delete ${sandbox.name}?`,
+      title: t("sandboxes.delete.title", "Delete {{name}}?", { name: sandbox.name }),
       body: isMicrovm(sandbox)
         ? t("sandboxes.delete.vm", "Its VM, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are.")
         : t("sandboxes.delete.container", "Its container, its disk, its snapshots and its flight record are deleted, and any agent's key stops working. Shared folders on this computer are left as they are."),
-      confirmLabel: "Delete Sandbox",
+      confirmLabel: t("sandboxes.delete.confirm", "Delete Sandbox"),
     });
     if (!ok) return;
     try {
       await api.sandboxRemove(engine, sandbox.id);
     } catch (e) {
-      notify({ tone: "danger", title: `Couldn't delete ${sandbox.name}`, description: (e as EngineErrorPayload).message }, "failure");
+      notify({ tone: "danger", title: t("sandboxes.delete.failed", "Couldn't delete {{name}}", { name: sandbox.name }), description: (e as EngineErrorPayload).message }, "failure");
     } finally {
       refresh();
     }
@@ -875,11 +937,15 @@ function SandboxRow({
           <span className="tag">{runtimeLabel(sandbox.isolation, sandbox.runtime)}</span>
           {sandbox.vm && <span className="tag">{machineSummary(sandbox.vm)}</span>}
           <span className="tag">{networkSummary(sandbox.network)}</span>
-          <span className="tag">{sandbox.shares.length ? pluralize(sandbox.shares.length, "folder") : "No folders"}</span>
+          <span className="tag">{t("sandboxes.row.folders", { "=0": "No folders", one: "{{count}} folder", other: "{{count}} folders" }, { count: sandbox.shares.length })}</span>
           {sandbox.ports.map((p) => (
             <span key={p.port} className="tag mono">{`127.0.0.1:${p.hostPort}`}</span>
           ))}
-          {sandbox.agent && <span className="tag" data-tone="warn">{`Handed to an agent ${formatRelative(sandbox.agent.sinceMs / 1000)}`}</span>}
+          {sandbox.agent && (
+            <span className="tag" data-tone="warn">
+              {t("sandboxes.row.handedOff", "Handed to an agent {{when}}", { when: formatRelative(sandbox.agent.sinceMs / 1000) })}
+            </span>
+          )}
           {isMicrovm(sandbox) && !running && vmBlocked && (
             <span className="tag" data-tone="warn">
               {vmBlocked}
@@ -887,26 +953,28 @@ function SandboxRow({
           )}
           {asking.length > 0 && (
             <span className="tag" data-tone="warn">
-              {asking.length === 1 ? `Asking for ${asking[0]}` : `Asking for ${pluralize(asking.length, "host")}`}
+              {asking.length === 1
+                ? t("sandboxes.row.askingHost", "Asking for {{host}}", { host: asking[0] })
+                : t("sandboxes.row.askingHosts", { one: "Asking for {{count}} host", other: "Asking for {{count}} hosts" }, { count: asking.length })}
             </span>
           )}
         </span>
       </span>
-      {running && sandbox.recording && <Lamp spec={{ tone: "ok", label: "Recording", icon: CircleDot }} />}
+      {running && sandbox.recording && <Lamp spec={{ tone: "ok", label: t("sandboxes.row.recording", "Recording"), icon: CircleDot }} />}
       <Lamp spec={sandboxLamp(sandbox)} />
       {here &&
         !sandbox.server &&
         (sandbox.needsReview ? (
           <Button size="sm" variant="primary" icon={ShieldCheck} onPress={onReview}>
-            Review and Start
+            {t("sandboxes.row.reviewStart", "Review and Start")}
           </Button>
         ) : running ? (
           <Button size="sm" icon={StopIcon} isPending={pending} onPress={() => void act(() => stop(sandbox))}>
-            Stop
+            {t("sandboxes.row.stop", "Stop")}
           </Button>
         ) : (
           <Button size="sm" icon={PlayIcon} isPending={pending} onPress={() => void act(() => start(sandbox))}>
-            Start
+            {t("sandboxes.row.start", "Start")}
           </Button>
         ))}
       {serverHref && (
@@ -916,15 +984,15 @@ function SandboxRow({
         </Link>
       )}
       <ActionMenu
-        label={`${sandbox.name} actions`}
+        label={t("sandboxes.row.actions", "{{name}} actions", { name: sandbox.name })}
         actions={[
-          { id: "open", label: "Open Sandbox", icon: Box },
+          { id: "open", label: t("sandboxes.row.open", "Open Sandbox"), icon: Box },
           ...(serverHref ? [{ id: "server", label: t("sandboxes.row.openServer", "Open MCP Server"), icon: ServerCog }] : []),
-          { id: "terminal", label: agentName ? `Run ${agentName}` : "Open Terminal", icon: SquareTerminal, disabled: !running },
-          { id: "snapshots", label: "Snapshots", icon: Camera, disabled: !here },
-          { id: "review", label: "What It Can Reach", icon: ShieldCheck },
-          { id: "agent", label: "Hand to Agent", icon: KeyRound, disabled: !here || sandbox.needsReview },
-          { id: "delete", label: "Delete Sandbox", icon: Trash2, danger: true, disabled: !here, separatorBefore: true },
+          { id: "terminal", label: agentName ? t("sandboxes.row.runAgent", "Run {{agent}}", { agent: agentName }) : t("sandboxes.row.terminal", "Open Terminal"), icon: SquareTerminal, disabled: !running },
+          { id: "snapshots", label: t("sandboxes.row.snapshots", "Snapshots"), icon: Camera, disabled: !here },
+          { id: "review", label: t("sandboxes.row.reach", "What It Can Reach"), icon: ShieldCheck },
+          { id: "agent", label: t("sandboxes.row.handOff", "Hand to Agent"), icon: KeyRound, disabled: !here || sandbox.needsReview },
+          { id: "delete", label: t("sandboxes.row.delete", "Delete Sandbox"), icon: Trash2, danger: true, disabled: !here, separatorBefore: true },
         ].filter((a) => !serverHref || !["snapshots", "agent", "delete"].includes(a.id) /* the gateway's to snapshot, hand over and delete */)}
         onAction={(id) => {
           if (id === "open") navigate(href);
@@ -935,7 +1003,7 @@ function SandboxRow({
           else if (id === "agent") onHandOff();
           else if (id === "delete") void remove();
         }}
-        trigger={<IconButton size="sm" icon={MoreHorizontal} label={`More actions for ${sandbox.name}`} />}
+        trigger={<IconButton size="sm" icon={MoreHorizontal} label={t("sandboxes.row.more", "More actions for {{name}}", { name: sandbox.name })} />}
       />
     </li>
   );
@@ -969,15 +1037,15 @@ export function SandboxesPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <PageHeading>Sandboxes</PageHeading>
-          {sandboxes.data && <span className="page-meta">{pluralize(list.length, "sandbox", "sandboxes")}</span>}
+          <PageHeading>{t("sandboxes.page.title", "Sandboxes")}</PageHeading>
+          {sandboxes.data && <span className="page-meta">{t("sandboxes.page.count", { one: "{{count}} sandbox", other: "{{count}} sandboxes" }, { count: list.length })}</span>}
         </div>
         <div className="header-actions">
           <Button variant="quiet" icon={RefreshCw} isPending={sandboxes.isRefetching} onPress={() => void sandboxes.refetch()}>
-            Refresh
+            {t("sandboxes.page.refresh", "Refresh")}
           </Button>
           <Button variant="primary" icon={Plus} isDisabled={!canCreate} onPress={() => setCreating(true)}>
-            New Sandbox
+            {t("sandboxes.page.new", "New Sandbox")}
           </Button>
         </div>
       </header>
@@ -989,7 +1057,7 @@ export function SandboxesPage() {
 
       <EgressCards requests={requests} />
       <IsolationSection isolation={isolation.data} loading={isolation.isPending} />
-      {!canCreate && isolation.data && !isolation.data.reason && <p className="setting-hint">Check a runtime above before making a sandbox with it.</p>}
+      {!canCreate && isolation.data && !isolation.data.reason && <p className="setting-hint">{t("sandboxes.page.checkFirst", "Check a runtime above before making a sandbox with it.")}</p>}
       {!microvmOn && platform === "windows" && (isolation.data?.reason || offMicrovms.length > 0) && (
         <Banner
           tone="info"
@@ -1012,15 +1080,24 @@ export function SandboxesPage() {
       )}
       {vmSetup && <MicrovmSection setup={vmSetup} />}
 
-      <Section title="Sandboxes" count={sandboxes.data ? list.length : undefined}>
+      <Section title={t("sandboxes.list.title", "Sandboxes")} count={sandboxes.data ? list.length : undefined}>
         {sandboxes.isPending ? (
-          <SkeletonRows rows={2} label="Loading sandboxes" />
+          <SkeletonRows rows={2} label={t("sandboxes.list.loading", "Loading sandboxes")} />
         ) : sandboxes.error ? (
-          <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't list sandboxes" actions={<Button size="sm" onPress={() => void refresh()}>Try Again</Button>}>
+          <Banner
+            tone="danger"
+            icon={TriangleExclamationPoint}
+            title={t("sandboxes.list.failed", "Couldn't list sandboxes")}
+            actions={
+              <Button size="sm" onPress={() => void refresh()}>
+                {t("sandboxes.list.retry", "Try Again")}
+              </Button>
+            }
+          >
             {sandboxes.error.message}
           </Banner>
         ) : list.length === 0 ? (
-          <EmptyState title="No sandboxes yet">
+          <EmptyState title={t("sandboxes.empty.title", "No sandboxes yet")}>
             {canCreate
               ? t("sandboxes.empty.make", "Make one with New Sandbox: for Claude Code, Codex CLI, GitHub Copilot CLI, OpenCode, Gemini CLI or Aider, from a devcontainer.json, or empty.")
               : vmSetup
@@ -1028,7 +1105,7 @@ export function SandboxesPage() {
                 : t("sandboxes.empty.needs", "Sandboxes need a runtime that gives containers their own kernel.")}
           </EmptyState>
         ) : (
-          <ul className="storage-rows" aria-label="Sandboxes">
+          <ul className="storage-rows" aria-label={t("sandboxes.list.label", "Sandboxes")}>
             {list.map((s) => (
               <SandboxRow
                 key={s.id}
