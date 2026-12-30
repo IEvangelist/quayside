@@ -204,7 +204,7 @@ quayside sandbox expose claude-shop 5173
 quayside sandbox record claude-shop --markdown > record.md
 ```
 
-`new` saves a sandbox without starting it, and `start` shows what it can reach and asks before it first runs. `record` prints the flight record's summary and newest events, the whole record with `--markdown`, or every event with `--json`.
+`new` saves a sandbox without starting it, and `start` shows what it can reach and asks before it first runs. `--folder` takes a folder on this computer's own drives: one on a network share, a mapped network drive included, is refused with the share's own path, as a sandbox can't share it. `record` prints the flight record's summary and newest events, the whole record with `--markdown`, or every event with `--json`.
 
 ## Limitations
 
