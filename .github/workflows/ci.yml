@@ -470,13 +470,13 @@ jobs:
         with:
           toolchain: stable
           components: clippy
-      # Clippy's checks share no build output with the tests, so its part keeps a cache of its own. The
-      # tests and launch parts build the same dependencies, test features and all, and the tests part
-      # saves them. Only main saves.
+      # The tests and launch parts build the same dependencies, test features and all, so they keep
+      # the cache macOS had as a native job, and the tests part saves it. Clippy's checks share no
+      # build output with them and keep a cache of their own. Only main saves.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-          key: ${{ matrix.part == 'clippy' && 'clippy' || 'debug' }}
+          shared-key: ${{ matrix.part == 'clippy' && 'native-macos-clippy' || 'native' }}
           save-if: ${{ github.ref == 'refs/heads/main' && matrix.part != 'launch' }}
       - name: Clippy
         id: clippy
