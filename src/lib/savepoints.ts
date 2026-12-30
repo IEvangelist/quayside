@@ -367,7 +367,7 @@ export function takenToast(e: TakenEvent): { tone: "ok" | "warn"; title: string;
       agent: "Of {{volumes}}, before {{client}} changed {{app}}.",
       other: "Of {{volumes}}, {{why}}.",
     },
-    { ...e.trigger, select: e.trigger.kind, volumes, why: triggerText(e.trigger) },
+    { ...e.trigger, select: e.trigger.kind, volumes, why: triggerText(e.trigger, true) },
   );
   return {
     tone: "ok",

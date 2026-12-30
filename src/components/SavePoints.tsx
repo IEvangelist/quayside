@@ -252,7 +252,7 @@ export function RestoreDialog({ target, onClose }: { target: RestoreTarget | nul
                   <>
                     <p>
                       {first.trigger.kind !== "manual" && first.trigger.kind !== "found"
-                        ? t("savePoints.restore.replacedWhy", { one: "Everything in {{names}} now is replaced with the save point's {{size}}, taken {{taken}} ({{why}}).", other: "Everything in {{names}} now is replaced with their save points' {{size}}, taken {{taken}} ({{why}})." }, { ...replaced, why: triggerText(first.trigger).toLowerCase() })
+                        ? t("savePoints.restore.replacedWhy", { one: "Everything in {{names}} now is replaced with the save point's {{size}}, taken {{taken}} ({{why}}).", other: "Everything in {{names}} now is replaced with their save points' {{size}}, taken {{taken}} ({{why}})." }, { ...replaced, why: triggerText(first.trigger, true) })
                         : t("savePoints.restore.replaced", { one: "Everything in {{names}} now is replaced with the save point's {{size}}, taken {{taken}}.", other: "Everything in {{names}} now is replaced with their save points' {{size}}, taken {{taken}}." }, replaced)}
                     </p>
                     {plan.data.missing.length > 0 && (

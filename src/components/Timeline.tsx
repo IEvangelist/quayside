@@ -499,7 +499,7 @@ function BeforeLink({ at, entries, keyFor, onReveal }: { at: number; entries: Ti
   return (
     <AriaButton className="timeline-before" onPress={() => key && onReveal(key)}>
       <span>
-        {t("timelinePanel.before", "{{gap}} after {{change}}", { gap: gapLabel(at - before.at), change: before.title.charAt(0).toLowerCase() + before.title.slice(1) })}
+        {t("timelinePanel.before", "{{gap}} after {{change}}", { gap: gapLabel(at - before.at), change: before.title })}
       </span>
       <span className="subtle"> · {actorLabel(before.by)}</span>
     </AriaButton>

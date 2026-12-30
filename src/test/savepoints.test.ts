@@ -49,6 +49,12 @@ describe("the toast for save points Quayside took on its own", () => {
   it("stays quiet when nothing used a volume", () => {
     expect(takenToast(event({}))).toBeNull();
   });
+
+  it("says any other trigger as it reads mid-sentence, not as its row starts", () => {
+    const taken = [point("shop_pgdata")];
+    expect(takenToast(event({ trigger: { kind: "restore", from: "quayside-sp-shop_pgdata-1" }, taken }))?.description).toBe("Of shop_pgdata, what was there before a restore.");
+    expect(takenToast(event({ trigger: { kind: "found" }, taken }))?.description).toBe("Of shop_pgdata, found on the engine.");
+  });
 });
 
 describe("a transfer's progress line", () => {
