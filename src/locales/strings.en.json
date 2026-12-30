@@ -18222,6 +18222,15 @@
 			"format": "Use up to 40 lowercase letters, digits and hyphens, starting with a letter or digit."
 		},
 		"page": {
+			"category": {
+				"all": "All Categories",
+				"trigger": "Category: {{category}}"
+			},
+			"chips": {
+				"clear": "Clear Filters",
+				"label": "Filters that are on",
+				"remove": "Remove filter: {{filter}}"
+			},
 			"count": {
 				"one": "{{count}} template",
 				"other": "{{count}} templates"
@@ -18240,7 +18249,20 @@
 			},
 			"filter": {
 				"label": "Filter templates",
-				"placeholder": "Filter templates…"
+				"placeholder": "Filter templates…",
+				"what": "templates"
+			},
+			"filters": {
+				"label": "Filters",
+				"launched": "Launched",
+				"noLicense": "No License to Accept",
+				"noSignIn": "No Sign-In",
+				"runsHere": "Runs on This Computer",
+				"trigger": {
+					"=0": "Filters",
+					"other": "Filters, {{count}} on"
+				},
+				"web": "Has a Web Page"
 			},
 			"flight": {
 				"cancelled": "Cancelled",
@@ -18248,6 +18270,12 @@
 				"dismissLabel": "Dismiss {{name}}",
 				"showProgress": "Show Progress",
 				"showWhatHappened": "Show What Happened"
+			},
+			"kind": {
+				"all": "All",
+				"apps": "Apps",
+				"containers": "Containers",
+				"label": "Kind of template"
 			},
 			"launch": {
 				"actions": "Actions for {{name}}",
@@ -18272,10 +18300,21 @@
 				"title": "Launched"
 			},
 			"lede": "Databases, message brokers, cloud emulators and dashboards, each pinned to an image Quayside has tested. Launch one and Quayside downloads it, makes its passwords and hands you the connection string once it's ready.",
+			"list": {
+				"byName": "Templates by name",
+				"bySize": "Templates by download size, smallest first"
+			},
 			"loading": "Loading templates",
+			"menu": {
+				"count": {
+					"one": "{{label}}, {{count}} template",
+					"other": "{{label}}, {{count}} templates"
+				}
+			},
 			"noResults": {
-				"filters": "No templates match these filters.",
-				"query": "No templates match “{{query}}”."
+				"filters": "No templates match these filters: {{filters}}.",
+				"query": "No templates match “{{query}}”.",
+				"queryFilters": "No templates match “{{query}}” with these filters on: {{filters}}."
 			},
 			"platform": {
 				"only": "{{platforms}} only"
@@ -18298,6 +18337,12 @@
 				"launchLabel": "Launch {{name}}…",
 				"launched": "{{count}} launched",
 				"sizeHint": "What it downloads on this computer, before anything it already has"
+			},
+			"sort": {
+				"category": "By Category",
+				"name": "By Name",
+				"size": "By Download Size",
+				"trigger": "Sort: {{sort}}"
 			},
 			"title": "Templates"
 		},

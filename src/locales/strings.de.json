@@ -18147,7 +18147,8 @@
 			},
 			"filter": {
 				"label": "Vorlagen filtern",
-				"placeholder": "Vorlagen filtern…"
+				"placeholder": "Vorlagen filtern…",
+				"what": "Vorlagen"
 			},
 			"flight": {
 				"cancelled": "Abgebrochen",
@@ -18181,7 +18182,6 @@
 			"lede": "Datenbanken, Nachrichtenbroker, Cloudemulatoren und Dashboards, jeweils an ein von Quayside getestetes Image gebunden. Starten Sie eine Vorlage, und Quayside lädt sie herunter, erstellt die Kennwörter und gibt Ihnen die Verbindungszeichenfolge, sobald sie bereit ist.",
 			"loading": "Vorlagen werden geladen",
 			"noResults": {
-				"filters": "Keine Vorlagen entsprechen diesen Filtern.",
 				"query": "Keine Vorlagen entsprechen „{{query}}“."
 			},
 			"platform": {

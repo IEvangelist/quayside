@@ -254,6 +254,7 @@
   "src/lib/logquery.ts": 0,
   "src/lib/logs.ts": 0,
   "src/lib/machines.ts": 0,
+  "src/lib/marketplacePulls.ts": 0,
   "src/lib/mcp.ts": 0,
   "src/lib/microvm.ts": 0,
   "src/lib/mirrors.ts": 0,

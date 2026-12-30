@@ -18146,7 +18146,8 @@
 			},
 			"filter": {
 				"label": "筛选模板",
-				"placeholder": "筛选模板…"
+				"placeholder": "筛选模板…",
+				"what": "模板"
 			},
 			"flight": {
 				"cancelled": "已取消",
@@ -18180,7 +18181,6 @@
 			"lede": "数据库、消息代理、云模拟器和仪表板，每个都固定到 Quayside 测试过的镜像。启动一个后，Quayside 会下载它、生成其密码，并在其就绪后向你提供连接字符串。",
 			"loading": "正在加载模板",
 			"noResults": {
-				"filters": "没有与这些筛选器匹配的模板。",
 				"query": "没有与“{{query}}”匹配的模板。"
 			},
 			"platform": {

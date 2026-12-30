@@ -18147,7 +18147,8 @@
 			},
 			"filter": {
 				"label": "Filtrar modelos",
-				"placeholder": "Filtrar modelos…"
+				"placeholder": "Filtrar modelos…",
+				"what": "modelos"
 			},
 			"flight": {
 				"cancelled": "Cancelado",
@@ -18181,7 +18182,6 @@
 			"lede": "Bancos de dados, brokers de mensagens, emuladores de nuvem e painéis, cada um fixado em uma imagem que o Quayside testou. Inicie um, e o Quayside o baixa, cria as senhas e entrega a string de conexão quando estiver pronto.",
 			"loading": "Carregando modelos",
 			"noResults": {
-				"filters": "Nenhum modelo corresponde a estes filtros.",
 				"query": "Nenhum modelo corresponde a “{{query}}”."
 			},
 			"platform": {

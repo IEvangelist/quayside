@@ -18149,7 +18149,8 @@
 			},
 			"filter": {
 				"label": "Filtrer les modèles",
-				"placeholder": "Filtrer les modèles…"
+				"placeholder": "Filtrer les modèles…",
+				"what": "modèles"
 			},
 			"flight": {
 				"cancelled": "Annulé",
@@ -18183,7 +18184,6 @@
 			"lede": "Bases de données, courtiers de messages, émulateurs cloud et tableaux de bord, chacun épinglé à une image testée par Quayside. Lancez-en un : Quayside le télécharge, crée ses mots de passe et vous donne la chaîne de connexion dès qu'il est prêt.",
 			"loading": "Chargement des modèles",
 			"noResults": {
-				"filters": "Aucun modèle ne correspond à ces filtres.",
 				"query": "Aucun modèle ne correspond à « {{query}} »."
 			},
 			"platform": {

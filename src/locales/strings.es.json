@@ -18181,7 +18181,6 @@
 			"lede": "Bases de datos, intermediarios de mensajes, emuladores de la nube y paneles, cada uno fijado a una imagen que Quayside ha probado. Inicia uno y Quayside lo descarga, crea sus contraseñas y te da la cadena de conexión cuando está listo.",
 			"loading": "Cargando plantillas",
 			"noResults": {
-				"filters": "Ninguna plantilla coincide con estos filtros.",
 				"query": "Ninguna plantilla coincide con “{{query}}”."
 			},
 			"platform": {
