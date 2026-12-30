@@ -33,10 +33,9 @@ interface UiFlags {
   shortcutsOpen: boolean;
 }
 
-// Pull, Run, Build, Sign In and the shortcuts sheet load after startup, keeping first paint small, and are mounted long before anyone opens them.
+// Pull, Build, Sign In and the shortcuts sheet load after startup, keeping first paint small, and are mounted long before anyone opens them.
 type Dialogs = {
   Pull: typeof import("../components/PullDialog").PullDialog;
-  Run: typeof import("../components/RunDialog").RunDialog;
   Build: typeof import("../components/BuildDialog").BuildDialog;
   SignIn: typeof import("../components/Registries").SignInDialog;
   Shortcuts: typeof import("../components/ShortcutsSheet").ShortcutsSheet;
@@ -45,18 +44,24 @@ let dialogs: Promise<Dialogs> | null = null;
 function loadDialogs() {
   dialogs ??= Promise.all([
     import("../components/PullDialog"),
-    import("../components/RunDialog"),
     import("../components/BuildDialog"),
     import("../components/Registries"),
     import("../components/ShortcutsSheet"),
-  ]).then(([p, r, b, s, h]) => ({
+  ]).then(([p, b, r, s]) => ({
     Pull: p.PullDialog,
-    Run: r.RunDialog,
     Build: b.BuildDialog,
-    SignIn: s.SignInDialog,
-    Shortcuts: h.ShortcutsSheet,
+    SignIn: r.SignInDialog,
+    Shortcuts: s.ShortcutsSheet,
   }));
   return dialogs;
+}
+
+// The Run dialog loads on its own, being the largest of them, so the others never wait for it.
+type Run = typeof import("../components/RunDialog").RunDialog;
+let runDialog: Promise<Run> | null = null;
+function loadRunDialog() {
+  runDialog ??= import("../components/RunDialog").then((m) => m.RunDialog);
+  return runDialog;
 }
 
 const UiContext = createContext<UiContextValue | null>(null);
@@ -124,6 +129,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [buildOpen, setBuildOpen] = useState(false);
   const [Dialogs, setDialogs] = useState<Dialogs | null>(null);
   const showDialogs = useCallback(() => void loadDialogs().then(setDialogs), []);
+  const [RunDialog, setRunDialog] = useState<Run | null>(null);
+  const showRun = useCallback(() => void loadRunDialog().then((dialog) => setRunDialog(() => dialog)), []);
   const [shortcutsOpen, setShortcutsFlag] = useState(false);
   const setShortcutsOpen = useCallback(
     (open: boolean) => {
@@ -147,6 +154,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => whenIdle(showDialogs, 3000), [showDialogs]);
+  useEffect(() => whenIdle(showRun, 6000), [showRun]);
 
   // Toasts step aside while the Activity panel occupies their corner.
   useEffect(() => {
@@ -175,10 +183,12 @@ export function UiProvider({ children }: { children: ReactNode }) {
         setReference("");
         setPullIntent("run");
         setPullOpen(true);
+        showDialogs();
       }
-      showDialogs();
+      // Asked for now, so it's there by the time an image is chosen.
+      showRun();
     },
-    [showDialogs],
+    [showDialogs, showRun],
   );
 
   useEffect(() => {
@@ -216,10 +226,13 @@ export function UiProvider({ children }: { children: ReactNode }) {
             void pull(active.kind, r);
             setActivityOpen(true);
           }}
-          onRun={(r, pullFirst) => setRunning({ image: r, pulling: pullFirst ? pull(active.kind, r) : null })}
+          onRun={(r, pullFirst) => {
+            setRunning({ image: r, pulling: pullFirst ? pull(active.kind, r) : null });
+            showRun();
+          }}
         />
       )}
-      {active && Dialogs && <Dialogs.Run image={running?.image ?? null} pulling={running?.pulling ?? null} onClose={() => setRunning(null)} />}
+      {active && RunDialog && <RunDialog image={running?.image ?? null} pulling={running?.pulling ?? null} onClose={() => setRunning(null)} />}
       {active && Dialogs && <Dialogs.Build isOpen={buildOpen} initial={buildInitial.spec} onStarted={buildInitial.onStarted} onClose={() => setBuildOpen(false)} />}
       {Dialogs && <Dialogs.Shortcuts isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
       {active && Dialogs && <Dialogs.SignIn isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}

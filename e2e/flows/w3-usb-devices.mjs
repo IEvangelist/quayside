@@ -18,7 +18,9 @@ const RECEIVER = "Logitech USB Input Device, USB Input Device";
 const CP2102 = "Silicon Labs CP210x USB to UART Bridge (COM5)";
 const dialog = { role: "dialog" };
 const devicesField = { css: "[data-section=devices]" };
-const openRun = [{ go: IMAGE }, { click: { role: "button", name: /^Run/ } }, { waitFor: devicesField }];
+// Devices wait under the Run dialog's More Options until a container has one.
+const MORE = { role: "button", name: /^More Options/ };
+const openRun = [{ go: IMAGE }, { click: { role: "button", name: /^Run/ } }, { click: MORE }, { waitFor: devicesField }];
 const at = (scenario, route = PAGE) => `?flags=usb-devices&engine=docker&scenario=w3-usb-devices-${scenario}${route}`;
 
 /** Extra routes for e2e/a11y-demo.mjs. `--only devices` runs them all. */
@@ -34,7 +36,7 @@ export const a11y = [
   { id: "devices-forced", route: at("forced"), steps: [{ wait: 1200 }], probe: ".device-rows" },
   { id: "devices-linux", route: `?os=linux&flags=usb-devices${PAGE}`, steps: [{ wait: 800 }], probe: ".device-paths" },
   { id: "devices-mac", route: `?os=mac&flags=usb-devices${PAGE}` },
-  { id: "run-dialog-devices", route: `?flags=usb-devices&engine=docker${IMAGE}`, steps: [{ wait: 600 }, { click: { role: "button", name: /^Run/ } }, { wait: 1200 }], probe: "[data-section=devices]" },
+  { id: "run-dialog-devices", route: `?flags=usb-devices&engine=docker${IMAGE}`, steps: [{ wait: 600 }, { click: { role: "button", name: /^Run/ } }, { click: MORE }, { wait: 1200 }], probe: "[data-section=devices]" },
 ];
 
 /**

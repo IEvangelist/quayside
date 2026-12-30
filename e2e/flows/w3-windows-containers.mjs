@@ -251,6 +251,7 @@ export const flows = [
       { click: { role: "button", name: `More actions for ${NANO}` } },
       { click: { role: "menuitem", name: "Run…" } },
       { expect: { css: "[data-section=isolation] .field-warning" }, count: 0 },
+      { click: { role: "button", name: /^More Options/ } },
       { click: { role: "button", name: "Add Volume" } },
       { fill: { label: "Volume or folder" }, value: "orders_data" },
       { fill: { label: "Path in container" }, value: "/data" },

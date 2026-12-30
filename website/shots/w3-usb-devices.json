@@ -41,6 +41,7 @@
     "route": "?flags=usb-devices&engine=docker#/images/python%3A3.12-slim",
     "steps": [
       { "click": { "role": "button", "name": "/^Run/" } },
+      { "click": { "role": "button", "name": "/^More Options/" } },
       { "wait": 900 },
       { "click": { "role": "button", "name": "/^\\/dev\\/ttyUSB0/" } },
       { "wait": 300 },

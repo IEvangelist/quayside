@@ -318,6 +318,7 @@ export const flows = [
     query: PODMAN,
     steps: [
       { click: { role: "button", name: "Run…" } },
+      { click: { role: "button", name: /^More Options/ } },
       { expect: { role: "group", name: "Secrets" } },
       { click: { role: "button", name: "Add Secret" } },
       { fill: { role: "combobox", name: "Secret" }, value: "missing" },

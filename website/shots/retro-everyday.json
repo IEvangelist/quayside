@@ -1,0 +1,30 @@
+[
+  {
+    "id": "run-picker",
+    "alt": "Run… on the Containers page: the Run a Container dialog with an Image search box and, under On WSL Containers, the six newest images here with their sizes and ages, such as nginx:1.29-alpine and redis:8-alpine, and Show all.",
+    "route": "#/containers",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Run…" } }, { "wait": 600 }]
+  },
+  {
+    "id": "containers-empty",
+    "alt": "The Containers page with no containers yet: a container drawing, No containers yet, a sentence on running one from an image here or on a registry or starting an app from Templates, and the Templates and Run… buttons.",
+    "route": "?scenario=retro-everyday-empty#/containers",
+    "steps": [{ "wait": 600 }]
+  },
+  {
+    "id": "run-dialog-more",
+    "alt": "The Run a Container dialog for nginx:1.29-alpine with More Options open: Environment variables, Volumes with a folder example, Command with the image's default, CPU and memory limits, GPUs and the restart policy, under Name and Ports.",
+    "route": "#/images/nginx%3A1.29-alpine",
+    "steps": [{ "click": { "role": "button", "name": "/^Run/" } }, { "wait": 400 }, { "click": { "role": "button", "name": "/^More Options/" } }, { "wait": 300 }],
+    "height": 1050,
+    "mac": true,
+    "linux": true
+  },
+  {
+    "id": "command-palette-empty",
+    "alt": "The command palette with nothing typed over the Containers page: Containers to open, running ones first, then the newest images to run, then the shop app, before Actions.",
+    "route": "#/containers",
+    "steps": [{ "wait": 600 }, { "press": "Control+k" }, { "wait": 500 }],
+    "height": 1000
+  }
+]

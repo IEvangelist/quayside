@@ -41,13 +41,15 @@ On Windows containers, an image built for an older Windows build than this PC's 
 
 Choosing a result lists its tags under the search box, with a filter once there are more than 12. The pull button names exactly what it pulls, like **Pull redis:7-alpine**. If you leave the tag off and the repository has no `latest` tag, as with most of Microsoft's, Quayside pulls the newest tag instead and says which.
 
+**Pull and Run** beside it starts the same pull and opens the [Run a Container](/docs/containers#run-a-container) dialog at once, so you can set the name and ports while the image downloads. **Run Container** waits for the pull to finish before it starts the container.
+
 For any other registry, type the full name, like `ghcr.io/org/app`, and the dialog lists its tags. GitHub's registry has no search, but typing `ghcr.io/owner/` lists that user's or organization's container packages. That uses your GitHub CLI sign-in with the `read:packages` scope; without it, the dialog shows the `gh` command to run, with a copy button.
 
 ::engines Image search in Pull
 
 ### Follow a pull
 
-The [Activity](/docs/activity) panel opens as a pull starts, and you can close it and keep working (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> brings it back). It shows the percentage done, the bytes downloaded out of the total, and a bar for each layer as it waits, downloads, verifies and extracts. The cancel button beside the pull stops it. When a registry refuses a pull because it needs a sign-in, the notification offers **Sign In…**.
+The [Activity](/docs/activity) panel opens as a pull starts, and you can close it and keep working (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> brings it back). It shows the percentage done, the bytes downloaded out of the total, and a bar for each layer as it waits, downloads, verifies and extracts. The cancel button beside the pull stops it. When the pull finishes, its notification offers **Run…** for the image. When a registry refuses a pull because it needs a sign-in, the notification offers **Sign In…**.
 
 ::shot activity | Pulling node:24-alpine, with a bar for each layer
 

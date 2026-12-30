@@ -79,6 +79,8 @@ When a container publishes more than one port, the one you pick for **Open in Br
 
 The Builds page remembers the Dockerfiles and the [Bake](/docs/builds#bake) files you opened, by their paths, with how many findings, targets and groups each had, in the same window storage. **Remove from list** forgets one.
 
+The [command palette](/docs/command-palette) keeps the last dozen commands you ran from it in the same window storage, as ids such as `go-images`, or `logs-` and a container's ID. It shows them under **Recent**.
+
 A support bundle from Diagnostics is a file saved on your PC. It goes to someone only if you attach it to a bug report yourself.
 
 [OpenTelemetry](/docs/opentelemetry) export is off until you turn it on. Then Quayside sends its call log, masked the same way, to the Aspire dashboard it runs on your PC or to the collector you name, and nowhere else.
