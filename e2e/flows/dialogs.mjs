@@ -45,7 +45,13 @@ const framed = (title = "The title and the buttons are inside the dialog, which 
   },
 });
 
-/** Scrolls the open dialog's body to its end with the mouse wheel, and fails unless it moved while the title and buttons held still. */
+/**
+ * Scrolls the open dialog's body to its end with the mouse wheel, and fails unless it gets there
+ * while the title and the buttons hold still. One wheel covers the distance left, as a fast flick
+ * does, and the page says when the scroll has settled. A tick of 400 px at a time took a round trip
+ * each, about 40 for 500 rows, which ran past the step's 10 seconds on CI's runners. Rows drawn on
+ * the way can make the body taller, so it flicks again until nothing is left.
+ */
 const scrollBody = {
   title: "Scroll the body to its end: the title and the buttons stay where they were",
   run: async ({ page }) => {
@@ -54,7 +60,21 @@ const scrollBody = {
     const sizes = await body.evaluate((b) => ({ scroll: b.scrollHeight, client: b.clientHeight }));
     if (sizes.scroll <= sizes.client) throw new Error(`The body doesn't overflow (${sizes.scroll}px of content in ${sizes.client}px), so there's nothing to scroll.`);
     await body.hover();
-    for (let i = 0; i < 40 && !(await body.evaluate((b) => b.scrollTop + b.clientHeight >= b.scrollHeight - 1)); i++) await page.mouse.wheel(0, 400);
+    let left = sizes.scroll - sizes.client;
+    for (let i = 0; i < 5 && left > 1; i++) {
+      await page.mouse.wheel(0, left);
+      // Until it holds still for two frames, then what's left below.
+      left = await body.evaluate(async (b) => {
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        for (let last = -1, n = 0; n < 120 && b.scrollTop !== last; n++) {
+          last = b.scrollTop;
+          await frame();
+          await frame();
+        }
+        return b.scrollHeight - b.clientHeight - b.scrollTop;
+      });
+    }
+    if (left > 1) throw new Error(`The body stopped ${Math.round(left)}px short of its end.`);
     const after = await page.evaluate(() => ({ title: document.querySelector(".modal .dialog-title").getBoundingClientRect().top, actions: document.querySelector(".modal .dialog-actions").getBoundingClientRect().top, top: document.querySelector(".modal .dialog-body").scrollTop }));
     if (after.top === 0) throw new Error("The body didn't scroll.");
     if (Math.abs(after.title - before.title) > 1 || Math.abs(after.actions - before.actions) > 1) throw new Error(`The header or the footer moved: title ${before.title} -> ${after.title}, buttons ${before.actions} -> ${after.actions}.`);
