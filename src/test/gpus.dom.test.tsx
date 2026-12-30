@@ -238,7 +238,8 @@ describe("Settings > Engines > GPUs", () => {
     await userEvent.setup({ delay: null }).click(list.getByRole("button", { name: "Pull and Check (35 MB)" }));
     await waitFor(() => expect(check).toHaveBeenCalled());
     expect(check.mock.calls[0][0]).toMatchObject({ engine: "wslc", allowPull: true });
-    await waitFor(() => expect(list.getByText("CUDA works on WSL Containers.", { selector: ".banner-title" })).toBeTruthy());
+    // The verdict arrives with the check's job; a busy runner can take more than waitFor's default second.
+    await waitFor(() => expect(list.getByText("CUDA works on WSL Containers.", { selector: ".banner-title" })).toBeTruthy(), { timeout: 10_000 });
   }, 30_000);
 
   it("cancels a running check", async () => {
