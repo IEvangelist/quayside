@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Feature, FeaturesView } from "../lib/features";
+import { switchLanguage } from "../lib/i18n";
+import { pseudo } from "../lib/pseudo";
 import type { TimelineActor, TimelineEntry, TimelinePage, TimelineStatus } from "../lib/timeline";
 
 const listeners = new Map<string, (event: { payload: unknown }) => void>();
@@ -184,9 +186,9 @@ describe("the Timeline tab", () => {
     expect(screen.getByText("1 engine event")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Crashed and restarted 3 times/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Killed/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /^11 min after recreated worker/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^11 min after Recreated worker/ })).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: /^2 min after recreated worker/ }));
+    await user.click(screen.getByRole("button", { name: /^2 min after Recreated worker/ }));
     await waitFor(() => expect(apply.getAttribute("aria-expanded")).toBe("true"));
     await waitFor(() => expect(document.activeElement).toBe(apply));
     expect(screen.getByText("because its settings changed")).toBeTruthy();
@@ -198,7 +200,7 @@ describe("the Timeline tab", () => {
     showShop();
     await user.click(await screen.findByRole("radio", { name: "Problems" }));
     expect(screen.queryByRole("button", { name: "Recreated worker" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: /^11 min after recreated worker/ }));
+    await user.click(screen.getByRole("button", { name: /^11 min after Recreated worker/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Recreated worker" }).getAttribute("aria-expanded")).toBe("true"));
     expect(screen.getByRole("radio", { name: "All" }).getAttribute("aria-checked")).toBe("true");
   });
@@ -229,6 +231,22 @@ describe("the Timeline tab", () => {
     await user.click(await screen.findByRole("button", { name: "Clear…" }));
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Clear shop's timeline?" }));
     expect(call).toHaveBeenCalledWith("timeline_clear", { engine: "docker", subject: { kind: "app", name: "shop" } });
+  });
+
+  it("shows its days and who did each change in a new language without a reload", async () => {
+    showShop();
+    await screen.findByRole("button", { name: "Recreated worker" });
+    expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy();
+    try {
+      await act(() => switchLanguage("pseudo"));
+      // The days are worked out in a memo, so it has to work them out again for the new language.
+      expect(screen.getByRole("heading", { name: pseudo("Today") })).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "Today" })).toBeNull();
+      // The entry's title is the backend's, and reads as it's written inside the sentence.
+      expect(screen.getAllByRole("button", { name: /Recreated worker/ }).some((b) => (b.textContent ?? "").startsWith("["))).toBe(true);
+    } finally {
+      await act(() => switchLanguage("en"));
+    }
   });
 });
 

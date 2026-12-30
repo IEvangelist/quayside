@@ -52,7 +52,7 @@ The Timeline tab shows what happened to the app and its containers, when, and wh
 
 Entries are grouped by day, newest first, each with its time, a lamp, a title, who did it and the kind of change. **You**, **Watch**, an agent's name and **Assistant** mark changes made through Quayside. **Engine** marks what the engine did on its own: a restart policy, a crash, or a command run outside Quayside. **Outside Quayside** marks a compose file edited elsewhere. The engine events an action set off fold under it, so one Apply Changes entry says "7 engine events" instead of filling the list. A container that keeps crashing and restarting folds into one row, such as "Crashed and restarted 4 times".
 
-A crash, a kill, an unhealthy health check or a failed action names the last change anyone made in the two hours before it, such as "2 min after recreated worker · You". Select it to go to that change.
+A crash, a kill, an unhealthy health check or a failed action names the last change anyone made in the two hours before it, such as "2 min after Recreated worker · You". Select it to go to that change.
 
 **All**, **Changes** and **Problems** narrow the list, and **Filter** finds entries by title, service, who did it, file or image. A line marks each stretch when recording was off. **Show Older** reads 200 more entries. In a terminal, `quayside timeline shop` prints the same list, newest first (see [Command line](/docs/command-line)).
 

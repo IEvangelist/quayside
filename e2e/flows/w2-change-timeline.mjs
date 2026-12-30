@@ -56,7 +56,7 @@ export const flows = [
       { expect: entry("Crashed and restarted 4 times on worker") },
       { expect: { text: "Since 7:03:00 AM, over 8 min" } },
       { shot: "app" },
-      { click: { role: "button", name: /^2 min after recreated worker/ } },
+      { click: { role: "button", name: /^2 min after Recreated worker/ } },
       { expect: entry("Recreated worker"), state: "expanded" },
       { expect: entry("Recreated worker"), state: "focused" },
       { expect: { text: "What the engine reported" } },
