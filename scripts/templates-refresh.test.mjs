@@ -1,7 +1,7 @@
 import Ajv from "ajv";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { addSizes, parseChallenge, parseReference, pinStack, platformsOf, stackImages } from "./templates-refresh.mjs";
+import { addSizes, newerTag, parseChallenge, parseReference, pinStack, platformsOf, stackImages, summary } from "./templates-refresh.mjs";
 
 const root = new URL("../templates/", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
@@ -93,5 +93,34 @@ describe("addSizes", () => {
   it("adds each architecture that every image has", () => {
     expect(addSizes([{ amd64: 10, arm64: 4 }, { amd64: 5 }])).toEqual({ amd64: 15 });
     expect(addSizes([])).toEqual({});
+  });
+});
+
+describe("newerTag", () => {
+  it("moves to the newest tag of the same kind, across a major version", () => {
+    expect(newerTag("13.6.5", ["13", "13.6", "13.6.5", "17.0.0", "17.0.1", "17.0.1-amd64", "latest"])).toBe("17.0.1");
+    expect(newerTag("18.7-alpine", ["18.8", "18.8-bookworm", "18.8-alpine", "19.0-alpine", "19beta1-alpine", "18.10-alpine"])).toBe("19.0-alpine");
+    expect(newerTag("v1.35.1", ["v1.36.0", "1.40.0", "v1.4.9"])).toBe("v1.36.0");
+  });
+
+  it("compares numbers, not text", () => {
+    expect(newerTag("4.4.2-management-alpine", ["4.4.10-management-alpine", "4.4.9-management-alpine"])).toBe("4.4.10-management-alpine");
+  });
+
+  it("finds nothing when the tag is the newest or has no version", () => {
+    expect(newerTag("17.0.1", ["17.0.0", "13.6.5", "17.0.1"])).toBeNull();
+    expect(newerTag("vnext-latest", ["vnext-latest", "latest"])).toBeNull();
+  });
+});
+
+describe("summary", () => {
+  it("lists each move and calls out a new major version", () => {
+    const text = summary([
+      { templates: ["postgres", "postgres-pgadmin"], reference: "docker.io/library/postgres:18.7-alpine", from: "18.7-alpine", to: "19.0-alpine", major: true },
+      { templates: ["nats"], reference: "docker.io/library/nats:2.15.4-alpine", from: "2.15.4-alpine", to: "2.15.5-alpine", major: false },
+    ]);
+    expect(text).toContain("| postgres, postgres-pgadmin | `docker.io/library/postgres:18.7-alpine` | `19.0-alpine` | New major version");
+    expect(text).toContain("| nats | `docker.io/library/nats:2.15.4-alpine` | `2.15.5-alpine` |  |");
+    expect(summary([])).toMatch(/^Every template image is on the newest tag/);
   });
 });

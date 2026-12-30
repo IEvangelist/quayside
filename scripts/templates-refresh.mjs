@@ -6,6 +6,11 @@
 //   node scripts/templates-refresh.mjs --check               # change nothing; fail when something moved
 //   node scripts/templates-refresh.mjs --inspect <ref>       # an image's ports, volumes, env, user and health check
 //   node scripts/templates-refresh.mjs --tags <repository>   # the newest tags of a repository
+//   node scripts/templates-refresh.mjs --outdated            # images whose repository has a newer tag of the same kind
+//   node scripts/templates-refresh.mjs --bump [--summary f]  # move them to it and pin; f gets a pull request body
+//
+// "The same kind" is the same shape with its digits blanked: 18.7-alpine moves to 18.8-alpine or 19.0-alpine,
+// never to 19.0 or 18.8-bookworm. .github/workflows/template-tags.yml runs --bump every week.
 //
 // It reads registries anonymously, the way an engine pulls a public image.
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
@@ -192,6 +197,98 @@ async function tags(repository) {
   return ((await response.json()).tags ?? []).slice(-60);
 }
 
+/**
+ * A tag's shape and version: each run of digits becomes `#` in the shape, and the runs are the version.
+ * `18.7-alpine` is `#.#-alpine` at [18, 7]. A tag with no digits (`latest`, `vnext-latest`) has no version.
+ */
+export function tagShape(tag) {
+  const numbers = [...tag.matchAll(/\d+/g)].map((m) => Number(m[0]));
+  return numbers.length ? { shape: tag.replace(/\d+/g, "#"), numbers } : null;
+}
+
+/** The newest of `candidates` shaped like `current` and higher than it, or null. */
+export function newerTag(current, candidates) {
+  const mine = tagShape(current);
+  if (!mine) return null;
+  const higher = (a, b) => {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+  };
+  let best = null;
+  for (const tag of candidates) {
+    const theirs = tagShape(tag);
+    if (theirs?.shape !== mine.shape || !higher(theirs.numbers, (best ? tagShape(best) : mine).numbers)) continue;
+    best = tag;
+  }
+  return best;
+}
+
+/** Every tag name a repository lists, newest first on Docker Hub; the most recent few hundred there. */
+async function tagNames(repository) {
+  const ref = parseReference(repository);
+  const names = [];
+  if (ref.registry === "docker.io") {
+    let url = `https://hub.docker.com/v2/repositories/${ref.repository}/tags?page_size=100&ordering=last_updated`;
+    for (let page = 0; url && page < 3; page++) {
+      const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!response.ok) throw new Error(`${url}: ${response.status}`);
+      const body = await response.json();
+      names.push(...body.results.map((t) => t.name));
+      url = body.next;
+    }
+    return names;
+  }
+  let url = `https://${ref.host}/v2/${ref.repository}/tags/list?n=1000`;
+  for (let page = 0; url && page < 10; page++) {
+    const response = await get(url, { scope: `repository:${ref.repository}:pull` });
+    names.push(...((await response.json()).tags ?? []));
+    const next = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get("link") ?? "")?.[1];
+    url = next ? new URL(next, url).href : null;
+  }
+  return names;
+}
+
+/** Each template image whose repository has a newer tag of the same shape, and that tag. */
+async function outdated() {
+  const catalog = JSON.parse(readFileSync(CATALOG, "utf8"));
+  const images = new Map();
+  for (const t of catalog.templates) {
+    const refs = t.image ? [t.image.split("@")[0]] : stackImages(readFileSync(join(STACKS, t.stack), "utf8"));
+    for (const r of refs) images.set(r, [...(images.get(r) ?? []), t.id]);
+  }
+  const found = [];
+  for (const [reference, templates] of images) {
+    const ref = parseReference(reference);
+    if (!ref.tag) continue;
+    const newer = newerTag(ref.tag, await tagNames(reference));
+    if (!newer) continue;
+    const major = tagShape(newer).numbers[0] !== tagShape(ref.tag).numbers[0];
+    found.push({ reference, templates, from: ref.tag, to: newer, major });
+  }
+  return found;
+}
+
+/** Moves each outdated image to its newer tag in the catalog and the stacks; pinning comes after. */
+function bump(found) {
+  const moved = (f) => `${f.reference.slice(0, -f.from.length)}${f.to}`;
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const catalog = found.reduce((text, f) => text.replaceAll(`"${f.reference}@`, `"${moved(f)}@`), readFileSync(CATALOG, "utf8"));
+  writeFileSync(CATALOG, catalog);
+  for (const file of readdirSync(STACKS).filter((f) => /\.ya?ml$/.test(f))) {
+    const path = join(STACKS, file);
+    const text = readFileSync(path, "utf8");
+    const next = found.reduce((t, f) => t.replace(new RegExp(`(image:\\s*["']?)${escape(f.reference)}(?=[@"'\\s#]|$)`, "gm"), `$1${moved(f)}`), text);
+    if (next !== text) writeFileSync(path, next);
+  }
+}
+
+/** The pull request's body: each move, with major versions called out for a closer look. */
+export function summary(found) {
+  if (!found.length) return "Every template image is on the newest tag of its kind.\n";
+  const rows = found.map((f) => `| ${f.templates.join(", ")} | \`${f.reference}\` | \`${f.to}\` | ${f.major ? "New major version: check the template's ports, values and volumes" : ""} |`);
+  return ["Newer tags for the templates' images, re-pinned to their digests by `node scripts/templates-refresh.mjs --bump`.", "", "| Template | Was | Now | |", "|---|---|---|---|", ...rows, ""].join("\n");
+}
+
 const sameList = (a = [], b = []) => a.length === b.length && a.every((x, i) => x === b[i]);
 const sameSize = (a = {}, b = {}) => SIZED.every((arch) => a[arch] === b[arch]);
 
@@ -271,6 +368,15 @@ async function main(args) {
     console.log(JSON.stringify(await inspect(at("--inspect"), platform), null, 2));
   } else if (args.includes("--tags")) {
     console.log((await tags(at("--tags"))).join("\n"));
+  } else if (args.includes("--outdated") || args.includes("--bump")) {
+    const found = await outdated();
+    for (const f of found) console.log(`${f.templates.join(", ")}: ${f.reference} -> ${f.to}${f.major ? " (new major version)" : ""}`);
+    if (!found.length) console.log("Every template image is on the newest tag of its kind.");
+    if (args.includes("--summary")) writeFileSync(at("--summary"), summary(found));
+    if (args.includes("--bump") && found.length) {
+      bump(found);
+      await refresh(false);
+    }
   } else {
     await refresh(args.includes("--check"));
   }
