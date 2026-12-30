@@ -136,6 +136,7 @@ export const READS = new Set([
   "containers_gpus",
   "images_list",
   "volumes_list",
+  "volumes_used_by",
   "networks_list",
   "object_inspect",
   "apps_list",

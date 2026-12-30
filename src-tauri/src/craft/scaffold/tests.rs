@@ -441,7 +441,8 @@ async fn containerized_node_sample_runs(b: crate::engine::Backend) {
         ObjectType,
         model::{EngineKind, Health},
     };
-    let root = temp(&format!("live-{}", format!("{:?}", b.kind).to_ascii_lowercase()));
+    // The app is named after its folder, so it and what Compose makes for it are named from the test.
+    let root = crate::live::temp_dir("node");
     copy_tree(&samples().join("node"), &root);
     let p = propose(&root, &Choices::default()).unwrap();
     let written = write_proposal(&p, false).unwrap();

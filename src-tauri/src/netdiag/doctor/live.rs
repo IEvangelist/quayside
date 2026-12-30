@@ -16,7 +16,6 @@ use crate::{
     netdiag::trace::StepStatus,
 };
 
-const SOURCE: &str = "quayside-live-doctor-src";
 const BUSYBOX: &str = "docker.io/library/busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028";
 
 fn show(report: &DoctorReport, took: Duration) {
@@ -79,14 +78,16 @@ async fn live_network_doctor(backend: Backend) {
     no_helpers_left(&backend).await;
 
     // From a running container, through its own network namespace.
+    let source = crate::live::name();
+    let source = source.as_str();
     let rm = if backend.kind == crate::engine::model::EngineKind::Wslc { "remove" } else { "rm" };
-    let _ = backend.run(crate::live::args(&[rm, "--force", SOURCE]), Duration::from_secs(60)).await;
-    crate::live::run(&backend, &["run", "--detach", "--name", SOURCE, BUSYBOX, "sleep", "300"]).await;
-    let (joined, _) = doctor(&backend, Some(SOURCE), "https://example.com/").await;
-    assert_eq!(joined.source.as_deref(), Some(SOURCE));
-    assert!(step(&joined, id::PROBE).summary.contains(SOURCE), "{:?}", step(&joined, id::PROBE));
+    let _ = backend.run(crate::live::args(&[rm, "--force", source]), Duration::from_secs(60)).await;
+    crate::live::run(&backend, &["run", "--detach", "--name", source, BUSYBOX, "sleep", "300"]).await;
+    let (joined, _) = doctor(&backend, Some(source), "https://example.com/").await;
+    assert_eq!(joined.source.as_deref(), Some(source));
+    assert!(step(&joined, id::PROBE).summary.contains(source), "{:?}", step(&joined, id::PROBE));
     assert_eq!(step(&joined, id::CONTAINER_TLS).status, StepStatus::Pass);
-    let _ = backend.run(crate::live::args(&[rm, "--force", SOURCE]), Duration::from_secs(60)).await;
+    let _ = backend.run(crate::live::args(&[rm, "--force", source]), Duration::from_secs(60)).await;
 
     // An address nothing answers: no lookups, the connections time out within their limits and
     // the run fails at the target.

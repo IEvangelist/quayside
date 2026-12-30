@@ -70,6 +70,19 @@ fn free(from: u16) -> u16 {
     (from..from + 200).find(|p| port_free(*p)).expect("a free port")
 }
 
+/// What k3d and Quayside name from the cluster's name: what an earlier run left of them goes before
+/// the cluster is made, and all of them go again when the test ends, after `Cleanup`.
+async fn claim_cluster(b: &Backend, name: &str) {
+    use crate::live::{Made, claim};
+    for node in ["server-0", "agent-0", "agent-1", "serverlb", "tools"] {
+        claim(b, Made::Container(format!("k3d-{name}-{node}"))).await;
+    }
+    claim(b, Made::Network(format!("k3d-{name}"))).await;
+    for volume in ["images", "server-0-data", "server-0-node", "agent-0-data", "agent-0-node", "agent-1-data", "agent-1-node"] {
+        claim(b, Made::Volume(format!("k3d-{name}-{volume}"))).await;
+    }
+}
+
 async fn wait<F, Fut>(what: &str, limit: Duration, mut check: F)
 where
     F: FnMut() -> Fut,
@@ -133,11 +146,13 @@ async fn published_on_loopback_only(b: &Backend, name: &str) {
 
 /// Runs the test on a thread of its own: in a debug build every await in it keeps its own copy of
 /// a future on the stack, more than a test thread's 2 MiB holds by the time it resets the cluster.
+/// It runs there as this test, so what it makes is named from it.
 async fn k3d_end_to_end(b: Backend) {
+    let live = crate::live::current();
     let run = std::thread::Builder::new()
         .name("k3d-live".into())
         .stack_size(16 << 20)
-        .spawn(move || tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(end_to_end(b)))
+        .spawn(move || tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(live.scope(end_to_end(b))))
         .unwrap();
     if let Err(panic) = tokio::task::spawn_blocking(move || run.join()).await.unwrap() {
         std::panic::resume_unwind(panic);
@@ -162,7 +177,9 @@ async fn end_to_end(b: Backend) {
         assert!(refused.is_err_and(|e| e.to_string() == reason));
         return;
     }
-    let name = format!("quayside-live-{}", std::process::id() % 100_000);
+    // The test's own name is longer than the 32 characters k3d takes.
+    let name = format!("quayside-live-k3d-{:?}", b.kind).to_lowercase();
+    claim_cluster(&b, &name).await;
     k3d::use_name(Some(&name));
     let previous = std::env::var_os("KUBECONFIG");
     // SAFETY: set before this test starts anything that reads the environment.

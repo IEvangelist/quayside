@@ -20,8 +20,6 @@ use crate::{
     live::on_every_engine,
 };
 
-const NAME: &str = "quayside-live-valkey";
-
 /// A host port for this engine, as `live::port` picks them, so one engine's leftovers can't block another's.
 fn port(b: &Backend) -> u16 {
     26379
@@ -63,13 +61,15 @@ on_every_engine!(launches_valkey);
 
 async fn launches_valkey(b: Backend) {
     let dir = crate::live::temp_dir("templates");
-    let _ = b.remove(ObjectType::Container, NAME, true).await;
-    let _ = b.remove(ObjectType::Volume, &format!("{NAME}-data"), false).await;
+    // A launch's name has at most 40 characters, so it's the test's own, with nothing added.
+    let name = crate::live::name();
+    let _ = b.remove(ObjectType::Container, &name, true).await;
+    let _ = b.remove(ObjectType::Volume, &format!("{name}-data"), false).await;
     let secrets = Memory::default();
     let token = CancellationToken::new();
     let free = |p: u16, protocol: &str| plan::port_free(p, protocol);
     let cx = Context { backend: &b, data_dir: &dir, secrets: &secrets, token: &token, port_free: &free };
-    let mut request = Request::new("valkey", NAME);
+    let mut request = Request::new("valkey", &name);
     request.ports.insert("valkey".into(), port(&b));
 
     let started = std::time::Instant::now();
@@ -91,13 +91,13 @@ async fn launches_valkey(b: Backend) {
 
     let launch = &outcome.launch;
     assert_eq!(launch.bind, "127.0.0.1");
-    assert_eq!(launch.volumes, [format!("{NAME}-data")]);
-    let container = b.containers().await.unwrap().into_iter().find(|c| c.name == NAME).expect("the container is listed");
+    assert_eq!(launch.volumes, [format!("{name}-data")]);
+    let container = b.containers().await.unwrap().into_iter().find(|c| c.name == name).expect("the container is listed");
     let published = container.ports.iter().find(|p| p.host_port == Some(port(&b))).expect("its port is published");
     assert!(published.host_ip.as_deref().is_none_or(|ip| ip == "127.0.0.1"), "published on {:?}", published.host_ip);
-    let inspect = b.inspect(ObjectType::Container, NAME).await.unwrap();
+    let inspect = b.inspect(ObjectType::Container, &name).await.unwrap();
     assert_eq!(inspect.pointer("/Config/Labels/dev.quayside.template.launch").and_then(|v| v.as_str()), Some(launch.id.as_str()));
-    assert!(b.volumes().await.unwrap().iter().any(|v| v.name == format!("{NAME}-data")));
+    assert!(b.volumes().await.unwrap().iter().any(|v| v.name == format!("{name}-data")));
 
     let password = secrets.read(&launch.id).unwrap().get("password").cloned().expect("the password is in the store");
     assert!(ask(port(&b), &[&["PING"]]).await.starts_with("-NOAUTH"), "Valkey needs the password");
@@ -109,8 +109,8 @@ async fn launches_valkey(b: Backend) {
     assert!(again.to_string().contains("already"), "{again}");
 
     launch::remove(&b, &dir, &secrets, &launch.id, true, &token).await.unwrap();
-    assert!(b.containers().await.unwrap().iter().all(|c| c.name != NAME), "the container is gone");
-    assert!(b.volumes().await.unwrap().iter().all(|v| v.name != format!("{NAME}-data")), "and its volume");
+    assert!(b.containers().await.unwrap().iter().all(|c| c.name != name), "the container is gone");
+    assert!(b.volumes().await.unwrap().iter().all(|v| v.name != format!("{name}-data")), "and its volume");
     assert!(secrets.read(&launch.id).unwrap().is_empty(), "and its password");
     assert!(records::load(&dir).launches.is_empty(), "and Quayside's record of it");
     let _ = std::fs::remove_dir_all(&dir);

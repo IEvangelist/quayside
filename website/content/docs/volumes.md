@@ -12,7 +12,7 @@ Volumes keep data when the containers that use them are removed or recreated. Th
 
 | Column | Shows |
 |---|---|
-| Name | The volume's name |
+| Name | The volume's name, and under it where it came from: the app that made it, *Part of Quayside's Kubernetes cluster*, or *Anonymous* |
 | Driver | The volume driver |
 | Mount Point | Where the engine stores the volume |
 | Created | How long ago it was created, when the engine reports it |
@@ -21,7 +21,20 @@ The filter box matches names, drivers and mount points, and every column sorts. 
 
 **Create Volume** asks for a name that starts with a letter or number and continues with letters, numbers, `_`, `.` or `-`, up to 128 characters. Mount the new volume with `-v name:/path`, or pick it under Volumes in the [Run a Container](/docs/containers) dialog.
 
-**Remove Unused** deletes every volume that no container uses, with all of its data, once you confirm with **Delete Unused Volumes**.
+**Remove Unused** lists the anonymous volumes no container uses and deletes them, with their data, once you confirm. Named volumes stay until you delete them, even when nothing uses them, and so do the parts of Quayside's Kubernetes cluster. Every engine works this way in Quayside, though Podman's own `volume prune` also takes named volumes.
+
+### The app each volume came from
+
+| It says | When |
+|---|---|
+| *Volume of the app shop* | Compose made it for the app shop. **Open App** in the row's menu, or the app's name on the volume's page, opens the app |
+| *Its app has no containers* | After the app's name, when none of its containers is left. Its data stays until you delete the volume |
+| *Part of Quayside's Kubernetes cluster* | It holds data for the [cluster Quayside runs in containers](/docs/kubernetes). **Open Kubernetes** in the row's menu opens the Kubernetes page. Deleting the volume by hand asks first and says the cluster can't start without it |
+| *Anonymous* | A container made it for a path its image declares, and named it with 64 hex digits. The list shows the first 12, with the whole name on hover, and the container that made it while that container exists, which **Open Container** in the row's menu opens |
+
+As with networks, the app comes from Compose's `com.docker.compose.project` label, or where an engine keeps no labels, from a name like `<app>_<volume>` that matches an app Quayside knows. A volume's page says the same under its name.
+
+::shot leftovers-volumes | The registry's anonymous volume, two anonymous volumes nothing uses, a volume whose app has no containers, and the cluster's volumes
 
 > [!WARNING]
 > Deleting a volume deletes its data, and it can't be undone. Take a [save point](#save-points) or a [backup](#backups) first if you might need it.

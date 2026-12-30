@@ -50,10 +50,18 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// The repository with the shop committed on main and a worktree on each of `branches`.
-fn repository(root: &Path, branches: &[&str]) -> Result<Vec<PathBuf>, String> {
+/// The repository with the shop committed on main and a worktree on each of `branches`. The shop is
+/// named `app`, as the shop's own name is one a real app may have.
+fn repository(root: &Path, app: &str, branches: &[&str]) -> Result<Vec<PathBuf>, String> {
     let repo = root.join("shop");
     copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("samples").join("shop"), &repo);
+    let file = repo.join("compose.yaml");
+    let text: String = std::fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .map(|line| if line.starts_with("name:") { format!("name: {app}\n") } else { format!("{line}\n") })
+        .collect();
+    std::fs::write(&file, text).unwrap();
     git(&repo, &["init", "-q"])?;
     git(&repo, &["add", "-A"])?;
     git(&repo, &["commit", "-q", "-m", "The shop"])?;
@@ -74,7 +82,7 @@ fn port_of(p: &Project, service: &str) -> u16 {
 
 async fn two_worktrees_of_the_shop_run_side_by_side(b: Backend) {
     let root = temp_dir(&format!("stacks-{:?}", b.kind).to_lowercase());
-    let trees = match repository(&root, &["feature-a", "feature-b"]) {
+    let trees = match repository(&root, &crate::live::name(), &["feature-a", "feature-b"]) {
         Ok(trees) => trees,
         Err(e) if std::env::var_os("QUAYSIDE_LIVE_STRICT").is_none() => {
             eprintln!("skipped: {e}");
@@ -94,7 +102,7 @@ async fn two_worktrees_of_the_shop_run_side_by_side(b: Backend) {
 
     let test = {
         let (b, a, second, place, data) = (b.clone(), a.clone(), second.clone(), place.clone(), data.clone());
-        tokio::spawn(async move { side_by_side(&b, &place, &data, a, second).await })
+        tokio::spawn(crate::live::current().scope(async move { side_by_side(&b, &place, &data, a, second).await }))
     };
     let outcome = test.await;
 
@@ -117,7 +125,8 @@ async fn side_by_side(b: &Backend, place: &Place, data: &Path, a: Project, secon
     ensure_image(b, BUSYBOX).await;
     let token = CancellationToken::new();
     let mut log = |line: String| eprintln!("  {line}");
-    assert_eq!((a.name.as_str(), second.name.as_str()), ("shop-feature-a", "shop-feature-b"));
+    let app = crate::live::name();
+    assert_eq!((a.name.clone(), second.name.clone()), (format!("{app}-feature-a"), format!("{app}-feature-b")));
     let (a_ports, b_ports): (Vec<u16>, Vec<u16>) =
         (a.stack.as_ref().unwrap().ports.iter().map(|p| p.host).collect(), second.stack.as_ref().unwrap().ports.iter().map(|p| p.host).collect());
     assert!(a_ports.iter().all(|p| !b_ports.contains(p)), "two worktrees never share a port: {a_ports:?} {b_ports:?}");
@@ -152,7 +161,7 @@ async fn side_by_side(b: &Backend, place: &Place, data: &Path, a: Project, secon
         assert_eq!((status, health.trim()), (200, "{\"ok\":true}"), "{}", p.name);
     }
     let volumes: Vec<String> = b.volumes().await.unwrap().into_iter().map(|v| v.name).collect();
-    for name in ["shop-feature-a_data", "shop-feature-b_data"] {
-        assert!(volumes.iter().any(|v| v == name), "{name} in {volumes:?}");
+    for name in [format!("{app}-feature-a_data"), format!("{app}-feature-b_data")] {
+        assert!(volumes.contains(&name), "{name} in {volumes:?}");
     }
 }

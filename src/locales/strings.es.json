@@ -15423,8 +15423,6 @@
 				"query": "Ninguna red coincide con “{{query}}”."
 			},
 			"prune": {
-				"body": "Se quitan las redes personalizadas que no tienen ningún contenedor conectado. Las redes integradas se conservan.",
-				"confirm": "Quitar redes no usadas",
 				"label": "Quitar no usadas",
 				"title": "¿Quitar las redes no usadas?"
 			},
@@ -15524,8 +15522,6 @@
 				"query": "Ningún volumen coincide con “{{query}}”."
 			},
 			"prune": {
-				"body": "Los volúmenes que ningún contenedor usa se eliminan con todos sus datos. No se puede deshacer.",
-				"confirm": "Eliminar volúmenes no usados",
 				"label": "Quitar no usados",
 				"title": "¿Quitar los volúmenes no usados?"
 			},

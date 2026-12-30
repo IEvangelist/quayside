@@ -9973,6 +9973,55 @@
 			"unchanged": "Copied again"
 		}
 	},
+	"leftovers": {
+		"bulkDelete": {
+			"cluster": {
+				"one": "Quayside's Kubernetes cluster uses {{names}}. Without it, the cluster can't start.",
+				"other": "Quayside's Kubernetes cluster uses {{names}}. Without them, the cluster can't start."
+			}
+		},
+		"networks": {
+			"prune": {
+				"body": {
+					"one": "Removes {{names}}: no container is on it, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay.",
+					"other": "Removes {{names}}: no container is on them, running or stopped. Built-in networks and the parts of Quayside's Kubernetes cluster stay."
+				},
+				"confirm": {
+					"one": "Remove {{count}} Network",
+					"other": "Remove {{count}} Networks"
+				}
+			}
+		},
+		"open": {
+			"app": "Open App",
+			"cluster": "Open Kubernetes",
+			"container": "Open Container"
+		},
+		"origin": {
+			"anonymous": "Anonymous",
+			"anonymousOf": "Anonymous, made by {{container}}",
+			"appNetwork": "Network of the app {{app}}",
+			"appVolume": "Volume of the app {{app}}",
+			"cluster": "Part of Quayside's Kubernetes cluster",
+			"noContainers": "Its app has no containers"
+		},
+		"remove": {
+			"clusterNetwork": "Quayside's Kubernetes cluster uses this network. Without it, the cluster can't start.",
+			"clusterVolume": "Quayside's Kubernetes cluster uses this volume. Without it, the cluster can't start."
+		},
+		"volumes": {
+			"prune": {
+				"body": {
+					"one": "Deletes {{names}}, an anonymous volume no container uses, with its data. Named volumes stay until you delete them. This can't be undone.",
+					"other": "Deletes {{names}}: anonymous volumes no container uses, with their data. Named volumes stay until you delete them. This can't be undone."
+				},
+				"confirm": {
+					"one": "Delete {{count}} Volume",
+					"other": "Delete {{count}} Volumes"
+				}
+			}
+		}
+	},
 	"list": {
 		"columnMenu": {
 			"any": "Column",
@@ -15422,8 +15471,6 @@
 				"query": "No networks match “{{query}}”."
 			},
 			"prune": {
-				"body": "Custom networks that no container is connected to are removed. Built-in networks are kept.",
-				"confirm": "Remove Unused Networks",
 				"label": "Remove Unused",
 				"title": "Remove unused networks?"
 			},
@@ -15523,8 +15570,6 @@
 				"query": "No volumes match “{{query}}”."
 			},
 			"prune": {
-				"body": "Volumes that no container uses are deleted with all of their data. This can't be undone.",
-				"confirm": "Delete Unused Volumes",
 				"label": "Remove Unused",
 				"title": "Remove unused volumes?"
 			},
@@ -18217,8 +18262,8 @@
 		"used": "{{size}} used",
 		"volumes": {
 			"active": "{{count}} in use",
-			"confirmBody": "Volumes no container uses are deleted with all of their data. This can't be undone.",
-			"confirmTitle": "Remove every unused volume?",
+			"confirmBody": "Anonymous volumes no container uses are deleted with their data. Named volumes stay until you delete them. This can't be undone.",
+			"confirmTitle": "Remove every unused anonymous volume?",
 			"count": {
 				"one": "{{count}} volume",
 				"other": "{{count}} volumes"

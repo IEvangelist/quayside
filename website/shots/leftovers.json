@@ -1,0 +1,20 @@
+[
+  {
+    "id": "leftovers-networks",
+    "alt": "Networks list on Docker Engine: shop_backend and shop_frontend say Network of the app shop, todo_default says Network of the app todo with Its app has no containers, k3d-quayside says Part of Quayside's Kubernetes cluster, and bridge, host and none say Built-in.",
+    "route": "?scenario=leftovers-left-behind&engine=docker#/networks?view=list",
+    "steps": [{ "wait": 600 }]
+  },
+  {
+    "id": "leftovers-remove-unused",
+    "alt": "The Remove unused networks confirmation: it removes todo_default, which no container is on, running or stopped, while built-in networks and the parts of Quayside's Kubernetes cluster stay, with Remove 1 Network.",
+    "route": "?scenario=leftovers-left-behind&engine=docker#/networks?view=list",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Remove Unused" } }, { "wait": 300 }]
+  },
+  {
+    "id": "leftovers-volumes",
+    "alt": "Volumes list on Docker Engine: an anonymous volume shown by its first 12 digits says Anonymous, made by registry; two more say Anonymous; todo_db-data says Volume of the app todo with Its app has no containers; the k3d-quayside volumes say Part of Quayside's Kubernetes cluster; and the shop app's volumes name their app.",
+    "route": "?scenario=leftovers-left-behind&engine=docker#/volumes",
+    "steps": [{ "wait": 900 }]
+  }
+]

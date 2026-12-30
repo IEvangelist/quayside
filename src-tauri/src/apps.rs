@@ -40,6 +40,11 @@ pub fn forget(data_dir: &Path, engine: EngineKind, name: &str) {
     provider(data_dir, engine).forget(name);
 }
 
+/// The apps you've opened on an engine, by name, whether or not anything of them runs.
+pub fn remembered(data_dir: &Path, engine: EngineKind) -> Vec<String> {
+    provider(data_dir, engine).remembered()
+}
+
 /// Every app on an engine: those with containers, and those you've opened but haven't started.
 pub fn summarize(containers: &[Container], data_dir: &Path, engine: EngineKind) -> Vec<AppModel> {
     provider(data_dir, engine).discover(containers)
@@ -760,14 +765,19 @@ pub async fn rebuild_service(backend: &Backend, project: &Project, service: &str
     recreate(backend, project, &[service.to_string()], token, log).await.map(drop)
 }
 
-/// Stops and removes the app's containers and networks; volumes too when asked. Without its compose
-/// file, a stack's networks and volumes come from what Quayside recorded about it.
+/// Stops and removes the app's containers and networks; volumes too when asked, named ones and the
+/// anonymous ones its containers made, as `docker compose down -v` does. Without its compose file,
+/// a stack's networks and volumes come from what Quayside recorded about it.
 pub async fn down(backend: &Backend, name: &str, project: Option<&Project>, remove_volumes: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let all = backend.containers().await?;
     for c in project_containers(&all, name) {
         check(token)?;
         stop_hooks(backend, project, c, log).await;
-        backend.remove(ObjectType::Container, &c.id, true).await?;
+        if remove_volumes {
+            backend.remove_with_volumes(&c.id).await?;
+        } else {
+            backend.remove(ObjectType::Container, &c.id, true).await?;
+        }
         log(format!("{} | removed", c.compose_service.as_deref().unwrap_or(&c.name)));
     }
     let recorded = if project.is_none() { crate::stacks::leftovers(backend.kind, name) } else { None };

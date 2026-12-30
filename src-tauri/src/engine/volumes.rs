@@ -43,6 +43,20 @@ pub enum VolumeOp {
 
 /// Which containers mount `volume`, from one `inspect` of every container.
 pub fn users_of(inspect: &str, volume: &str) -> Vec<VolumeUser> {
+    mounts(inspect).into_iter().filter(|(v, _)| v == volume).map(|(_, user)| user).collect()
+}
+
+/// Each volume's users, from one `inspect` of every container.
+pub fn users_by_volume(inspect: &str) -> std::collections::BTreeMap<String, Vec<VolumeUser>> {
+    let mut out: std::collections::BTreeMap<String, Vec<VolumeUser>> = std::collections::BTreeMap::new();
+    for (volume, user) in mounts(inspect) {
+        out.entry(volume).or_default().push(user);
+    }
+    out
+}
+
+/// Every volume a container in an `inspect` mounts, with the container, leaving out Quayside's helpers.
+fn mounts(inspect: &str) -> Vec<(String, VolumeUser)> {
     let value: Value = serde_json::from_str(inspect.trim()).unwrap_or_default();
     let items = match value {
         Value::Array(items) => items,
@@ -58,17 +72,33 @@ pub fn users_of(inspect: &str, volume: &str) -> Vec<VolumeUser> {
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .filter(|m| m.get("Type").and_then(Value::as_str) == Some("volume") && m.get("Name").and_then(Value::as_str) == Some(volume))
-                .map(|m| VolumeUser {
-                    id: id.clone(),
-                    name: name.clone(),
-                    running,
-                    destination: m.get("Destination").and_then(Value::as_str).unwrap_or_default().to_string(),
-                    read_only: m.get("RW").or_else(|| m.get("ReadWrite")).and_then(Value::as_bool) == Some(false),
+                .filter(|m| m.get("Type").and_then(Value::as_str) == Some("volume"))
+                .filter_map(|m| {
+                    let volume = m.get("Name").and_then(Value::as_str)?.to_string();
+                    let user = VolumeUser {
+                        id: id.clone(),
+                        name: name.clone(),
+                        running,
+                        destination: m.get("Destination").and_then(Value::as_str).unwrap_or_default().to_string(),
+                        read_only: m.get("RW").or_else(|| m.get("ReadWrite")).and_then(Value::as_bool) == Some(false),
+                    };
+                    Some((volume, user))
                 })
                 .collect::<Vec<_>>()
         })
-        .filter(|u| !is_helper(&u.name))
+        .filter(|(_, u)| !is_helper(&u.name))
+        .collect()
+}
+
+/// What Remove Unused takes: anonymous volumes no container uses. A named volume holds data someone
+/// chose to keep, even when nothing uses it, and the parts of Quayside's cluster stay too, so it can
+/// start again. `in_use` maps each volume some container mounts to those containers.
+pub fn unused<'a>(volumes: &'a [super::model::Volume], in_use: &std::collections::HashMap<String, Vec<String>>) -> Vec<&'a str> {
+    volumes
+        .iter()
+        .filter(|v| super::origin::is_anonymous(&v.name) && !v.origin.cluster && !crate::savepoints::is_save_point(&v.name))
+        .filter(|v| in_use.get(&v.name).is_none_or(Vec::is_empty))
+        .map(|v| v.name.as_str())
         .collect()
 }
 
@@ -246,6 +276,11 @@ impl Backend {
     /// Which containers mount each volume, from one `inspect` of every container.
     pub async fn volumes_in_use(&self) -> EngineResult<std::collections::HashMap<String, Vec<String>>> {
         Ok(self.inspect_all_containers().await?.map(|out| mounts_by_volume(&out)).unwrap_or_default())
+    }
+
+    /// Each volume's users, as [`users_of`] reads them, from one listing and one `inspect` of every container.
+    pub async fn volume_users_by_volume(&self) -> EngineResult<std::collections::BTreeMap<String, Vec<VolumeUser>>> {
+        Ok(self.inspect_all_containers().await?.map(|out| users_by_volume(&out)).unwrap_or_default())
     }
 
     /// The containers that mount any of `volumes`, from one listing and one `inspect` of them all.

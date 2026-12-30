@@ -200,8 +200,13 @@ mod live {
 
     crate::live::on_every_engine!(dashboard_starts_and_only_takes_its_key);
 
-    /// From src-tauri: `cargo test --lib -- --ignored dashboard::live --test-threads=1`.
+    /// From src-tauri: `cargo test --lib -- --ignored dashboard::live --test-threads=1`. The dashboard
+    /// keeps Quayside's own name, so one that was here before the test is kept, and only one the
+    /// test makes is removed when it ends.
     async fn dashboard_starts_and_only_takes_its_key(b: Backend) {
+        if find(&b).await.expect("the engine lists containers").is_none() {
+            crate::live::made(crate::live::Made::Container(NAME.into()));
+        }
         let api_key = start_on(&b).await.expect("the dashboard starts");
         let client = crate::http::client(crate::http::Purpose::Loopback(Duration::from_secs(10))).unwrap();
         let post = |key: Option<&str>| {
@@ -217,9 +222,6 @@ mod live {
         assert!(home.status().is_redirection(), "the dashboard asks for its sign-in token");
         // Starting again reuses the running container.
         assert_eq!(start_on(&b).await.unwrap(), api_key);
-        if let Ok(Some((id, ..))) = find(&b).await {
-            let _ = b.remove(ObjectType::Container, &id, true).await;
-        }
     }
 
     /// Fills a real Aspire dashboard with real Quayside work on WSL Containers, for the docs'

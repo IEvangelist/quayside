@@ -5583,6 +5583,18 @@ button.files-crumb[data-focus-visible] {
   outline-offset: var(--ring);
 }
 
+/* A network or volume whose Compose app has no containers left: probably left behind. */
+.origin-orphan {
+  color: var(--warn);
+}
+
+/* The app, cluster or container in a sentence about where something came from: underlined, so it
+   reads as a link without relying on its color. */
+.origin-link {
+  text-decoration: underline;
+  text-underline-offset: var(--stripe);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .collapsible,
   .detail-crumbs-status {

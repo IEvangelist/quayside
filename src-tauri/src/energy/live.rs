@@ -27,7 +27,7 @@ async fn look() -> (probe::Look, Duration) {
 }
 
 async fn a_busy_container_shows_in_its_engines_processes(b: Backend) {
-    let name = "quayside-live-energy";
+    let name = &crate::live::name();
     let _ = b.remove(ObjectType::Container, name, true).await;
     ensure_image(&b, ALPINE).await;
     run(&b, &["run", "-d", "--name", name, ALPINE, "sh", "-c", "while :; do :; done"]).await;

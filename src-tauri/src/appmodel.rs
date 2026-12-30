@@ -428,6 +428,11 @@ impl ComposeProvider<'_> {
         list.retain(|r| !(r.engine == self.engine && r.name == name));
         self.write_recents(&list);
     }
+
+    /// The names of the apps remembered on this engine.
+    pub fn remembered(&self) -> Vec<String> {
+        self.recents().into_iter().filter(|r| r.engine == self.engine).map(|r| r.name).collect()
+    }
 }
 
 impl AppProvider for ComposeProvider<'_> {

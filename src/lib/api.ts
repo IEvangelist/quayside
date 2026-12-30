@@ -95,6 +95,10 @@ export interface Volume {
   driver: string;
   mountpoint: string | null;
   createdAt: number | null;
+  /** The Compose app that made it, from its labels, or its name where the engine kept none. */
+  app?: string;
+  /** Part of Quayside's Kubernetes cluster in containers. */
+  cluster?: boolean;
 }
 
 export interface Network {
@@ -105,6 +109,10 @@ export interface Network {
   ipv6: boolean;
   builtin: boolean;
   createdAt: number | null;
+  /** The Compose app that made it, from its labels, or its name where the engine kept none. */
+  app?: string;
+  /** Part of Quayside's Kubernetes cluster in containers. */
+  cluster?: boolean;
 }
 
 export interface ContainerStats {

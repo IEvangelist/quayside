@@ -1,9 +1,10 @@
 //! Live checks for Bake, builders and BuildKit's history, generated per engine like the rest of
-//! the live suite. What they make is named `quayside-live-*` and removed afterwards, even when a
-//! check fails: a guard runs `docker buildx rm` and `docker rm -f` as it drops. They never change
-//! a builder they didn't make, such as Docker Desktop's `desktop-linux`; the one check that changes
-//! which builder is current puts the old one back. Engines without Bake, builders or BuildKit's
-//! history are checked to say so.
+//! the live suite. What they make is named from the check (`quayside-live-<test>-<engine>`) and
+//! removed afterwards, even when a check fails: a guard runs `docker buildx rm` and `docker rm -f -v`
+//! as it drops, and a builder an earlier run left under the same name is removed before it's made
+//! again. They never change a builder they didn't make, such as Docker Desktop's `desktop-linux`;
+//! the one check that changes which builder is current puts the old one back. Engines without
+//! Bake, builders or BuildKit's history are checked to say so.
 
 use std::{
     path::{Path, PathBuf},
@@ -50,6 +51,14 @@ impl Cleanup {
     fn new(backend: &Backend) -> Self {
         Cleanup { backend: backend.clone(), builders: Vec::new(), containers: Vec::new(), images: Vec::new(), restore: None }
     }
+
+    /// A builder the check is about to make: one an earlier run left under its name is removed now,
+    /// and the builder is removed again when the check ends.
+    fn builder(&mut self, name: &str) {
+        now(&self.backend, &["buildx", "rm", name]);
+        builders::forget_builders(&self.backend);
+        self.builders.push(name.to_string());
+    }
 }
 
 impl Drop for Cleanup {
@@ -62,7 +71,7 @@ impl Drop for Cleanup {
             now(&self.backend, &["buildx", "rm", name]);
         }
         for name in &self.containers {
-            now(&self.backend, &["rm", "-f", name]);
+            now(&self.backend, &["rm", "-f", "-v", name]);
         }
         for image in &self.images {
             now(&self.backend, &["rmi", "-f", image]);
@@ -75,6 +84,7 @@ async fn current_builder(b: &Backend) -> Option<String> {
 }
 
 fn bake_definition(dir: &Path, stamp: &str, api_fails: bool) {
+    let name = crate::live::name();
     std::fs::create_dir_all(dir.join("api")).unwrap();
     let api = if api_fails { format!("FROM {ALPINE}\nRUN echo api-{stamp} && exit 3\n") } else { format!("FROM {ALPINE}\nRUN echo api-{stamp} > /api\n") };
     std::fs::write(dir.join("api").join("Dockerfile"), api).unwrap();
@@ -87,11 +97,11 @@ target "base" {{ dockerfile-inline = "FROM {ALPINE}\nRUN echo base-{stamp} > /ba
 target "web" {{
   contexts = {{ base = "target:base" }}
   dockerfile-inline = "FROM base\nRUN echo web-{stamp} > /web"
-  tags = ["quayside-live/bake-web:${{TAG}}"]
+  tags = ["{name}/bake-web:${{TAG}}"]
 }}
 target "api" {{
   context = "api"
-  tags = ["quayside-live/bake-api:${{TAG}}"]
+  tags = ["{name}/bake-api:${{TAG}}"]
 }}
 "#
         ),
@@ -123,16 +133,17 @@ async fn bake_runs_each_target(b: Backend) {
     assert!(def.variables.iter().any(|v| v.name == "TAG" && v.value.as_deref() == Some("1")), "{:?}", def.variables);
 
     let mut cleanup = Cleanup::new(&b);
-    cleanup.images = vec!["quayside-live/bake-web:1".into(), "quayside-live/bake-api:1".into()];
+    let web_image = format!("{}/bake-web:1", crate::live::name());
+    cleanup.images = vec![web_image.clone(), format!("{}/bake-api:1", crate::live::name())];
     ensure_image(&b, ALPINE).await;
     let data = dir.join("data");
     let request = run::BakeRequest { source: source.clone(), targets: Vec::new(), options: RunOptions::default() };
     let plan = run::plan(&b, &request).await.unwrap();
     assert_eq!(plan.targets.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["api", "base", "web"], "base first for web");
-    let ids: Vec<String> = (0..plan.targets.len()).map(|i| format!("bake-live-{stamp}-{i}")).collect();
+    let ids: Vec<String> = (0..plan.targets.len()).map(|i| format!("bake-live-{i}")).collect();
     let mut reports = 0;
     let started = Instant::now();
-    let report = run::execute(&b, &data, &format!("bake-run-{stamp}"), &plan, &ids, CancellationToken::new(), |_| reports += 1).await.unwrap();
+    let report = run::execute(&b, &data, "bake-run", &plan, &ids, CancellationToken::new(), |_| reports += 1).await.unwrap();
     eprintln!("baked {} targets in {:?} with {reports} progress reports", report.targets.len(), started.elapsed());
     assert!(report.finished && report.targets.iter().all(|t| t.status == BuildStatus::Succeeded), "{report:#?}");
     for (id, name) in ids.iter().zip(["api", "base", "web"]) {
@@ -149,13 +160,13 @@ async fn bake_runs_each_target(b: Backend) {
     let web = builds::get(&data, &ids[2], |_| false).unwrap();
     assert!(web.image_id.is_some(), "the image web made is on the engine");
     assert!(web.buildkit_ref.as_deref().is_some_and(|r| r.split('/').count() == 3), "{:?}", web.buildkit_ref);
-    assert_eq!(crate::live::run(&b, &["run", "--rm", "quayside-live/bake-web:1", "cat", "/base", "/web"]).await.trim(), format!("base-{stamp}\nweb-{stamp}"));
+    assert_eq!(crate::live::run(&b, &["run", "--rm", &web_image, "cat", "/base", "/web"]).await.trim(), format!("base-{stamp}\nweb-{stamp}"));
     assert!(builds::dockerfile(&web).unwrap().inline);
 
     bake_definition(&dir, &stamp, true);
     let plan = run::plan(&b, &request).await.unwrap();
-    let again: Vec<String> = (0..plan.targets.len()).map(|i| format!("bake-live-{stamp}-again-{i}")).collect();
-    let failed = run::execute(&b, &data, &format!("bake-run-{stamp}-again"), &plan, &again, CancellationToken::new(), |_| {}).await;
+    let again: Vec<String> = (0..plan.targets.len()).map(|i| format!("bake-live-again-{i}")).collect();
+    let failed = run::execute(&b, &data, "bake-run-again", &plan, &again, CancellationToken::new(), |_| {}).await;
     assert!(
         matches!(&failed, Err(EngineError::Command { message, .. }) if message.starts_with("api failed: ") && message.contains("exit code 3")),
         "{failed:?}"
@@ -176,7 +187,7 @@ async fn bake_runs_each_target(b: Backend) {
 /// stops, starts and is removed with its cache.
 async fn builders_are_made_used_and_removed(b: Backend) {
     let stamp = std::process::id();
-    let name = format!("quayside-live-{stamp}");
+    let name = crate::live::name();
     let spec = NewBuilder {
         name: name.clone(),
         driver: NewDriver::DockerContainer { image: Some(BUILDKIT.into()) },
@@ -190,7 +201,10 @@ async fn builders_are_made_used_and_removed(b: Backend) {
         return;
     }
     let mut cleanup = Cleanup::new(&b);
-    cleanup.builders.push(name.clone());
+    cleanup.builder(&name);
+    // Buildx names the builder's BuildKit container and the volume its cache is in after it.
+    crate::live::claim(&b, crate::live::Made::Container(format!("buildx_buildkit_{name}0"))).await;
+    crate::live::claim(&b, crate::live::Made::Volume(format!("buildx_buildkit_{name}0_state"))).await;
     let previous = current_builder(&b).await;
     let started = Instant::now();
     let report = setup::create(&b, &spec, CancellationToken::new(), |_| {}).await.unwrap();
@@ -206,18 +220,18 @@ async fn builders_are_made_used_and_removed(b: Backend) {
     std::fs::write(dir.join("Dockerfile"), format!("FROM {ALPINE}\nRUN echo cached-{stamp} > /c\n")).unwrap();
     let data = dir.join("data");
     let cache = dir.join("cache");
-    let tag = "quayside-live/on-builder:1";
-    cleanup.images.push(tag.into());
+    let tag = format!("{name}/on-builder:1");
+    cleanup.images.push(tag.clone());
     let saving = BuildSpec {
         context: dir.display().to_string(),
-        tags: vec![tag.into()],
+        tags: vec![tag.clone()],
         builder: Some(name.clone()),
         cache_to: Some(CacheOption { kind: CacheKind::Local, location: cache.display().to_string(), all_stages: true }),
         ..Default::default()
     };
     builds::run(&b, &data, "builder-live-1", &saving, CancellationToken::new(), |_| {}).await.unwrap();
     assert!(cache.join("index.json").is_file(), "the cache is in the folder");
-    assert_eq!(crate::live::run(&b, &["run", "--rm", tag, "cat", "/c"]).await.trim(), format!("cached-{stamp}"), "the image is in the engine");
+    assert_eq!(crate::live::run(&b, &["run", "--rm", &tag, "cat", "/c"]).await.trim(), format!("cached-{stamp}"), "the image is in the engine");
     let reading = BuildSpec {
         cache_from: vec![CacheOption { kind: CacheKind::Local, location: cache.display().to_string(), all_stages: false }],
         cache_to: None,
@@ -255,7 +269,7 @@ async fn remote_buildkit_over_tcp(b: Backend) {
     let stamp = std::process::id();
     if let Support::Unsupported { .. } = builders::manage_support(b.kind) {
         let spec = NewBuilder {
-            name: format!("quayside-live-remote-{stamp}"),
+            name: crate::live::named("remote"),
             driver: NewDriver::Remote { endpoint: "tcp://127.0.0.1:1234".into(), tls: None },
             platforms: Vec::new(),
             load: true,
@@ -267,7 +281,7 @@ async fn remote_buildkit_over_tcp(b: Backend) {
     ensure_image(&b, BUILDKIT).await;
     ensure_image(&b, ALPINE).await;
     let mut cleanup = Cleanup::new(&b);
-    let container = format!("quayside-live-buildkitd-{stamp}");
+    let container = crate::live::named("buildkitd");
     now(&b, &["rm", "-f", &container]);
     cleanup.containers.push(container.clone());
     let port = free_port();
@@ -277,8 +291,8 @@ async fn remote_buildkit_over_tcp(b: Backend) {
     )
     .await;
 
-    let name = format!("quayside-live-remote-{stamp}");
-    cleanup.builders.push(name.clone());
+    let name = crate::live::named("remote");
+    cleanup.builder(&name);
     let spec = NewBuilder {
         name: name.clone(),
         driver: NewDriver::Remote { endpoint: format!("tcp://127.0.0.1:{port}"), tls: None },
@@ -292,18 +306,18 @@ async fn remote_buildkit_over_tcp(b: Backend) {
 
     let dir = temp_dir("remote-build");
     std::fs::write(dir.join("Dockerfile"), format!("FROM {ALPINE}\nRUN echo remote-{stamp} > /r\n")).unwrap();
-    let tag = "quayside-live/remote:1";
-    cleanup.images.push(tag.into());
-    let spec_build = BuildSpec { context: dir.display().to_string(), tags: vec![tag.into()], builder: Some(name.clone()), ..Default::default() };
+    let tag = format!("{}/remote:1", crate::live::name());
+    cleanup.images.push(tag.clone());
+    let spec_build = BuildSpec { context: dir.display().to_string(), tags: vec![tag.clone()], builder: Some(name.clone()), ..Default::default() };
     builds::run(&b, &dir.join("data"), "remote-live-1", &spec_build, CancellationToken::new(), |_| {}).await.unwrap();
-    assert_eq!(crate::live::run(&b, &["run", "--rm", tag, "cat", "/r"]).await.trim(), format!("remote-{stamp}"), "the remote build loaded into the engine");
+    assert_eq!(crate::live::run(&b, &["run", "--rm", &tag, "cat", "/r"]).await.trim(), format!("remote-{stamp}"), "the remote build loaded into the engine");
     if let Ok(out) = b.run(b.args_history_list(Some(&name)).unwrap(), crate::engine::QUERY_TIMEOUT).await {
         assert!(!buildkit_history::parse_list(&out, 10).is_empty(), "the remote BuildKit kept a record: {out}");
     }
 
     // Nothing listens on this port, so the builder is made but never starts.
-    let silent = format!("quayside-live-silent-{stamp}");
-    cleanup.builders.push(silent.clone());
+    let silent = crate::live::named("silent");
+    cleanup.builder(&silent);
     let nowhere = NewBuilder { name: silent.clone(), driver: NewDriver::Remote { endpoint: format!("tcp://127.0.0.1:{}", free_port()), tls: None }, ..spec };
     let report = setup::create(&b, &nowhere, CancellationToken::new(), |_| {}).await.unwrap();
     assert!(report.created, "{report:#?}");
@@ -338,14 +352,14 @@ async fn buildkit_history_records(b: Backend) {
     let dir = temp_dir("history");
     let stamp = std::process::id();
     std::fs::write(dir.join("Dockerfile"), format!("FROM {ALPINE}\nRUN echo history-{stamp} > /h\n")).unwrap();
-    let tag = "quayside-live/history:1";
+    let tag = format!("{}/history:1", crate::live::name());
     let mut cleanup = Cleanup::new(&b);
-    cleanup.images.push(tag.into());
+    cleanup.images.push(tag.clone());
     builds::run(
         &b,
         &dir.join("data"),
         "history-live-1",
-        &BuildSpec { context: dir.display().to_string(), tags: vec![tag.into()], ..Default::default() },
+        &BuildSpec { context: dir.display().to_string(), tags: vec![tag.clone()], ..Default::default() },
         CancellationToken::new(),
         |_| {},
     )
@@ -371,7 +385,7 @@ async fn buildkit_history_records(b: Backend) {
         let after = buildkit_history::parse_list(&b.run(b.args_history_list(None).unwrap(), crate::engine::QUERY_TIMEOUT).await.unwrap(), 200);
         assert!(!after.iter().any(|r| r.id == record.id));
     }
-    let _ = b.remove(ObjectType::Image, tag, true).await;
+    let _ = b.remove(ObjectType::Image, &tag, true).await;
     drop(cleanup);
     let _ = std::fs::remove_dir_all(&dir);
 }

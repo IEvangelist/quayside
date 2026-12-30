@@ -363,6 +363,7 @@ pub fn run() {
             pins::image_pin,
             pins::image_unpin,
             commands::volumes_list,
+            commands::volumes_used_by,
             commands::networks_list,
             commands::containers_stats,
             commands::object_inspect,

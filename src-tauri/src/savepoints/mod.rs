@@ -37,7 +37,7 @@ use tauri::{AppHandle, Emitter};
 use tokio_util::sync::CancellationToken;
 
 pub use backup::{Into as ImportTo, rfc3339};
-pub use copy::{LABEL, is_save_point};
+pub use copy::is_save_point;
 pub use points::{Target, list, plan, restore, take_app, take_manual};
 pub use store::{Hold, SavePoint, Settings, Trigger};
 

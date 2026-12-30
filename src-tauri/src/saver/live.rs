@@ -99,7 +99,7 @@ async fn endpoint(backend: &Backend) -> (Arc<Saver>, String) {
     let (target, pool) = Target::new(backend.clone(), 1).await.expect("the endpoint reaches the engine");
     let saver = saver_for(backend, pool.clone());
     super::install(Some(saver.clone()));
-    let address = pipe::test_address(&format!("saver-{}", std::process::id()));
+    let address = pipe::test_address("saver");
     let mut listener = pipe::Listener::bind_messages(&address).await.expect("the test endpoint listens");
     tokio::spawn(async move {
         let _pool = pool;
@@ -125,8 +125,7 @@ async fn docker_cli() -> PathBuf {
 
 /// `docker ps` through the endpoint at `address`, as a client in a terminal would.
 async fn docker_ps(address: &str) -> String {
-    let config = std::env::temp_dir().join(format!("quayside-saver-live-{}", std::process::id()));
-    std::fs::create_dir_all(&config).unwrap();
+    let config = crate::live::temp_dir("docker-config");
     let mut cmd = cli::command(&docker_cli().await, &["ps".to_string(), "--all".to_string()]);
     cmd.env("DOCKER_HOST", docker_host(address)).env("DOCKER_CONFIG", &config).env_remove("DOCKER_CONTEXT");
     let out = tokio::time::timeout(Duration::from_secs(90), cmd.output()).await.expect("docker ps timed out").expect("docker ran");

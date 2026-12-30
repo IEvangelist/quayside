@@ -6,12 +6,18 @@
 //! cargo test --lib -- --ignored live:: --test-threads=1      # every engine
 //! ```
 //!
-//! Tests use their own `quayside-live-*` names and remove what they create. They pull small public
-//! images (alpine, busybox, nginx, registry, postgres and redis) when they're missing. Keep one
+//! A test names what it makes from [`name`] (`quayside-live-<test>-<engine>`), the same on every
+//! run. [`run_test`] removes what an earlier run of the test left before it starts, and what it
+//! made when it ends, whether it passed, failed or panicked; the first test on each engine also
+//! sweeps away what tests left more than an hour ago. Tests pull small public images (alpine,
+//! busybox, nginx, registry, postgres and redis) when they're missing, and keep them. Keep one
 //! thread per engine: prune and the Compose tests see everything on the engine.
 
 use std::{
+    future::Future,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+    task::Poll,
     time::{Duration, Instant},
 };
 
@@ -35,7 +41,8 @@ pub const ALPINE: &str = "alpine:3.21";
 pub const NGINX: &str = "nginx:1.29-alpine";
 pub const REGISTRY: &str = "registry:2";
 
-/// Generates `<test>::wslc`, `<test>::docker` and `<test>::podman` from `async fn <test>(Backend)`.
+/// Generates `<test>::wslc`, `<test>::docker` and `<test>::podman` from `async fn <test>(Backend)`,
+/// each run by [`run_test`], which cleans up around it.
 macro_rules! on_every_engine {
     ($($test:ident),* $(,)?) => {$(
         mod $test {
@@ -43,21 +50,21 @@ macro_rules! on_every_engine {
             #[ignore = "live: needs WSL Containers"]
             async fn wslc() {
                 if let Some(b) = $crate::live::backend($crate::engine::model::EngineKind::Wslc).await {
-                    super::$test(b).await
+                    $crate::live::run_test(stringify!($test), b, super::$test).await
                 }
             }
             #[tokio::test(flavor = "multi_thread")]
             #[ignore = "live: needs Docker Engine"]
             async fn docker() {
                 if let Some(b) = $crate::live::backend($crate::engine::model::EngineKind::Docker).await {
-                    super::$test(b).await
+                    $crate::live::run_test(stringify!($test), b, super::$test).await
                 }
             }
             #[tokio::test(flavor = "multi_thread")]
             #[ignore = "live: needs Podman"]
             async fn podman() {
                 if let Some(b) = $crate::live::backend($crate::engine::model::EngineKind::Podman).await {
-                    super::$test(b).await
+                    $crate::live::run_test(stringify!($test), b, super::$test).await
                 }
             }
         }
@@ -97,6 +104,7 @@ pub async fn backend(kind: EngineKind) -> Option<Backend> {
     let backend = detection.backend().expect("a ready engine has an executable");
     backend.keep_alive();
     eprintln!("{} via {} {}", kind.display_name(), backend.exe.display(), backend.prefix.join(" "));
+    sweep(&backend).await;
     Some(backend)
 }
 
@@ -105,11 +113,356 @@ pub fn fixture(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join(path)
 }
 
-pub fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("quayside-live-{name}-{}", std::process::id()));
+// ───────────── Names, and what a test leaves behind ─────────────
+
+/// The live test running now. What it makes is named from `prefix`, `quayside-live-<test>-<engine>`,
+/// the same on every run, so a run finds what an interrupted one left. [`run_test`] sets it.
+#[derive(Clone, Debug)]
+pub struct Live {
+    prefix: String,
+    made: Arc<Mutex<Vec<Made>>>,
+}
+
+/// Something a test made under a name Quayside or a tool chose rather than one from [`name`],
+/// removed with the rest when the test ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Made {
+    Container(String),
+    /// A Podman pod, with its containers.
+    Pod(String),
+    Network(String),
+    Volume(String),
+    /// An image by its reference, `repository:tag`.
+    Image(String),
+    /// A Podman secret.
+    Secret(String),
+    Folder(PathBuf),
+}
+
+tokio::task_local! {
+    static CURRENT: Live;
+}
+
+impl Live {
+    pub fn new(test: &str, kind: EngineKind) -> Live {
+        Live { prefix: format!("quayside-live-{}-{}", test.replace('_', "-"), engine_id(kind)), made: Arc::default() }
+    }
+
+    /// Runs `future` as this test: for a test that moves its work to a thread or runtime of its own,
+    /// where [`name`] and [`made`] would otherwise find no test.
+    pub fn scope<F: Future>(self, future: F) -> impl Future<Output = F::Output> {
+        CURRENT.scope(self, future)
+    }
+}
+
+/// The test running on this task.
+pub fn current() -> Live {
+    CURRENT.try_with(Live::clone).expect("live::name and live::made work only inside a test on_every_engine! makes (or Live::scope)")
+}
+
+/// `quayside-live-<test>-<engine>`: name everything the test makes from this, so it's cleaned up.
+pub fn name() -> String {
+    current().prefix
+}
+
+/// `quayside-live-<test>-<engine>-<part>`, for a test that makes more than one of something.
+pub fn named(part: &str) -> String {
+    format!("{}-{part}", name())
+}
+
+/// Something the test made under a name it didn't choose. It's removed when the test ends.
+pub fn made(what: Made) {
+    let live = current();
+    let mut list = live.made.lock().unwrap_or_else(PoisonError::into_inner);
+    if !list.contains(&what) {
+        list.push(what);
+    }
+}
+
+/// Something the test is about to make under a name it didn't choose: what an earlier run left of
+/// it is removed now, and it's removed again when the test ends.
+pub async fn claim(b: &Backend, what: Made) {
+    if let Ok(true) = remove_one(b, &what).await {
+        eprintln!("removed what an earlier run left: {what:?}");
+    }
+    made(what);
+}
+
+/// An empty folder in the temp folder named from the test (`quayside-live-<test>-<engine>-<part>`),
+/// so it goes with the rest, or `quayside-live-<part>` outside a test.
+pub fn temp_dir(part: &str) -> PathBuf {
+    let name = CURRENT.try_with(|live| format!("{}-{part}", live.prefix)).unwrap_or_else(|_| format!("quayside-live-{part}"));
+    let dir = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+/// A copy of a Compose fixture's folder whose project is named `name`, for a test whose app must be
+/// its own: the fixture's `name:` names an app someone may really have. Returns the compose file.
+pub fn app_fixture(path: &str, name: &str) -> PathBuf {
+    let file = fixture(path);
+    let from = file.parent().expect("a fixture's folder");
+    let to = temp_dir("app");
+    copy_tree(from, &to);
+    let copy = to.join(file.file_name().expect("a fixture's file name"));
+    let text = std::fs::read_to_string(&copy).unwrap();
+    let body: Vec<&str> = text.lines().filter(|line| !line.starts_with("name:")).collect();
+    std::fs::write(&copy, format!("name: {name}\n{}\n", body.join("\n"))).unwrap();
+    copy
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// Runs one engine's copy of a live test: removes what an earlier run of it left, runs it, then
+/// removes what it made, whether it passed, failed or panicked, and lets a panic go on.
+pub async fn run_test<F, Fut>(test: &str, b: Backend, body: F)
+where
+    F: FnOnce(Backend) -> Fut,
+    Fut: Future<Output = ()>,
+{
+    let live = Live::new(test, b.kind);
+    clean(&live, std::slice::from_ref(&b), Box::pin(body(b.clone()))).await
+}
+
+/// [`run_test`] for a test that uses two engines at once, such as moving an app from one to the
+/// other. Names are `quayside-live-<test>-<from>-to-<to>`, and both engines are cleaned up.
+pub async fn run_test_between<F, Fut>(test: &str, from: Backend, to: Backend, body: F)
+where
+    F: FnOnce(Backend, Backend) -> Fut,
+    Fut: Future<Output = ()>,
+{
+    let live = Live::new(test, from.kind);
+    let live = Live { prefix: format!("{}-to-{}", live.prefix, engine_id(to.kind)), made: live.made };
+    clean(&live, &[from.clone(), to.clone()], Box::pin(body(from, to))).await
+}
+
+/// How a test's names say which engine they're on.
+fn engine_id(kind: EngineKind) -> &'static str {
+    match kind {
+        EngineKind::Wslc => "wslc",
+        EngineKind::Docker => "docker",
+        EngineKind::Podman => "podman",
+        EngineKind::Apple => "apple",
+        EngineKind::WindowsContainers => "windows",
+    }
+}
+
+/// `body` comes boxed: in a debug build a live test's future is large, and each wrapper that held it
+/// inline would keep its own copy, past what a test thread's stack holds.
+async fn clean<Fut: Future<Output = ()>>(live: &Live, engines: &[Backend], body: std::pin::Pin<Box<Fut>>) {
+    for b in engines {
+        remove_where(b, "removed what an earlier run left", |found| found.ours(&live.prefix), &[]).await;
+    }
+    let clean_up = async {
+        let made = live.made.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        for b in engines {
+            remove_where(b, "removed what the test made", |found| found.ours(&live.prefix), &made).await;
+        }
+    };
+    guarded(live.clone().scope(body), clean_up).await
+}
+
+/// Runs `body`, then `clean_up` however `body` ended, then lets a panic in `body` go on.
+pub async fn guarded<T>(body: impl Future<Output = T>, clean_up: impl Future<Output = ()>) -> T {
+    let ended = caught(body).await;
+    clean_up.await;
+    ended.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+/// What `future` gives, or the panic it raised.
+async fn caught<F: Future>(future: F) -> std::thread::Result<F::Output> {
+    let mut future = std::pin::pin!(future);
+    std::future::poll_fn(|cx| match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.as_mut().poll(cx))) {
+        Ok(Poll::Pending) => Poll::Pending,
+        Ok(Poll::Ready(out)) => Poll::Ready(Ok(out)),
+        Err(panic) => Poll::Ready(Err(panic)),
+    })
+    .await
+}
+
+/// Once per engine in a run, before its first test: removes what live tests left more than an hour
+/// ago, so a run going on elsewhere keeps what it's using. Earlier versions of the tests named
+/// things `quayside-<area>-live-*`, some with the process's id, so the sweep takes those too.
+async fn sweep(b: &Backend) {
+    static SWEPT: Mutex<Vec<EngineKind>> = Mutex::new(Vec::new());
+    {
+        let mut swept = SWEPT.lock().unwrap_or_else(PoisonError::into_inner);
+        if swept.contains(&b.kind) {
+            return;
+        }
+        swept.push(b.kind);
+    }
+    let hour_ago = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) - 3600;
+    remove_where(b, "swept what tests left", |found| found.left_by_tests() && found.created.is_none_or(|t| t < hour_ago), &[]).await;
+}
+
+/// Something on the engine or in the temp folder a test may have made.
+#[derive(Debug)]
+struct Found {
+    what: Made,
+    /// The Compose project a container belongs to.
+    project: Option<String>,
+    /// When it was made, in seconds since 1970, where that's known.
+    created: Option<i64>,
+}
+
+impl Found {
+    /// The name to match: an image's repository without its registry, or a folder's own name.
+    fn name(&self) -> String {
+        match &self.what {
+            Made::Container(n) | Made::Pod(n) | Made::Network(n) | Made::Volume(n) | Made::Secret(n) => n.clone(),
+            Made::Image(reference) => bare_image(reference).to_string(),
+            Made::Folder(path) => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+        }
+    }
+
+    fn ours(&self, prefix: &str) -> bool {
+        named_from(&self.name(), prefix) || self.project.as_deref().is_some_and(|p| named_from(p, prefix))
+    }
+
+    fn left_by_tests(&self) -> bool {
+        let name = self.name();
+        // Where the live suite keeps the engines' state while it runs.
+        name != "quayside-live-state" && (by_tests(&name) || self.project.as_deref().is_some_and(by_tests))
+    }
+}
+
+/// Whether `name` is `prefix`, or `prefix` followed by a separator: `quayside-live-build-docker`
+/// covers `quayside-live-build-docker-web` and `quayside-live-build-docker_default`, but not
+/// `quayside-live-build-dockerfile`.
+fn named_from(name: &str, prefix: &str) -> bool {
+    name.strip_prefix(prefix).is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '_', '.', ':', '/']))
+}
+
+/// Whether a name is one live tests give: `quayside-live-*` and `quayside-live/*`, and as earlier
+/// versions named things, `quayside-*-live-*` (`quayside-containerize-live-wslc-11948_default`).
+fn by_tests(name: &str) -> bool {
+    name.starts_with("quayside-live-")
+        || name.starts_with("quayside-live/")
+        || name.starts_with("quayside-test-watch-live")
+        || name.strip_prefix("quayside-").is_some_and(|rest| rest.contains("-live-"))
+}
+
+/// An image's repository without its tag or registry: `localhost:5000/quayside-live-x/app:1` and
+/// Podman's `localhost/quayside-live-x:1` are both read from `quayside-live-x`.
+fn bare_image(reference: &str) -> &str {
+    let without_digest = reference.split('@').next().unwrap_or(reference);
+    let name_start = without_digest.rfind('/').map_or(0, |i| i + 1);
+    let repository = match without_digest[name_start..].rfind(':') {
+        Some(colon) => &without_digest[..name_start + colon],
+        None => without_digest,
+    };
+    match repository.split_once('/') {
+        Some((host, rest)) if host == "localhost" || host.contains(['.', ':']) => rest,
+        _ => repository,
+    }
+}
+
+/// Everything a test may have made, in the order they can be removed: pods take their containers,
+/// containers hold networks, volumes and images.
+async fn found(b: &Backend) -> Vec<Found> {
+    let mut all = Vec::new();
+    let plain = |what: Made, created: Option<i64>| Found { what, project: None, created };
+    if b.kind == EngineKind::Podman {
+        all.extend(b.pods().await.unwrap_or_default().into_iter().map(|p| plain(Made::Pod(p.name), p.created_at)));
+    }
+    all.extend(b.containers().await.unwrap_or_default().into_iter().map(|c| Found {
+        what: Made::Container(c.name),
+        project: c.compose_project,
+        created: c.created_at,
+    }));
+    all.extend(b.networks().await.unwrap_or_default().into_iter().filter(|n| !n.builtin).map(|n| plain(Made::Network(n.name), n.created_at)));
+    all.extend(b.all_volumes().await.unwrap_or_default().into_iter().map(|v| plain(Made::Volume(v.name), v.created_at)));
+    for image in b.images().await.unwrap_or_default() {
+        if let (Some(repository), Some(tag)) = (image.repository, image.tag) {
+            all.push(plain(Made::Image(format!("{repository}:{tag}")), image.created_at));
+        }
+    }
+    for entry in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let modified = entry.metadata().and_then(|m| m.modified()).ok();
+            let created = modified.and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
+            all.push(plain(Made::Folder(entry.path()), created));
+        }
+    }
+    all
+}
+
+/// Removes what `select` picks, and `also`, saying what went. What can't be removed is said too,
+/// rather than failing, so a clean-up never hides the test's own failure.
+async fn remove_where(b: &Backend, why: &str, select: impl Fn(&Found) -> bool, also: &[Made]) {
+    let mut chosen: Vec<Made> = found(b).await.into_iter().filter(|f| select(f)).map(|f| f.what).collect();
+    for what in also {
+        if !chosen.contains(what) {
+            chosen.push(what.clone());
+        }
+    }
+    let rank = |m: &Made| match m {
+        Made::Pod(_) => 0,
+        Made::Container(_) => 1,
+        Made::Network(_) => 2,
+        Made::Volume(_) => 3,
+        Made::Image(_) => 4,
+        Made::Secret(_) => 5,
+        Made::Folder(_) => 6,
+    };
+    chosen.sort_by_key(rank);
+    let mut gone = Vec::new();
+    for what in chosen {
+        match remove_one(b, &what).await {
+            Ok(true) => gone.push(format!("{what:?}")),
+            Ok(false) => {}
+            Err(e) => eprintln!("{why}: couldn't remove {what:?}: {e}"),
+        }
+    }
+    if !gone.is_empty() {
+        eprintln!("{why} on {}: {}", b.kind.display_name(), gone.join(", "));
+    }
+}
+
+/// Removes one thing: a container with its anonymous volumes, a pod with its containers. `false`
+/// when it wasn't there.
+async fn remove_one(b: &Backend, what: &Made) -> Result<bool, String> {
+    let remove = if b.kind == EngineKind::Wslc { "remove" } else { "rm" };
+    let argv = match what {
+        Made::Container(name) => args(&[remove, "--force", "--volumes", name]),
+        Made::Pod(name) => args(&["pod", "rm", "--force", name]),
+        Made::Network(name) => args(&["network", remove, name]),
+        Made::Volume(name) => args(&["volume", remove, name]),
+        Made::Image(reference) => args(&["rmi", reference]),
+        Made::Secret(name) => args(&["secret", "rm", name]),
+        Made::Folder(path) => {
+            return match std::fs::remove_dir_all(path) {
+                Ok(()) => Ok(true),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+                Err(e) => Err(e.to_string()),
+            };
+        }
+    };
+    match b.run(argv, ACTION_TIMEOUT).await {
+        Ok(_) => Ok(true),
+        Err(e) if already_gone(&e.to_string()) => Ok(false),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Whether an engine's refusal says the thing isn't there, as each engine words it.
+fn already_gone(message: &str) -> bool {
+    let m = message.to_lowercase();
+    ["no such", "not found", "not known", "no container with", "no pod with", "no volume with", "no secret with", "unable to find", "does not exist"]
+        .iter()
+        .any(|s| m.contains(s))
 }
 
 pub fn args(items: &[&str]) -> Vec<String> {
@@ -131,13 +484,29 @@ pub async fn ensure_image(b: &Backend, reference: &str) {
     }
 }
 
-/// Removes a leftover container from an earlier failed run.
+/// Removes a container the test made, with its anonymous volumes, if it's there.
 async fn clear(b: &Backend, name: &str) {
-    let _ = b.remove(ObjectType::Container, name, true).await;
+    let _ = remove_one(b, &Made::Container(name.into())).await;
 }
 
 async fn container(b: &Backend, name: &str) -> Option<Container> {
     b.containers().await.unwrap().into_iter().find(|c| c.name == name)
+}
+
+/// Registers the anonymous volumes `app`'s containers made, so they go when the test ends, and returns
+/// their names: they don't say they're the test's.
+async fn made_anonymous_volumes(b: &Backend, app: &str) -> Vec<String> {
+    let containers: Vec<String> =
+        b.containers().await.unwrap_or_default().into_iter().filter(|c| c.compose_project.as_deref() == Some(app)).map(|c| c.name).collect();
+    let mut made_here = Vec::new();
+    for (volume, users) in b.volumes_in_use().await.unwrap_or_default() {
+        let anonymous = volume.len() == 64 && volume.chars().all(|c| c.is_ascii_hexdigit());
+        if anonymous && users.iter().any(|user| containers.contains(user)) {
+            made(Made::Volume(volume.clone()));
+            made_here.push(volume);
+        }
+    }
+    made_here
 }
 
 /// Polls until `check` holds, or fails after `limit`.
@@ -220,8 +589,9 @@ async fn compose_options(b: Backend) {
     ensure_image(&b, ALPINE).await;
     let dir = temp_dir("compose-options");
     std::fs::write(dir.join("token.txt"), "t0ken").unwrap();
+    let app = name();
     let main = format!(
-        "name: quayside-live-options\nservices:\n  web:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    extra_hosts: [\"db.local:10.9.8.7\"]\n    secrets: [token]\n    configs: [{{ source: site, target: /etc/site.conf }}]\n    post_start: [{{ command: [\"sh\", \"-c\", \"echo hooked > /tmp/hook\"] }}]\n    stop_grace_period: 2s\n  worker:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    scale: 2\n  debug:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    profiles: [debug]\nsecrets:\n  token: {{ file: ./token.txt }}\nconfigs:\n  site: {{ content: \"port=80\" }}\n"
+        "name: {app}\nservices:\n  web:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    extra_hosts: [\"db.local:10.9.8.7\"]\n    secrets: [token]\n    configs: [{{ source: site, target: /etc/site.conf }}]\n    post_start: [{{ command: [\"sh\", \"-c\", \"echo hooked > /tmp/hook\"] }}]\n    stop_grace_period: 2s\n  worker:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    scale: 2\n  debug:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    profiles: [debug]\nsecrets:\n  token: {{ file: ./token.txt }}\nconfigs:\n  site: {{ content: \"port=80\" }}\n"
     );
     let file = dir.join("compose.yaml");
     std::fs::write(&file, &main).unwrap();
@@ -235,7 +605,8 @@ async fn compose_options(b: Backend) {
     let mut log = |line: String| eprintln!("  {line}");
     let _ = crate::apps::down(&b, &name, Some(&project), true, &token, &mut log).await;
     let in_app = |all: Vec<Container>| {
-        let mut names: Vec<String> = all.into_iter().filter(|c| c.compose_project.as_deref() == Some(name.as_str()) && c.state == ContainerState::Running).map(|c| c.name).collect();
+        let mut names: Vec<String> =
+            all.into_iter().filter(|c| c.compose_project.as_deref() == Some(name.as_str()) && c.state == ContainerState::Running).map(|c| c.name).collect();
         names.sort();
         names
     };
@@ -251,7 +622,10 @@ async fn compose_options(b: Backend) {
     assert_eq!(read("/etc/site.conf").await, "port=80");
     assert_eq!(read("/tmp/hook").await.trim(), "hooked", "the post_start hook ran");
     assert!(run(&b, &["exec", &web, "env"]).await.contains("FROM_OVERRIDE=yes"));
-    wait_for("db.local in /etc/hosts", Duration::from_secs(20), || async { read("/etc/hosts").await.contains("10.9.8.7\tdb.local") || read("/etc/hosts").await.contains("10.9.8.7 db.local") }).await;
+    wait_for("db.local in /etc/hosts", Duration::from_secs(20), || async {
+        read("/etc/hosts").await.contains("10.9.8.7\tdb.local") || read("/etc/hosts").await.contains("10.9.8.7 db.local")
+    })
+    .await;
     if b.kind == EngineKind::Wslc {
         assert!(read("/etc/hosts").await.contains("host.docker.internal"), "Quayside writes host.docker.internal on WSL Containers");
     }
@@ -290,7 +664,7 @@ async fn data_moves_and_comes_back(b: Backend) {
     let containers = names(b.containers().await.unwrap());
     let mut log = |line: String| eprintln!("{line}");
 
-    let to = to.join(format!("{:?}-{}", b.kind, std::process::id()).to_lowercase());
+    let to = to.join(format!("{:?}", b.kind).to_lowercase());
     b.move_data(&to, &mut log).await.unwrap();
     let moved = b.data_location().await;
     assert!(moved.path.as_deref().is_some_and(|p| p.starts_with(&to)), "{moved:?}");
@@ -388,72 +762,106 @@ async fn podman_update_job() {
 /// local-only image, and its volume from one engine to another, then checks they arrived.
 async fn move_between(from: EngineKind, to: EngineKind) {
     let (Some(src), Some(dst)) = (backend(from).await, backend(to).await) else { return };
-    let project = compose::load(&fixture("storefront/compose.yaml")).unwrap();
-    let token = CancellationToken::new();
-    let mut log = |line: String| eprintln!("  {line}");
-    let (name, volume, image) = ("quayside-live-move", "quayside-live-move-data", "quayside-live/moved:1");
-    for b in [&src, &dst] {
-        let _ = crate::apps::down(b, &project.name, Some(&project), true, &token, &mut log).await;
-        clear(b, name).await;
-        let _ = b.remove(ObjectType::Volume, volume, true).await;
-        let _ = b.remove(ObjectType::Image, image, true).await;
-    }
+    run_test_between("move_between", src, dst, |src, dst| async move {
+        let app: &str = &name();
+        let project = compose::load(&app_fixture("storefront/compose.yaml", app)).unwrap();
+        let token = CancellationToken::new();
+        let mut log = |line: String| eprintln!("  {line}");
+        let (name, volume, image): (&str, &str, &str) = (&named("moved"), &named("data"), &format!("{app}/moved:1"));
+        let (db, api, app_volume) = (format!("{app}-db-1"), format!("{app}-api-1"), format!("{app}_db-data"));
+        for b in [&src, &dst] {
+            let _ = crate::apps::down(b, &project.name, Some(&project), true, &token, &mut log).await;
+            clear(b, name).await;
+            let _ = b.remove(ObjectType::Volume, volume, true).await;
+            let _ = b.remove(ObjectType::Image, image, true).await;
+        }
 
-    crate::apps::up(&src, &project, false, &token, &mut log).await.unwrap();
-    wait_for("db healthy", Duration::from_secs(90), || async { container(&src, "storefront-db-1").await.is_some_and(|c| c.health == Some(Health::Healthy)) }).await;
-    run(&src, &["exec", "storefront-db-1", "psql", "-U", "shop", "-d", "shop", "-c", "create table moved(x int); insert into moved values (42);"]).await;
-    ensure_image(&src, ALPINE).await;
-    src.tag_image(ALPINE, image).await.unwrap();
-    src.create_volume(volume).await.unwrap();
-    let host_port = port(&src, 18500);
-    src.run_container(&RunSpec {
-        volumes: vec![engine::VolumeSpec { source: volume.into(), target: "/data".into(), read_only: false }],
-        env: vec![engine::EnvVar { key: "MODE".into(), value: "moved".into() }],
-        ports: vec![engine::PortSpec { host_ip: None, host_port: Some(host_port), container_port: 80, protocol: "tcp".into() }],
-        restart: Some("unless-stopped".into()),
-        ..spec(name, image, "sleep 600")
-    })
-    .await
-    .unwrap();
-    run(&src, &["exec", name, "sh", "-c", "echo kept > /data/file"]).await;
+        crate::apps::up(&src, &project, false, &token, &mut log).await.unwrap();
+        made_anonymous_volumes(&src, app).await;
+        wait_for("db healthy", Duration::from_secs(90), || async { container(&src, &db).await.is_some_and(|c| c.health == Some(Health::Healthy)) }).await;
+        run(&src, &["exec", &db, "psql", "-U", "shop", "-d", "shop", "-c", "create table moved(x int); insert into moved values (42);"]).await;
+        ensure_image(&src, ALPINE).await;
+        src.tag_image(ALPINE, image).await.unwrap();
+        src.create_volume(volume).await.unwrap();
+        let host_port = port(&src, 18500);
+        src.run_container(&RunSpec {
+            volumes: vec![engine::VolumeSpec { source: volume.into(), target: "/data".into(), read_only: false }],
+            env: vec![engine::EnvVar { key: "MODE".into(), value: "moved".into() }],
+            ports: vec![engine::PortSpec { host_ip: None, host_port: Some(host_port), container_port: 80, protocol: "tcp".into() }],
+            restart: Some("unless-stopped".into()),
+            ..spec(name, image, "sleep 600")
+        })
+        .await
+        .unwrap();
+        run(&src, &["exec", name, "sh", "-c", "echo kept > /data/file"]).await;
 
-    let request = crate::migrate::MoveRequest { source: from, target: to, source_remote: None, target_remote: None, apps: vec!["storefront".into()], containers: vec![name.into()], volumes: vec![], images: vec![] };
-    let started = Instant::now();
-    let report = crate::migrate::run(&request, None, &token, &|p| {
-        if let Some(line) = &p.line {
-            eprintln!("  {line}");
+        let request = crate::migrate::MoveRequest {
+            source: from,
+            target: to,
+            source_remote: None,
+            target_remote: None,
+            apps: vec![app.into()],
+            containers: vec![name.into()],
+            volumes: vec![],
+            images: vec![],
+        };
+        let started = Instant::now();
+        let report = crate::migrate::run(&request, None, &token, &|p| {
+            if let Some(line) = &p.line {
+                eprintln!("  {line}");
+            }
+        })
+        .await
+        .unwrap();
+        made_anonymous_volumes(&dst, app).await;
+        eprintln!("moved in {:?}: {:#?}", started.elapsed(), report.items);
+        assert!(report.items.iter().all(|i| i.status == crate::migrate::ItemStatus::Done), "{:#?}", report.items);
+        assert!(report.items.iter().any(|i| i.name == volume) && report.items.iter().any(|i| i.name == app_volume), "volumes came along");
+
+        wait_for("api healthy on the target", Duration::from_secs(90), || async {
+            container(&dst, &api).await.is_some_and(|c| c.health == Some(Health::Healthy))
+        })
+        .await;
+        wait_for("db healthy on the target", Duration::from_secs(90), || async {
+            container(&dst, &db).await.is_some_and(|c| c.health == Some(Health::Healthy))
+        })
+        .await;
+        assert_eq!(
+            run(&dst, &["exec", &db, "psql", "-U", "shop", "-d", "shop", "-tAc", "select x from moved"]).await.trim(),
+            "42",
+            "the database's data moved"
+        );
+        let (status, body) = http_get("http://localhost:18088/api/health", Duration::from_secs(30)).await;
+        assert_eq!((status, body.trim()), (200, r#"{"ok":true}"#));
+
+        let moved = container(&dst, name).await.expect("the container moved");
+        assert_eq!(moved.state, ContainerState::Running);
+        assert_eq!(moved.ports.first().and_then(|p| p.host_port), Some(host_port));
+        assert_eq!(run(&dst, &["exec", name, "cat", "/data/file"]).await.trim(), "kept");
+        assert_eq!(run(&dst, &["exec", name, "printenv", "MODE"]).await.trim(), "moved");
+        let inspect = dst.inspect(ObjectType::Container, name).await.unwrap();
+        assert_eq!(inspect.pointer("/HostConfig/RestartPolicy/Name").and_then(|v| v.as_str()), Some("unless-stopped"));
+        assert!(dst.inspect(ObjectType::Image, image).await.is_ok(), "the local-only image moved");
+
+        assert!(
+            src.containers()
+                .await
+                .unwrap()
+                .iter()
+                .filter(|c| c.compose_project.as_deref() == Some(app) || c.name == name)
+                .all(|c| c.state != ContainerState::Running),
+            "the source is stopped, not removed"
+        );
+        assert!(container(&src, name).await.is_some());
+
+        for b in [&src, &dst] {
+            let _ = crate::apps::down(b, &project.name, Some(&project), true, &token, &mut log).await;
+            clear(b, name).await;
+            let _ = b.remove(ObjectType::Volume, volume, true).await;
+            let _ = b.remove(ObjectType::Image, image, true).await;
         }
     })
-    .await
-    .unwrap();
-    eprintln!("moved in {:?}: {:#?}", started.elapsed(), report.items);
-    assert!(report.items.iter().all(|i| i.status == crate::migrate::ItemStatus::Done), "{:#?}", report.items);
-    assert!(report.items.iter().any(|i| i.name == volume) && report.items.iter().any(|i| i.name == "storefront_db-data"), "volumes came along");
-
-    wait_for("api healthy on the target", Duration::from_secs(90), || async { container(&dst, "storefront-api-1").await.is_some_and(|c| c.health == Some(Health::Healthy)) }).await;
-    wait_for("db healthy on the target", Duration::from_secs(90), || async { container(&dst, "storefront-db-1").await.is_some_and(|c| c.health == Some(Health::Healthy)) }).await;
-    assert_eq!(run(&dst, &["exec", "storefront-db-1", "psql", "-U", "shop", "-d", "shop", "-tAc", "select x from moved"]).await.trim(), "42", "the database's data moved");
-    let (status, body) = http_get("http://localhost:18088/api/health", Duration::from_secs(30)).await;
-    assert_eq!((status, body.trim()), (200, r#"{"ok":true}"#));
-
-    let moved = container(&dst, name).await.expect("the container moved");
-    assert_eq!(moved.state, ContainerState::Running);
-    assert_eq!(moved.ports.first().and_then(|p| p.host_port), Some(host_port));
-    assert_eq!(run(&dst, &["exec", name, "cat", "/data/file"]).await.trim(), "kept");
-    assert_eq!(run(&dst, &["exec", name, "printenv", "MODE"]).await.trim(), "moved");
-    let inspect = dst.inspect(ObjectType::Container, name).await.unwrap();
-    assert_eq!(inspect.pointer("/HostConfig/RestartPolicy/Name").and_then(|v| v.as_str()), Some("unless-stopped"));
-    assert!(dst.inspect(ObjectType::Image, image).await.is_ok(), "the local-only image moved");
-
-    assert!(src.containers().await.unwrap().iter().filter(|c| c.compose_project.as_deref() == Some("storefront") || c.name == name).all(|c| c.state != ContainerState::Running), "the source is stopped, not removed");
-    assert!(container(&src, name).await.is_some());
-
-    for b in [&src, &dst] {
-        let _ = crate::apps::down(b, &project.name, Some(&project), true, &token, &mut log).await;
-        clear(b, name).await;
-        let _ = b.remove(ObjectType::Volume, volume, true).await;
-        let _ = b.remove(ObjectType::Image, image, true).await;
-    }
+    .await;
 }
 
 /// Moves the storefront app, a container on a local-only image and its volume from Docker Engine to
@@ -478,7 +886,10 @@ async fn docker_distro_hold() {
     let Some(b) = backend(EngineKind::Docker).await else { return };
     let Some(distro) = engine::wsl::distro_of(&b.prefix).map(str::to_string) else { return };
     let held = |b: Backend, distro: String| async move {
-        let out = engine::cli::capture(&b.exe, &args(&["-d", &distro, "-u", "root", "--exec", "flock", "-n", "/run/quayside-hold.lock", "true"]), ACTION_TIMEOUT).await.unwrap();
+        let out =
+            engine::cli::capture(&b.exe, &args(&["-d", &distro, "-u", "root", "--exec", "flock", "-n", "/run/quayside-hold.lock", "true"]), ACTION_TIMEOUT)
+                .await
+                .unwrap();
         !out.success
     };
     wait_for("the hold", Duration::from_secs(30), || held(b.clone(), distro.clone())).await;
@@ -513,7 +924,7 @@ async fn docker_update_job() {
 /// Runs a container with a published port and finds it listed, inspected and in the stats, then
 /// pauses it where the engine can, and restarts, stops, starts, kills and removes it.
 async fn lifecycle(b: Backend) {
-    let name = "quayside-live-lifecycle";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, ALPINE).await;
     let id = b
@@ -533,7 +944,8 @@ async fn lifecycle(b: Backend) {
     let images = b.images().await.unwrap();
     assert!(images.iter().any(|i| i.repository.as_deref().is_some_and(|r| r.ends_with("alpine")) && i.tag.as_deref() == Some("3.21")), "{images:?}");
     assert!(b.networks().await.unwrap().iter().any(|n| n.builtin));
-    wait_for("stats", Duration::from_secs(20), || async { b.stats().await.unwrap().iter().any(|s| s.name == name && s.memory_used_bytes > 0 && s.pids > 0) }).await;
+    wait_for("stats", Duration::from_secs(20), || async { b.stats().await.unwrap().iter().any(|s| s.name == name && s.memory_used_bytes > 0 && s.pids > 0) })
+        .await;
     let inspect = b.inspect(ObjectType::Container, name).await.unwrap();
     assert_eq!(inspect["Name"].as_str().map(|n| n.trim_start_matches('/')), Some(name));
 
@@ -562,12 +974,12 @@ async fn lifecycle(b: Backend) {
 /// Compose labels on a container read back as its app and service, and its health check goes from
 /// starting to healthy.
 async fn labels_and_health(b: Backend) {
-    let name = "quayside-live-health";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, ALPINE).await;
     b.run_container(&RunSpec {
         labels: vec![
-            engine::EnvVar { key: "com.docker.compose.project".into(), value: "liveapp".into() },
+            engine::EnvVar { key: "com.docker.compose.project".into(), value: name.into() },
             engine::EnvVar { key: "com.docker.compose.service".into(), value: "probe".into() },
         ],
         health: Some(engine::HealthSpec { command: Some("test -f /tmp/ready".into()), interval: Some("1s".into()), retries: Some(30), ..Default::default() }),
@@ -576,14 +988,14 @@ async fn labels_and_health(b: Backend) {
     .await
     .unwrap();
     let c = container(&b, name).await.unwrap();
-    assert_eq!((c.compose_project.as_deref(), c.compose_service.as_deref()), (Some("liveapp"), Some("probe")));
+    assert_eq!((c.compose_project.as_deref(), c.compose_service.as_deref()), (Some(name), Some("probe")));
     assert_eq!(c.health, Some(Health::Starting), "{}", c.status);
     wait_for("healthy", Duration::from_secs(60), || async { container(&b, name).await.unwrap().health == Some(Health::Healthy) }).await;
     clear(&b, name).await;
 }
 
 async fn logs(b: Backend) {
-    let name = "quayside-live-logs";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, ALPINE).await;
     b.run_container(&spec(name, ALPINE, "sh -c 'echo to-stdout; echo to-stderr >&2; sleep 1; echo later; sleep 300'")).await.unwrap();
@@ -615,7 +1027,7 @@ async fn logs(b: Backend) {
 /// The engine's event stream reports a new container's start, with its type and time, within 30
 /// seconds.
 async fn events(b: Backend) {
-    let name = "quayside-live-events";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, ALPINE).await;
     let token = CancellationToken::new();
@@ -656,6 +1068,11 @@ async fn events(b: Backend) {
 
 async fn pull_progress(b: Backend) {
     let image = "busybox:1.36";
+    // Removed to watch it pull, then kept if the engine had it before the test.
+    let had = b.inspect(ObjectType::Image, image).await.is_ok();
+    if !had {
+        made(Made::Image(image.into()));
+    }
     let _ = b.remove(ObjectType::Image, image, true).await;
     let mut progress = PullProgress::default();
     let mut updates = 0;
@@ -672,11 +1089,13 @@ async fn pull_progress(b: Backend) {
     assert!(updates > 0, "{lines:#?}");
     assert!(!progress.layers.is_empty(), "{lines:#?}");
     assert!(b.inspect(ObjectType::Image, image).await.is_ok());
-    b.remove(ObjectType::Image, image, true).await.unwrap();
+    if !had {
+        b.remove(ObjectType::Image, image, true).await.unwrap();
+    }
 }
 
 async fn volumes_and_networks(b: Backend) {
-    let (volume, network) = ("quayside-live-vol", "quayside-live-net");
+    let (volume, network): (&str, &str) = (&named("vol"), &named("net"));
     let _ = b.remove(ObjectType::Volume, volume, true).await;
     let _ = b.remove(ObjectType::Network, network, true).await;
     b.create_volume(volume).await.unwrap();
@@ -695,7 +1114,7 @@ async fn volumes_and_networks(b: Backend) {
 }
 
 async fn ports_bind_mounts_and_dns(b: Backend) {
-    let name = "quayside-live-web";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, NGINX).await;
     let dir = temp_dir("bind");
@@ -723,7 +1142,7 @@ async fn ports_bind_mounts_and_dns(b: Backend) {
 /// `exec -d` returns at once instead of waiting for the process. WSL Containers 3.1 waits, so on
 /// that engine the test records what happened rather than failing.
 async fn exec_detached(b: Backend) {
-    let name = "quayside-live-exec";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, ALPINE).await;
     b.run_container(&spec(name, ALPINE, "sleep 300")).await.unwrap();
@@ -789,7 +1208,7 @@ pub async fn drive_shell(exe: PathBuf, argv: Vec<String>) -> (String, Option<u32
 }
 
 async fn interactive_exec(b: Backend) {
-    let name = "quayside-live-tty";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, ALPINE).await;
     b.run_container(&spec(name, ALPINE, "sleep 300")).await.unwrap();
@@ -802,7 +1221,7 @@ async fn interactive_exec(b: Backend) {
 }
 
 async fn files(b: Backend) {
-    let name = "quayside-live-files";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, ALPINE).await;
     b.run_container(&spec(name, ALPINE, "sleep 300")).await.unwrap();
@@ -839,7 +1258,7 @@ async fn files(b: Backend) {
 }
 
 async fn recreate(b: Backend) {
-    let (name, volume) = ("quayside-live-recreate", "quayside-live-recreate-data");
+    let (name, volume): (&str, &str) = (&name(), &named("data"));
     clear(&b, name).await;
     let _ = b.remove(ObjectType::Volume, volume, true).await;
     ensure_image(&b, ALPINE).await;
@@ -866,7 +1285,7 @@ async fn recreate(b: Backend) {
 }
 
 async fn restart_policy(b: Backend) {
-    let name = "quayside-live-restart";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, ALPINE).await;
     b.run_container(&spec(name, ALPINE, "sleep 300")).await.unwrap();
@@ -890,15 +1309,16 @@ async fn image_history_and_tag(b: Backend) {
         }
         Support::Unsupported { .. } => assert!(b.image_history(ALPINE).await.is_err()),
     }
-    let tag = "quayside-live/tagged:1";
+    let repository = format!("{}/tagged", name());
+    let tag: &str = &format!("{repository}:1");
     b.tag_image(ALPINE, tag).await.unwrap();
-    assert!(b.images().await.unwrap().iter().any(|i| i.repository.as_deref().is_some_and(|r| r.ends_with("quayside-live/tagged")) && i.tag.as_deref() == Some("1")));
+    assert!(b.images().await.unwrap().iter().any(|i| i.repository.as_deref().is_some_and(|r| r.ends_with(&repository)) && i.tag.as_deref() == Some("1")));
     b.remove(ObjectType::Image, tag, false).await.unwrap();
     assert!(b.inspect(ObjectType::Image, ALPINE).await.is_ok(), "removing a tag keeps the image");
 }
 
 async fn registry_push(b: Backend) {
-    let name = "quayside-live-registry";
+    let name: &str = &name();
     clear(&b, name).await;
     ensure_image(&b, REGISTRY).await;
     ensure_image(&b, ALPINE).await;
@@ -910,7 +1330,7 @@ async fn registry_push(b: Backend) {
     .unwrap();
     let registry = format!("localhost:{}", port(&b, 15000));
     http_get(&format!("http://{registry}/v2/"), Duration::from_secs(30)).await;
-    let target = &format!("{registry}/quayside/alpine:live");
+    let target = &format!("{registry}/{name}/alpine:live");
     b.tag_image(ALPINE, target).await.unwrap();
     let mut progress = PullProgress::default();
     let mut lines = Vec::new();
@@ -920,7 +1340,7 @@ async fn registry_push(b: Backend) {
     })
     .await
     .unwrap_or_else(|e| panic!("{e:?}: {lines:#?}"));
-    let (status, tags) = http_get(&format!("http://{registry}/v2/quayside/alpine/tags/list"), Duration::from_secs(10)).await;
+    let (status, tags) = http_get(&format!("http://{registry}/v2/{name}/alpine/tags/list"), Duration::from_secs(10)).await;
     assert_eq!(status, 200);
     assert!(tags.contains("live"), "{tags}");
 
@@ -951,14 +1371,14 @@ async fn save_load_import(b: Backend) {
     let loaded = file_job(&b, ImageFileOp::Load { path: saved.display().to_string() }).await;
     eprintln!("load: {loaded:?}");
 
-    let name = "quayside-live-export";
+    let name: &str = &name();
     clear(&b, name).await;
     run(&b, &["create", "--name", name, ALPINE, "true"]).await;
     let rootfs = dir.join("rootfs.tar");
     let out = if !b.in_wsl() { rootfs.display().to_string() } else { engine::wsl_path(&rootfs.display().to_string()) };
     run(&b, &["export", "--output", &out, name]).await;
     clear(&b, name).await;
-    let reference = "quayside-live/imported:1";
+    let reference: &str = &format!("{name}/imported:1");
     file_job(&b, ImageFileOp::Import { path: rootfs.display().to_string(), reference: Some(reference.into()) }).await;
     assert!(b.inspect(ObjectType::Image, reference).await.is_ok());
     b.remove(ObjectType::Image, reference, true).await.unwrap();
@@ -968,10 +1388,11 @@ async fn save_load_import(b: Backend) {
 async fn build(b: Backend) {
     ensure_image(&b, ALPINE).await;
     let dir = temp_dir("build");
-    std::fs::write(dir.join("Dockerfile"), format!("FROM {ALPINE}\nRUN echo built > /built.txt\nCOPY hello.txt /hello.txt\nCMD [\"cat\", \"/hello.txt\"]\n")).unwrap();
+    std::fs::write(dir.join("Dockerfile"), format!("FROM {ALPINE}\nRUN echo built > /built.txt\nCOPY hello.txt /hello.txt\nCMD [\"cat\", \"/hello.txt\"]\n"))
+        .unwrap();
     std::fs::write(dir.join("hello.txt"), "hi").unwrap();
     let data = dir.join("data");
-    let tag = "quayside-live/built:1";
+    let tag: &str = &format!("{}/built:1", name());
     let spec = BuildSpec { context: dir.display().to_string(), tags: vec![tag.into()], ..Default::default() };
     let mut last = None;
     crate::builds::run(&b, &data, "live-1", &spec, CancellationToken::new(), |p| last = Some(p.clone())).await.unwrap();
@@ -1019,7 +1440,7 @@ async fn volume_job(b: &Backend, op: VolumeOp) {
 }
 
 async fn volume_tools(b: Backend) {
-    let (volume, copy, user) = ("quayside-live-tools", "quayside-live-tools-copy", "quayside-live-tools-user");
+    let (volume, copy, user): (&str, &str, &str) = (&name(), &named("copy"), &named("user"));
     clear(&b, user).await;
     for v in [volume, copy] {
         let _ = b.remove(ObjectType::Volume, v, true).await;
@@ -1047,9 +1468,12 @@ async fn volume_tools(b: Backend) {
     volume_job(&b, VolumeOp::Import { volume: copy.into(), path: archive.display().to_string() }).await;
     assert_eq!(b.volume_read_file(copy, "/seed/notes.txt", 100).await.unwrap(), b"in a volume");
 
-    b.run_container(&RunSpec { volumes: vec![engine::VolumeSpec { source: volume.into(), target: "/data".into(), read_only: true }], ..spec(user, ALPINE, "sleep 300") })
-        .await
-        .unwrap();
+    b.run_container(&RunSpec {
+        volumes: vec![engine::VolumeSpec { source: volume.into(), target: "/data".into(), read_only: true }],
+        ..spec(user, ALPINE, "sleep 300")
+    })
+    .await
+    .unwrap();
     let users = b.volume_users(volume).await.unwrap();
     assert_eq!(users.iter().map(|u| (u.name.as_str(), u.destination.as_str(), u.read_only)).collect::<Vec<_>>(), [(user, "/data", true)]);
     assert!(!b.containers().await.unwrap().iter().any(|c| engine::volumes::is_helper(&c.name)), "no helper left behind");
@@ -1061,7 +1485,7 @@ async fn volume_tools(b: Backend) {
 }
 
 async fn network_tools(b: Backend) {
-    let (network, name) = ("quayside-live-members", "quayside-live-member");
+    let (network, name): (&str, &str) = (&named("net"), &name());
     clear(&b, name).await;
     let _ = b.remove(ObjectType::Network, network, true).await;
     ensure_image(&b, ALPINE).await;
@@ -1082,14 +1506,20 @@ async fn network_tools(b: Backend) {
     let _ = b.remove(ObjectType::Network, network, true).await;
 }
 
+/// Pruning removes everything unused on the engine, not only what tests made, so this runs only on
+/// CI or when `QUAYSIDE_LIVE_PRUNE` is set.
 async fn prune(b: Backend) {
-    let network = "quayside-live-prune";
+    if std::env::var_os("CI").is_none() && std::env::var_os("QUAYSIDE_LIVE_PRUNE").is_none() {
+        eprintln!("skipped: prune removes everything unused on the engine, not only what tests made; it runs on CI, or set QUAYSIDE_LIVE_PRUNE=1");
+        return;
+    }
+    let network: &str = &named("net");
     let _ = b.remove(ObjectType::Network, network, true).await;
     b.create_network(network, false).await.unwrap();
     b.prune(PruneTarget::Networks).await.unwrap();
     assert!(!b.networks().await.unwrap().iter().any(|n| n.name == network), "unused networks are pruned");
     b.prune(PruneTarget::DanglingImages).await.unwrap();
-    let stopped = "quayside-live-prune-c";
+    let stopped: &str = &named("stopped");
     clear(&b, stopped).await;
     ensure_image(&b, ALPINE).await;
     run(&b, &["create", "--name", stopped, ALPINE, "true"]).await;
@@ -1105,7 +1535,8 @@ async fn prune(b: Backend) {
 /// The storefront demo through Quayside's own Compose runner: up, health, the app's address from
 /// Windows, a change applied, stop, start, restart and down.
 async fn compose_app(b: Backend) {
-    let file = fixture("storefront/compose.yaml");
+    let app: &str = &name();
+    let file = app_fixture("storefront/compose.yaml", app);
     let project = compose::load(&file).unwrap();
     let token = CancellationToken::new();
     let mut log = |line: String| eprintln!("  {line}");
@@ -1113,8 +1544,9 @@ async fn compose_app(b: Backend) {
     let started = Instant::now();
     crate::apps::up(&b, &project, false, &token, &mut log).await.unwrap();
     eprintln!("up in {:?}", started.elapsed());
+    let anonymous = made_anonymous_volumes(&b, app).await;
 
-    let in_app = |all: Vec<Container>| all.into_iter().filter(|c| c.compose_project.as_deref() == Some("storefront")).collect::<Vec<_>>();
+    let in_app = |all: Vec<Container>| all.into_iter().filter(|c| c.compose_project.as_deref() == Some(app)).collect::<Vec<_>>();
     let containers = in_app(b.containers().await.unwrap());
     assert_eq!(containers.len(), 5, "{containers:#?}");
     assert!(containers.iter().all(|c| c.state == ContainerState::Running), "{containers:#?}");
@@ -1128,7 +1560,7 @@ async fn compose_app(b: Backend) {
     assert_eq!((status, body.trim()), (200, r#"{"ok":true}"#), "nginx proxies to the api");
 
     let models = crate::apps::summarize(&b.containers().await.unwrap(), &temp_dir("apps"), b.kind);
-    assert!(models.iter().any(|m| m.name == "storefront"), "the app is listed");
+    assert!(models.iter().any(|m| m.name == app), "the app is listed");
 
     let mut changed = project.clone();
     if let Some(worker) = changed.services.iter_mut().find(|s| s.name == "worker") {
@@ -1136,19 +1568,23 @@ async fn compose_app(b: Backend) {
     }
     let fresh = crate::apps::recreate(&b, &changed, &["worker".to_string()], &token, &mut log).await.unwrap();
     assert_eq!(fresh, ["worker"]);
-    assert_eq!(run(&b, &["exec", "storefront-worker-1", "printenv", "CHANGED"]).await.trim(), "yes");
+    assert_eq!(run(&b, &["exec", &format!("{app}-worker-1"), "printenv", "CHANGED"]).await.trim(), "yes");
 
     for action in [crate::apps::AppAction::Stop, crate::apps::AppAction::Start, crate::apps::AppAction::Restart] {
-        crate::apps::lifecycle(&b, "storefront", Some(&changed), action, &token, &mut log).await.unwrap();
+        crate::apps::lifecycle(&b, app, Some(&changed), action, &token, &mut log).await.unwrap();
         let expected = if action == crate::apps::AppAction::Stop { ContainerState::Exited } else { ContainerState::Running };
         let states: Vec<_> = in_app(b.containers().await.unwrap()).into_iter().map(|c| (c.name, c.state)).collect();
         assert!(states.iter().all(|(_, s)| *s == expected), "{action:?}: {states:?}");
     }
 
-    crate::apps::down(&b, "storefront", Some(&changed), true, &token, &mut log).await.unwrap();
+    crate::apps::down(&b, app, Some(&changed), true, &token, &mut log).await.unwrap();
     assert!(in_app(b.containers().await.unwrap()).is_empty());
-    assert!(!b.volumes().await.unwrap().iter().any(|v| v.name == "storefront_db-data"), "down removes the app's volumes when asked");
-    assert!(!b.networks().await.unwrap().iter().any(|n| n.name.starts_with("storefront_")));
+    let (volume, prefix) = (format!("{app}_db-data"), format!("{app}_"));
+    let volumes = b.volumes().await.unwrap();
+    assert!(!volumes.iter().any(|v| v.name == volume), "down removes the app's volumes when asked");
+    let left: Vec<&str> = volumes.iter().map(|v| v.name.as_str()).filter(|v| anonymous.iter().any(|a| a == v)).collect();
+    assert!(left.is_empty(), "and the anonymous volumes its containers made, as docker compose down -v does: {left:?}");
+    assert!(!b.networks().await.unwrap().iter().any(|n| n.name.starts_with(&prefix)));
 }
 
 /// When WSL Containers can't start a session, the failure is traced to what on this PC causes it
@@ -1192,7 +1628,11 @@ fn watch_events(b: &Backend) -> (CancellationToken, tokio::sync::mpsc::Unbounded
 }
 
 /// Waits for an event about `name` that `matches` accepts.
-async fn event_for(rx: &mut tokio::sync::mpsc::UnboundedReceiver<engine::model::EngineEvent>, name: &str, matches: impl Fn(&str) -> bool) -> engine::model::EngineEvent {
+async fn event_for(
+    rx: &mut tokio::sync::mpsc::UnboundedReceiver<engine::model::EngineEvent>,
+    name: &str,
+    matches: impl Fn(&str) -> bool,
+) -> engine::model::EngineEvent {
     let mut seen = Vec::new();
     tokio::time::timeout(Duration::from_secs(30), async {
         while let Some(event) = rx.recv().await {
@@ -1210,7 +1650,7 @@ async fn event_for(rx: &mut tokio::sync::mpsc::UnboundedReceiver<engine::model::
 /// Containers, volumes and networks made with the engine's own CLI, not through Quayside, show up
 /// in Quayside's lists and event stream, and their removal does too.
 async fn outside_cli(b: Backend) {
-    let (name, vol, net) = ("quayside-live-outside", "quayside-live-outside-vol", "quayside-live-outside-net");
+    let (name, vol, net): (&str, &str, &str) = (&name(), &named("vol"), &named("net"));
     clear(&b, name).await;
     let _ = b.remove(ObjectType::Volume, vol, true).await;
     let _ = b.remove(ObjectType::Network, net, true).await;
@@ -1260,7 +1700,7 @@ async fn outside_compose(b: Backend) {
         eprintln!("skipped: WSL Containers has no Compose CLI; Quayside's runner is the only one");
         return;
     }
-    let file = fixture("interop/compose.yaml");
+    let file = app_fixture("interop/compose.yaml", &name());
     let project = compose::load(&file).unwrap();
     let name = project.name.clone();
     let path = match b.kind {
@@ -1321,7 +1761,7 @@ async fn build_options_and_outside_cache(b: Backend) {
     )
     .unwrap();
     let data = dir.join("data");
-    let (ours, theirs) = ("quayside-live/options:ours", "quayside-live/options:theirs");
+    let (ours, theirs): (&str, &str) = (&format!("{}/options:ours", name()), &format!("{}/options:theirs", name()));
     let spec = BuildSpec {
         context: dir.display().to_string(),
         tags: vec![ours.into()],
@@ -1361,8 +1801,12 @@ async fn build_secrets_and_platform(b: Backend) {
     std::fs::write(dir.join("token.txt"), "s3cret-value").unwrap();
     // BuildKit leaves secrets out of its cache key, so the step is unique to this run.
     let stamp = std::process::id();
-    std::fs::write(dir.join("Dockerfile"), format!("FROM {ALPINE}\nRUN --mount=type=secret,id=token,required=true echo {stamp} > /stamp && wc -c < /run/secrets/token > /token-length\n")).unwrap();
-    let tag = "quayside-live/secret:1";
+    std::fs::write(
+        dir.join("Dockerfile"),
+        format!("FROM {ALPINE}\nRUN --mount=type=secret,id=token,required=true echo {stamp} > /stamp && wc -c < /run/secrets/token > /token-length\n"),
+    )
+    .unwrap();
+    let tag: &str = &format!("{}/secret:1", name());
     let spec = BuildSpec {
         context: dir.display().to_string(),
         tags: vec![tag.into()],
@@ -1383,7 +1827,7 @@ async fn build_secrets_and_platform(b: Backend) {
     }
 
     std::fs::write(dir.join("Dockerfile"), format!("FROM {ALPINE}\nCOPY token.txt /copied\n")).unwrap();
-    let tag = "quayside-live/arm:1";
+    let tag: &str = &format!("{}/arm:1", name());
     let spec = BuildSpec { context: dir.display().to_string(), tags: vec![tag.into()], platform: Some("linux/arm64".into()), ..Default::default() };
     let built = crate::builds::run(&b, &data, "platform-1", &spec, CancellationToken::new(), |_| {}).await;
     match engine::build::platforms_support(b.kind) {
@@ -1400,4 +1844,106 @@ async fn build_secrets_and_platform(b: Backend) {
         Support::Unsupported { .. } => assert!(matches!(built, Err(EngineError::Unsupported(_))), "{built:?}"),
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_guard_cleans_up_after_a_panic_then_lets_the_panic_go_on() {
+        let cleaned = AtomicBool::new(false);
+        let ended = caught(guarded(async { panic!("the test failed") }, async { cleaned.store(true, Ordering::SeqCst) })).await;
+        assert!(cleaned.load(Ordering::SeqCst), "the clean-up ran");
+        let panic = ended.expect_err("the panic went on past the clean-up");
+        assert_eq!(panic.downcast_ref::<&str>(), Some(&"the test failed"));
+    }
+
+    #[tokio::test]
+    async fn the_guard_cleans_up_after_a_test_that_passes() {
+        let cleaned = AtomicBool::new(false);
+        assert_eq!(guarded(async { 7 }, async { cleaned.store(true, Ordering::SeqCst) }).await, 7);
+        assert!(cleaned.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn a_test_finds_its_names_on_its_own_task_and_where_it_hands_them() {
+        let live = Live::new("compose_app", EngineKind::Podman);
+        let names = live.clone().scope(async { (name(), named("data"), temp_dir("app")) }).await;
+        assert_eq!(names.0, "quayside-live-compose-app-podman");
+        assert_eq!(names.1, "quayside-live-compose-app-podman-data");
+        assert!(names.2.ends_with("quayside-live-compose-app-podman-app"), "{:?}", names.2);
+        let _ = std::fs::remove_dir_all(&names.2);
+        let on_a_thread = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(live.scope(async {
+                made(Made::Network("k3d-quayside-live-k3d-podman".into()));
+                name()
+            }))
+        });
+        assert_eq!(on_a_thread.join().unwrap(), "quayside-live-compose-app-podman");
+    }
+
+    #[test]
+    fn names_from_a_test_match_only_its_own() {
+        let prefix = Live::new("build", EngineKind::Docker).prefix;
+        assert_eq!(prefix, "quayside-live-build-docker");
+        for name in [prefix.as_str(), "quayside-live-build-docker-web-1", "quayside-live-build-docker_default", "quayside-live-build-docker/app"] {
+            assert!(named_from(name, &prefix), "{name}");
+        }
+        for name in ["quayside-live-build-dockerfile", "quayside-live-build-podman", "quayside-live-build", "storefront_default"] {
+            assert!(!named_from(name, &prefix), "{name}");
+        }
+        let image = |reference: &str| Found { what: Made::Image(reference.into()), project: None, created: None };
+        assert!(image("localhost/quayside-live-build-docker:1").ours(&prefix), "Podman's local images");
+        assert!(image("localhost:15100/quayside-live-build-docker/alpine:live").ours(&prefix), "a test registry's");
+        assert!(!image("docker.io/library/alpine:3.21").ours(&prefix));
+        let app = Found { what: Made::Container("web".into()), project: Some("quayside-live-build-docker".into()), created: None };
+        assert!(app.ours(&prefix), "a container of the test's app, whatever its own name");
+    }
+
+    #[test]
+    fn the_sweep_takes_only_what_tests_name() {
+        let found = |what: Made, project: Option<&str>| Found { what, project: project.map(str::to_string), created: None };
+        let left = [
+            found(Made::Network("quayside-containerize-live-wslc-11948_default".into()), None),
+            found(Made::Container("quayside-live-lifecycle".into()), None),
+            found(Made::Container("web-1".into()), Some("quayside-containerize-live-wslc-42368")),
+            found(Made::Image("localhost/quayside-live/tagged:1".into()), None),
+            found(Made::Volume("quayside-test-watch-live1234514_data".into()), None),
+            found(Made::Folder(std::env::temp_dir().join("quayside-live-build-docker-build")), None),
+        ];
+        for f in left {
+            assert!(f.left_by_tests(), "{f:?}");
+        }
+        let anonymous = "3f9a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8";
+        let kept = [
+            Made::Network("bridge".into()),
+            Made::Network("k3d-quayside".into()),
+            Made::Network("shop_default".into()),
+            Made::Volume("quayside-vm-71329c4cc6e3".into()),
+            Made::Volume(anonymous.into()),
+            Made::Container("quayside-aspire-dashboard".into()),
+            Made::Image("quayside/alpine:live".into()),
+            Made::Folder(std::env::temp_dir().join("quayside-live-state")),
+        ];
+        for what in kept {
+            assert!(!found(what.clone(), None).left_by_tests(), "{what:?}");
+        }
+    }
+
+    #[test]
+    fn each_engine_saying_something_is_gone_reads_as_gone() {
+        for said in [
+            "Error response from daemon: No such container: quayside-live-x",
+            "Error response from daemon: network quayside-live-x not found",
+            "Error: no volume with name \"quayside-live-x\" found: no such volume",
+            "Error: quayside-live-x:1: image not known",
+            "Volume not found: 'quayside-live-x'",
+            "No such image: quayside-live-x:1",
+        ] {
+            assert!(already_gone(said), "{said}");
+        }
+        assert!(!already_gone("Error response from daemon: remove quayside-live-x: volume is in use"));
+    }
 }

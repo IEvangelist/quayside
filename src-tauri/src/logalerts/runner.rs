@@ -965,7 +965,7 @@ mod live {
     /// A container that writes three payment errors trips a rule for three in a minute, carrying
     /// those lines and nothing else, a moment after the third is written. The time it took is printed.
     async fn a_rule_fires_on_a_containers_real_logs(b: Backend) {
-        let name = "quayside-live-alerts";
+        let name: &str = &crate::live::name();
         let _ = b.remove(ObjectType::Container, name, true).await;
         ensure_image(&b, ALPINE).await;
         // The errors come after a pause, so the rule follows before they're written; tail 0 reads only new lines.
@@ -1044,9 +1044,9 @@ mod live {
         run(b, &["exec", container, "sh", "-c", "for i in 1 2 3; do echo \"ERROR payment failed for order $i\" > /proc/1/fd/1; done"]).await;
     }
 
-    /// Runs `scenario`, then removes what it made with `clean` whether it passed or not.
+    /// Runs `scenario` as this test, then removes what it made with `clean` whether it passed or not.
     async fn cleaned<F: Future<Output = ()> + Send + 'static>(scenario: F, clean: impl Future<Output = ()>) {
-        let result = tokio::spawn(scenario).await;
+        let result = tokio::spawn(crate::live::current().scope(scenario)).await;
         stop_all();
         clean.await;
         if let Err(e) = result {
@@ -1061,26 +1061,25 @@ mod live {
             eprintln!("skipped: {} has no pods", b.kind.display_name());
             return;
         }
-        const POD: &str = "quayside-live-alerts-pod";
-        let remove = |b: Backend| async move {
-            let _ = b.run(crate::live::args(&["pod", "rm", "--force", POD]), crate::engine::ACTION_TIMEOUT).await;
-        };
-        remove(b.clone()).await;
+        // The pod's name is its containers' host name, which takes 63 characters at most: the
+        // test's own name is longer, so the pod has a short one of its own.
+        let pod = format!("quayside-live-alerts-pod-{:?}", b.kind).to_lowercase();
+        crate::live::claim(&b, crate::live::Made::Pod(pod.clone())).await;
         ensure_image(&b, ALPINE).await;
-        run(&b, &["pod", "create", "--name", POD]).await;
-        cleaned(pod_scenario(b.clone(), POD), remove(b)).await;
+        run(&b, &["pod", "create", "--name", &pod]).await;
+        cleaned(pod_scenario(b.clone(), pod), async {}).await;
     }
 
-    async fn pod_scenario(b: Backend, pod: &'static str) {
-        let (web, worker) = ("quayside-live-alerts-pod-web", "quayside-live-alerts-pod-worker");
-        run(&b, &["run", "-d", "--pod", pod, "--name", web, ALPINE, "sleep", "600"]).await;
-        set_rules(&mut RUNTIME.lock_safe(), vec![payments("live-pod", Scope::Pod { name: pod.into() })]);
+    async fn pod_scenario(b: Backend, pod: String) {
+        let (web, worker): (&str, &str) = (&crate::live::named("web"), &crate::live::named("worker"));
+        run(&b, &["run", "-d", "--pod", &pod, "--name", web, ALPINE, "sleep", "600"]).await;
+        set_rules(&mut RUNTIME.lock_safe(), vec![payments("live-pod", Scope::Pod { name: pod.clone() })]);
         let (containers, pods) = b.containers_in_pods().await.unwrap();
         assert!(pods.values().any(|p| p.pod == pod && p.infra), "the listing marks the pod's infra container: {pods:?}");
         apply(&b, &containers, &pods);
         assert_eq!(statuses()["live-pod"].following, [web], "it follows the pod's container, and not its infra container");
 
-        run(&b, &["run", "-d", "--pod", pod, "--name", worker, ALPINE, "sleep", "600"]).await;
+        run(&b, &["run", "-d", "--pod", &pod, "--name", worker, ALPINE, "sleep", "600"]).await;
         let (containers, pods) = b.containers_in_pods().await.unwrap();
         apply(&b, &containers, &pods);
         assert_eq!(statuses()["live-pod"].following, [web, worker], "and the one that joined");
@@ -1090,7 +1089,7 @@ mod live {
         write_errors(&b, worker).await;
         let fired = until(60, "the pod's rule fired", || recent(b.kind, now_ms() as u64).into_iter().find(|f| f.rule == "live-pod")).await;
         assert_eq!((fired.kind, fired.matches, fired.container.as_deref()), (FiringKind::AtLeast, 3, Some(worker)));
-        assert_eq!((fired.scope.clone(), fired.engine), (Scope::Pod { name: pod.into() }, Some(EngineKind::Podman)));
+        assert_eq!((fired.scope.clone(), fired.engine), (Scope::Pod { name: pod }, Some(EngineKind::Podman)));
         assert!(fired.lines.iter().all(|l| l.contains("payment failed")), "{:?}", fired.lines);
     }
 
@@ -1102,7 +1101,11 @@ mod live {
             eprintln!("skipped: npx (Node.js) isn't on PATH");
             return;
         };
-        let dir = dev::sample("quayside-live-devc-alerts", b.kind);
+        // The sample in a folder named from the test, which the CLI names the image it builds after.
+        let dir = crate::live::temp_dir("devc");
+        std::fs::create_dir_all(dir.join(".devcontainer")).unwrap();
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/devcontainers/hello/.devcontainer/devcontainer.json");
+        std::fs::copy(source, dir.join(".devcontainer").join("devcontainer.json")).unwrap();
         let folder = paths::label_form(&dir.to_string_lossy());
         dev::clean(&b, &folder).await;
         let Some(route) = dev::route(&b).await else {
@@ -1139,6 +1142,8 @@ mod live {
         let target = Target { folder: &folder, config: &config, has_container: false };
         let built = tool::run(&cli, &route, tool::up_args(&cli, &route, &target, false), &mut tracker, &token, &mut |_| {}).await;
         let first = built.unwrap_or_else(|e| panic!("devcontainer up: {e:?}\n{}", tracker.tail())).expect("the CLI names its container");
+        // The engine names the CLI's containers: they go with the rest, however the test ends.
+        crate::live::made(crate::live::Made::Container(first.clone()));
 
         // The rule names the dev container as its Logs tab does: its folder and configuration, by their labels.
         let key = crate::devcontainers::key(&folder, Some(&config));
@@ -1155,6 +1160,7 @@ mod live {
         actions::run(&b, &dev, &op, Who { actor: Actor::You, tool: None }, Some((&cli, &route)), None, &token, &mut |_| {}).await.unwrap();
         let dev = commands::find(&b, &data, &key).await.expect("still listed");
         let second = dev.containers()[0].0.to_string();
+        crate::live::made(crate::live::Made::Container(second.clone()));
         assert!(!same_id(&second, &first), "Rebuild made a new container");
 
         // The engine's events would set this off in the app; here the test asks once the new one runs.

@@ -110,8 +110,11 @@ pub fn volumes(out: &str) -> Vec<Volume> {
     json_records(out)
         .into_iter()
         .filter_map(|r| {
+            let name = field(&r, "Name")?;
+            let labels = field(&r, "Labels").unwrap_or_default();
             Some(Volume {
-                name: field(&r, "Name")?,
+                origin: super::origin::from_labels(&name, |key| label_value(&labels, key)),
+                name,
                 driver: field(&r, "Driver").unwrap_or_else(|| "local".into()),
                 mountpoint: optional(field(&r, "Mountpoint")),
                 created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
@@ -125,9 +128,11 @@ pub fn networks(out: &str) -> Vec<Network> {
         .into_iter()
         .filter_map(|r| {
             let name = field(&r, "Name")?;
+            let labels = field(&r, "Labels").unwrap_or_default();
             Some(Network {
                 id: field(&r, "ID").unwrap_or_default(),
                 builtin: matches!(name.as_str(), "bridge" | "host" | "none"),
+                origin: super::origin::from_labels(&name, |key| label_value(&labels, key)),
                 name,
                 driver: field(&r, "Driver").unwrap_or_default(),
                 internal: field(&r, "Internal").as_deref() == Some("true"),

@@ -38,13 +38,12 @@ impl Engines for Active {
     }
 }
 
-/// Deletes the throwaway cluster, its volumes and the images the test built, however the test
-/// ends, and puts `KUBECONFIG` back.
+/// Deletes the throwaway cluster and its volumes, however the test ends, and puts `KUBECONFIG`
+/// back. The images the test built are named from it, so they go with the rest.
 struct Cleanup {
     runner: Option<k3d::Runner>,
     engine: Backend,
     name: String,
-    images: Vec<String>,
     kubeconfig: Option<std::ffi::OsString>,
 }
 
@@ -62,11 +61,6 @@ impl Drop for Cleanup {
                 let _ = rm.output();
             }
         }
-        for image in &self.images {
-            let mut rm = std::process::Command::new(&self.engine.exe);
-            rm.args(&self.engine.prefix).args(["rmi", "-f", image]);
-            let _ = rm.output();
-        }
         k3d::use_name(None);
         // SAFETY: the test is ending, and the live suite runs one test at a time.
         match self.kubeconfig.take() {
@@ -76,8 +70,39 @@ impl Drop for Cleanup {
     }
 }
 
+/// What k3d and Quayside name from the cluster's name: what an earlier run left of them goes before
+/// the cluster is made, and all of them go again when the test ends, after `Cleanup`.
+async fn claim_cluster(b: &Backend, name: &str) {
+    use crate::live::{Made, claim};
+    for node in ["server-0", "agent-0", "agent-1", "serverlb", "tools"] {
+        claim(b, Made::Container(format!("k3d-{name}-{node}"))).await;
+    }
+    claim(b, Made::Network(format!("k3d-{name}"))).await;
+    for volume in ["images", "server-0-data", "server-0-node", "agent-0-data", "agent-0-node", "agent-1-data", "agent-1-node"] {
+        claim(b, Made::Volume(format!("k3d-{name}-{volume}"))).await;
+    }
+}
+
+/// The shop sample, copied into the test's folder with the images it builds named from the test,
+/// so they go with the rest when it ends.
 fn sample() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/compose/shop/compose.yaml")
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap().flatten() {
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    let dir = crate::live::temp_dir("shop");
+    copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/compose/shop"), &dir);
+    let file = dir.join("compose.yaml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("image: shop-", &format!("image: {}/shop-", crate::live::name()))).unwrap();
+    file
 }
 
 async fn wait<F, Fut>(what: &str, limit: Duration, mut check: F)
@@ -92,12 +117,14 @@ where
     }
 }
 
-/// Runs on a thread of its own with a larger stack, as the cluster's live test does.
+/// Runs on a thread of its own with a larger stack, as the cluster's live test does. It runs there
+/// as this test, so what it makes is named from it.
 async fn compose_shop_deploys_to_k3d(b: Backend) {
+    let live = crate::live::current();
     let run = std::thread::Builder::new()
         .name("convert-live".into())
         .stack_size(16 << 20)
-        .spawn(move || tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(end_to_end(b)))
+        .spawn(move || tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap().block_on(live.scope(end_to_end(b))))
         .unwrap();
     if let Err(panic) = tokio::task::spawn_blocking(move || run.join()).await.unwrap() {
         std::panic::resume_unwind(panic);
@@ -110,21 +137,16 @@ async fn end_to_end(b: Backend) {
         return;
     }
     let data = crate::live::temp_dir(&format!("convert-{}", b.kind.display_name().replace(' ', "")));
-    let name = format!("quayside-convert-{}", std::process::id() % 100_000);
+    // The test's own name is longer than the 32 characters k3d takes.
+    let name = format!("quayside-live-convert-{:?}", b.kind).to_lowercase();
+    claim_cluster(&b, &name).await;
     k3d::use_name(Some(&name));
     let previous = std::env::var_os("KUBECONFIG");
     // SAFETY: set before this test starts anything that reads the environment.
     unsafe { std::env::set_var("KUBECONFIG", data.join("kubeconfig")) };
     let token = CancellationToken::new();
     let mut log = |line: String| eprintln!("  {line}");
-    // Images the test builds and tags, and only those: one this engine had before stays.
-    let mut made = Vec::new();
-    for image in ["shop-api:latest", "shop-worker:latest", "docker.io/library/shop-api:latest", "docker.io/library/shop-worker:latest"] {
-        if b.inspect(crate::engine::ObjectType::Image, image).await.is_err() {
-            made.push(image.to_string());
-        }
-    }
-    let mut cleanup = Cleanup { runner: None, engine: b.clone(), name: name.clone(), images: made, kubeconfig: previous };
+    let mut cleanup = Cleanup { runner: None, engine: b.clone(), name: name.clone(), kubeconfig: previous };
     if crate::kube::locate().is_none() {
         cluster::install_kubectl(&data, &token, &mut log).await.unwrap();
         crate::kube::set_tools_dir(crate::dockertools::bin_dir(&data));

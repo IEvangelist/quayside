@@ -4,8 +4,8 @@
 //! refused in plain words, and the next suggestion goes around the first. On Linux, Docker Engine
 //! also makes a macvlan network on the interface the default route uses.
 //!
-//! Every test removes the networks it made (`quayside-live-net-*`) even when it fails: its body
-//! runs in a task of its own, and the networks go once that task ends, however it ends.
+//! Every test removes the networks it made (named from `live::name()`) even when it fails: its
+//! body runs in a task of its own, and the networks go once that task ends, however it ends.
 //!
 //! ```text
 //! cargo test --lib -- --ignored subnets::live --test-threads=1
@@ -22,14 +22,17 @@ use crate::{
         model::EngineKind,
         networks::{Driver, NetworkSpec, subnets_of},
     },
-    live::on_every_engine,
+    live::{named, on_every_engine},
 };
 
-const PREFIX: &str = "quayside-live-net-";
+/// Whether a network is one the running test made.
+fn ours(network: &str) -> bool {
+    network.starts_with(&format!("{}-", crate::live::name()))
+}
 
 async fn clear(b: &Backend) {
     if let Ok(list) = b.networks().await {
-        for n in list.into_iter().filter(|n| n.name.starts_with(PREFIX)) {
+        for n in list.into_iter().filter(|n| ours(&n.name)) {
             if let Err(e) = b.remove(ObjectType::Network, &n.name, true).await {
                 eprintln!("couldn't remove {}: {e}", n.name);
             }
@@ -41,9 +44,9 @@ async fn clear(b: &Backend) {
 /// Runs `body`, then removes every network it made, whether it passed or panicked.
 async fn cleaned(b: &Backend, body: impl Future<Output = ()> + Send + 'static) {
     clear(b).await;
-    let ended = tokio::spawn(body).await;
+    let ended = tokio::spawn(crate::live::current().scope(body)).await;
     clear(b).await;
-    let left: Vec<String> = b.networks().await.unwrap_or_default().into_iter().map(|n| n.name).filter(|n| n.starts_with(PREFIX)).collect();
+    let left: Vec<String> = b.networks().await.unwrap_or_default().into_iter().map(|n| n.name).filter(|n| ours(n)).collect();
     if let Err(e) = ended {
         std::panic::resume_unwind(e.into_panic());
     }
@@ -79,7 +82,7 @@ async fn create_with_options(b: Backend) {
 
         let range = Block { family: Family::Ipv4, start: subnet.start + 128, len: 25 };
         let mut spec = NetworkSpec {
-            name: format!("{PREFIX}options"),
+            name: named("options"),
             subnet: Some(subnet.to_string()),
             gateway: cold.gateway.clone(),
             ip_range: Some(range.to_string()),
@@ -126,7 +129,7 @@ async fn create_with_options(b: Backend) {
             assert_eq!(inspect.pointer("/network_dns_servers"), Some(&serde_json::json!(["1.1.1.1", "9.9.9.9"])), "{inspect:#}");
         }
 
-        let clash = NetworkSpec { name: format!("{PREFIX}clash"), subnet: Some(subnet.to_string()), ..Default::default() };
+        let clash = NetworkSpec { name: named("clash"), subnet: Some(subnet.to_string()), ..Default::default() };
         let refused = b.create_network_with(&clash).await.unwrap_err();
         assert!(refused.to_string().starts_with(&format!("Another network already uses addresses in {subnet}.")), "{refused}: {:?}", refused.detail());
         let twice = b.create_network_with(&NetworkSpec { name: spec.name.clone(), ..Default::default() }).await.unwrap_err();
@@ -148,7 +151,7 @@ async fn ipv6_network(b: Backend) {
         let b = engine;
         let v6 = suggest_for(&b, Family::Ipv6, None, Duration::ZERO).await.unwrap();
         assert!(v6.subnet.starts_with("fd") && v6.subnet.ends_with("::/64"), "{}", v6.subnet);
-        let spec = NetworkSpec { name: format!("{PREFIX}v6"), ipv6: true, ipv6_subnet: Some(v6.subnet.clone()), ..Default::default() };
+        let spec = NetworkSpec { name: named("v6"), ipv6: true, ipv6_subnet: Some(v6.subnet.clone()), ..Default::default() };
         b.create_network_with(&spec).await.unwrap();
         let inspect = b.inspect(ObjectType::Network, &spec.name).await.unwrap();
         let subnets: Vec<Block> = subnets_of(&inspect.to_string()).into_iter().map(|s| s.block).collect();
@@ -168,13 +171,8 @@ async fn macvlan_on_the_lan(b: Backend) {
     let engine = b.clone();
     cleaned(&b, async move {
         let b = engine;
-        let spec = |parent: Option<String>, subnet: Option<String>| NetworkSpec {
-            name: format!("{PREFIX}lan"),
-            driver: Driver::Macvlan,
-            parent,
-            subnet,
-            ..Default::default()
-        };
+        let spec =
+            |parent: Option<String>, subnet: Option<String>| NetworkSpec { name: named("lan"), driver: Driver::Macvlan, parent, subnet, ..Default::default() };
         if !cfg!(target_os = "linux") {
             let refused = b.create_network_with(&spec(None, None)).await.unwrap_err();
             assert!(refused.to_string().contains("runs in a VM"), "{refused}");
@@ -193,7 +191,7 @@ async fn macvlan_on_the_lan(b: Backend) {
         let inspect = b.inspect(ObjectType::Network, &lan_spec.name).await.unwrap();
         assert_eq!(inspect.pointer("/Driver").and_then(Value::as_str), Some("macvlan"), "{inspect:#}");
         assert_eq!(inspect.pointer("/Options/parent").and_then(Value::as_str), Some(lan.name.as_str()), "{inspect:#}");
-        let missing = NetworkSpec { name: format!("{PREFIX}nowhere"), driver: Driver::Macvlan, parent: Some("quayside0".into()), ..Default::default() };
+        let missing = NetworkSpec { name: named("nowhere"), driver: Driver::Macvlan, parent: Some("quayside0".into()), ..Default::default() };
         let refused = b.create_network_with(&missing).await.unwrap_err();
         eprintln!("a missing parent: {refused} ({:?})", refused.detail());
     })

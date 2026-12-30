@@ -15423,8 +15423,6 @@
 				"query": "Nenhuma rede corresponde a “{{query}}”."
 			},
 			"prune": {
-				"body": "As redes personalizadas sem nenhum contêiner conectado serão removidas. As redes integradas serão mantidas.",
-				"confirm": "Remover redes não usadas",
 				"label": "Remover não usadas",
 				"title": "Remover redes não usadas?"
 			},
@@ -15524,8 +15522,6 @@
 				"query": "Nenhum volume corresponde a “{{query}}”."
 			},
 			"prune": {
-				"body": "Os volumes que nenhum contêiner usa serão excluídos com todos os seus dados. Isso não pode ser desfeito.",
-				"confirm": "Excluir volumes não usados",
 				"label": "Remover não usados",
 				"title": "Remover volumes não usados?"
 			},

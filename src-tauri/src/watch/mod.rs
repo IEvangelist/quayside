@@ -1334,13 +1334,12 @@ mod tests {
     /// `cargo test --lib -- --ignored live_compose_watch --nocapture`.
     async fn live_compose_watch(backend: crate::engine::Backend) {
         crate::live::ensure_image(&backend, "node:22-alpine").await;
-        let dir = std::env::temp_dir().join(format!("quayside-test-watch-compose-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::live::temp_dir("compose");
         std::fs::create_dir_all(dir.join("web/public")).unwrap();
         std::fs::write(dir.join("web/Dockerfile"), "FROM node:22-alpine\nWORKDIR /app\nCOPY package.json ./\nCOPY public ./public\nCMD [\"sleep\", \"600\"]\n").unwrap();
         std::fs::write(dir.join("web/package.json"), r#"{"version":"1.0.0"}"#).unwrap();
         std::fs::write(dir.join("web/public/index.html"), "one").unwrap();
-        let name = format!("quayside-test-watch-live{}{}", std::process::id(), backend.kind.display_name().len());
+        let name = crate::live::name();
         std::fs::write(
             dir.join("compose.yaml"),
             format!("name: {name}\nservices:\n  web:\n    build: ./web\n    develop:\n      watch:\n        - action: sync\n          path: ./web/public\n          target: /app/public\n        - action: rebuild\n          path: ./web/package.json\n"),
@@ -1369,6 +1368,18 @@ mod tests {
         assert_eq!(cat(before.clone(), "/app/public/index.html").await, "two");
 
         std::fs::write(dir.join("web/package.json"), r#"{"version":"2.0.0"}"#).unwrap();
+        // The rebuild moves the image's name to the new image and leaves this one without a name, so
+        // it's registered by its ID.
+        let image = project.image(project.service("web").unwrap());
+        let first = backend
+            .images()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .find(|i| i.repository.as_deref().is_some_and(|r| r.trim_start_matches("localhost/") == image));
+        if let Some(first) = first {
+            crate::live::made(crate::live::Made::Image(first.id));
+        }
         let data = dir.join("data");
         let spec = crate::apps::build_spec(&project, project.service("web").unwrap()).unwrap();
         let started = Instant::now();
@@ -1392,11 +1403,10 @@ mod tests {
     /// `cargo test --lib -- --ignored live_sync`.
     async fn live_sync(backend: crate::engine::Backend) {
         crate::live::ensure_image(&backend, "node:22-alpine").await;
-        let dir = std::env::temp_dir().join(format!("quayside-test-watch-live-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::live::temp_dir("sync");
         std::fs::create_dir_all(dir.join("public/css")).unwrap();
         std::fs::write(dir.join("public/index.html"), "<h1>one</h1>").unwrap();
-        let name = format!("quayside-test-watch-live-{}", std::process::id());
+        let name = crate::live::name();
         let id = backend
             .run(vec!["run".into(), "-d".into(), "--name".into(), name.clone(), "node:22-alpine".into(), "sleep".into(), "300".into()], ACTION_TIMEOUT)
             .await

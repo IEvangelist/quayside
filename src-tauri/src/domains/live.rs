@@ -27,18 +27,14 @@ use tokio_util::sync::CancellationToken;
 use super::{ca, label_in, names, proxy, read_labels};
 use crate::{
     engine::{Backend, EnvVar, ObjectType, PortSpec, RunSpec, ops::CommitSpec},
-    live::{NGINX, ensure_image, on_every_engine},
+    live::{NGINX, ensure_image, named, on_every_engine},
 };
 
-const WEB: &str = "quayside-live-domains-web";
-const IMPOSTER: &str = "quayside-live-domains-imposter";
-const LABELLED: &str = "quayside-live-domains-labelled:1";
-
-async fn clear(b: &Backend) {
-    for name in [WEB, IMPOSTER] {
+async fn clear(b: &Backend, containers: [&str; 2], image: &str) {
+    for name in containers {
         let _ = b.remove(ObjectType::Container, name, true).await;
     }
-    let _ = b.remove(ObjectType::Image, LABELLED, true).await;
+    let _ = b.remove(ObjectType::Image, image, true).await;
 }
 
 /// `GET /` for `host` on `port`, over TLS trusting only `authority` when it's given.
@@ -72,12 +68,13 @@ async fn get(port: u16, host: &str, authority: Option<&ca::Authority>) -> Result
 }
 
 async fn names_open_containers_over_https(b: Backend) {
-    clear(&b).await;
+    let (web_name, imposter_name, labelled) = (named("web"), named("imposter"), format!("{}:1", named("labelled")));
+    clear(&b, [&web_name, &imposter_name], &labelled).await;
     ensure_image(&b, NGINX).await;
     let label = |key: &str, value: &str| EnvVar { key: key.into(), value: value.into() };
     let published = || vec![PortSpec { host_ip: Some("127.0.0.1".into()), host_port: None, container_port: 80, protocol: "tcp".into() }];
     b.run_container(&RunSpec {
-        name: Some(WEB.into()),
+        name: Some(web_name.clone()),
         image: NGINX.into(),
         ports: published(),
         labels: vec![
@@ -91,14 +88,14 @@ async fn names_open_containers_over_https(b: Backend) {
     .unwrap();
     // An image whose own labels say what the first container's said, as a third party's could.
     let mut quiet = |_: String| {};
-    let commit = CommitSpec { reference: LABELLED.into(), message: None, author: None, pause: false };
-    b.commit(WEB, &commit, CancellationToken::new(), &mut quiet).await.unwrap();
-    b.run_container(&RunSpec { name: Some(IMPOSTER.into()), image: LABELLED.into(), ports: published(), ..Default::default() }).await.unwrap();
+    let commit = CommitSpec { reference: labelled.clone(), message: None, author: None, pause: false };
+    b.commit(&web_name, &commit, CancellationToken::new(), &mut quiet).await.unwrap();
+    b.run_container(&RunSpec { name: Some(imposter_name.clone()), image: labelled.clone(), ports: published(), ..Default::default() }).await.unwrap();
 
     // The names come from what the engine lists and inspects, as the app reads them.
     let containers = b.containers().await.unwrap();
     let id_of = |name: &str| containers.iter().find(|c| c.name == name).map(|c| c.id.clone()).unwrap_or_else(|| panic!("{name} isn't in {containers:?}"));
-    let (web, imposter) = (id_of(WEB), id_of(IMPOSTER));
+    let (web, imposter) = (id_of(&web_name), id_of(&imposter_name));
     let inspected = b.inspect(ObjectType::Container, &imposter).await.unwrap();
     assert!(label_in(&inspected).is_some(), "{}: the imposter has the label, from its image", b.kind.display_name());
     let images = Mutex::new(HashMap::new());
@@ -108,10 +105,11 @@ async fn names_open_containers_over_https(b: Backend) {
     assert_eq!((theirs.domain.is_none(), theirs.compose, theirs.ignored.len()), (true, false, 3), "{}: {theirs:?}", b.kind.display_name());
     let known = names::Known { labels: HashMap::from([(web.clone(), ours), (imposter.clone(), theirs)]), stacks: HashMap::new() };
     let table = names::build(Some(b.kind), &containers, &known);
-    for name in ["docs.quayside-live.localhost", "en.docs.quayside-live.localhost", "web.quayside-live.localhost", "quayside-live-domains-web.localhost"] {
-        assert_eq!(table.lookup(name).map(|r| r.container.as_str()), Some(WEB), "{name} in {:?}", table.routes);
+    let web_host = format!("{web_name}.localhost");
+    for name in ["docs.quayside-live.localhost", "en.docs.quayside-live.localhost", "web.quayside-live.localhost", web_host.as_str()] {
+        assert_eq!(table.lookup(name).map(|r| r.container.as_str()), Some(web_name.as_str()), "{name} in {:?}", table.routes);
     }
-    assert_eq!(table.lookup("quayside-live-domains-imposter.localhost").map(|r| (r.app.clone(), r.source)), Some((None, names::Source::Container)));
+    assert_eq!(table.lookup(&format!("{imposter_name}.localhost")).map(|r| (r.app.clone(), r.source)), Some((None, names::Source::Container)));
     assert!(table.conflicts.is_empty(), "the image's labels claim nothing: {:?}", table.conflicts);
 
     let shared = proxy::Shared::new(Arc::new(ca::Resolver::default()), Box::new(|| {}));
@@ -141,12 +139,12 @@ async fn names_open_containers_over_https(b: Backend) {
     let (status, body) = get(http_port, "en.docs.quayside-live.localhost", None).await.unwrap();
     assert!(status == StatusCode::OK && body.contains("Welcome to nginx!"), "a wildcard name over plain HTTP: {status} {body}");
     eprintln!(
-        "{}: docs.quayside-live.localhost and en.docs.quayside-live.localhost reach {WEB} through ports {http_port} and {https_port}",
+        "{}: docs.quayside-live.localhost and en.docs.quayside-live.localhost reach {web_name} through ports {http_port} and {https_port}",
         b.kind.display_name()
     );
 
     cancel.cancel();
-    clear(&b).await;
+    clear(&b, [&web_name, &imposter_name], &labelled).await;
 }
 
 on_every_engine!(names_open_containers_over_https);

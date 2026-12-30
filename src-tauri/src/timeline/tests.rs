@@ -686,7 +686,8 @@ mod live {
     /// exited with code 3, in its app and service, at about the time it happened. WSL Containers'
     /// events carry no labels, so the test looks the container up, as Quayside does.
     async fn timeline_reads_engine_events(b: Backend) {
-        let name = "quayside-live-timeline";
+        let name = crate::live::name();
+        let name = name.as_str();
         let _ = b.remove(ObjectType::Container, name, true).await;
         ensure_image(&b, ALPINE).await;
         let token = CancellationToken::new();
@@ -709,7 +710,7 @@ mod live {
             name: Some(name.into()),
             image: ALPINE.into(),
             command: Some("sh -c 'sleep 1; exit 3'".into()),
-            labels: vec![label("com.docker.compose.project", "quayside-live-timeline"), label("com.docker.compose.service", "job")],
+            labels: vec![label("com.docker.compose.project", name), label("com.docker.compose.service", "job")],
             ..Default::default()
         };
         let started = now_ms();
@@ -748,7 +749,7 @@ mod live {
         assert_eq!((died.title.as_str(), died.outcome, died.detail.exit_code), ("Exited with code 3", Some(Outcome::Failed), Some(3)));
         assert_eq!((of(Kind::Start).title.as_str(), of(Kind::Start).outcome), ("Started", Some(Outcome::Ok)));
         for e in &entries {
-            assert_eq!((e.app.as_deref(), e.service.as_deref(), e.container.as_deref()), (Some("quayside-live-timeline"), Some("job"), Some(name)), "{e:?}");
+            assert_eq!((e.app.as_deref(), e.service.as_deref(), e.container.as_deref()), (Some(name), Some("job"), Some(name)), "{e:?}");
             assert!(e.at >= started - 5_000 && e.at <= now_ms() + 5_000, "the engine's time, near this computer's: {e:?}");
         }
     }

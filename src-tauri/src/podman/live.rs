@@ -84,7 +84,9 @@ async fn pods_from_containers(b: Backend) {
         return;
     }
     ensure_image(&b, ALPINE).await;
-    let (pod, web, worker) = ("quayside-live-pod", "quayside-live-pod-web", "quayside-live-pod-worker");
+    // A pod's name is its host name too, so it stays under 63 characters.
+    let (pod, web, worker) = (crate::live::name(), crate::live::named("web"), crate::live::named("worker"));
+    let (pod, web, worker) = (pod.as_str(), web.as_str(), worker.as_str());
     let kept = [format!("{web}-before-pod"), format!("{worker}-before-pod")];
     let _ = b.pod_remove_as(pod, true, Actor::You).await;
     clear(&b, &[web, worker, &kept[0], &kept[1]]).await;
@@ -137,9 +139,11 @@ async fn pods_from_containers(b: Backend) {
 /// The plan reads what playing makes; play makes it, Replace makes it again, and generate writes
 /// it back out as YAML.
 async fn kube_play_and_generate(b: Backend) {
+    // The pod's name is its host name too, so it stays under 63 characters.
+    let pod = crate::live::name();
     let yaml_for = |host: u16| {
         format!(
-            "apiVersion: v1\nkind: Pod\nmetadata:\n  name: quayside-live-kube\nspec:\n  containers:\n    - name: web\n      image: docker.io/library/{ALPINE}\n      command: [\"sleep\", \"600\"]\n      ports:\n        - containerPort: 8080\n          hostPort: {host}\n          hostIP: 127.0.0.1\n"
+            "apiVersion: v1\nkind: Pod\nmetadata:\n  name: {pod}\nspec:\n  containers:\n    - name: web\n      image: docker.io/library/{ALPINE}\n      command: [\"sleep\", \"600\"]\n      ports:\n        - containerPort: 8080\n          hostPort: {host}\n          hostIP: 127.0.0.1\n"
         )
     };
     if b.kind != EngineKind::Podman {
@@ -148,12 +152,13 @@ async fn kube_play_and_generate(b: Backend) {
         return;
     }
     ensure_image(&b, ALPINE).await;
-    let pod = "quayside-live-kube";
+    let pod = pod.as_str();
+    let web_name = format!("{pod}-web");
     let _ = b.pod_remove_as(pod, true, Actor::You).await;
     let yaml = yaml_for(port(&b, 18770));
     let plan = b.kube_plan(&yaml, false).await.unwrap();
     assert!(plan.problems.is_empty(), "{:?}", plan.problems);
-    assert_eq!(plan.pods.iter().flat_map(|p| p.containers.iter().map(|c| c.name.as_str())).collect::<Vec<_>>(), ["quayside-live-kube-web"]);
+    assert_eq!(plan.pods.iter().flat_map(|p| p.containers.iter().map(|c| c.name.as_str())).collect::<Vec<_>>(), [web_name.as_str()]);
 
     let scratch = temp_dir("kube-play");
     let request = PlayRequest { yaml: yaml.clone(), replace: false, start: true };
@@ -163,7 +168,7 @@ async fn kube_play_and_generate(b: Backend) {
     eprintln!("  played in {:?}: {made:?} {lines:?}", started.elapsed());
     assert_eq!(made, [pod]);
     assert!(std::fs::read_dir(&scratch).unwrap().next().is_none(), "the YAML's file is removed once Podman has read it");
-    let web = find(&b, "quayside-live-kube-web").await.expect("Podman names the container <pod>-<container>");
+    let web = find(&b, &web_name).await.expect("Podman names the container <pod>-<container>");
     assert_eq!(web.state, ContainerState::Running);
 
     let exists = b.kube_plan(&yaml, false).await.unwrap();
@@ -171,13 +176,13 @@ async fn kube_play_and_generate(b: Backend) {
     let replaced = b.kube_plan(&yaml, true).await.unwrap();
     assert!(replaced.problems.is_empty(), "Replace frees its own port: {:?}", replaced.problems);
     b.kube_play_as(&PlayRequest { replace: true, ..request }, &scratch, CancellationToken::new(), &mut |_| {}, Actor::You).await.unwrap();
-    let again = find(&b, "quayside-live-kube-web").await.expect("made again");
+    let again = find(&b, &web_name).await.expect("made again");
     assert_ne!(again.id, web.id, "Replace makes a new container");
 
     let generate = GenerateRequest { names: vec![pod.into()], service: true, kind: None };
     let generated = b.kube_generate(&generate).await.unwrap();
     assert!(generated.contains("kind: Pod") && generated.contains("kind: Service") && generated.contains(pod), "{generated}");
-    let saved = scratch.join("quayside-live-kube.yaml");
+    let saved = scratch.join(format!("{pod}.yaml"));
     b.kube_save(&generate, &saved.display().to_string()).await.unwrap();
     assert!(super::kube::read_file(&saved.display().to_string()).await.unwrap().contains(pod), "the saved file reads back to play");
 
@@ -296,16 +301,18 @@ async fn kube_play_reads_yaml_as_podman_does(b: Backend) {
 
 /// A secret's value reaches a container as a file and as a variable, and goes when it's removed.
 async fn secrets_reach_containers(b: Backend) {
-    let mount = SecretMount { name: "quayside-live-secret".into(), ..Default::default() };
+    let (name, user) = (crate::live::named("secret"), crate::live::named("user"));
+    let (name, user) = (name.as_str(), user.as_str());
+    let mount = SecretMount { name: name.into(), ..Default::default() };
     if b.kind != EngineKind::Podman {
         unsupported("secrets", b.secrets().await);
-        unsupported("a container with a secret", b.run_container(&RunSpec { secrets: vec![mount], ..sleeper("quayside-live-secret-user") }).await);
+        unsupported("a container with a secret", b.run_container(&RunSpec { secrets: vec![mount], ..sleeper(user) }).await);
         return;
     }
     ensure_image(&b, ALPINE).await;
-    let (name, user) = ("quayside-live-secret", "quayside-live-secret-user");
     clear(&b, &[user]).await;
-    let _ = b.secret_remove(name).await;
+    // The guard doesn't list secrets, so this one is registered by name.
+    crate::live::claim(&b, crate::live::Made::Secret(name.into())).await;
     let value = "live-value-9c41e";
     b.secret_create(name, value).await.unwrap();
     let listed = b.secrets().await.unwrap();
@@ -387,7 +394,8 @@ async fn quadlet_units(b: Backend) {
     }
     eprintln!("  units in {:?} {:?}", status.dir, status.host);
     ensure_image(&b, ALPINE).await;
-    let name = "quayside-live-quadlet";
+    let name = crate::live::name();
+    let name = name.as_str();
     let (file, service, kept) = (format!("{name}.container"), format!("{name}.service"), format!("{name}-before-quadlet"));
     let host = status.host.clone().unwrap();
     let _guard = UnitGuard { backend: b.clone(), host, file: file.clone(), service: service.clone(), containers: vec![name.into(), kept.clone()] };
@@ -429,10 +437,12 @@ async fn quadlet_units(b: Backend) {
 
 /// Checkpoint and restore where CRIU can; everywhere else the reason detection gives.
 async fn checkpoint_or_its_reason(b: Backend) {
+    let name = crate::live::name();
+    let name = name.as_str();
     let request = CheckpointRequest::default();
     let detected = crate::engine::detect(b.kind).await.info().capabilities.into_iter().find(|c| c.feature == CHECKPOINT).map(|c| c.support);
     if let Some(Support::Unsupported { reason }) = detected {
-        match b.checkpoint_as("quayside-live-criu", &request, CancellationToken::new(), &mut |_| {}, Actor::You).await {
+        match b.checkpoint_as(name, &request, CancellationToken::new(), &mut |_| {}, Actor::You).await {
             Err(EngineError::Unsupported(r)) => assert_eq!(r, reason, "the action says what detection said"),
             other => panic!("checkpoint should be refused with {reason:?}, but got {other:?}"),
         }
@@ -440,7 +450,6 @@ async fn checkpoint_or_its_reason(b: Backend) {
         return;
     }
     ensure_image(&b, ALPINE).await;
-    let name = "quayside-live-criu";
     clear(&b, &[name]).await;
     b.run_container(&sleeper(name)).await.unwrap();
     b.checkpoint_as(name, &request, CancellationToken::new(), &mut |_| {}, Actor::You).await.unwrap();
@@ -458,7 +467,8 @@ async fn nothing_listens_inside(b: Backend) {
     }
     ensure_image(&b, ALPINE).await;
     ensure_image(&b, NGINX).await;
-    let (quiet, web) = ("quayside-live-inside-quiet", "quayside-live-inside-web");
+    let (quiet, web) = (crate::live::named("quiet"), crate::live::named("web"));
+    let (quiet, web) = (quiet.as_str(), web.as_str());
     clear(&b, &[quiet, web]).await;
     let quiet_id = b.run_container(&RunSpec { ports: vec![loopback(port(&b, 18780), 9)], ..sleeper(quiet) }).await.unwrap();
     let web_port = port(&b, 18781);

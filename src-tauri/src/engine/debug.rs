@@ -1441,9 +1441,9 @@ mod tests {
 
     /// A folder on this PC holding the static `pause` binary, copied out of its image.
     async fn pause_dir(b: &Backend) -> PathBuf {
-        let dir = temp_dir(&format!("debug-pause-{:?}", b.kind));
+        let dir = temp_dir("pause");
         ensure_image(b, PAUSE).await;
-        let helper = "quayside-live-debug-pause";
+        let helper = &crate::live::named("pause");
         clear(b, helper).await;
         run(b, &["create", "--name", helper, PAUSE]).await;
         b.copy_from(helper, "/pause", &dir.join("pause").display().to_string(), false).await.unwrap();
@@ -1534,9 +1534,9 @@ mod tests {
 
     async fn debug_toolbox(b: Backend) {
         let pause = pause_dir(&b).await;
-        let name = "quayside-live-debug-toolbox";
+        let name = &crate::live::name();
         distroless(&b, name, &pause, &[]).await;
-        let data = temp_dir(&format!("debug-toolbox-{:?}", b.kind));
+        let data = temp_dir("data");
         let options = options(&b, name).await.unwrap();
         if toolbox_support(b.kind) != Support::Available {
             assert_eq!(options.recommended, Some(Strategy::Copy), "{options:?}");
@@ -1554,6 +1554,8 @@ mod tests {
         let ready = started.elapsed();
         let Leftover::Toolbox { helper, .. } = &prepared.leftover else { panic!("{:?}", prepared.leftover) };
         let helper = helper.clone();
+        // Quayside names the toolbox, so it's registered to go with the test however it ends.
+        crate::live::made(crate::live::Made::Container(helper.clone()));
         assert_eq!(prepared.session.files_at, TARGET);
         let (output, code, prompt) = drive(b.exe.clone(), b.argv(prepared.args.clone()), "ls /target/q; ls /target; ps; exit 3").await;
         let opened = ready + prompt.unwrap_or_else(|| panic!("no debug prompt: {output}"));
@@ -1587,9 +1589,9 @@ mod tests {
 
     async fn debug_copy_in(b: Backend) {
         let pause = pause_dir(&b).await;
-        let name = "quayside-live-debug-copy";
+        let name = &crate::live::name();
         distroless(&b, name, &pause, &[]).await;
-        let data = temp_dir(&format!("debug-copy-{:?}", b.kind));
+        let data = temp_dir("data");
         let options = options(&b, name).await.unwrap();
         assert_eq!(options.copy_dir.as_deref(), Some(COPY_DIR), "{options:?}");
         // Downloaded once through Quayside's HTTP layer and checked; the budget is for the copy.
@@ -1636,9 +1638,9 @@ mod tests {
             return;
         }
         let pause = pause_dir(&b).await;
-        let name = "quayside-live-debug-readonly";
+        let name = &crate::live::name();
         distroless(&b, name, &pause, &["--read-only", "--tmpfs", "/dbg:exec"]).await;
-        let data = temp_dir(&format!("debug-readonly-{:?}", b.kind));
+        let data = temp_dir("data");
         let options = options(&b, name).await.unwrap();
         assert_eq!(options.recommended, Some(Strategy::Toolbox), "{options:?}");
         if !copies_into_mounts(b.kind) {
@@ -1660,9 +1662,9 @@ mod tests {
 
     async fn debug_command(b: Backend) {
         let pause = pause_dir(&b).await;
-        let name = "quayside-live-debug-command";
+        let name = &crate::live::name();
         distroless(&b, name, &pause, &[]).await;
-        let data = temp_dir(&format!("debug-command-{:?}", b.kind));
+        let data = temp_dir("data");
         let plan = plan_command(&b, name).await.unwrap();
         assert_eq!(plan.strategy, if toolbox_support(b.kind) == Support::Available { Strategy::Toolbox } else { Strategy::Copy });
         let command = args(&["ls", "q"]);

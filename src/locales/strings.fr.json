@@ -15427,8 +15427,6 @@
 				"query": "Aucun réseau ne correspond à « {{query}} »."
 			},
 			"prune": {
-				"body": "Les réseaux personnalisés auxquels aucun conteneur n'est connecté sont supprimés. Les réseaux intégrés sont conservés.",
-				"confirm": "Supprimer les réseaux inutilisés",
 				"label": "Supprimer les inutilisés",
 				"title": "Supprimer les réseaux inutilisés ?"
 			},
@@ -15528,8 +15526,6 @@
 				"query": "Aucun volume ne correspond à « {{query}} »."
 			},
 			"prune": {
-				"body": "Les volumes qu'aucun conteneur n'utilise sont supprimés avec toutes leurs données. Cette action est irréversible.",
-				"confirm": "Supprimer les volumes inutilisés",
 				"label": "Supprimer les inutilisés",
 				"title": "Supprimer les volumes inutilisés ?"
 			},

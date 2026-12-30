@@ -13,7 +13,8 @@ use crate::{
 on_every_engine!(glance_follows_a_container);
 
 async fn glance_follows_a_container(b: Backend) {
-    let name = "quayside-live-overview";
+    let name = crate::live::name();
+    let name = name.as_str();
     let _ = b.remove(ObjectType::Container, name, true).await;
     ensure_image(&b, ALPINE).await;
     let data = std::env::temp_dir();

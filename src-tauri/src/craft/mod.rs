@@ -606,7 +606,7 @@ mod tests {
     /// Alpine as it ships: root, no health check, a shell and apk, and nothing wasted.
     async fn live_readiness_reads_a_real_image(backend: Backend) {
         crate::live::ensure_image(&backend, crate::live::ALPINE).await;
-        let data = temp(&format!("live-{:?}", backend.kind));
+        let data = crate::live::temp_dir("readiness");
         let cache = data.join("layers");
         let r = image_readiness(&backend, &data, Some(cache), crate::live::ALPINE, true, &CancellationToken::new()).await.unwrap();
         let status = |id: &str| r.groups.iter().flat_map(|g| &g.items).find(|i| i.id == id).map(|i| i.status);

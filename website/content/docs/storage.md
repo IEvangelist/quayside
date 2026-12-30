@@ -33,7 +33,7 @@ Each row has its own cleanup button, and its confirmation says what goes:
 |---|---|---|
 | Images: **Remove Unused** | Every image no container uses, tagged ones included. You pull or build them again to use them | Images containers use, and [pinned images](/docs/images#pin-an-image) |
 | Containers: **Remove Stopped** | Every stopped container and its writable layer | Named volumes and images |
-| Volumes: **Remove Unused** | Every volume no container uses, with all of its data | Volumes containers use |
+| Volumes: **Remove Unused** | Every anonymous volume no container uses, with its data | Volumes containers use, named volumes, and the parts of Quayside's Kubernetes cluster |
 | Build cache: **Clear Cache** | Cached build steps, so your next builds run every step again | Images you built |
 
 A button is disabled when there's nothing for it to remove. **Clear Cache** works on Docker Engine and WSL Containers, the engines that build with BuildKit. Podman builds with Buildah, which keeps cached steps as images, so **Remove Unused** on the Images row clears them.
