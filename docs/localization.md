@@ -61,6 +61,40 @@ The workflow needs three repository secrets, and until they're set every run ski
 
 Each run commits `.github/resource-translator-state.json` with the translations. It holds a hash of each message's English and of its translation, so the next run translates only what's new or changed and leaves the rest alone.
 
+The state also records the settings in `.github/resource-translator.yml`: the product names it protects, its glossary and its languages. Change any of them and the next run translates every message again, replacing earlier translations and corrections. After such a change, run **Translate** with **snapshot** checked. It records the files as they are, calls no translator, needs no secrets, and opens a pull request with the state.
+
+## The first translations
+
+GitHub Copilot wrote the first translations while the interface moved into the catalog, before the translator's secrets existed, and a snapshot recorded them, so Azure AI Translator translates only the messages that are new or changed after them. To translate a language's missing messages the same way:
+
+1. `node scripts/i18n.mjs pending <code> > pending.json` writes the messages `strings.<code>.json` lacks, as `{ id: English }`.
+2. Translate each value. Keep every `{{placeholder}}` and `{{#section}}…{{/section}}`, keep the names of plural and select forms (a plural message may add a form its language needs, such as `few`), and use the terms and voice below.
+3. `node scripts/i18n.mjs fill <code> translated.json` puts them into the language's file in English's order, and leaves out and lists any with a problem.
+4. Run **Translate** with **snapshot** checked, so the next machine translation keeps them.
+
+## Terms and voice
+
+The interface uses one word for each of these everywhere, and a correction should too:
+
+| English | Deutsch | Español | Français | 日本語 | Português (Brasil) | 中文（简体） |
+|---|---|---|---|---|---|---|
+| container | Container | contenedor | conteneur | コンテナー | contêiner | 容器 |
+| image | Image | imagen | image | イメージ | imagem | 镜像 |
+| volume | Volume | volumen | volume | ボリューム | volume | 卷 |
+| network | Netzwerk | red | réseau | ネットワーク | rede | 网络 |
+| engine | Engine | motor | moteur | エンジン | mecanismo | 引擎 |
+| app | App | aplicación | application | アプリ | aplicativo | 应用 |
+| service | Dienst | servicio | service | サービス | serviço | 服务 |
+| registry | Registry | registro | registre | レジストリ | registro | 注册表 |
+| sandbox | Sandbox | espacio aislado | bac à sable | サンドボックス | área restrita | 沙盒 |
+| port | Port | puerto | port | ポート | porta | 端口 |
+| logs | Protokolle | registros | journaux | ログ | logs | 日志 |
+| pull, push | Pullen, Pushen | extraer, insertar | tirer, envoyer | プル、プッシュ | efetuar pull, efetuar push | 拉取、推送 |
+| Settings | Einstellungen | Configuración | Paramètres | 設定 | Configurações | 设置 |
+| Turn On, Turn Off | Aktivieren, Deaktivieren | Activar, Desactivar | Activer, Désactiver | オンにする、オフにする | Ativar, Desativar | 打开、关闭 |
+
+Product names stay as written, and so does **Labs**. Each language follows its own capitalization rather than English's title case, and addresses people as Microsoft's interfaces in that language do: Sie in German, tú in Spanish, vous in French, você in Portuguese, polite です/ます in Japanese and 你 in Chinese. Japanese and Chinese put a half-width space between their own script and Latin words or numbers.
+
 ## Correcting a translation
 
 Edit the message in its language's file and open a pull request. Keep every `{{placeholder}}` and `{{#section}}…{{/section}}` the English has; `pnpm test` checks them against English. The workflow keeps your wording on later runs, because the translation no longer matches the hash it recorded. When the English for that message changes, the message is translated again and your correction is replaced, so check the next machine-translation pull request for it.

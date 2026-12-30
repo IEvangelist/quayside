@@ -5,6 +5,8 @@
 //   node scripts/i18n.mjs ratchet           counts each file's untranslated text against the baseline
 //   node scripts/i18n.mjs ratchet --update  writes the baseline, src/locales/untranslated.json
 //   node scripts/i18n.mjs ratchet --list <file>  lists a file's untranslated text with line numbers
+//   node scripts/i18n.mjs pending <code>    prints the messages strings.<code>.json lacks, { id: English }
+//   node scripts/i18n.mjs fill <code> <file>  puts the translations in <file>, { id: text }, into strings.<code>.json
 //
 // A message is t(id, message, values) or <T id message values />, with an id and an English message
 // written as literals. The ratchet counts text people read that doesn't go through either: JSX
@@ -340,29 +342,65 @@ export function flatten(tree, prefix = "", out = new Map()) {
 
 /**
  * Problems in a language's file against English: ids English doesn't have, a message in another
- * shape, and placeholders lost or added, which a hand edit can do.
+ * shape, and placeholders lost or added, which a hand edit can do. Each plural or select form is
+ * held to English's form of the same name, and a form English doesn't have (a language's own
+ * plural category) to English's `other`.
  */
 export function translationProblems(english, translated) {
   const source = flatten(english);
   const out = [];
-  for (const [id, message] of flatten(translated)) {
-    const original = source.get(id);
-    if (original === undefined) {
-      out.push(`${id} isn't in strings.en.json`);
-      continue;
-    }
-    if (typeof message !== typeof original) {
-      out.push(`${id} is ${typeof original === "string" ? "a string" : "plural or select forms"} in English`);
-      continue;
-    }
-    const wanted = new Set((typeof original === "string" ? [original] : Object.values(original)).flatMap(placeholders));
-    for (const text of typeof message === "string" ? [message] : Object.values(message)) {
-      const has = new Set(placeholders(text));
-      for (const name of wanted) if (!has.has(name)) out.push(`${id} lost {{${name}}}: ${JSON.stringify(text)}`);
-      for (const name of has) if (!wanted.has(name)) out.push(`${id} has {{${name}}}, which English doesn't: ${JSON.stringify(text)}`);
+  for (const [id, message] of flatten(translated)) out.push(...formProblems(id, source.get(id), message));
+  return out;
+}
+
+function formProblems(id, original, message) {
+  if (original === undefined) return [`${id} isn't in strings.en.json`];
+  if (typeof message !== typeof original) return [`${id} is ${typeof original === "string" ? "a string" : "plural or select forms"} in English`];
+  const out = [];
+  const forms = typeof message === "string" ? [["", message]] : Object.entries(message);
+  for (const [key, text] of forms) {
+    const wanted = new Set(placeholders(typeof original === "string" ? original : (original[key] ?? original.other)));
+    const has = new Set(placeholders(text));
+    for (const name of wanted) if (!has.has(name)) out.push(`${id} lost {{${name}}}: ${JSON.stringify(text)}`);
+    for (const name of has) if (!wanted.has(name)) out.push(`${id} has {{${name}}}, which English doesn't: ${JSON.stringify(text)}`);
+  }
+  if (typeof original !== "string") for (const key of Object.keys(original)) if (!(key in message) && !/^(zero|one|two|few|many)$/.test(key)) out.push(`${id} lost its "${key}" form`);
+  return out;
+}
+
+/** Messages a language's file doesn't have yet, or has in another shape: { id: English }. */
+export function pendingTranslations(english, translated) {
+  const have = flatten(translated);
+  const out = {};
+  for (const [id, message] of flatten(english)) if (typeof have.get(id) !== typeof message) out[id] = message;
+  return out;
+}
+
+/**
+ * A language's file with `additions` ({ id: translation }) put in: in English's order, without ids
+ * English no longer has. An addition with a problem stays out, and is listed.
+ */
+export function fillTranslations(english, translated, additions) {
+  const source = flatten(english);
+  const merged = new Map([...flatten(translated)].filter(([id]) => source.has(id)));
+  const problems = [];
+  let added = 0;
+  for (const [id, message] of Object.entries(additions)) {
+    const found = formProblems(id, source.get(id), message);
+    if (found.length) problems.push(...found);
+    else {
+      merged.set(id, message);
+      added++;
     }
   }
-  return out;
+  const tree = {};
+  for (const id of [...merged.keys()].sort()) {
+    const parts = id.split(".");
+    let at = tree;
+    for (const part of parts.slice(0, -1)) at = at[part] = typeof at[part] === "object" ? at[part] : {};
+    at[parts[parts.length - 1]] = merged.get(id);
+  }
+  return { tree: sortDeep(tree), problems, added };
 }
 
 /** The other languages' files: { file code: parsed JSON }. A file that isn't JSON is a problem of its own. */
@@ -463,7 +501,25 @@ function main(argv) {
     console.log(`${total} untranslated strings in src/.`);
     return rose.length ? 1 : 0;
   }
-  console.error(`Unknown command "${command}". Use extract, check or ratchet.`);
+  if (command === "pending" || command === "fill") {
+    const files = translations();
+    const code = rest[0];
+    if (!code || !(code in files)) {
+      console.error(`Name a language: ${Object.keys(files).join(", ")}.`);
+      return 2;
+    }
+    const english = JSON.parse(readFileSync(englishFile, "utf8"));
+    if (command === "pending") {
+      console.log(JSON.stringify(pendingTranslations(english, files[code]), null, "\t"));
+      return 0;
+    }
+    const { tree, problems, added } = fillTranslations(english, files[code], JSON.parse(readFileSync(rest[1], "utf8")));
+    writeFileSync(join(localesDir, `strings.${code}.json`), catalogText(tree));
+    for (const p of problems) console.error(`${rest[1]}: ${p}`);
+    console.log(`${added} translations into src/locales/strings.${code}.json; ${Object.keys(pendingTranslations(english, tree)).length} messages left to translate.`);
+    return problems.length ? 1 : 0;
+  }
+  console.error(`Unknown command "${command}". Use extract, check, ratchet, pending or fill.`);
   return 2;
 }
 
