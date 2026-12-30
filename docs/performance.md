@@ -9,7 +9,7 @@ pnpm tauri build -- --no-bundle
 node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --idle 60 --out perf.json
 ```
 
-`e2e/perf.mjs` launches the build with remote debugging, waits for the Containers list, then sits on each page for `--idle` seconds. `--pages containers,apps` measures only those pages, and `--features <flag>` (or `all`) turns Labs flags on through `QUAYSIDE_FEATURES`, so background work is measured with its flag on. With `--out`, each run is kept under its features, and a run with a flag prints its difference from the run without one. It records:
+`e2e/perf.mjs` launches the build with remote debugging, waits for the Containers list, then sits on each page for `--idle` seconds. `--pages containers,apps` measures only those pages, and `--features <flag>` (or `all`) turns Labs flags on through `QUAYSIDE_FEATURES`, so background work is measured with its flag on. With `--out`, each run is kept under its features, and a run with a flag prints its difference from the run without one. On a first launch it chooses `--engine`'s card on the Welcome page. It records:
 
 - **CLI/min:** engine processes started per minute, from Quayside's own call log (Diagnostics). Every `wslc`, `docker` or `podman` call costs tens to hundreds of milliseconds and, for WSL Containers, a hop into the VM.
 - **CPU %:** the app and its WebView2 processes, averaged over the window (100% = one core).

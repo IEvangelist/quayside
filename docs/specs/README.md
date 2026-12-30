@@ -80,7 +80,7 @@ The automatic image update check is a setting, off by default, rather than a fla
 | Live engines | `live.rs` and module live tests | Local engines; `live.yml` for Docker and Podman on Linux |
 | Smoke | `e2e/smoke.mjs` on the Windows release build, again with every flag on | CI `smoke` |
 | Benches | criterion | CI `perf`, informational |
-| App performance | `e2e/perf.mjs` | Locally on Windows before landing features with background work |
+| App performance | `e2e/perf.mjs` | Locally on Windows, or `app-perf.yml` on GitHub's Windows runner, before landing features with background work |
 
 ## Checks before landing
 
