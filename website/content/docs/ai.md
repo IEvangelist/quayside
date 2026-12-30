@@ -124,7 +124,7 @@ Under a finished answer, **Hand Off** passes the conversation to your own agent:
 
 ## Recent sessions
 
-Your last 20 conversations stay on the page, newest first, follow-ups included, so you can read one again, copy it or ask again. Quayside keeps the question, what it was about, the model and the answers, but never the facts or tool results it sent. **Clear** forgets them all.
+Your last 20 conversations stay on the page, newest first, follow-ups included, so you can read one again, copy it or ask again. Quayside keeps the question, what it was about, the model and the answers, but never the facts or tool results it sent. **Clear** forgets them all. A question keeps the language it was asked in, and after you change the language, **Read Answer** still finds the answers given before.
 
 ## Agents and MCP
 
