@@ -6,9 +6,9 @@
 // and the process tree's CPU and memory. The app is closed at the end.
 // --features turns Labs flags on through QUAYSIDE_FEATURES, so a feature's background work is measured
 // with it on. --out keeps each feature set's run under its own key ("none" without --features), so
-// running with and without a flag into the same file compares them. --engine names the engine whose
-// containers it looks through for the api container (wslc by default). On CI, each run's table also
-// goes to the job summary (.github/workflows/app-perf.yml).
+// running with and without a flag into the same file compares them. --engine names the engine a first
+// launch chooses on the Welcome page, and whose containers it looks through for the api container
+// (wslc by default). On CI, each run's table also goes to the job summary (.github/workflows/app-perf.yml).
 import { chromium } from "playwright-core";
 import { spawn, execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,6 +23,7 @@ const idle = Number(arg("idle", "60")) * 1000;
 const port = Number(arg("port", "9555"));
 const out = arg("out");
 const features = arg("features");
+const engine = arg("engine", "wslc");
 const pages = arg("pages")
   ?.split(",")
   .map((p) => p.trim())
@@ -66,7 +67,27 @@ for (let i = 0; i < 100 && !page; i++) {
   page = browser.contexts().flatMap((c) => c.pages())[0];
   if (!page) await sleep(100);
 }
-await page.waitForFunction(() => document.querySelectorAll("[role=row], tbody tr").length > 1, null, { timeout: 60000 });
+// A first launch asks which engine to use, so choose --engine's when it's ready.
+let welcome = false;
+try {
+  await page.waitForFunction(
+    () => document.querySelector(".shell") || document.querySelector(".welcome .engine-cards")?.getAttribute("aria-busy") === "false",
+    null,
+    { timeout: 60000 },
+  );
+  if (!(await page.locator(".shell").count())) {
+    welcome = true;
+    const use = page.locator(`section.engine-card[aria-labelledby="engine-${engine}"]`).getByRole("button", { name: /^Use / });
+    if (!(await use.count())) throw new Error(`The Welcome page has no Use button for ${engine}, so it isn't ready`);
+    await use.first().click();
+  }
+  await page.waitForFunction(() => document.querySelectorAll("[role=row], tbody tr").length > 1, null, { timeout: 60000 });
+} catch (error) {
+  const shown = await page.locator("main").first().innerText().catch(() => "");
+  await page.screenshot({ path: "perf-failure.png" }).catch(() => undefined);
+  child.kill();
+  throw new Error(`${error.message}\nThe window showed: ${shown.replace(/\s+/g, " ").slice(0, 600)}\nScreenshot: perf-failure.png`);
+}
 const dataMs = Date.now() - started;
 const nav = await page.evaluate(() => {
   const paint = performance.getEntriesByName("first-contentful-paint")[0];
@@ -80,7 +101,7 @@ const metrics = async () => Object.fromEntries((await cdp.send("Performance.getM
 // The call log is keyed by call id, so read it all and filter by start time.
 const calls = () => page.evaluate(() => window.__TAURI_INTERNALS__.invoke("diagnostics_calls", { since: 0 }));
 
-const containers = await page.evaluate((e) => window.__TAURI_INTERNALS__.invoke("containers_list", { engine: e }).catch(() => []), arg("engine", "wslc"));
+const containers = await page.evaluate((e) => window.__TAURI_INTERNALS__.invoke("containers_list", { engine: e }).catch(() => []), engine);
 const api = containers.find?.((c) => /api/.test(c.name))?.id;
 const allRoutes = [
   ["containers", "#/containers"],
@@ -136,7 +157,7 @@ function readPrevious(file) {
   }
 }
 
-const report = { exe, features: key, at: new Date().toISOString(), idleSeconds: idle / 1000, startup: { connectedMs, dataMs, ...nav }, pages: results };
+const report = { exe, features: key, at: new Date().toISOString(), idleSeconds: idle / 1000, startup: { connectedMs, dataMs, ...nav, ...(welcome ? { welcome } : {}) }, pages: results };
 console.table(results.map(({ operations, ...r }) => r));
 console.log("startup", report.startup);
 const delta = (now, then) => (then === undefined ? "–" : `${now - then >= 0 ? "+" : ""}${Math.round((now - then) * 10) / 10}`);
@@ -173,7 +194,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   const md = [
     `### ${key === "none" ? "No Labs flags" : `QUAYSIDE_FEATURES=${key}`}`,
     "",
-    `${idle / 1000} s on each page. Window ready in ${(connectedMs / 1000).toFixed(1)} s, first data in ${(dataMs / 1000).toFixed(1)} s, first contentful paint at ${nav.fcp} ms.`,
+    `${idle / 1000} s on each page. Window ready in ${(connectedMs / 1000).toFixed(1)} s, first data in ${(dataMs / 1000).toFixed(1)} s, first contentful paint at ${nav.fcp} ms.${welcome ? ` A first launch: first data includes choosing ${engine} on the Welcome page.` : ""}`,
     "",
     `| Page | CLI/min | CPU % | Memory MB | JS heap MB | Calls per minute |${base ? " Against no flags |" : ""}`,
     `|---|---|---|---|---|---|${base ? "---|" : ""}`,
