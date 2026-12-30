@@ -41,7 +41,7 @@ To do it by hand, open **Copy the configuration yourself** in the Agents section
 
 ## The MCP Registry
 
-Quayside's listing in the [official MCP Registry](https://registry.modelcontextprotocol.io), `io.github.IEvangelist/quayside`, comes with the next release, and each Stable release after it updates the listing. MCP clients and catalogs that read the registry can find Quayside there. The server runs inside Quayside, so the listing has no package to install: it links to this page, where the steps above add Quayside to your agent.
+Quayside is listed in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.IEvangelist/quayside`, from 0.12.0 on, and each Stable release updates the listing. MCP clients and catalogs that read the registry can find Quayside there. The server runs inside Quayside, so the listing has no package to install: it links to this page, where the steps above add Quayside to your agent.
 
 ## Tools load as the agent needs them
 

@@ -1,7 +1,7 @@
 [
   {
     "id": "settings-labs",
-    "alt": "Settings open on Labs with one feature, Change timeline: its PREVIEW chip, a sentence saying it records engine events and Quayside's own actions so apps and containers show what changed, when and who did it, What changes and Docs, and its switch off.",
+    "alt": "Settings open on Labs, listing its features with their switches off: Change timeline, Log alert rules, Resource saver, Keep test containers and stable ports, Energy estimates, then Organization reporting. Each has a PREVIEW chip, a sentence on what it does, What changes and Docs.",
     "route": "#/settings?section=labs",
     "settle": 900
   },
