@@ -1768,6 +1768,12 @@ a.port:hover {
   vertical-align: middle;
 }
 
+/* A status that runs longer than its column, as a translation can, wraps rather than being cut off. */
+.table .react-aria-Cell.col-status,
+.table .react-aria-Cell.col-status .lamp {
+  white-space: normal;
+}
+
 /* Text alone in a cell stops at the cell's edge. Inline, its box ran on under the next column, where
    accessibility checks read it as covering that column's links (an image name over a port link).
    Only plain text: chips and links show whole. */
@@ -14851,6 +14857,7 @@ a.graph-node[data-hovered] {
 
 .about {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* The hero carries the brand: the mark, the name and version, and a soft wash of the accent. */
@@ -15483,6 +15490,10 @@ a.btn {
   border-top: var(--hairline) dashed var(--line);
   font-weight: var(--weight-regular);
   text-align: left;
+}
+
+/* Versions stay whole; dates and the Changes links wrap when a translation runs long. */
+.about-history-table .num {
   white-space: nowrap;
 }
 
@@ -15495,11 +15506,6 @@ a.btn {
 .about-history-table :is(th, td):last-child {
   padding-right: 0;
   text-align: right;
-}
-
-/* A translation's "Changes from 0.8.1 to 0.12.0" can be longer than the row has room for. */
-.about-history-table td.about-history-links {
-  white-space: normal;
 }
 
 .about-history-version {
@@ -27614,7 +27620,7 @@ button.flight-row-head[data-focus-visible] {
 }
 
 .machines-table .col-snapshots {
-  width: 8.5rem;
+  width: 9.5rem;
 }
 
 .machines-table .col-actions {

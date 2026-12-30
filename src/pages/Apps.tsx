@@ -460,7 +460,7 @@ function AppsTable({
                       );
                     case "status":
                       return (
-                        <Cell textValue={lamp.label}>
+                        <Cell textValue={lamp.label} className="react-aria-Cell col-status">
                           <Lamp spec={lamp} />
                         </Cell>
                       );
@@ -958,7 +958,7 @@ export function ServicesTable({ app, services }: { app: AppModel; services: AppC
                       );
                     case "status":
                       return (
-                        <Cell textValue={lamp.label}>
+                        <Cell textValue={lamp.label} className="react-aria-Cell col-status">
                           <Lamp spec={lamp} />
                         </Cell>
                       );
