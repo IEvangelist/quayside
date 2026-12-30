@@ -380,7 +380,7 @@ const QUAY: SearchHit[] = [
 const MCR: SearchHit[] = [
   { name: "mcr.microsoft.com/dotnet/aspnet", description: "Official images for the ASP.NET Core runtime", stars: null, pulls: null, official: true },
   { name: "mcr.microsoft.com/dotnet/sdk", description: "Official images for the .NET SDK", stars: null, pulls: null, official: true },
-  { name: "mcr.microsoft.com/dotnet/aspire-dashboard", description: "A browser-based dashboard for OpenTelemetry logs, traces and metrics", stars: null, pulls: null, official: true },
+  { name: "mcr.microsoft.com/aspire/dashboard", description: "A browser-based dashboard for OpenTelemetry logs, traces and metrics", stars: null, pulls: null, official: true },
   { name: "mcr.microsoft.com/mssql/server", description: "Official images for Microsoft SQL Server on Linux", stars: null, pulls: null, official: true },
   { name: "mcr.microsoft.com/azure-sql-edge", description: "Azure SQL Edge, an optimized relational database engine for IoT", stars: null, pulls: null, official: true },
 ];
