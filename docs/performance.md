@@ -122,6 +122,29 @@ Measured on the production demo build in headless Chromium, with 501 volumes sel
 
 Keep `:has()` off selectors whose subject could be any element. Chromium then restyles the whole page after any change to it: with 501 rows behind a dialog, 13,000 elements and about 140 ms each time a button showed its spinner.
 
+## Settings
+
+Measured the way the [0.12 retrospective](retrospectives/0.12.md) measured W5: the production demo build in headless Edge at 1600x1000, each Settings group visited once, then timed from the Ports page to the group's heading on a second visit, with the longest main-thread task during the switch. Main's build and this one ran side by side, five passes each, taking turns, while other builds held the PC's CPU at 100%, so both columns read slow: on a quiet machine, main took 51 to 138 ms, with Appearance and Engines over the 120 ms budget.
+
+| Group | Before | After | Longest task, before and after |
+|---|---|---|---|
+| About | 141 ms | 111 ms | 63 ms, none over 50 ms |
+| General | 137 ms | 114 ms | 73 ms, none |
+| Appearance | 193 ms | 111 ms | 100 ms, none |
+| Engines | 174 ms | 96 ms | 113 ms, none |
+| Images and storage | 191 ms | 127 ms | 78 ms, none |
+| Networking | 153 ms | 123 ms | 64 ms, none |
+| Developer tools | 158 ms | 97 ms | 91 ms, none |
+| Organization | 138 ms | 88 ms | none, none |
+| Labs | 160 ms | 109 ms | 63 ms, none |
+
+Medians, with no Labs flag on. With every flag on, the busy PC read 186 to 306 ms before and 133 to 217 ms after.
+
+- A group builds only its own sections. Each section is a component of its own that runs its hook, mounted while its group is open or a search looks through every group. Before, every group page ran all 30 sections' hooks, so new data in any of them, or the side list marking a new section as the page scrolled, rendered the whole page. `src/test/perf/render.dom.test.tsx` holds it: on Developer tools, no other group's hook runs, new data for Test sessions runs only that section's, and scrolling runs none.
+- The heading, search and side list show first, and the sections build right after (`useDeferredValue`). A search's results build the same way, so a keystroke doesn't wait for 30 sections.
+- Every group but Developer tools stopped reading Quayside's cluster status for the Kubernetes section, which starts `wsl.exe` on Windows: 4 engine calls a minute instead of 6 (the polling budget test).
+- Startup JavaScript stays at 885 KB; the Settings chunk grows by 0.8 KB, to 234 KB.
+
 ## Reading an image's layers again
 
 The report: reading node:22-alpine's files again after its layers were cleared from the cache took 1.3 to 1.7 s, against about 0.6 s the first time. Measured with timing logs around each phase of a read (the engine's `save` stream, decompressing and indexing, writing the tar, committing it to the cache) in a temporary test, on an optimized build, node:22-alpine (170 MB, 4 layers) read read-only from WSL Containers 3.1.0 and from saved archives:
