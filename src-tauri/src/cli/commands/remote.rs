@@ -300,7 +300,7 @@ fn active_remote(req: &Request) -> Option<String> {
 
 fn engines(req: Request) -> BoxFuture<Result<Value, Failure>> {
     Box::pin(async move {
-        let overview = remote::commands::remote_engines_check(req.state(), false, Caller::current()).await?;
+        let overview = remote::commands::check_and_wait(&req.app, &req.state(), false).await;
         Ok(serde_json::to_value(overview).unwrap_or_default())
     })
 }

@@ -4575,8 +4575,6 @@
 			"noUsbDevicesPlugged": "Nenhum dispositivo USB conectado",
 			"nothingChanged": "Nada mudou",
 			"plugOneShowsHere": "Conecte um e ele aparece aqui em alguns segundos.",
-			"readsSys": "O Quayside lê /sys a cada {{seconds}} segundos enquanto esta página está aberta, e nunca fora dela. A última leitura levou {{ms}} ms.",
-			"readsUsbipd": "O Quayside lê o usbipd-win a cada {{seconds}} segundos enquanto esta página está aberta, e nunca fora dela. A última leitura levou {{ms}} ms.",
 			"shared": "{{name}} compartilhado",
 			"sharedDevicesArentPlugged": "Dispositivos compartilhados que não estão conectados",
 			"sharedNotPlugged": "Compartilhado, não conectado",

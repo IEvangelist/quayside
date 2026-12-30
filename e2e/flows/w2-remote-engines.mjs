@@ -234,6 +234,22 @@ export const flows = [
     ],
   },
   {
+    id: "remote-check-streams",
+    title: "Each remote engine's card shows its state as its own check ends, so a host that doesn't answer holds back no other",
+    route: CONTAINERS,
+    scenario: "w2-remote-engines-unreachable",
+    steps: [
+      { click: SWITCHER },
+      { waitFor: { role: "heading", name: "Remote engines" } },
+      { expectIpc: { command: "remote_engines_check", args: { force: false } } },
+      { waitFor: { css: ".engine-popover [data-remote='3f9a0c1e']", text: "Checking" } },
+      { waitFor: { text: "ops@gpu-lab:2222 · Podman 5.4.1" } },
+      { expect: { css: ".engine-popover [data-remote='3f9a0c1e']", text: "Checking" } },
+      { waitFor: { text: "build-box didn't answer within 10 seconds." } },
+      { expect: { css: ".engine-popover [data-remote='3f9a0c1e']", text: "Checking" }, count: 0 },
+    ],
+  },
+  {
     id: "remote-podman-limits",
     title: "Podman on another computer can't reach this computer's files, so Build and folder mounts say why",
     route: CONTAINERS,

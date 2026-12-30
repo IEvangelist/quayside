@@ -391,8 +391,8 @@ function DevicesOn({ view }: { view: UsbView }) {
           <p className="subtle devices-foot" role="note">
             <Info size={14} aria-hidden="true" />
             {windows
-              ? t("devices.devicesOn.readsUsbipd", "Quayside reads usbipd-win every {{seconds}} seconds while this page shows, and not at all otherwise. The last read took {{ms}} ms.", { seconds: USB_REFRESH / 1000, ms: view.readMs })
-              : t("devices.devicesOn.readsSys", "Quayside reads /sys every {{seconds}} seconds while this page shows, and not at all otherwise. The last read took {{ms}} ms.", { seconds: USB_REFRESH / 1000, ms: view.readMs })}
+              ? t("devices.devicesOn.readsUsbipdOnChange", "Quayside reads usbipd-win as soon as a device is plugged in or removed, and every {{seconds}} seconds while this page shows. Nothing reads it otherwise. The last read took {{ms}} ms.", { seconds: USB_REFRESH / 1000, ms: view.readMs })
+              : t("devices.devicesOn.readsSysOnChange", "Quayside reads /sys as soon as a device is plugged in or removed, and every {{seconds}} seconds while this page shows. Nothing reads it otherwise. The last read took {{ms}} ms.", { seconds: USB_REFRESH / 1000, ms: view.readMs })}
           </p>
         </>
       )}

@@ -10,7 +10,11 @@
 //!   connections. Builds, copies and terminals work as they do here.
 //! - Podman: Podman's client can't reach a pipe on Windows, so its commands run on the host over SSH,
 //!   each word quoted for the host's shell (`uri::quote`). The same kind of pipe serves Docker
-//!   clients through `podman system dial-stdio`.
+//!   clients through `podman system dial-stdio`, and Quayside's own reads of lists and use go over
+//!   its kept connections in Podman's API (`reads`), so polling doesn't sign in again each time.
+//!
+//! The Engines page's glances at a remote engine that isn't in use read it through its API over
+//! connections of their own, kept while the glances go on (`reads`).
 //!
 //! For your own terminal, Quayside also makes a Docker context (`quayside-<name>`, host `ssh://…`)
 //! or a Podman connection, and removes it with the engine (`contexts`).
@@ -26,6 +30,7 @@ pub mod forward;
 pub mod heartbeat;
 pub mod info;
 pub mod ports;
+pub mod reads;
 pub mod ssh;
 pub mod uri;
 

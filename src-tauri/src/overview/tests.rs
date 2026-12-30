@@ -219,18 +219,32 @@ async fn a_remote_engine_that_isnt_there_is_refused() {
 }
 
 #[tokio::test]
-async fn docker_engine_in_a_stopped_distro_isnt_asked() {
-    // Asking through `wsl -d` would start the distro, so a glance says it's stopped instead.
+async fn docker_engine_in_a_stopped_distro_reads_as_stopped() {
+    // The engine in use is asked first, since it keeps its distro running; when it doesn't answer,
+    // a stopped distro is why, and the glance says so rather than show the engine's error.
     let in_wsl =
         Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: engine::strings(&["-d", "quayside-test-no-such-distro", "--exec", "docker"]) };
-    let why = distro_stopped(&in_wsl).await.expect("a distro that isn't running");
+    let why = distro_stopped(&in_wsl, true).await.expect("a distro that isn't running");
     assert!(why.contains("quayside-test-no-such-distro") || why.contains("WSL isn't available"), "{why}");
     let got = glance(Some(&in_wsl), std::path::Path::new("."), &Target::Here(EngineKind::Docker)).await.unwrap();
     assert_eq!((got.reach, got.why.as_deref()), (Reach::Stopped, Some(why.as_str())));
     assert!(got.containers.is_empty() && got.cpu_percent.is_none());
 
     let not_wsl = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() };
-    assert_eq!(distro_stopped(&not_wsl).await, None, "only WSL distros are checked");
+    assert_eq!(distro_stopped(&not_wsl, true).await, None, "only WSL distros are checked");
+}
+
+#[test]
+fn running_distros_are_read_again_before_a_stopped_one_could_be_started() {
+    let at = Instant::now();
+    let read = (at, vec!["docker-desktop".to_string(), "ubuntu".to_string()]);
+    let after = |secs: u64| at + Duration::from_secs(secs);
+    assert_eq!(running_answer(None, "Ubuntu", at), None, "nothing read yet");
+    assert_eq!(running_answer(Some(&read), "Debian", after(29)), Some(false), "a stopped distro stands for 30 seconds");
+    assert_eq!(running_answer(Some(&read), "Debian", after(30)), None);
+    assert_eq!(running_answer(Some(&read), "Ubuntu", after(4)), Some(true), "names match whatever their case");
+    // WSL stops an idle distro about 8 seconds after its last process, and `wsl -d` would start it again.
+    assert_eq!(running_answer(Some(&read), "Ubuntu", after(5)), None, "a running one is read again before it could have stopped");
 }
 
 #[test]

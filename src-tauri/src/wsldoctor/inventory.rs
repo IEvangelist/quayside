@@ -150,6 +150,11 @@ pub fn lxss() -> Lxss {
     read_lxss().unwrap_or_default()
 }
 
+/// WSL's registry entries, or why they couldn't be read, in words.
+pub fn try_lxss() -> Result<Lxss, String> {
+    read_lxss().map_err(|e| e.to_string())
+}
+
 /// WSL's registry entries, or why they couldn't be read. With no WSL, or no distro ever registered,
 /// there's no key, which reads as none.
 pub fn read_lxss() -> std::io::Result<Lxss> {

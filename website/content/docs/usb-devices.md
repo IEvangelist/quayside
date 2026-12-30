@@ -97,7 +97,7 @@ While [Resource saver](/docs/engines#resource-saver) is on, it doesn't rest a WS
 
 ## Reading devices
 
-The Devices page reads usbipd-win's state every 3 seconds while it shows, and never otherwise. The note at the foot of the page says how long the last read took. Where the containers run is read only when the attached devices change, with a short script in the engine's WSL distro or Podman machine, which takes about 1.5 seconds through `wsl.exe`. Quayside never starts a distro to look inside it. On Linux the page reads `/sys` instead.
+The Devices page reads usbipd-win's state as soon as a device is plugged in or removed, which Windows tells Quayside about, and every 30 seconds while the page shows; it never reads it otherwise. The note at the foot of the page says how long the last read took. Where the containers run is read only when the attached devices change, with a short script in the engine's WSL distro or Podman machine, which takes about 1.5 seconds through `wsl.exe`. Quayside never starts a distro to look inside it. On Linux the page reads `/sys` instead, as soon as a device's node appears or goes under `/dev/bus/usb`, and every 30 seconds.
 
 ## Agents and the command line
 

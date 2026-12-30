@@ -191,6 +191,14 @@ impl Host {
         }
     }
 
+    /// How many times anything has signed in to the host so far, from sshd's log (`-e` writes it
+    /// to the container's output).
+    async fn sign_ins(&self) -> usize {
+        let args = self.engine.argv(crate::engine::strings(&["logs", &self.name]));
+        let out = crate::engine::cli::capture(&self.engine.exe, &args, ACTION_TIMEOUT).await.unwrap_or_else(|e| panic!("sshd's log: {e:?}"));
+        [out.stdout, out.stderr].iter().map(|text| text.matches("Accepted publickey").count()).sum()
+    }
+
     /// Waits for sshd and the engine inside to answer. It reads the host key into a known_hosts of
     /// its own, so the test proper still meets the key as unknown.
     async fn wait(&self, target: &ssh::Target, kind: RemoteKind) {
@@ -303,6 +311,47 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
     let spec = RunSpec { image: ALPINE.into(), name: Some(name.clone()), command: Some("sleep 600".into()), ..Default::default() };
     backend.run_container(&spec).await.unwrap_or_else(|e| panic!("run on the remote engine: {e:?}"));
     assert!(backend.containers().await.unwrap().iter().any(|c| c.name == name));
+
+    // A minute on Containers: a list every 15 s and a stats sample every 3 s. Through the
+    // endpoint's kept connections that's a sign-in or two; as a command over SSH each, 24.
+    let minute = |b: Backend| async move {
+        for i in 0..20 {
+            if i % 5 == 0 {
+                assert!(b.containers().await.unwrap().iter().any(|c| c.state == crate::engine::model::ContainerState::Running));
+            }
+            let stats = b.stats().await.unwrap();
+            assert!(!stats.is_empty(), "the running container's use");
+        }
+    };
+    let before = host.sign_ins().await;
+    minute(backend.clone()).await;
+    let kept = host.sign_ins().await - before;
+    let ssh_backend = crate::overview::by_ssh(&engine, &data).unwrap();
+    let before = host.sign_ins().await;
+    minute(ssh_backend).await;
+    let each = host.sign_ins().await - before;
+    eprintln!("sign-ins for a minute's lists and stats: {kept} through the endpoint, {each} as commands over SSH");
+    // Elsewhere ssh shares one connection between commands (ControlMaster); Windows' can't.
+    if cfg!(windows) {
+        assert_eq!(each, 24, "each command over SSH signs in");
+    }
+    assert!(kept <= 2, "{kept} sign-ins for a minute's lists and stats: reads aren't going over kept connections");
+
+    // A minute on the Engines page, for an engine that isn't in use: six glances, through the
+    // engine's API over connections of their own.
+    let glance = super::reads::glance_upstream(&engine, &data).unwrap().expect("an API to try");
+    let before = host.sign_ins().await;
+    for _ in 0..6 {
+        let list = super::reads::glance_containers(&engine, &glance).await.unwrap_or_else(|e| panic!("a glance's list: {e:?}"));
+        let running: Vec<&crate::engine::model::Container> = list.iter().filter(|c| c.state == crate::engine::model::ContainerState::Running).collect();
+        assert!(running.iter().any(|c| c.name == name));
+        let stats = super::reads::glance_stats(&engine, &glance, &running).await.unwrap_or_else(|e| panic!("a glance's stats: {e:?}"));
+        assert!(stats.iter().any(|s| s.name == name && s.memory_used_bytes > 0), "{stats:?}");
+    }
+    let glanced = host.sign_ins().await - before;
+    eprintln!("sign-ins for a minute's glances at an engine not in use: {glanced}");
+    assert!(glanced <= 1, "{glanced} sign-ins for six glances");
+    glance.drain();
     let echoed = run(&backend, &["exec", &name, "echo", "it's here"]).await;
     assert_eq!(echoed.trim(), "it's here", "words reach the container as they were");
     // A folder on this computer can't be mounted there.

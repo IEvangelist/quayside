@@ -82,7 +82,7 @@ A **GPU** chip follows the container's ID on the [Containers](/docs/containers) 
 
 ## GPU use
 
-A container with GPUs shows charts for each GPU's use and memory on its Stats tab, read with `nvidia-smi` every 2 seconds. Quayside reads them only while that tab is open and its window shows. The use is the whole GPU's, shared with anything else that uses it.
+A container with GPUs shows charts for each GPU's use and memory on its Stats tab, read with `nvidia-smi` every 2 seconds. One `nvidia-smi` runs while the tab is open and its window shows, printing a reading every 2 seconds, and stops a few seconds after you leave the tab or hide the window. The use is the whole GPU's, shared with anything else that uses it.
 
 ::shot container-stats-gpu | ollama's Stats tab, with charts for its NVIDIA GeForce RTX 4090's use and memory under CPU, memory and network
 

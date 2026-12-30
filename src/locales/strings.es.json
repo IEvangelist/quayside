@@ -4575,8 +4575,6 @@
 			"noUsbDevicesPlugged": "No hay dispositivos USB enchufados",
 			"nothingChanged": "No cambió nada",
 			"plugOneShowsHere": "Enchufa uno y aparecerá aquí en unos segundos.",
-			"readsSys": "Quayside lee /sys cada {{seconds}} segundos mientras se muestra esta página, y nunca en otro caso. La última lectura tardó {{ms}} ms.",
-			"readsUsbipd": "Quayside lee usbipd-win cada {{seconds}} segundos mientras se muestra esta página, y nunca en otro caso. La última lectura tardó {{ms}} ms.",
 			"shared": "Se compartió {{name}}",
 			"sharedDevicesArentPlugged": "Dispositivos compartidos que no están enchufados",
 			"sharedNotPlugged": "Compartido, no enchufado",

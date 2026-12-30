@@ -10,11 +10,15 @@
 //! last change comes from how a glance differs from the one before it, or from the containers' own
 //! status text the first time.
 //!
-//! Nothing here starts an engine. Docker Engine in a WSL distro is asked only while its distro
-//! runs, since `wsl -d` would start it; an engine Resource saver rests isn't asked; anything
-//! detection doesn't call ready isn't asked. A remote engine that isn't in use is reached the way
-//! the switcher checks it, with its commands run on the host over SSH, and without the endpoint
-//! Quayside opens for the engine in use.
+//! Nothing here starts an engine. Docker Engine in a WSL distro that isn't in use is asked only
+//! while its distro runs, since `wsl -d` would start it: `wsl --list --running` is read before each
+//! glance at a running distro, and a stopped one is believed for 30 seconds. The engine in use keeps
+//! its distro running, so its distro is asked about only when it doesn't answer. An engine Resource
+//! saver rests isn't asked; anything detection doesn't call ready isn't asked. A remote engine that
+//! isn't in use is read through its own API over a `dial-stdio` connection kept while glances go on
+//! (`remote::reads`), so a glance every 10 seconds doesn't sign in to the host each time; what the
+//! API doesn't read, its disk, runs on the host over SSH, as everything does when the API doesn't
+//! answer. None of it uses the endpoint Quayside opens for the engine in use.
 
 pub mod commands;
 #[cfg(test)]
@@ -25,7 +29,7 @@ mod tests;
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -36,7 +40,7 @@ use crate::{
         self, Backend, cli,
         error::{EngineError, EngineResult},
         model::{Container, ContainerState, ContainerStats, EngineKind, Health, Image},
-        remote::{self, RemoteEngine, ssh},
+        remote::{self, RemoteEngine, forward::Upstream, ssh},
     },
     locks::LockExt,
 };
@@ -53,6 +57,10 @@ pub const MAX_CONTAINERS: usize = 2000;
 pub const MAX_IMAGES: usize = 2000;
 /// How long a remote engine gets to answer a glance, since ssh may wait on a host that's gone.
 const REMOTE_LIMIT: Duration = Duration::from_secs(25);
+/// How long a read of the running WSL distros says a distro is stopped.
+const STOPPED_FOR: Duration = Duration::from_secs(30);
+/// How long it says a distro runs: under the 8 seconds WSL leaves an idle distro running.
+const RUNNING_FOR: Duration = Duration::from_secs(5);
 
 // ───────────── What a glance is for ─────────────
 
@@ -497,9 +505,27 @@ async fn measure(backend: &Backend, local: bool) -> Option<Disk> {
 
 /// How a glance reaches the engine now, or why it won't ask it.
 enum Reached {
-    Backend { backend: Backend, local: bool },
+    /// `in_use` is the engine in use on this computer, whose distro (if it has one) is asked about
+    /// only when the engine doesn't answer.
+    Backend {
+        backend: Backend,
+        local: bool,
+        in_use: bool,
+    },
+    /// A remote engine that isn't in use, read through its own API over connections kept while
+    /// glances go on (`remote::reads`); `backend` runs on the host what the API doesn't read.
+    Api {
+        api: Api,
+        backend: Backend,
+    },
     Stopped(String),
     Resting(String),
+}
+
+/// A remote engine that isn't in use, and the connections its glances go over.
+struct Api {
+    engine: RemoteEngine,
+    upstream: Arc<Upstream>,
 }
 
 static DETECTED: Mutex<Option<HashMap<EngineKind, (Backend, Instant)>>> = Mutex::new(None);
@@ -530,9 +556,14 @@ async fn here(kind: EngineKind) -> Result<Backend, String> {
 }
 
 /// Why Docker Engine in a WSL distro won't be asked: its distro isn't running, and `wsl -d` would
-/// start it. None for an engine reached any other way.
-async fn distro_stopped(backend: &Backend) -> Option<String> {
+/// start it. None for an engine reached any other way. Unless `fresh`, a recent read of the running
+/// distros answers (`running_answer`).
+async fn distro_stopped(backend: &Backend, fresh: bool) -> Option<String> {
     let distro = engine::wsl::distro_of(&backend.prefix)?;
+    let stopped = || format!("Its WSL distro, {distro}, is stopped.");
+    if !fresh && let Some(running) = running_answer(RUNNING.lock_safe().as_ref(), distro, Instant::now()) {
+        return (!running).then(stopped);
+    }
     let Some(wsl) = cli::find_executable("wsl", &[r"C:\Windows\System32\wsl.exe"]) else {
         return Some("WSL isn't available, so Quayside can't reach its distro.".into());
     };
@@ -540,10 +571,25 @@ async fn distro_stopped(backend: &Backend) -> Option<String> {
         // With nothing running, wsl.exe prints a sentence, and fails, instead of names.
         Ok(out) => {
             let running = if out.success { engine::docker::parse_wsl_names(&out.stdout) } else { Vec::new() };
-            (!running.iter().any(|name| name.eq_ignore_ascii_case(distro))).then(|| format!("Its WSL distro, {distro}, is stopped."))
+            let here = running.iter().any(|name| name.eq_ignore_ascii_case(distro));
+            *RUNNING.lock_safe() = Some((Instant::now(), running));
+            (!here).then(stopped)
         }
         Err(e) => Some(format!("Quayside couldn't tell whether {distro} runs: {e}")),
     }
+}
+
+/// The last `wsl --list --running`, and when it was read.
+static RUNNING: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
+
+/// What a read of the running distros says of `distro` while it stands: that it's stopped, for
+/// `STOPPED_FOR`, or that it runs, for `RUNNING_FOR`, which is shorter than WSL takes to stop an
+/// idle distro, since asking one that has stopped would start it again.
+pub fn running_answer(read: Option<&(Instant, Vec<String>)>, distro: &str, now: Instant) -> Option<bool> {
+    let (at, running) = read?;
+    let runs = running.iter().any(|name| name.eq_ignore_ascii_case(distro));
+    let stands = if runs { RUNNING_FOR } else { STOPPED_FOR };
+    (now.saturating_duration_since(*at) < stands).then_some(runs)
 }
 
 /// A remote engine that isn't in use, reached the way the switcher checks it: its commands run on
@@ -572,25 +618,31 @@ async fn reach(active: Option<&Backend>, data_dir: &Path, target: &Target) -> En
             if in_use.is_some() && crate::saver::resting(*kind) {
                 return Ok(Reached::Resting(format!("Resource saver rests {} while it's idle, and asking would wake it.", kind.display_name())));
             }
-            let backend = match in_use {
-                Some(backend) => backend,
+            // The engine in use keeps its distro running (`engine::wsl::keep_alive`) and the window
+            // reads it all the time, so its distro is asked about only when it doesn't answer.
+            let (backend, is_in_use) = match in_use {
+                Some(backend) => (backend, true),
                 None => match here(*kind).await {
-                    Ok(backend) => backend,
+                    Ok(backend) => (backend, false),
                     Err(why) => return Ok(Reached::Stopped(why)),
                 },
             };
-            if let Some(why) = distro_stopped(&backend).await {
+            if !is_in_use && let Some(why) = distro_stopped(&backend, false).await {
                 forget(*kind);
                 return Ok(Reached::Stopped(why));
             }
-            Ok(Reached::Backend { backend, local: true })
+            Ok(Reached::Backend { backend, local: true, in_use: is_in_use })
         }
         Target::Remote(id) => {
             let engine = remote::get(id).ok_or_else(|| EngineError::InvalidInput("That remote engine is gone.".into()))?;
             if let Some(backend) = active.filter(|b| b.remote().is_some_and(|r| r.id == *id)) {
-                return Ok(Reached::Backend { backend: backend.clone(), local: false });
+                return Ok(Reached::Backend { backend: backend.clone(), local: false, in_use: true });
             }
-            Ok(Reached::Backend { backend: by_ssh(&engine, data_dir)?, local: false })
+            let backend = by_ssh(&engine, data_dir)?;
+            match remote::reads::glance_upstream(&engine, data_dir)? {
+                Some(upstream) => Ok(Reached::Api { api: Api { engine, upstream }, backend }),
+                None => Ok(Reached::Backend { backend, local: false, in_use: false }),
+            }
         }
     }
 }
@@ -603,6 +655,31 @@ async fn limited<T>(target: &Target, fut: impl std::future::Future<Output = Engi
     }
 }
 
+/// A glance's containers: through a remote engine's API when it has one, else from the backend,
+/// as also when the API doesn't answer.
+async fn listed(backend: &Backend, api: Option<&Api>) -> EngineResult<Vec<Container>> {
+    if let Some(api) = api {
+        match remote::reads::glance_containers(&api.engine, &api.upstream).await {
+            Ok(list) => return Ok(list),
+            Err(remote::reads::ApiError::Engine(e)) => return Err(e),
+            Err(remote::reads::ApiError::Unreachable(_)) => {}
+        }
+    }
+    backend.containers().await
+}
+
+/// What a glance's running containers use, read the same way as its list.
+async fn used(backend: &Backend, api: Option<&Api>, running: &[&Container]) -> EngineResult<Vec<ContainerStats>> {
+    if let Some(api) = api {
+        match remote::reads::glance_stats(&api.engine, &api.upstream, running).await {
+            Ok(stats) => return Ok(stats),
+            Err(remote::reads::ApiError::Engine(e)) => return Err(e),
+            Err(remote::reads::ApiError::Unreachable(_)) => {}
+        }
+    }
+    backend.stats().await
+}
+
 /// One engine at a glance: its containers, what the running ones use, the room it takes and its
 /// last change. `active` is the engine in use, whose own backend a glance at it uses.
 pub fn glance<'a>(active: Option<&'a Backend>, data_dir: &'a Path, target: &'a Target) -> impl std::future::Future<Output = EngineResult<Glance>> + 'a {
@@ -611,26 +688,32 @@ pub fn glance<'a>(active: Option<&'a Backend>, data_dir: &'a Path, target: &'a T
 
 async fn glance_now(active: Option<&Backend>, data_dir: &Path, target: &Target) -> EngineResult<Glance> {
     let started = Instant::now();
-    let (backend, local) = match reach(active, data_dir, target).await? {
+    let (backend, local, in_use, api) = match reach(active, data_dir, target).await? {
         Reached::Stopped(why) => return Ok(Glance::not_asked(Reach::Stopped, why, started)),
         Reached::Resting(why) => return Ok(Glance::not_asked(Reach::Resting, why, started)),
-        Reached::Backend { backend, local } => (backend, local),
+        Reached::Backend { backend, local, in_use } => (backend, local, in_use, None),
+        Reached::Api { api, backend } => (backend, false, false, Some(api)),
     };
     let key = target.key();
     // Stats is the slow call, since it samples CPU over about a second, so while containers run
     // it's read beside the list rather than after it. An engine that ran nothing last time is
-    // listed first, and asked for stats only when something runs now.
-    let (list, early) = if ran_last(&key) {
+    // listed first, and asked for stats only when something runs now. Through an engine's API
+    // both are quick, and Docker's readings need the list first.
+    let (list, early) = if ran_last(&key) && api.is_none() {
         let (list, stats) = tokio::join!(limited(target, backend.containers()), limited(target, backend.stats()));
         (list, Some(stats))
     } else {
-        (limited(target, backend.containers()).await, None)
+        (limited(target, listed(&backend, api.as_ref())).await, None)
     };
     let list = match list {
         Ok(list) => list,
         Err(e) => {
             if let Target::Here(kind) = target {
                 forget(*kind);
+            }
+            // The engine in use wasn't checked first: a stopped distro is why it didn't answer.
+            if in_use && let Some(why) = distro_stopped(&backend, true).await {
+                return Ok(Glance::not_asked(Reach::Stopped, why, started));
             }
             return Err(e);
         }
@@ -642,7 +725,10 @@ async fn glance_now(active: Option<&Backend>, data_dir: &Path, target: &Target) 
     } else {
         let stats = match early {
             Some(stats) => stats,
-            None => limited(target, backend.stats()).await,
+            None => {
+                let up: Vec<&Container> = list.iter().filter(|c| c.state == ContainerState::Running).collect();
+                limited(target, used(&backend, api.as_ref(), &up)).await
+            }
         };
         match stats {
             Ok(stats) => {
@@ -719,7 +805,7 @@ pub fn tagged(images: &[Image]) -> Vec<Tagged> {
 pub async fn images(active: Option<&Backend>, data_dir: &Path, target: &Target) -> EngineResult<Vec<Tagged>> {
     let name = target.name();
     let backend = match reach(active, data_dir, target).await? {
-        Reached::Backend { backend, .. } => backend,
+        Reached::Backend { backend, .. } | Reached::Api { backend, .. } => backend,
         Reached::Stopped(why) | Reached::Resting(why) => return Err(EngineError::NotReady { engine: name, detail: why }),
     };
     let list = limited(target, backend.images()).await?;

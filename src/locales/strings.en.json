@@ -4739,8 +4739,8 @@
 			"noUsbDevicesPlugged": "No USB devices are plugged in",
 			"nothingChanged": "Nothing changed",
 			"plugOneShowsHere": "Plug one in and it shows here within a few seconds.",
-			"readsSys": "Quayside reads /sys every {{seconds}} seconds while this page shows, and not at all otherwise. The last read took {{ms}} ms.",
-			"readsUsbipd": "Quayside reads usbipd-win every {{seconds}} seconds while this page shows, and not at all otherwise. The last read took {{ms}} ms.",
+			"readsSysOnChange": "Quayside reads /sys as soon as a device is plugged in or removed, and every {{seconds}} seconds while this page shows. Nothing reads it otherwise. The last read took {{ms}} ms.",
+			"readsUsbipdOnChange": "Quayside reads usbipd-win as soon as a device is plugged in or removed, and every {{seconds}} seconds while this page shows. Nothing reads it otherwise. The last read took {{ms}} ms.",
 			"shared": "Shared {{name}}",
 			"sharedDevicesArentPlugged": "Shared devices that aren't plugged in",
 			"sharedNotPlugged": "Shared, not plugged in",
@@ -15269,6 +15269,7 @@
 	},
 	"remoteEngineParts": {
 		"add": "Add Remote Engine…",
+		"checking": "Checking",
 		"inUse": "In use",
 		"notChecked": "Not checked",
 		"switchFailed": "Couldn't switch to {{name}}",

@@ -2,8 +2,9 @@
 //!
 //! WSL loads plug-ins (registered under `HKLM\...\Lxss\Plugins`) into every VM it starts, and a
 //! plug-in that fails stops the VM, so WSL Containers can't start a session. WSL reports only
-//! `E_UNEXPECTED` and the plug-in's registered name. Quayside reads which plug-ins are registered,
-//! which installed product each belongs to, and this PC's name, then says what's wrong:
+//! `E_UNEXPECTED` and the plug-in's registered name. Quayside reads which plug-ins are registered
+//! from the registry, and only when an engine's error names one does it go on to read which
+//! installed product the plug-in belongs to and this PC's name, then says what's wrong:
 //!
 //! - The Microsoft Defender for Endpoint plug-in for WSL fails when the PC's DNS host name has a
 //!   character outside ASCII (an em dash, say), because it writes the name into JSON in the ANSI
@@ -112,6 +113,52 @@ pub async fn probe() -> Probe {
     let Some(powershell) = cli::find_executable("powershell", &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"]) else { return Probe::default() };
     let out = cli::run(&powershell, &strings(&["-NoProfile", "-NonInteractive", "-Command", PROBE]), Duration::from_secs(30)).await.unwrap_or_default();
     serde_json::from_str(out.trim()).unwrap_or_default()
+}
+
+/// Where Windows registers WSL's plug-ins: one value each, its name and its DLL.
+#[cfg(windows)]
+const PLUGINS_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss\Plugins";
+
+/// WSL's plug-ins from the registry, by name, with their DLLs. Reading them starts nothing.
+fn registered_plugins() -> Vec<(String, String)> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+        match crate::policy::registry::read(HKEY_LOCAL_MACHINE, PLUGINS_KEY) {
+            Ok(Some(key)) => plugins_from_registry(&key),
+            _ => Vec::new(),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
+#[cfg(any(windows, test))]
+fn plugins_from_registry(key: &crate::policy::RegKey) -> Vec<(String, String)> {
+    use crate::policy::RegValue;
+    key.values
+        .iter()
+        .filter_map(|(name, value)| match value {
+            RegValue::Sz(path) if !name.trim().is_empty() => Some((name.clone(), path.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The registered plug-in an engine's error names, if it names one.
+fn named_plugin<'a>(plugins: &'a [(String, String)], error: &str) -> Option<&'a str> {
+    plugins.iter().map(|(name, _)| name.as_str()).find(|name| !name.is_empty() && error.contains(name))
+}
+
+/// What stops an engine, from its error: WSL's plug-ins are read from the registry, and only an
+/// error that names one goes on to this PC's name and the installed product the plug-in came from,
+/// which takes PowerShell. Every other failure shows its reason without starting anything.
+pub async fn blocker_for(error: &str) -> Option<Blocker> {
+    let plugins = tokio::task::spawn_blocking(registered_plugins).await.unwrap_or_default();
+    named_plugin(&plugins, error)?;
+    diagnose(&probe().await, error)
 }
 
 /// The installed product a plug-in's DLL came from: the one its version resource names, or the one
@@ -287,6 +334,36 @@ mod tests {
         assert_eq!(diagnose(&probe("Pine\u{2014}Tower", None), "Error code: E_UNEXPECTED"), None);
         assert_eq!(diagnose(&Probe::default(), ERROR), None, "nothing registered");
         assert_eq!(serde_json::from_str::<Probe>(r#"{"hostname":"PC","pendingHostname":null,"plugins":null,"products":null}"#).map(|p| diagnose(&p, ERROR)).unwrap(), None);
+    }
+
+    #[test]
+    fn wsls_plugins_come_from_the_registry_and_gate_the_probe() {
+        use crate::policy::{RegKey, RegValue};
+        let dll = r"C:\Program Files\MDE WSL\plug-in\DefenderforEndpointPlug-in.dll";
+        let key = RegKey {
+            values: vec![
+                ("DefenderforEndpointPlug-in".into(), RegValue::Sz(dll.into())),
+                (String::new(), RegValue::Sz("the key's default value".into())),
+                ("NotAPath".into(), RegValue::Dword(1)),
+            ],
+            keys: Vec::new(),
+        };
+        let plugins = plugins_from_registry(&key);
+        assert_eq!(plugins, [("DefenderforEndpointPlug-in".to_string(), dll.to_string())]);
+        assert_eq!(named_plugin(&plugins, ERROR), Some("DefenderforEndpointPlug-in"), "WSL's error names the plug-in, so the probe runs");
+        assert_eq!(named_plugin(&plugins, "Error code: E_UNEXPECTED"), None, "any other failure shows its reason without the probe");
+        assert_eq!(named_plugin(&[], ERROR), None, "with no plug-ins registered nothing can be blamed");
+    }
+
+    /// Every engine failure used to start a PowerShell probe of installed programs before its
+    /// reason showed.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_failure_that_names_no_plugin_starts_nothing() {
+        let before = crate::telemetry::since(0).last().map_or(0, |c| c.id);
+        assert_eq!(blocker_for("Cannot connect to the Docker daemon. Is the docker daemon running?").await, None);
+        let started: Vec<String> = crate::telemetry::since(before).into_iter().filter(|c| c.detail.contains("Lxss")).map(|c| c.detail).collect();
+        assert!(started.is_empty(), "the failure started {started:?}");
     }
 
     #[test]

@@ -33,7 +33,7 @@ async fn answers(backend: &engine::Backend) -> Result<(), String> {
 
 /// Why an engine failed, with what on this PC stops it when that's known; that also becomes the reason.
 pub async fn failure_of(reason: String) -> Failure {
-    let blocker = crate::host::diagnose(&crate::host::probe().await, &reason);
+    let blocker = crate::host::blocker_for(&reason).await;
     Failure { reason: blocker.as_ref().map(crate::host::Blocker::explain).unwrap_or(reason), blocker }
 }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { T, useT } from "../lib/i18n";
+import { checkRemotes } from "../lib/remoteCheck";
 import { openAddRemote, REMOTE_KEY, remoteApi, type RemoteView } from "../lib/remoteEngines";
 import { useUi } from "../lib/ui";
 import { useUseRemote } from "./RemoteEngines";
@@ -87,7 +88,7 @@ export function CheckRemotesButton() {
       onPress={async () => {
         setChecking(true);
         try {
-          client.setQueryData(REMOTE_KEY, await remoteApi.check(true));
+          await checkRemotes(client, true);
         } catch (e) {
           notify({ tone: "danger", title: t("remoteEngineSettings.check.failed", "Couldn't check the remote engines"), description: (e as { message: string }).message }, "failure");
         } finally {

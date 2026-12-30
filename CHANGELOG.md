@@ -22,6 +22,14 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - Cleanups say what they remove before they do it, and what they freed after. Remove Unused and Remove Untagged on Images, Remove Stopped on Containers, and Remove Unused on Volumes and Networks, from their own pages and from Storage, list each item with its size and a total, then what stays and why: pinned, in use, part of Quayside's Kubernetes cluster, or kept so an update can be rolled back. Only the listed items go, and the notification gives the count and the space freed, such as *Removed 3 images, freed 387 MB*. Clear Cache says what it freed too. Remove Stopped now keeps the containers of Quayside's Kubernetes cluster, which it used to delete with the rest.
 
+### Other changes
+
+- With Podman on another computer in use, Quayside reads its containers, what they use, its images, volumes and networks through Podman's API over connections it keeps open, as it does for Docker Engine, instead of signing in over SSH for each read. On Windows, a minute on the Containers page signed in 24 times and now signs in at most twice. The Engines page reads a remote engine that isn't in use the same way: at most once a minute, where it signed in 12 times. Without the host's Podman socket, reads go over SSH as before.
+- Checking remote engines shows each one's state as soon as its host answers, so a host that's off no longer holds every card for up to 20 seconds. A card Quayside hasn't read yet says **Checking** until then.
+- The Devices page reads usbipd-win as soon as a device is plugged in or removed, and otherwise every 30 seconds instead of every 3.
+- A GPU container's Stats tab keeps one `nvidia-smi` running while it shows, instead of starting one every 2 seconds.
+- Quayside reads WSL's distros from the registry instead of starting PowerShell, an engine that fails starts PowerShell only when its error names a WSL plug-in, and the Engines page asks WSL which distros run less often. A remote engine's round trip, measured every 30 seconds, redraws only the lamps that show it.
+
 ## [0.13.0] - 2026-12-30
 
 Quayside 0.13.0 sorts Settings into groups you can move between, so you no longer scroll one page of 30 sections to find a switch. The six machine-translated languages leave Labs and are always in the language picker. Choices in Settings sit on one row again, the Aspire dashboard template pulls from its current repository, and Quayside's cluster on Podman starts again after it's stopped.

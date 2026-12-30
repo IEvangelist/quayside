@@ -2,13 +2,17 @@
  * USB and serial devices for containers (docs/specs/w3-usb-devices.md, `src-tauri/src/usb`), behind
  * the `usb-devices` Labs flag. On Windows, usbipd-win shares a device with WSL, where Docker Engine
  * and Podman machines give it to containers; on Linux, containers take this computer's devices as
- * they are. The Devices page reads usbipd-win's state every few seconds while it shows, and nothing
- * reads it otherwise. Where the engine's containers run is looked at only when what's attached changes.
+ * they are. The Devices page reads usbipd-win's state every 30 seconds while it shows, and at once
+ * when the backend says a device was plugged in or removed (`usb://changed`); nothing reads it
+ * otherwise. Where the engine's containers run is looked at only when what's attached changes.
  */
 import { Channel } from "@tauri-apps/api/core";
-import { useQuery } from "@tanstack/react-query";
+import { listen } from "@tauri-apps/api/event";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { call, type EngineKind } from "./api";
 import { t } from "./i18n";
+import { bindListener } from "./listen";
 import { usePageVisible } from "./queries";
 
 export type UsbPlatform = "windows" | "linux" | "macos";
@@ -134,13 +138,27 @@ export const usbApi = {
 };
 
 export const USB_KEY = ["usb"];
-/** How often the Devices page reads usbipd-win's state while it shows. */
-export const USB_REFRESH = 3_000;
+/** How often the Devices page reads usbipd-win's state while it shows, besides when a device changes. */
+export const USB_REFRESH = 30_000;
+/** The backend's word that a USB device was plugged in or removed (`src-tauri/src/usb/changes.rs`). */
+export const USB_CHANGED_EVENT = "usb://changed";
 
-/** This computer's devices: read every 3 seconds while `live` and the window shows, else once. */
+/**
+ * This computer's devices: read every 30 seconds while `live` and the window shows, and at once when
+ * a device is plugged in or removed; else once.
+ */
 export function useUsbDevices({ live = false, enabled = true }: { live?: boolean; enabled?: boolean } = {}) {
   const visible = usePageVisible();
-  return useQuery({ queryKey: USB_KEY, queryFn: usbApi.devices, enabled, refetchInterval: live && visible ? USB_REFRESH : false, staleTime: live ? 1_000 : 30_000 });
+  const client = useQueryClient();
+  const following = live && enabled && visible;
+  useEffect(() => {
+    if (!following) return;
+    return bindListener(
+      listen(USB_CHANGED_EVENT, () => void client.invalidateQueries({ queryKey: USB_KEY })),
+      USB_CHANGED_EVENT,
+    );
+  }, [client, following]);
+  return useQuery({ queryKey: USB_KEY, queryFn: usbApi.devices, enabled, refetchInterval: following ? USB_REFRESH : false, staleTime: live ? 1_000 : 30_000 });
 }
 
 /** What's attached now, as a key: where the engine's containers run is read again only when it changes. */

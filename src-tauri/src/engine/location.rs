@@ -21,8 +21,6 @@ use std::{
     time::Duration,
 };
 
-use serde_json::Value;
-
 use super::{
     ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli, datadisk, docker,
     error::{EngineError, EngineResult},
@@ -264,27 +262,16 @@ impl Drop for Restart {
     }
 }
 
-/// WSL's distros and the folders their disks live in, from its registry entries. An error when
-/// PowerShell couldn't read them, which says nothing about whether a distro is there.
+/// WSL's distros and the folders their disks live in, from its registry entries, which starts no
+/// process. An error when the entries couldn't be read, which says nothing about whether a distro
+/// is there.
 pub(crate) async fn wsl_distros() -> Result<BTreeMap<String, PathBuf>, String> {
-    const SCRIPT: &str = r"@(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DistributionName -and $_.BasePath } | Select-Object DistributionName, BasePath) | ConvertTo-Json -Compress";
-    let powershell =
-        cli::find_executable("powershell", &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"]).ok_or("Windows PowerShell isn't available.")?;
-    let out =
-        cli::run(&powershell, &strings(&["-NoProfile", "-NonInteractive", "-Command", SCRIPT]), Duration::from_secs(30)).await.map_err(|e| e.to_string())?;
-    Ok(parse_distros(&out))
+    tokio::task::spawn_blocking(|| crate::wsldoctor::inventory::try_lxss().map(|lxss| distro_folders(&lxss))).await.map_err(|e| e.to_string())?
 }
 
-pub fn parse_distros(json: &str) -> BTreeMap<String, PathBuf> {
-    let items = match serde_json::from_str::<Value>(json.trim()) {
-        Ok(Value::Array(items)) => items,
-        Ok(other) => vec![other],
-        Err(_) => Vec::new(),
-    };
-    items
-        .iter()
-        .filter_map(|v| Some((v["DistributionName"].as_str()?.to_string(), PathBuf::from(v["BasePath"].as_str()?.trim_start_matches(r"\\?\")))))
-        .collect()
+/// Each distro's name and the folder its disk is in.
+pub fn distro_folders(lxss: &crate::wsldoctor::inventory::Lxss) -> BTreeMap<String, PathBuf> {
+    lxss.distros.iter().map(|d| (d.name.clone(), d.base.clone())).collect()
 }
 
 fn local_app_data() -> PathBuf {
@@ -561,13 +548,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_wsl_distro_folders() {
-        let json = r#"[{"DistributionName":"Ubuntu-24.04","BasePath":"C:\\Users\\me\\AppData\\Local\\wsl\\{ba83}"},{"DistributionName":"docker-desktop","BasePath":"\\\\?\\C:\\Users\\me\\AppData\\Local\\Docker\\wsl\\main"}]"#;
-        let d = parse_distros(json);
+    fn reads_wsl_distro_folders_from_the_registry() {
+        use crate::policy::{RegKey, RegValue};
+        let distro = |name: &str, base: &str| {
+            let values = vec![("DistributionName".to_string(), RegValue::Sz(name.into())), ("BasePath".to_string(), RegValue::Sz(base.into()))];
+            (format!("{{{name}}}"), RegKey { values, keys: Vec::new() })
+        };
+        let key = RegKey {
+            values: Vec::new(),
+            keys: vec![
+                distro("Ubuntu-24.04", r"C:\Users\me\AppData\Local\wsl\{ba83}"),
+                distro("docker-desktop", r"\\?\C:\Users\me\AppData\Local\Docker\wsl\main"),
+                ("{half-made}".into(), RegKey { values: vec![("BasePath".into(), RegValue::Sz(r"C:\x".into()))], keys: Vec::new() }),
+            ],
+        };
+        let d = distro_folders(&crate::wsldoctor::inventory::lxss_from_registry(&key));
         assert_eq!(d["Ubuntu-24.04"], PathBuf::from(r"C:\Users\me\AppData\Local\wsl\{ba83}"));
         assert_eq!(d["docker-desktop"], PathBuf::from(r"C:\Users\me\AppData\Local\Docker\wsl\main"), "the long-path prefix goes");
-        assert_eq!(parse_distros(r#"{"DistributionName":"One","BasePath":"D:\\one"}"#).len(), 1, "one distro arrives as an object");
-        assert!(parse_distros("").is_empty());
+        assert_eq!(d.len(), 2, "a key WSL left without a name isn't a distro");
+    }
+
+    /// Insights, Storage, save points and the Engines page ask this often; it used to start
+    /// PowerShell with a 30-second timeout each time.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn reading_wsls_distros_starts_no_process() {
+        let before = crate::telemetry::since(0).last().map_or(0, |c| c.id);
+        let distros = wsl_distros().await.expect("this user's own registry key reads");
+        assert_eq!(distros, distro_folders(&crate::wsldoctor::inventory::lxss()));
+        let started: Vec<String> = crate::telemetry::since(before).into_iter().filter(|c| c.detail.contains("Lxss")).map(|c| c.detail).collect();
+        assert!(started.is_empty(), "reading WSL's distros started {started:?}");
     }
 
     #[test]

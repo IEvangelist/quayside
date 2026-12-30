@@ -4575,8 +4575,6 @@
 			"noUsbDevicesPlugged": "Keine USB-Geräte angeschlossen",
 			"nothingChanged": "Nichts geändert",
 			"plugOneShowsHere": "Schließen Sie eines an, und es erscheint hier innerhalb weniger Sekunden.",
-			"readsSys": "Quayside liest /sys alle {{seconds}} Sekunden, während diese Seite angezeigt wird, und sonst gar nicht. Der letzte Lesevorgang dauerte {{ms}} ms.",
-			"readsUsbipd": "Quayside liest usbipd-win alle {{seconds}} Sekunden, während diese Seite angezeigt wird, und sonst gar nicht. Der letzte Lesevorgang dauerte {{ms}} ms.",
 			"shared": "{{name}} freigegeben",
 			"sharedDevicesArentPlugged": "Freigegebene Geräte, die nicht angeschlossen sind",
 			"sharedNotPlugged": "Freigegeben, nicht angeschlossen",

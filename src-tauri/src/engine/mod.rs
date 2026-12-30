@@ -617,7 +617,7 @@ impl Backend {
     /// The containers, and the Podman pod each one is in by container ID, from the one listing:
     /// `podman ps` names a container's pod, so there's no call per pod or per container.
     pub async fn containers_in_pods(&self) -> EngineResult<(Vec<Container>, HashMap<String, PodOf>)> {
-        let out = self.run(self.args_list(ObjectType::Container), QUERY_TIMEOUT).await?;
+        let out = self.read(self.args_list(ObjectType::Container), remote::reads::Read::Containers).await?;
         let (mut list, pods) = listed_containers(self.kind, &out);
         if self.kind == EngineKind::Wslc {
             gpus::note_wslc_list(&out);
@@ -660,7 +660,7 @@ impl Backend {
     }
 
     pub async fn images(&self) -> EngineResult<Vec<Image>> {
-        let out = self.run(self.args_list(ObjectType::Image), QUERY_TIMEOUT).await?;
+        let out = self.read(self.args_list(ObjectType::Image), remote::reads::Read::Images).await?;
         let mut images = if docker_style(self.kind) { wslc::images(&out) } else { podman::images(&out) };
         let holds = crate::pins::holds();
         for image in &mut images {
@@ -677,12 +677,12 @@ impl Backend {
 
     /// Every volume, save points included.
     pub async fn all_volumes(&self) -> EngineResult<Vec<Volume>> {
-        let out = self.run(self.args_list(ObjectType::Volume), QUERY_TIMEOUT).await?;
+        let out = self.read(self.args_list(ObjectType::Volume), remote::reads::Read::Volumes).await?;
         Ok(if docker_style(self.kind) { wslc::volumes(&out) } else { podman::volumes(&out) })
     }
 
     pub async fn networks(&self) -> EngineResult<Vec<Network>> {
-        let out = self.run(self.args_list(ObjectType::Network), QUERY_TIMEOUT).await?;
+        let out = self.read(self.args_list(ObjectType::Network), remote::reads::Read::Networks).await?;
         Ok(if docker_style(self.kind) { wslc::networks(&out) } else { podman::networks(&out) })
     }
 
@@ -694,7 +694,7 @@ impl Backend {
             }
             EngineKind::Podman => strings(&["stats", "--no-stream", "--format", "json"]),
         };
-        let out = self.run(args, QUERY_TIMEOUT).await?;
+        let out = self.read(args, remote::reads::Read::Stats(None)).await?;
         Ok(if docker_style(self.kind) { wslc::stats(&out) } else { podman::stats(&out) })
     }
 
@@ -709,7 +709,7 @@ impl Backend {
             EngineKind::Podman => strings(&["stats", "--no-stream", "--format", "json"]),
         };
         args.push(name);
-        let out = self.run(args, QUERY_TIMEOUT).await?;
+        let out = self.read(args, remote::reads::Read::Stats(Some(container))).await?;
         Ok(if docker_style(self.kind) { wslc::stats(&out) } else { podman::stats(&out) }.into_iter().next())
     }
 

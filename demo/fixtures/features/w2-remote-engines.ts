@@ -124,7 +124,14 @@ function latency(d: Demo): Latency | null {
 }
 
 function view(d: Demo): RemoteView {
-  return { ...d.engine, label: label(d.engine), info: info(d), latency: latency(d), checkedMs: activeRemote === d.engine.id ? Date.now() : d.checkedMs };
+  return {
+    ...d.engine,
+    label: label(d.engine),
+    info: info(d),
+    latency: latency(d),
+    checkedMs: activeRemote === d.engine.id ? Date.now() : d.checkedMs,
+    checking: checking.has(d.engine.id),
+  };
 }
 
 function overview(): RemoteOverview {
@@ -150,13 +157,30 @@ function readState(d: Demo): EngineState {
   return "version" in d.answers ? { kind: "ready", version: d.answers.version } : { kind: "unreachable", version: null, reason: d.answers.reason };
 }
 
+/** The engines being checked now; each one's state follows as `remote://state`. */
+const checking = new Set<string>();
+
+/**
+ * Answers at once with the states known, then sends each engine's state as its own check ends, as
+ * the backend does: an engine that answers after about half a second, one farther away a little
+ * later, and one that doesn't answer only after a long wait, holding back no other.
+ */
 async function check(force: boolean): Promise<RemoteOverview> {
   await stillActive();
-  const due = remotes.filter((d) => d.engine.id !== activeRemote && (force || d.checkedMs == null || Date.now() - d.checkedMs > MIN));
-  if (due.length) await new Promise((resolve) => window.setTimeout(resolve, 450));
+  const due = remotes.filter((d) => d.engine.id !== activeRemote && !checking.has(d.engine.id) && (force || d.checkedMs == null || Date.now() - d.checkedMs > MIN));
   for (const d of due) {
-    d.state = readState(d);
-    d.checkedMs = Date.now();
+    checking.add(d.engine.id);
+    window.setTimeout(
+      async () => {
+        d.state = readState(d);
+        d.checkedMs = Date.now();
+        checking.delete(d.engine.id);
+        // Read back through the handlers, so a scenario that adds to each engine (portability's facts) adds to this one too.
+        const fresh = (await internals().invoke("remote_engines")) as RemoteOverview;
+        emit("remote://state", fresh.engines.find((e) => e.id === d.engine.id) ?? view(d));
+      },
+      "version" in d.answers ? 450 + d.ms : 2_500,
+    );
   }
   return overview();
 }
