@@ -98,9 +98,11 @@ pub fn setup(app: &tauri::App) {
     app.manage(Links::default());
     // The installer registers the scheme, but a development build and a copy installed before links
     // existed have none, so the browser has nothing to open. Each start makes this copy the handler
-    // when it isn't, under HKCU: no administrator rights needed.
+    // when it isn't, under HKCU: no administrator rights needed. The Store's package declares the
+    // scheme in its manifest, and its folder changes with each update, so it never registers one.
     #[cfg(windows)]
-    if !app.deep_link().is_registered("quayside").unwrap_or(false)
+    if !crate::msix::active()
+        && !app.deep_link().is_registered("quayside").unwrap_or(false)
         && !handled_here("quayside")
         && let Err(e) = app.deep_link().register_all()
     {

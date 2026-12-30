@@ -52,6 +52,9 @@ export function cliPathHint(status: CliPathStatus | undefined): string {
     case "other":
       return t("cli.pathHint.otherFirst", "A new terminal runs a different quayside first, at {{command}}. Remove that one, or move it after Quayside's on your PATH.", { command });
     default:
+      // The Store's package: its execution alias is off in Windows' settings.
+      if (status.addedBy === "package")
+        return `${what} ${t("cli.pathHint.aliasOff", "Turn on quayside.exe in Windows Settings > Apps > Advanced app settings > App execution aliases, then open a new terminal.")}`;
       return status.add?.admin
         ? `${what} ${t("cli.pathHint.addWithLink", "Add it to your PATH, then open a new terminal. macOS asks for your password to add the link in {{folder}}.", { folder: "/usr/local/bin" })}`
         : `${what} ${t("cli.pathHint.add", "Add it to your PATH, then open a new terminal.")}`;

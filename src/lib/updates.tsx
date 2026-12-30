@@ -110,6 +110,16 @@ export function managedUpdate(source: UpdateSource | null, version: string | nul
         download: null,
         stableOnly: t("updates.managed.scoopStable", "Scoop's bucket has stable releases only, so this copy checks the Stable channel. Previews come as installers on the GitHub releases page."),
       };
+    case "store":
+      return {
+        installed: t("updates.managed.storeInstalled", "Installed from the Microsoft Store"),
+        by: "Microsoft Store", // i18n-ignore: a product name
+        how: t("updates.managed.storeUpdates", "The Microsoft Store installs updates for this copy. Quayside tells you when a new version is out; the Store may take a day to offer it."),
+        command: null,
+        shell: "powershell",
+        download: null,
+        stableOnly: t("updates.managed.storeStable", "The Microsoft Store has stable releases only, so this copy checks the Stable channel. Previews come as installers on the GitHub releases page."),
+      };
     default:
       return null;
   }

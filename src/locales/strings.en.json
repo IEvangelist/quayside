@@ -2577,6 +2577,7 @@
 		"pathHint": {
 			"add": "Add it to your PATH, then open a new terminal.",
 			"addWithLink": "Add it to your PATH, then open a new terminal. macOS asks for your password to add the link in {{folder}}.",
+			"aliasOff": "Turn on quayside.exe in Windows Settings > Apps > Advanced app settings > App execution aliases, then open a new terminal.",
 			"flatpak": "From a terminal, run it through Flatpak: {{command}}.",
 			"found": "A new terminal finds it at {{command}}.",
 			"installer": "The installer put it on your PATH.",
@@ -18861,15 +18862,17 @@
 				"label": "Keep running when the window closes"
 			},
 			"startAtLogin": {
+				"byPolicy": "Your organization sets this.",
 				"failed": "Couldn't change startup",
 				"hint": {
 					"macos": "Quayside opens in the menu bar, so your engine and containers are ready without a window in the way.",
 					"other": "Quayside opens in the system tray, so your engine and containers are ready without a window in the way.",
 					"windows": "Quayside opens in the notification area, so your engine and containers are ready without a window in the way."
 				},
-				"keywords": "startup login sign in autostart boot launch windows flatpak portal background",
+				"keywords": "startup login sign in autostart boot launch windows flatpak portal background task manager store",
 				"label": "Start Quayside when you sign in",
 				"noPortal": "Not available in the Flatpak. Add Quayside to your desktop's startup applications instead, such as Autostart in KDE's System Settings or Startup Applications in GNOME Tweaks.",
+				"offByUser": "Turned off in Task Manager. Turn Quayside on in Task Manager's Startup apps to start it when you sign in.",
 				"portal": "Quayside opens in the system tray, so your engine and containers are ready without a window in the way. Your desktop may ask you first.",
 				"refused": "Your desktop didn't allow it. Let Quayside run in the background in your desktop's app settings, then turn this on again.",
 				"refusedTitle": "Quayside won't start when you sign in",
@@ -20535,7 +20538,10 @@
 			"scoopInstalled": "Installed with Scoop",
 			"scoopLater": "Scoop updates this copy with {{command}}. Quayside tells you when a new version is out.",
 			"scoopRun": "Scoop installs updates for this copy. Run:",
-			"scoopStable": "Scoop's bucket has stable releases only, so this copy checks the Stable channel. Previews come as installers on the GitHub releases page."
+			"scoopStable": "Scoop's bucket has stable releases only, so this copy checks the Stable channel. Previews come as installers on the GitHub releases page.",
+			"storeInstalled": "Installed from the Microsoft Store",
+			"storeStable": "The Microsoft Store has stable releases only, so this copy checks the Stable channel. Previews come as installers on the GitHub releases page.",
+			"storeUpdates": "The Microsoft Store installs updates for this copy. Quayside tells you when a new version is out; the Store may take a day to offer it."
 		},
 		"toast": {
 			"available": "Quayside {{version}} is available",

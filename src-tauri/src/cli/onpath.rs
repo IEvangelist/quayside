@@ -211,6 +211,19 @@ mod windows {
     }
 
     pub fn status(data_dir: &Path) -> EngineResult<PathStatus> {
+        // The Store's package puts `quayside` on the PATH with its execution alias, which you can
+        // turn off in Settings > Apps > Advanced app settings > App execution aliases.
+        if let Some(alias) = crate::msix::alias() {
+            let on = alias.is_file();
+            return Ok(PathStatus {
+                found: if on { Found::Ready } else { Found::Missing },
+                command: on.then(|| alias.display().to_string()),
+                added_by: Some(AddedBy::Package),
+                add: None,
+                can_remove: false,
+                manual: None,
+            });
+        }
         let exe = exe()?;
         let (ibin, dbin) = (install_bin(&exe), data_dir.join("bin"));
         let user = read_user()?;

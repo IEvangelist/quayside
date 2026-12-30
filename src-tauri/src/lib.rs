@@ -47,6 +47,7 @@ mod org;
 mod otel;
 mod overview;
 mod mounts;
+mod msix;
 mod home;
 mod host;
 mod persist;
@@ -465,6 +466,8 @@ pub fn run() {
             updates::update_source,
             flatpak::startup::flatpak_startup,
             flatpak::startup::flatpak_startup_set,
+            msix::msix_startup,
+            msix::msix_startup_set,
             commands::security_scanners,
             commands::security_install,
             commands::security_uninstall,

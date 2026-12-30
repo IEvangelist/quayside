@@ -92,7 +92,9 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     }
     builder.build(app)?;
 
-    if std::env::args().any(|a| a == MINIMIZED_FLAG) && let Some(window) = app.get_webview_window("main") {
+    if launched_minimized(crate::telemetry::Caller::default())
+        && let Some(window) = app.get_webview_window("main")
+    {
         let _ = window.hide();
     }
     Ok(())
@@ -141,8 +143,9 @@ pub fn tray_set_status(app: AppHandle, text: String) {
     set_status(&app, &text);
 }
 
-/// Whether this launch came from signing in, so the UI can stay quiet.
+/// Whether this launch came from signing in, so the UI can stay quiet. The Store's package can't
+/// pass `--minimized` from its startup task, so it asks how it was started.
 #[crate::telemetry::command]
 pub fn launched_minimized() -> bool {
-    std::env::args().any(|a| a == MINIMIZED_FLAG)
+    std::env::args().any(|a| a == MINIMIZED_FLAG) || crate::msix::started_at_sign_in()
 }

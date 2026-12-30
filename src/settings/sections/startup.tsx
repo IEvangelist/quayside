@@ -7,6 +7,7 @@ import { toEngineError } from "../../lib/api";
 import { FLATPAK_STARTUP_KEY, flatpakStartupApi, useFlatpakStartup, type FlatpakStartup } from "../../lib/flatpakStartup";
 import { useT, type Translate } from "../../lib/i18n";
 import { platform } from "../../lib/platform";
+import { STORE_STARTUP_KEY, storeStartupApi, useStoreStartup, type StoreSignIn } from "../../lib/storeStartup";
 import { useUpdates } from "../../lib/updates";
 import { switchRow } from "../controls";
 import type { SettingsSection, SettingsGroupId } from "../types";
@@ -81,11 +82,47 @@ function PortalStartAtLogin({ state }: { state: FlatpakStartup | undefined }) {
   );
 }
 
+/**
+ * The same switch in the Microsoft Store's package, which Windows starts through the manifest's
+ * startup task. Task Manager and policy can change it too, so the switch shows what Windows says.
+ */
+function TaskStartAtLogin({ state }: { state: StoreSignIn | undefined }) {
+  const t = useT();
+  const { notify } = useActivity();
+  const client = useQueryClient();
+  const [asking, setAsking] = useState<boolean | null>(null);
+  const busy = useRef(false);
+  const locked = state === undefined || state === "off-by-user" || state === "on-by-policy" || state === "off-by-policy";
+  return (
+    <SwitchControl
+      label={t("settings.startup.startAtLogin.label", "Start Quayside when you sign in")}
+      isSelected={asking ?? (state === "on" || state === "on-by-policy")}
+      isDisabled={locked}
+      onChange={async (next) => {
+        if (busy.current || locked) return;
+        busy.current = true;
+        setAsking(next);
+        try {
+          client.setQueryData(STORE_STARTUP_KEY, await storeStartupApi.set(next));
+        } catch (e) {
+          notify({ tone: "danger", title: t("settings.startup.startAtLogin.failed", "Couldn't change startup"), description: toEngineError(e).message }, "failure");
+          void client.invalidateQueries({ queryKey: STORE_STARTUP_KEY });
+        } finally {
+          busy.current = false;
+          setAsking(null);
+        }
+      }}
+    />
+  );
+}
+
 export function useSection(): SettingsSection {
   const t = useT();
   const { source } = useUpdates();
   const flatpak = source?.kind === "flatpak" || source?.kind === "flatpak-bundle";
+  const store = source?.kind === "store";
   const portal = useFlatpakStartup(flatpak);
+  const task = useStoreStartup(store);
   const opensInTray = t(
     "settings.startup.startAtLogin.hint",
     {
@@ -95,16 +132,22 @@ export function useSection(): SettingsSection {
     },
     { select: platform },
   );
-  const hint = !flatpak
-    ? opensInTray
-    : portal.isError || portal.data?.available === false
-      ? t(
-          "settings.startup.startAtLogin.noPortal",
-          "Not available in the Flatpak. Add Quayside to your desktop's startup applications instead, such as Autostart in KDE's System Settings or Startup Applications in GNOME Tweaks.",
-        )
-      : portal.data?.signIn === "refused"
-        ? t("settings.startup.startAtLogin.refused", "Your desktop didn't allow it. Let Quayside run in the background in your desktop's app settings, then turn this on again.")
-        : t("settings.startup.startAtLogin.portal", "Quayside opens in the system tray, so your engine and containers are ready without a window in the way. Your desktop may ask you first.");
+  const hint = store
+    ? task.data === "off-by-user"
+      ? t("settings.startup.startAtLogin.offByUser", "Turned off in Task Manager. Turn Quayside on in Task Manager's Startup apps to start it when you sign in.")
+      : task.data === "on-by-policy" || task.data === "off-by-policy"
+        ? t("settings.startup.startAtLogin.byPolicy", "Your organization sets this.")
+        : opensInTray
+    : !flatpak
+      ? opensInTray
+      : portal.isError || portal.data?.available === false
+        ? t(
+            "settings.startup.startAtLogin.noPortal",
+            "Not available in the Flatpak. Add Quayside to your desktop's startup applications instead, such as Autostart in KDE's System Settings or Startup Applications in GNOME Tweaks.",
+          )
+        : portal.data?.signIn === "refused"
+          ? t("settings.startup.startAtLogin.refused", "Your desktop didn't allow it. Let Quayside run in the background in your desktop's app settings, then turn this on again.")
+          : t("settings.startup.startAtLogin.portal", "Quayside opens in the system tray, so your engine and containers are ready without a window in the way. Your desktop may ask you first.");
   return {
     id,
     title: heading(t),
@@ -114,8 +157,8 @@ export function useSection(): SettingsSection {
         id: "start-at-login",
         label: t("settings.startup.startAtLogin.label", "Start Quayside when you sign in"),
         hint,
-        keywords: t("settings.startup.startAtLogin.keywords", "startup login sign in autostart boot launch windows flatpak portal background"),
-        render: () => (flatpak ? <PortalStartAtLogin state={portal.data} /> : <StartAtLogin />),
+        keywords: t("settings.startup.startAtLogin.keywords", "startup login sign in autostart boot launch windows flatpak portal background task manager store"),
+        render: () => (store ? <TaskStartAtLogin state={task.data} /> : flatpak ? <PortalStartAtLogin state={portal.data} /> : <StartAtLogin />),
       },
       switchRow(
         "closeToTray",

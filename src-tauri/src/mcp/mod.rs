@@ -143,9 +143,10 @@ fn now_ms() -> u64 {
 }
 
 /// The program an agent runs as `<program> mcp`. Inside a Flatpak, Quayside's own path exists
-/// only in the sandbox, so it's the command Flatpak exports to start the app from the host.
+/// only in the sandbox, so it's the command Flatpak exports to start the app from the host. The
+/// Store's package has the version in its path, so it's the execution alias, which updates keep.
 pub(crate) fn own_command() -> Option<String> {
-    crate::flatpak::launcher().or_else(|| std::env::current_exe().ok()).map(|p| p.display().to_string())
+    crate::flatpak::launcher().or_else(crate::msix::alias).or_else(|| std::env::current_exe().ok()).map(|p| p.display().to_string())
 }
 
 impl Mcp {

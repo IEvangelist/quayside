@@ -73,6 +73,8 @@ pub enum InstallKind {
     Flatpak,
     /// A Scoop install, which Scoop updates.
     Scoop,
+    /// The Microsoft Store's MSIX package, which the Store updates.
+    Store,
 }
 
 /// Who updates this copy, for the Updates settings and the update dialog.
@@ -93,7 +95,7 @@ pub fn source() -> &'static UpdateSource {
     static SOURCE: std::sync::OnceLock<UpdateSource> = std::sync::OnceLock::new();
     SOURCE.get_or_init(|| {
         let flatpak = crate::flatpak::info();
-        let kind = kind_of(std::env::current_exe().ok().as_deref(), flatpak.map(|_| crate::flatpak::from_bundle()), &scoop_roots());
+        let kind = kind_of(std::env::current_exe().ok().as_deref(), flatpak.map(|_| crate::flatpak::from_bundle()), crate::msix::active(), &scoop_roots());
         UpdateSource {
             kind,
             self_updates: kind == InstallKind::Installer,
@@ -104,11 +106,14 @@ pub fn source() -> &'static UpdateSource {
 }
 
 /// `flatpak_bundle` is `Some` inside a Flatpak, saying whether it came from a bundle file.
-fn kind_of(exe: Option<&std::path::Path>, flatpak_bundle: Option<bool>, scoop_roots: &[String]) -> InstallKind {
+fn kind_of(exe: Option<&std::path::Path>, flatpak_bundle: Option<bool>, msix: bool, scoop_roots: &[String]) -> InstallKind {
     match flatpak_bundle {
         Some(true) => return InstallKind::FlatpakBundle,
         Some(false) => return InstallKind::Flatpak,
         None => {}
+    }
+    if msix {
+        return InstallKind::Store;
     }
     // Scoop keeps each app under <root>\apps\<name>\<version>, with `current` pointing at the newest.
     let exe = exe.map(|p| p.to_string_lossy().replace('/', "\\").to_ascii_lowercase()).unwrap_or_default();
@@ -139,6 +144,7 @@ fn self_updating() -> EngineResult<()> {
             format!("Flatpak updates this copy of Quayside. Run flatpak update {}.", source.app_id.as_deref().unwrap_or("io.github.ievangelist.Quayside"))
         }
         InstallKind::Scoop => "Scoop updates this copy of Quayside. Run scoop update quayside.".to_string(),
+        InstallKind::Store => "The Microsoft Store updates this copy of Quayside.".to_string(),
     };
     Err(EngineError::Unsupported(reason))
 }
@@ -316,14 +322,16 @@ mod tests {
     fn package_managers_update_their_own_copies() {
         use std::path::Path;
         let roots = [r"C:\Users\me\scoop".to_string(), r"C:\ProgramData\scoop".to_string()];
-        let kind = |exe: &str, flatpak: Option<bool>| kind_of(Some(Path::new(exe)), flatpak, &roots);
+        let kind = |exe: &str, flatpak: Option<bool>| kind_of(Some(Path::new(exe)), flatpak, false, &roots);
         assert_eq!(kind(r"C:\Users\me\AppData\Local\Quayside\quayside.exe", None), InstallKind::Installer);
         assert_eq!(kind(r"C:\Users\me\scoop\apps\quayside\current\quayside.exe", None), InstallKind::Scoop);
         assert_eq!(kind(r"c:/programdata/SCOOP/apps/quayside/0.12.0/quayside.exe", None), InstallKind::Scoop);
         assert_eq!(kind(r"C:\Users\me\scoop\apps\quayside-preview\current\quayside.exe", None), InstallKind::Installer, "another app's folder");
         assert_eq!(kind("/app/libexec/quayside/quayside", Some(true)), InstallKind::FlatpakBundle);
         assert_eq!(kind("/app/libexec/quayside/quayside", Some(false)), InstallKind::Flatpak);
-        assert_eq!(kind_of(None, None, &[]), InstallKind::Installer);
+        assert_eq!(kind_of(None, None, false, &[]), InstallKind::Installer);
+        let store = Path::new(r"C:\Program Files\WindowsApps\DavidPine.Quayside_0.13.0.0_x64__abc\quayside.exe");
+        assert_eq!(kind_of(Some(store), None, true, &roots), InstallKind::Store);
     }
 
     #[test]

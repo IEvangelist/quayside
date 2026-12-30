@@ -445,6 +445,40 @@ Submitting every Stable release is optional, since installed copies update thems
 5. Sign Microsoft's CLA if its bot asks, from the token's account, and answer the moderator's comments there.
 6. After it merges, check `winget search quayside` and `winget install IEvangelist.Quayside` on a PC without Quayside, then add WinGet to [Install](../website/content/docs/install.md) and the README.
 
+## Microsoft Store
+
+Quayside isn't in the Microsoft Store yet. The package is ready to try locally; the Partner Center listing and a release job aren't set up.
+
+The Store copy is an MSIX package, built from the same `quayside.exe` as the installers by [`scripts/msix.ps1`](../scripts/msix.ps1) with [`packaging/msix/AppxManifest.xml`](../packaging/msix/AppxManifest.xml). The Store signs the package when it accepts it, so it needs no SignPath certificate, and the Store installs its updates. Differences from an installer's copy, all in [`src-tauri/src/msix.rs`](../src-tauri/src/msix.rs) and the manifest:
+
+| | Installer's copy | Store's copy |
+|---|---|---|
+| Updates | Quayside's updater | The Store. `update_source` answers `store` and Quayside only tells you a release is out |
+| `quayside` in a terminal | `bin\quayside.cmd`, added to the user's PATH | The manifest's `quayside.exe` execution alias, a console app so the shell waits for it |
+| `quayside://` links | Registered under HKCU at each start | Declared in the manifest; Quayside never registers it |
+| Start at sign-in | The autostart plugin's Run key, with `--minimized` | The manifest's `QuaysideStartup` task. Windows can't pass arguments to it, so Quayside asks how it was activated |
+| Agents' MCP config | The path of `quayside.exe` | The execution alias, which stays the same across updates |
+
+The manifest turns off file and registry write virtualization (`unvirtualizedResources`), so the Store's copy reads and writes the same data folder, PATH and registry as an installer's copy, and other programs see them. Moving between the two keeps your settings. The Store reviews that capability and `runFullTrust` by hand; say that Quayside manages containers and engines installed outside the package.
+
+### Try the package locally
+
+With Windows' Developer Mode on, register the layout without signing it:
+
+```powershell
+pnpm tauri build --no-bundle
+pwsh -File scripts\msix.ps1 -Exe src-tauri\target\release\quayside.exe -Register
+```
+
+Quit any other Quayside first, or single-instance hands every launch to it. Start the package from Start, as Quayside. `Get-AppxPackage IEvangelist.Quayside.Local | Remove-AppxPackage` removes it. Without `-Register`, the script packs `target\msix\Quayside_<version>_<arch>.msix` with MakeAppx from the Windows SDK. Pass `-Relay` with the WSL relay to include Docker in WSL distros.
+
+### Still to do
+
+1. Reserve the name in [Partner Center](https://partner.microsoft.com/dashboard/apps-and-games/overview) (an individual developer account is free) and pass its Product identity values to the script as `-Name`, `-Publisher` and `-PublisherDisplayName`.
+2. Build an x64 and an ARM64 package in `release.yml` and upload both as an `.msixupload`, by hand at first, then with the Store's submission API.
+3. Check the elevated actions (WSL doctor, usbipd) and the WSL relay's bridge, which starts `quayside.exe` by its path from inside a distro, in a Store install.
+4. Add the Store to [Install](../website/content/docs/install.md) and the README once the listing is live.
+
 ## Testing an update locally
 
 Point a release build at a local manifest with `QUAYSIDE_UPDATE_ENDPOINT`. Plain HTTP also needs the test build to allow it:

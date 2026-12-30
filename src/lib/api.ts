@@ -1906,7 +1906,7 @@ export interface UpdateInfo {
 }
 
 /** How this copy of Quayside was installed, which decides what updates it. */
-export type InstallKind = "installer" | "flatpak-bundle" | "flatpak" | "scoop";
+export type InstallKind = "installer" | "flatpak-bundle" | "flatpak" | "scoop" | "store";
 
 export interface UpdateSource {
   kind: InstallKind;
