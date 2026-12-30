@@ -447,7 +447,7 @@ Submitting every Stable release is optional, since installed copies update thems
 
 ## Microsoft Store
 
-Quayside isn't in the Microsoft Store yet. The name is reserved in Partner Center as `DavidPine.Quayside` (Store ID `9NGZ6NBPP5SG`, <https://apps.microsoft.com/detail/9NGZ6NBPP5SG>, under David Pine's individual developer account). No package has been submitted, and no release job builds one.
+Quayside's first Microsoft Store submission (0.13.0, x64) went to certification on December 30, 2026. The name is reserved in Partner Center as `DavidPine.Quayside` (Store ID `9NGZ6NBPP5SG`, <https://apps.microsoft.com/detail/9NGZ6NBPP5SG>, under David Pine's individual developer account). No release job builds the package yet; it was built by hand with the script below.
 
 The Store copy is an MSIX package, built from the same `quayside.exe` as the installers by [`scripts/msix.ps1`](../scripts/msix.ps1) with [`packaging/msix/AppxManifest.xml`](../packaging/msix/AppxManifest.xml). The Store signs the package when it accepts it, so it needs no SignPath certificate, and the Store installs its updates. Differences from an installer's copy, all in [`src-tauri/src/msix.rs`](../src-tauri/src/msix.rs) and the manifest:
 
@@ -459,7 +459,7 @@ The Store copy is an MSIX package, built from the same `quayside.exe` as the ins
 | Start at sign-in | The autostart plugin's Run key, with `--minimized` | The manifest's `QuaysideStartup` task. Windows can't pass arguments to it, so Quayside asks how it was activated |
 | Agents' MCP config | The path of `quayside.exe` | The execution alias, which stays the same across updates |
 
-The manifest turns off file and registry write virtualization (`unvirtualizedResources`), so the Store's copy reads and writes the same data folder, PATH and registry as an installer's copy, and other programs see them. Moving between the two keeps your settings. The Store reviews that capability and `runFullTrust` by hand; say that Quayside manages containers and engines installed outside the package.
+The manifest turns off file and registry write virtualization (`unvirtualizedResources`), so the Store's copy reads and writes the same data folder, PATH and registry as an installer's copy, and other programs see them. Moving between the two keeps your settings. The Store reviews that capability and `runFullTrust` by hand, from the reasons given in the submission's **Submission options**: Quayside runs engine CLIs and talks to pipes outside its package, and terminals, agents and WSL distros read what it writes. The Store also refuses a second app with no Start entry (a "headless" app) from new publishers, which is why the `quayside` alias is a console alias on the one app rather than an app of its own.
 
 ### Try the package locally
 
