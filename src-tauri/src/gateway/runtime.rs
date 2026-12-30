@@ -7,7 +7,7 @@
 //! (`launch::AppLaunch`); tests start servers in this process.
 
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     path::{Path, PathBuf},
     pin::Pin,
     sync::{
@@ -215,6 +215,12 @@ impl Live {
     fn gone(&self) -> bool {
         self.closed.is_cancelled() || self.client.peer().is_transport_closed()
     }
+
+    /// Whether it has sat idle longer than `server` may at `now`: no call in flight, and none since.
+    fn idle(&self, server: &Server, now: u64) -> bool {
+        self.in_flight.load(Ordering::SeqCst) == 0
+            && now.saturating_sub(self.last_used.load(Ordering::SeqCst)) >= u64::from(server.idle_minutes.max(1)) * 60_000
+    }
 }
 
 /// Ends a read that ran out (the process exited) by cancelling a token, so the gateway hears it.
@@ -253,6 +259,12 @@ pub struct Gateway {
     phases: Mutex<HashMap<String, Phase>>,
     tools: Mutex<HashMap<String, Arc<ToolList>>>,
     stats: Mutex<HashMap<String, Stats>>,
+    /// Servers whose counts changed since they were last written, and whether a write is on its way.
+    unsaved: Mutex<(BTreeSet<String>, bool)>,
+    /// Held while counts are written, so writes never cross and each file ends with the newest.
+    saving: tokio::sync::Mutex<()>,
+    /// Held while a server's folder is written or removed, so a removed server's isn't made again.
+    disk: Mutex<()>,
     /// The saved servers as last read, with the file's time and size then.
     cache: Mutex<Option<(Stamp, Arc<Vec<Server>>)>>,
     changes: tokio::sync::watch::Sender<u64>,
@@ -269,6 +281,8 @@ type Stamp = (Option<std::time::SystemTime>, u64);
 
 /// How often, at most, the window hears that counts changed while agents make calls.
 const NOTICE_EVERY: Duration = Duration::from_millis(500);
+/// How soon changed counts are written, together, while agents make calls.
+const SAVE_EVERY: Duration = Duration::from_secs(1);
 
 impl Gateway {
     pub fn new(dir: PathBuf, launcher: Arc<dyn Launch>, on_change: impl Fn() + Send + Sync + 'static) -> Arc<Gateway> {
@@ -290,6 +304,9 @@ impl Gateway {
             phases: Mutex::default(),
             tools: Mutex::default(),
             stats: Mutex::default(),
+            unsaved: Mutex::default(),
+            saving: tokio::sync::Mutex::const_new(()),
+            disk: Mutex::default(),
             cache: Mutex::default(),
             changes: tokio::sync::watch::channel(0).0,
             on_change,
@@ -402,19 +419,55 @@ impl Gateway {
         stats
     }
 
+    /// Changes a server's counts in place, so calls that end together all count, and writes them
+    /// a moment later.
     fn update_stats(&self, id: &str, f: impl FnOnce(&mut Stats)) {
-        let current = self.stats(id);
-        let mut next = current;
-        f(&mut next);
-        self.stats.lock_safe().insert(id.to_string(), next.clone());
-        let file = folder(&self.dir, id).join(STATS_FILE);
-        // Written off the call's way; a lost write costs a count, never a call.
-        tauri::async_runtime::spawn_blocking(move || {
-            if let Some(parent) = file.parent() {
-                let _ = std::fs::create_dir_all(parent);
+        // Read from its file the first time.
+        let _ = self.stats(id);
+        f(self.stats.lock_safe().entry(id.to_string()).or_default());
+        self.save_stats_soon(id);
+    }
+
+    /// Writes a server's counts within `SAVE_EVERY`, with those of any others that change meanwhile.
+    fn save_stats_soon(&self, id: &str) {
+        let mut unsaved = self.unsaved.lock_safe();
+        unsaved.0.insert(id.to_string());
+        if std::mem::replace(&mut unsaved.1, true) {
+            return;
+        }
+        let me = self.me.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(SAVE_EVERY).await;
+            if let Some(gateway) = me.upgrade() {
+                gateway.save_stats().await;
             }
-            let _ = persist::write_json(&file, &next);
         });
+    }
+
+    /// Writes the counts that changed since they were last written: one write at a time, each of the
+    /// counts as they are when it starts, so each file ends with the newest. A lost write costs a
+    /// count, never a call.
+    pub async fn save_stats(&self) {
+        let _turn = self.saving.lock().await;
+        let ids: Vec<String> = {
+            let mut unsaved = self.unsaved.lock_safe();
+            unsaved.1 = false;
+            std::mem::take(&mut unsaved.0).into_iter().collect()
+        };
+        let Some(me) = self.me.upgrade().filter(|_| !ids.is_empty()) else { return };
+        let _ = tokio::task::spawn_blocking(move || {
+            for id in ids {
+                let _disk = me.disk.lock_safe();
+                // A server removed meanwhile has no counts left to keep.
+                let Some(stats) = me.stats.lock_safe().get(&id).cloned() else { continue };
+                let file = folder(&me.dir, &id).join(STATS_FILE);
+                if let Some(parent) = file.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = persist::write_json(&file, &stats);
+            }
+        })
+        .await;
     }
 
     fn save_tools(&self, id: &str, list: ToolList) -> Arc<ToolList> {
@@ -480,7 +533,15 @@ impl Gateway {
     }
 
     fn current(&self, id: &str) -> Option<Arc<Live>> {
-        let found = self.live.lock_safe().get(id).cloned();
+        let found = {
+            let live = self.live.lock_safe();
+            let found = live.get(id).cloned();
+            // Marked used while the list is held, so an idle stop that looks next leaves it running.
+            if let Some(l) = found.as_ref().filter(|l| !l.gone()) {
+                l.touch();
+            }
+            found
+        };
         match found {
             Some(l) if !l.gone() => Some(l),
             // Its output ended and its watcher hasn't said so yet: say so now.
@@ -583,8 +644,9 @@ impl Gateway {
             params = params.with_arguments(arguments);
         }
         let answer = tokio::time::timeout(CALL_TIMEOUT, live.client.peer().call_tool(params)).await;
-        live.in_flight.fetch_sub(1, Ordering::SeqCst);
+        // Used until the moment it's no longer in flight, so an idle stop never comes in between.
         live.touch();
+        live.in_flight.fetch_sub(1, Ordering::SeqCst);
         let took = began.elapsed().as_millis() as u64;
         let result = match answer {
             Ok(Ok(result)) => Ok(mask_result(result, &live.masker)),
@@ -659,6 +721,28 @@ impl Gateway {
     /// Stops a server, if it runs, and says why in its flight record.
     pub async fn stop(&self, server: &Server, why: Stopped<'_>) -> EngineResult<()> {
         let was = self.live.lock_safe().remove(&server.id);
+        self.stop_taken(server, was, why).await
+    }
+
+    /// Stops a server that's still idle at `now`: no call in flight, and none since `idle_now`
+    /// chose it, both checked with the list held, so a call that took the server meanwhile keeps it
+    /// running. Returns whether it stopped.
+    pub async fn stop_if_idle(&self, server: &Server, now: u64) -> EngineResult<bool> {
+        let was = {
+            let mut live = self.live.lock_safe();
+            match live.get(&server.id) {
+                Some(l) if l.idle(server, now) => live.remove(&server.id),
+                _ => None,
+            }
+        };
+        if was.is_none() {
+            return Ok(false);
+        }
+        self.stop_taken(server, was, Stopped::Idle(server.idle_minutes.max(1))).await.map(|()| true)
+    }
+
+    /// Stops what's left of a server already taken out of the running list (`was`, when it ran).
+    async fn stop_taken(&self, server: &Server, was: Option<Arc<Live>>, why: Stopped<'_>) -> EngineResult<()> {
         let ran = was.is_some();
         if let Some(live) = was {
             live.client.cancellation_token().cancel();
@@ -681,6 +765,8 @@ impl Gateway {
 
     /// Forgets what Quayside kept for a removed server.
     pub fn forget(&self, id: &str) {
+        let _disk = self.disk.lock_safe();
+        self.unsaved.lock_safe().0.remove(id);
         self.tools.lock_safe().remove(id);
         self.stats.lock_safe().remove(id);
         self.phases.lock_safe().remove(id);
@@ -690,16 +776,7 @@ impl Gateway {
     /// Servers that have sat idle longer than they may, by id.
     pub fn idle_now(&self, servers: &[Server], now: u64) -> Vec<String> {
         let live = self.live.lock_safe();
-        servers
-            .iter()
-            .filter(|s| {
-                live.get(&s.id).is_some_and(|l| {
-                    l.in_flight.load(Ordering::SeqCst) == 0
-                        && now.saturating_sub(l.last_used.load(Ordering::Relaxed)) >= u64::from(s.idle_minutes.max(1)) * 60_000
-                })
-            })
-            .map(|s| s.id.clone())
-            .collect()
+        servers.iter().filter(|s| live.get(&s.id).is_some_and(|l| l.idle(s, now))).map(|s| s.id.clone()).collect()
     }
 
     /// Looks for idle servers while any runs, then stops looking.
@@ -723,15 +800,25 @@ impl Gateway {
                 let servers = gateway.servers();
                 for id in gateway.idle_now(&servers, now_ms()) {
                     if let Some(server) = servers.iter().find(|s| s.id == id) {
-                        let _ = gateway.stop(server, Stopped::Idle(server.idle_minutes.max(1))).await;
+                        let _ = gateway.stop_if_idle(server, now_ms()).await;
                     }
                 }
-                if gateway.live.lock_safe().is_empty() {
-                    *gateway.idle.lock_safe() = None;
+                if gateway.stop_watching() {
                     return;
                 }
             }
         });
+    }
+
+    /// Whether the idle watcher is done: nothing runs. It's let go with the running list checked
+    /// under the same lock, so a server that starts meanwhile finds no watcher and starts one.
+    fn stop_watching(&self) -> bool {
+        let mut idle = self.idle.lock_safe();
+        let done = self.live.lock_safe().is_empty();
+        if done {
+            *idle = None;
+        }
+        done
     }
 
     /// Stops every running server together, as Quayside closes.
@@ -756,6 +843,8 @@ impl Gateway {
             }
         }
         while stops.join_next().await.is_some() {}
+        // Counts waiting to be written go now, before Quayside closes.
+        self.save_stats().await;
     }
 
     /// The servers that run now, by id.
@@ -836,4 +925,52 @@ fn described(text: &str) -> String {
     };
     let kept: String = text.chars().filter(|c| !hidden(*c)).collect();
     if kept.chars().count() > MAX_DESCRIPTION { format!("{}…", kept.chars().take(MAX_DESCRIPTION - 1).collect::<String>()) } else { kept }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gateway::tests::{InProcess, added, dir};
+
+    /// B14: the idle stop looks again with the running list held, so a server a call took after the
+    /// watcher chose it, or one with a call in flight, keeps running.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_idle_stop_leaves_a_server_a_call_took_meanwhile() {
+        let dir = dir("idle-race");
+        let launch = Arc::new(InProcess::default());
+        let g = Gateway::for_tests(dir.clone(), launch.clone());
+        let server = added(&dir, "everything", &[]);
+        let live = g.ensure(&server, "Test Agent").await.unwrap();
+        let long_ago = now_ms() - 11 * 60_000;
+        live.last_used.store(long_ago, Ordering::SeqCst);
+        assert_eq!(g.idle_now(std::slice::from_ref(&server), now_ms()), std::slice::from_ref(&server.id), "chosen as idle");
+        // A call takes it before the stop comes.
+        assert!(g.current(&server.id).is_some());
+        assert!(!g.stop_if_idle(&server, now_ms()).await.unwrap(), "a server a call took keeps running");
+        live.last_used.store(long_ago, Ordering::SeqCst);
+        live.in_flight.fetch_add(1, Ordering::SeqCst);
+        assert!(!g.stop_if_idle(&server, now_ms()).await.unwrap(), "so does one with a call in flight");
+        live.in_flight.fetch_sub(1, Ordering::SeqCst);
+        assert!(g.running(&server.id) && launch.stops.load(Ordering::SeqCst) == 0);
+
+        assert!(g.stop_if_idle(&server, now_ms()).await.unwrap(), "still idle when the stop looks, it stops");
+        assert!(!g.running(&server.id) && launch.stops.load(Ordering::SeqCst) == 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_idle_watcher_is_let_go_only_while_nothing_runs() {
+        let dir = dir("idle-watch");
+        let launch = Arc::new(InProcess::default());
+        let g = Gateway::for_tests(dir.clone(), launch.clone());
+        let server = added(&dir, "everything", &[]);
+        g.ensure(&server, "Test Agent").await.unwrap();
+        assert!(!g.stop_watching() && g.idle.lock_safe().is_some(), "kept while a server runs");
+        g.stop(&server, Stopped::By("You")).await.unwrap();
+        assert!(g.stop_watching() && g.idle.lock_safe().is_none(), "let go once nothing runs");
+        g.ensure(&server, "Test Agent").await.unwrap();
+        assert!(g.idle.lock_safe().is_some(), "the next server to start is watched again");
+        g.stop_all(Stopped::Quit).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

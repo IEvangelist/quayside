@@ -206,6 +206,31 @@ async fn failures_are_counted_and_secrets_masked_in_results() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// B14: calls that end together each count, and their counts are written by one writer, so the
+/// file can't end with an older count than the window shows.
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_at_once_all_count_and_the_file_ends_with_the_newest() {
+    let dir = dir("stats-writer");
+    let launch = Arc::new(InProcess::default());
+    let g = Gateway::for_tests(dir.clone(), launch.clone());
+    let server = added(&dir, "everything", &[]);
+    g.call(&server, "echo", None, "Test Agent").await.unwrap();
+    let calls: Vec<_> = (0..40)
+        .map(|_| {
+            let (g, server) = (g.clone(), server.clone());
+            tokio::spawn(async move { g.call(&server, "echo", None, "Test Agent").await })
+        })
+        .collect();
+    for call in calls {
+        call.await.unwrap().unwrap();
+    }
+    assert_eq!(g.stats(&server.id).tools["echo"].calls, 41, "no call's count is lost");
+    g.save_stats().await;
+    let saved: super::runtime::Stats = crate::persist::load_json(&super::folder(&dir, &server.id).join("stats.json")).unwrap();
+    assert_eq!((saved.tools["echo"].calls, saved.starts), (41, 1), "the file has the newest counts");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_idle_server_stops_and_starts_again_on_the_next_call() {
     let dir = dir("idle");
