@@ -313,12 +313,18 @@ export const flows = [
               const line = document.querySelector(".cm-activeLine");
               return card && line ? { card: card.getBoundingClientRect().top - line.getBoundingClientRect().top, editor: document.querySelector(".df-editor").getBoundingClientRect().top, strip: !!document.querySelector(".df-page .df-stages") } : null;
             });
-          const before = await place();
-          if (!before) throw new Error("FROM's card or the line it's for isn't there.");
+          // A new card starts far off screen until CodeMirror measures it, so wait for it to sit by its line.
+          let before = null;
+          for (let i = 0, last = null; i < 60 && !before; i++, await page.waitForTimeout(50)) {
+            const now = await place();
+            if (now && last && Math.abs(now.card) < 600 && Math.abs(now.card - last.card) <= 0.5) before = now;
+            last = now;
+          }
+          if (!before) throw new Error("FROM's card didn't settle beside its line.");
           if (before.strip) throw new Error("The stages strip was there before the card opened, so this flow can't tell whether the card follows the editor.");
           await page.locator(".df-page .df-stages").waitFor({ state: "visible", timeout: 10_000 });
           let after = await place();
-          for (let i = 0; i < 20 && after && Math.abs(after.card - before.card) > 1; i++) {
+          for (let i = 0; i < 60 && after && Math.abs(after.card - before.card) > 1; i++) {
             await page.waitForTimeout(50);
             after = await place();
           }

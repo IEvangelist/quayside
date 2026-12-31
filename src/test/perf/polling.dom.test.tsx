@@ -158,6 +158,7 @@ const ROUTES = [
   "/builds",
   "/builds/bake?folder=C%3A%5CUsers%5Cdev%5Csrc%5Cshop",
   "/builds/containerize?path=C%3A%5Csrc%5Ccatalog",
+  "/builds/dockerfile?path=C%3A%5Csrc%5Cstorefront%5Capi%5CDockerfile",
   "/volumes",
   "/volumes/shop_pgdata",
   "/volumes/shop_pgdata?tab=savepoints",

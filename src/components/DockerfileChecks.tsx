@@ -5,7 +5,7 @@ import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, ToggleBu
 import { useActivity } from "../lib/activity";
 import { baseFixId, craftApi, findingCounts, rememberDockerfile, tokenize, type BaseCandidate, type DockerfileCheck, type DockerfileFinding, type FindingCategory, type FindingSeverity, type FixPreview } from "../lib/craft";
 import { INSTRUCTIONS, LEARN } from "../lib/dockerfileDocs";
-import { editorApi, type TextFix } from "../lib/dockerfileEditor";
+import { editorApi, type TextFix } from "../lib/dockerfileEditorCalls";
 import { formatBytes } from "../lib/format";
 import { useT, type Translate } from "../lib/i18n";
 import { DiffView } from "./ai/DiffView";

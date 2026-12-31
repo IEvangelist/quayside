@@ -1,19 +1,15 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { DiffLine } from "./ai";
-import { call } from "./api";
-import type { DockerfileCheck } from "./craft";
 import { useT } from "./i18n";
 import { usePreference } from "./preferences";
 import { useUi } from "./ui";
 
 /**
  * The Dockerfile editor's text while it isn't saved, kept for the session (docs/specs/dockerfile-editor.md,
- * "Save"), and the calls the editor makes. Recent Dockerfiles reads it to mark files Unsaved, and
- * closing the window asks first while any is. Nothing here loads CodeMirror: startup imports this.
+ * "Save"). Recent Dockerfiles reads it to mark files Unsaved, and closing the window asks first while
+ * any is. Startup imports this for the close guard, so it holds only that: the editor's checks and
+ * calls are in `dockerfileEditorCalls.ts`, and nothing here loads CodeMirror.
  */
-
-// ───────────── Line breaks ─────────────
 
 /** How a file writes its lines, so saving writes them back the same way. */
 export interface FileFormat {
@@ -21,21 +17,6 @@ export interface FileFormat {
   bom: boolean;
   /** Whether the file ends with a line break. */
   finalNewline: boolean;
-}
-
-/** A file's text as the editor holds it: LF line breaks and no byte order mark, plus how the file wrote them. */
-export function fromFile(raw: string): { text: string; format: FileFormat } {
-  const bom = raw.startsWith("\uFEFF");
-  const body = bom ? raw.slice(1) : raw;
-  const text = body.replace(/\r\n?/g, "\n");
-  return { text, format: { crlf: body.includes("\r\n"), bom, finalNewline: text.endsWith("\n") } };
-}
-
-/** The editor's text as the file writes it: its line breaks, its byte order mark, and its final line break. */
-export function toFile(text: string, format: FileFormat): string {
-  let out = format.finalNewline && text !== "" && !text.endsWith("\n") ? `${text}\n` : text;
-  if (format.crlf) out = out.replace(/\n/g, "\r\n");
-  return format.bom ? `\uFEFF${out}` : out;
 }
 
 // ───────────── Unsaved text ─────────────
@@ -148,94 +129,3 @@ export function useUnsavedCloseGuard() {
     };
   }, [any]);
 }
-
-// ───────────── Checks as you type ─────────────
-
-export interface TextChecker {
-  /** The text changed: check it once typing pauses. */
-  changed(): void;
-  /** Checks the text now. */
-  now(): void;
-  dispose(): void;
-}
-
-/**
- * Checks the editor's text `delay` ms after the last change, one check at a time, and drops a
- * result whose text changed while it ran. `text` reads the text now.
- */
-export function textChecker<R>({
-  text,
-  run,
-  apply,
-  fail,
-  delay = 300,
-}: {
-  text: () => string;
-  run: (text: string) => Promise<R>;
-  apply: (result: R, text: string) => void;
-  fail?: (error: unknown, text: string) => void;
-  delay?: number;
-}): TextChecker {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let running = false;
-  let again = false;
-  let disposed = false;
-  const go = () => {
-    timer = null;
-    if (disposed) return;
-    if (running) {
-      again = true;
-      return;
-    }
-    running = true;
-    const checked = text();
-    run(checked)
-      .then((result) => !disposed && text() === checked && apply(result, checked))
-      .catch((error: unknown) => !disposed && text() === checked && fail?.(error, checked))
-      .finally(() => {
-        running = false;
-        if (again && !disposed) {
-          again = false;
-          go();
-        }
-      });
-  };
-  return {
-    changed() {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(go, delay);
-    },
-    now() {
-      if (timer) clearTimeout(timer);
-      go();
-    },
-    dispose() {
-      disposed = true;
-      if (timer) clearTimeout(timer);
-    },
-  };
-}
-
-// ───────────── Calls ─────────────
-
-/** Fixes made to the editor's text (`craft_dockerfile_fix_text`). */
-export interface TextFix {
-  text: string;
-  /** The changes as diffs: the Dockerfile's text, then its .dockerignore when a fix changes that. */
-  files: { path: string; created: boolean; diff: DiffLine[] }[];
-  applied: string[];
-  skipped: string[];
-  /** Whether Quayside wrote the .dockerignore, which it does only when asked to. */
-  wroteIgnore: boolean;
-}
-
-/** What saving did: saved, or found the file changed on disk and wrote nothing. */
-export type SaveResult = { kind: "saved"; check: DockerfileCheck } | { kind: "conflict"; text: string | null; fingerprint: string | null };
-
-export const editorApi = {
-  checkText: (text: string, path: string, context: string | null) => call<DockerfileCheck>("craft_dockerfile_check_text", { text, path, context: context || null }),
-  fixText: (text: string, path: string, context: string | null, fixes: string[], writeIgnore: boolean) =>
-    call<TextFix>("craft_dockerfile_fix_text", { text, path, context: context || null, fixes, writeIgnore }),
-  save: (path: string, context: string | null, text: string, expected: string, overwrite: boolean) =>
-    call<SaveResult>("craft_dockerfile_save", { path, context: context || null, text, expected, overwrite }),
-};

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lineDiff } from "../components/dockerfileEditor/diff";
 import { dockerfile } from "../components/dockerfileEditor/language";
 import { foldsOf, formatDockerfile, scanDockerfile, skipCheck } from "../components/dockerfileEditor/structure";
-import { dropBuffer, fromFile, keepBuffer, MAX_BUFFERS, readBuffer, textChecker, toFile, unsavedDockerfiles, type DockerfileBuffer } from "../lib/dockerfileEditor";
+import { dropBuffer, keepBuffer, MAX_BUFFERS, readBuffer, unsavedDockerfiles, type DockerfileBuffer } from "../lib/dockerfileEditor";
+import { fromFile, textChecker, toFile } from "../lib/dockerfileEditorCalls";
 
 /** Each token of a Dockerfile as [kind, text], blanks left out. */
 function tokens(doc: string): [string, string][] {

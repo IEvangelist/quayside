@@ -8,7 +8,7 @@
 import { lineDiff } from "../../../src/components/dockerfileEditor/diff";
 import type { EngineErrorPayload } from "../../../src/lib/api";
 import type { DockerfileCheck } from "../../../src/lib/craft";
-import type { SaveResult, TextFix } from "../../../src/lib/dockerfileEditor";
+import type { SaveResult, TextFix } from "../../../src/lib/dockerfileEditorCalls";
 import { demoCheck, DEMO_DOCKERFILE_PATH } from "../craft";
 import { demoDockerfiles } from "../dockerfileStore";
 import { dockerfileAt } from "../more";
@@ -18,7 +18,7 @@ import { scenario } from "../world";
 export const scenarios = {
   "dockerfile-editor-changed": "Someone changes C:\\src\\storefront\\api\\Dockerfile on disk after the workbench reads it: coming back to the window offers Reload, and saving finds the change.",
   "dockerfile-editor-error": "Checking the editor's text and saving it fail: the drive the Dockerfile is on went away.",
-  "dockerfile-editor-slow-check": "Checking the editor's text takes a second and a half, as it can on a slow drive, so a card opened while you type is still open when the check arrives.",
+  "dockerfile-editor-slow-check": "Checking the editor's text takes two and a half seconds, as it can on a slow drive, so a card opened while you type is still open when the check arrives.",
 };
 
 const is = (name: string) => scenario === `dockerfile-editor-${name}`;
@@ -125,7 +125,7 @@ export const handlers: Record<string, Handler> = {
   craft_dockerfile_check_text: (a) => {
     if (is("error")) fail("Quayside couldn't read C:\\src\\storefront\\api: the drive it's on isn't there.");
     const check = checkText(String(a.text ?? ""), String(a.path ?? DEMO_DOCKERFILE_PATH));
-    return is("slow-check") ? new Promise((resolve) => setTimeout(() => resolve(check), 1500)) : check;
+    return is("slow-check") ? new Promise((resolve) => setTimeout(() => resolve(check), 2500)) : check;
   },
   craft_dockerfile_fix_text: (a) => {
     if (is("error")) fail("Quayside couldn't read C:\\src\\storefront\\api: the drive it's on isn't there.");
