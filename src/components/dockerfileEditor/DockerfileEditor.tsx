@@ -1,6 +1,6 @@
 import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
 import { bracketMatching, foldEffect, foldGutter, foldKeymap, foldedRanges, indentUnit, unfoldEffect } from "@codemirror/language";
-import { forEachDiagnostic, lintGutter, setDiagnostics, type Action, type Diagnostic } from "@codemirror/lint";
+import { forEachDiagnostic, lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, StateEffect, StateField, type ChangeSpec, type Extension, type Text } from "@codemirror/state";
 import {
@@ -16,6 +16,7 @@ import {
   keymap,
   lineNumbers,
   rectangularSelection,
+  repositionTooltips,
   showTooltip,
   tooltips,
   WidgetType,
@@ -143,27 +144,36 @@ function skipInFile(view: EditorView, check: string, announce: (message: string)
     announce(t("dockerfileEditor.skipCheck.done", "Added {{check}} to the checks this Dockerfile skips.", { check }));
 }
 
-/** A finding as a diagnostic across its lines, with Fix, Explain and Skip This Check. */
+/** A finding as a diagnostic across its lines. Its card has Fix, Explain and Skip This Check as buttons of its own, named in the window's language. */
 function toDiagnostics(doc: Text, findings: readonly DockerfileFinding[], handlers: Handlers): Diagnostic[] {
   return findings.map((f) => {
     const first = doc.line(Math.min(Math.max(f.line, 1), doc.lines));
     const last = doc.line(Math.min(Math.max(f.endLine, f.line, 1), doc.lines));
     const indent = /^\s*/.exec(first.text)![0].length;
-    const actions: Action[] = [];
-    if (f.fixable) actions.push({ name: t("dockerfileEditor.action.fix", "Fix"), apply: () => handlers.fix([f.id]) });
-    actions.push({ name: t("dockerfileEditor.action.explain", "Explain"), apply: () => handlers.explain(f.id) });
+    const actions: { name: string; run: (view: EditorView) => void }[] = [];
+    if (f.fixable) actions.push({ name: t("dockerfileEditor.action.fix", "Fix"), run: () => handlers.fix([f.id]) });
+    actions.push({ name: t("dockerfileEditor.action.explain", "Explain"), run: () => handlers.explain(f.id) });
     const check = f.dockerCheck;
-    if (check) actions.push({ name: t("dockerfileEditor.action.skipCheck", "Skip This Check"), apply: (view) => skipInFile(view, check, handlers.announce) });
+    if (check) actions.push({ name: t("dockerfileEditor.action.skipCheck", "Skip This Check"), run: (view) => skipInFile(view, check, handlers.announce) });
     const diagnostic: Diagnostic = {
       from: first.from + Math.min(indent, first.length),
       to: Math.max(last.to, first.from + Math.min(indent, first.length)),
       severity: SEVERITY[f.severity],
       message: f.title,
       source: check ? `${f.rule} · ${check}` : f.rule,
-      actions,
-      renderMessage: () => {
+      renderMessage: (view) => {
         const box = el("div", "cm-df-diagnostic");
         box.append(el("p", "cm-df-diagnostic-title", f.title), el("p", "cm-df-diagnostic-detail", f.detail));
+        const row = el("div", "cm-df-diagnostic-actions");
+        for (const action of actions) {
+          const button = el("button", "cm-diagnosticAction", action.name);
+          button.type = "button";
+          // The editor keeps focus, so the change lands where the cursor is.
+          button.addEventListener("mousedown", (e) => e.preventDefault());
+          button.addEventListener("click", () => action.run(view));
+          row.append(button);
+        }
+        box.append(row);
         return box;
       },
     };
@@ -288,6 +298,21 @@ function showHelp(view: EditorView, announce: (message: string) => void) {
   return true;
 }
 
+// ───────────── Selected text ─────────────
+
+const selectedMark = Decoration.mark({ class: "cm-df-selected" });
+
+/**
+ * Marks the selected text, so it takes the text color on the selection's fill (app.css): every
+ * token keeps 4.5:1 there, and the selection can stay easy to see.
+ */
+const selectedText = EditorView.decorations.compute(["selection"], (state) =>
+  Decoration.set(
+    state.selection.ranges.filter((r) => !r.empty).map((r) => selectedMark.range(r.from, r.to)),
+    true,
+  ),
+);
+
 // ───────────── Line notes ─────────────
 
 class NoteWidget extends WidgetType {
@@ -332,6 +357,34 @@ const notesField = StateField.define<DecorationSet>({
 
 // ───────────── The editor ─────────────
 
+/**
+ * Calls `moved` when anything before `element` in the page grows, shrinks, comes or goes: the
+ * stages strip or a banner appearing above the editor. That moves the editor without resizing or
+ * scrolling anything CodeMirror watches, so its tooltips, which live in the document's body, would
+ * stay where they were over the wrong lines.
+ */
+function onMovedByLayout(element: HTMLElement, moved: () => void): () => void {
+  if (typeof ResizeObserver !== "function") return () => {};
+  const chain: HTMLElement[] = [];
+  // Up to the app's root: what the body holds after it (popovers, toasts) can't move the editor.
+  for (let node = element; node.parentElement && node.parentElement !== document.body; node = node.parentElement) chain.push(node);
+  const sizes = new ResizeObserver(() => moved());
+  const watch = () => {
+    sizes.disconnect();
+    for (const node of chain) for (let above = node.previousElementSibling; above; above = above.previousElementSibling) sizes.observe(above, { box: "border-box" });
+  };
+  const lists = new MutationObserver(() => {
+    watch();
+    moved();
+  });
+  for (const node of chain) lists.observe(node.parentElement!, { childList: true });
+  watch();
+  return () => {
+    sizes.disconnect();
+    lists.disconnect();
+  };
+}
+
 function restore(initial: DockerfileEditorProps["initial"], extensions: Extension) {
   const snapshot = initial.snapshot as { doc?: unknown } | undefined;
   if (snapshot && snapshot.doc === initial.text) {
@@ -363,7 +416,7 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
     () => ({ fix: (ids) => latest.current.onFix(ids), explain: (id) => latest.current.onExplain(id), announce: (m) => latest.current.onAnnounce(m) }),
     [],
   );
-  const contentLabel = (name: string) => EditorView.contentAttributes.of({ "aria-label": name, "aria-describedby": statusId, translate: "no" });
+  const contentLabel = (name: string) => EditorView.contentAttributes.of({ "aria-label": name, "aria-describedby": statusId, translate: "no", tabindex: "0" });
 
   useEffect(() => {
     const writePosition = (state: EditorState) => {
@@ -392,6 +445,7 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
       crosshairCursor(),
       highlightActiveLine(),
       highlightSelectionMatches(),
+      selectedText,
       search({ top: true }),
       tooltips({ parent: document.body }),
       dockerfile(),
@@ -402,9 +456,10 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
         { key: "F8", run: (v) => moveToProblem(v, true, handlers.announce) },
         { key: "Shift-F8", run: (v) => moveToProblem(v, false, handlers.announce) },
         { key: "Shift-Alt-f", run: (v) => formatDocument(v, handlers.announce) },
-        { key: "Mod-g", run: gotoLine },
+        { key: "Mod-g", mac: "Ctrl-g", run: gotoLine },
         {
           key: "Mod-h",
+          mac: "Mod-Alt-f",
           run: (v) => {
             openSearchPanel(v);
             requestAnimationFrame(() => v.dom.querySelector<HTMLInputElement>(".cm-search input[name=replace]")?.focus());
@@ -439,10 +494,12 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
     const v = new EditorView({ state: restore(initial, extensions), parent: host.current! });
     view.current = v;
     writePosition(v.state);
+    const unwatch = onMovedByLayout(host.current!, () => repositionTooltips(v));
     // The dockerfile-editor flow reads how long the editor takes to be ready after the check arrives.
     const painted = requestAnimationFrame(() => performance.mark("df-editor:ready"));
     return () => {
       cancelAnimationFrame(painted);
+      unwatch();
       latest.current.onSnapshot?.(v.state.toJSON({ history: historyField }));
       if (lastProblem?.view === v) lastProblem = null;
       v.destroy();

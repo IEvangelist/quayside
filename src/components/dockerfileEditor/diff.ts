@@ -37,12 +37,12 @@ export function lineDiff(before: string, after: string, context = 3): DiffLine[]
         all.push({ kind: "context", old: start + i + 1, new: start + j + 1, text: midA[i] });
         i++;
         j++;
-      } else if (j < midB.length && (i >= midA.length || lcs[i][j + 1] >= lcs[i + 1][j])) {
-        all.push({ kind: "add", old: null, new: start + j + 1, text: midB[j] });
-        j++;
-      } else {
+      } else if (i < midA.length && (j >= midB.length || lcs[i + 1][j] >= lcs[i][j + 1])) {
         all.push({ kind: "remove", old: start + i + 1, new: null, text: midA[i] });
         i++;
+      } else {
+        all.push({ kind: "add", old: null, new: start + j + 1, text: midB[j] });
+        j++;
       }
     }
   }

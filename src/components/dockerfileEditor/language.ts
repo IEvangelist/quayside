@@ -10,7 +10,7 @@ import { DIRECTIVE, INSTRUCTIONS, foldsOf, scanDockerfile, type Structure } from
  * stage names, variables, strings, exec form's JSON, and heredocs with their bodies.
  *
  * The token names are the syntax tree's node names too, so completion can ask what's at the cursor:
- * `syntaxTree(state).resolveInner(pos, -1).name` is `image`, `imageTag`, `flag`, `variable` and so on.
+ * `syntaxTree(state).resolveInner(pos, -1).name` is `image`, `imageTag`, `flag`, `variableName` and so on.
  */
 export const dockerfileTags = {
   instruction: Tag.define(tags.keyword),
@@ -31,7 +31,7 @@ const tokenTable = {
   ...dockerfileTags,
   comment: tags.comment,
   keyword: tags.keyword,
-  variable: tags.variableName,
+  variableName: tags.variableName,
   string: tags.string,
   operator: tags.operator,
   bracket: tags.squareBracket,
@@ -103,7 +103,7 @@ function eatUntil(stream: StringStream, s: DockerfileState, stop: RegExp) {
 
 /** `$NAME` or `${NAME:-default}`; anything else after `$` isn't a variable. */
 function variable(stream: StringStream): DockerfileToken | null {
-  if (stream.match(/^\$\{[^}\s]*\}?/) || stream.match(/^\$[A-Za-z_]\w*/)) return "variable";
+  if (stream.match(/^\$\{[^}\s]*\}?/) || stream.match(/^\$[A-Za-z_]\w*/)) return "variableName";
   stream.next();
   return null;
 }
