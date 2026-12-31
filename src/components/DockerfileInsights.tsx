@@ -14,7 +14,6 @@ import { formatList } from "../lib/lists";
 import { Collapsible } from "./DetailFocus";
 import { CopyButton } from "./DetailLayout";
 import { BaseAdvicePanel, severityLamps } from "./DockerfileChecks";
-import { severityCounts } from "./dockerfileEditor/FindingsPanel";
 import { SCANNERS, SeverityCounts, scanRuns, scannedWith, useScanners, useSecurityActions } from "./Security";
 import { Lamp, type LampSpec } from "./status";
 import { Banner, Button, SkeletonRows } from "./ui";
@@ -35,16 +34,8 @@ export interface InsightProps {
   onFix: (fixes: string[]) => void;
 }
 
-/** The counts the tabs show. */
-export function insightCounts(check: DockerfileCheck): { optimize: number; security: number } {
-  let optimize = 0;
-  let security = 0;
-  for (const f of check.findings) {
-    if (f.category === "security") security++;
-    else if (f.category === "cache" || f.category === "size") optimize++;
-  }
-  return { optimize, security };
-}
+// The tabs' counts and Review Fixes… live apart, so the workbench shows them before these panels load.
+export { insightCounts, insightFixes } from "../lib/dockerfileInsightCounts";
 
 const RANK = { problem: 0, warning: 1, note: 2 } as const;
 
@@ -131,14 +122,13 @@ function InsightFinding({ finding, onJump, onFix }: { finding: DockerfileFinding
   );
 }
 
-function FindingGroup({ title, findings, onJump, onFix }: { title: string; findings: DockerfileFinding[]; onJump: (line: number) => void; onFix: (fixes: string[]) => void }) {
+/** A group of findings under a small heading, or under none where the tab's own name says it. Each count is on the tab already. */
+function FindingGroup({ title, heading = true, findings, onJump, onFix }: { title: string; heading?: boolean; findings: DockerfileFinding[]; onJump: (line: number) => void; onFix: (fixes: string[]) => void }) {
   if (findings.length === 0) return null;
   const sorted = [...findings].sort((a, b) => RANK[a.severity] - RANK[b.severity] || a.line - b.line);
   return (
     <section className="dfi-group" aria-label={title}>
-      <h2 className="df-category-title">
-        {title} <span className="subtle num">{findings.length}</span>
-      </h2>
+      {heading && <h2 className="df-category-title">{title}</h2>}
       <ul className="dfi-rows">
         {sorted.map((f) => (
           <InsightFinding key={f.id} finding={f} onJump={onJump} onFix={onFix} />
@@ -148,46 +138,22 @@ function FindingGroup({ title, findings, onJump, onFix }: { title: string; findi
   );
 }
 
-/** A line saying what a group of findings comes to, with a button to review the fixes Quayside can make when there are several. */
-function FixAllBar({ summary, fixable, onFix }: { summary: string; fixable: DockerfileFinding[]; onFix: (fixes: string[]) => void }) {
-  const t = useT();
-  return (
-    <div className="dfi-bar">
-      <span className="dfi-summary" role="status">
-        {summary}
-      </span>
-      {fixable.length > 1 && (
-        <Button size="sm" icon={Wand} onPress={() => onFix(fixable.map((f) => f.id))}>
-          {t("dockerfileInsights.reviewFixes", { one: "Review {{count}} Fix…", other: "Review {{count}} Fixes…" }, { count: fixable.length })}
-        </Button>
-      )}
-    </div>
-  );
-}
-
 // ───────────── Optimize ─────────────
 
 export function OptimizePanel({ check, text, onJump, onFix }: InsightProps) {
   const t = useT();
   const cache = check.findings.filter((f) => f.category === "cache");
   const size = check.findings.filter((f) => f.category === "size");
-  const fixable = [...cache, ...size].filter((f) => f.fixable);
   const base = finalBase(check);
-  const total = cache.length + size.length;
   return (
     <div className="dfi dfi-split">
       <div className="dfi-main">
-        {total === 0 ? (
+        {cache.length + size.length === 0 ? (
           <Banner tone="ok" icon={Lightbulb} title={t("dockerfileInsights.optimize.none.title", "Nothing to optimize")}>
             {t("dockerfileInsights.optimize.none.body", "Quayside's checks found nothing that slows builds down or makes the image bigger than it needs to be.")}
           </Banner>
         ) : (
           <>
-            <FixAllBar
-              summary={t("dockerfileInsights.optimize.summary", { one: "{{count}} way to build faster or ship a smaller image", other: "{{count}} ways to build faster or ship a smaller image" }, { count: total })}
-              fixable={fixable}
-              onFix={onFix}
-            />
             <FindingGroup title={t("dockerfileInsights.category.cache", "Build cache")} findings={cache} onJump={onJump} onFix={onFix} />
             <FindingGroup title={t("dockerfileInsights.category.size", "Image size")} findings={size} onJump={onJump} onFix={onFix} />
           </>
@@ -299,7 +265,6 @@ function LastBuild({ path, text, onJump }: { path: string; text: string; onJump:
 export function SecurityPanel({ check, engine, onJump, onFix }: InsightProps) {
   const t = useT();
   const findings = check.findings.filter((f) => f.category === "security");
-  const fixable = findings.filter((f) => f.fixable);
   const base = finalBase(check);
   return (
     <div className="dfi dfi-split">
@@ -309,10 +274,7 @@ export function SecurityPanel({ check, engine, onJump, onFix }: InsightProps) {
             {t("dockerfileInsights.security.none.body", "Quayside's checks found no secrets, keys, unchecked downloads or risky steps in this Dockerfile.")}
           </Banner>
         ) : (
-          <>
-            <FixAllBar summary={severityCounts(t, findings)} fixable={fixable} onFix={onFix} />
-            <FindingGroup title={t("dockerfileInsights.category.security", "Security")} findings={findings} onJump={onJump} onFix={onFix} />
-          </>
+          <FindingGroup title={t("dockerfileInsights.category.security", "Security")} heading={false} findings={findings} onJump={onJump} onFix={onFix} />
         )}
       </div>
       <div className="dfi-aside">

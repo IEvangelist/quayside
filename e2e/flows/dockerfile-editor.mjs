@@ -30,11 +30,11 @@ const room = (page) =>
 /** Puts the cursor at the end of the line that holds `text`, after moving the pointer off any hover card. */
 const toLine = (text) => [{ hover: { css: ".detail-crumbs" } }, { click: { css: ".cm-content .cm-line", hasText: text } }, { press: "End" }];
 
-/** Rests the pointer on the problem in the line that holds `text`, at its right end, until its card shows. */
+/** Rests the pointer on the problem marked in the line that holds `text`, at its right end, until its card shows. */
 const problemCard = (text) => ({
   title: `Rest the pointer on the problem in "${text}" until its card shows`,
   run: async ({ page }) => {
-    const range = page.locator(".cm-lintRange", { hasText: text }).first();
+    const range = page.locator(".cm-line", { hasText: text }).locator(".cm-lintRange").first();
     for (let i = 0; i < 8; i++) {
       const box = await range.boundingBox();
       if (!box) throw new Error(`There's no problem marked in the line "${text}".`);
@@ -137,6 +137,18 @@ export const flows = [
       { focus: EDITOR },
       { press: "F8" },
       { expect: { css: ".page [role=status].visually-hidden" }, text: "on line 2, 1 of 11" },
+      { expect: { css: ".cm-df-card" }, text: /The image runs as root/ },
+      { press: "Control+." },
+      {
+        title: "Ctrl+. puts focus on the card's first button",
+        run: async ({ page }) => {
+          for (let i = 0; i < 20; i++, await page.waitForTimeout(50)) if (await page.evaluate(() => !!document.activeElement?.closest(".cm-df-card") && document.activeElement?.tagName === "BUTTON")) return;
+          throw new Error("Ctrl+. didn't move focus to the card's buttons.");
+        },
+      },
+      { press: "Escape" },
+      { expect: { css: ".cm-df-card" }, count: 0 },
+      { expect: EDITOR, state: "focused" },
       { press: "F8" },
       { expect: { css: ".page [role=status].visually-hidden" }, text: "on line 2, 2 of 11" },
       { press: "Shift+F8" },
@@ -321,6 +333,15 @@ export const flows = [
     steps: [
       { expect: EDITOR },
       { expect: PANEL, attr: { "data-panel": "open" } },
+      {
+        title: "An 11-line file leaves its spare height to the panel, which opens at its tallest",
+        run: async ({ page }) => {
+          const bar = page.getByRole("separator", { name: "Panel height" });
+          const [now, max] = [Number(await bar.getAttribute("aria-valuenow")), Number(await bar.getAttribute("aria-valuemax"))];
+          if (now !== max) throw new Error(`The panel opened at ${now}% of the height, not the ${max}% an 11-line file leaves it.`);
+        },
+      },
+      { expect: { role: "button", name: "Restore the Panel" } },
       { focus: SPLITTER },
       {
         title: "The arrow keys, End and Home move the bar, the editor keeps 12 lines, and a screen reader hears the panel's share",
@@ -333,13 +354,13 @@ export const flows = [
             for (let i = 0; i < 20; i++, await page.waitForTimeout(50)) if (await ok()) return;
             throw new Error(why());
           };
+          await page.keyboard.press("End");
+          await until(async () => (await value("aria-valuenow")) === (await value("aria-valuemin")), () => "End didn't make the panel its shortest.");
           const [start, was] = [await value("aria-valuenow"), await height()];
           await page.keyboard.press("ArrowUp");
           await page.keyboard.press("ArrowUp");
           await until(async () => (await height()) - was >= 47, () => "Two presses of ArrowUp didn't make the panel 48 pixels taller.");
           await until(async () => (await value("aria-valuenow")) > start, () => "aria-valuenow didn't grow with the panel.");
-          await page.keyboard.press("End");
-          await until(async () => (await value("aria-valuenow")) === (await value("aria-valuemin")), () => "End didn't make the panel its shortest.");
           await page.keyboard.press("Home");
           await until(async () => (await value("aria-valuenow")) === (await value("aria-valuemax")), () => "Home didn't make the panel its tallest.");
           const seen = await room(page);

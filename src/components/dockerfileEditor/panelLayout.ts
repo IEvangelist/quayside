@@ -4,8 +4,8 @@
  */
 export interface PanelLayout {
   open: boolean;
-  /** The panel's height in CSS pixels, tabs included. */
-  height: number;
+  /** The panel's height in CSS pixels, tabs included, once someone has sized it; without it the page picks one. */
+  height?: number;
 }
 
 export const PANEL_LAYOUT_KEY = "quayside.dockerfileEditor.panel.v1";
@@ -16,8 +16,9 @@ export function readPanelLayout(): PanelLayout | null {
     const raw = localStorage.getItem(PANEL_LAYOUT_KEY);
     if (!raw) return null;
     const saved = JSON.parse(raw) as Partial<Record<keyof PanelLayout, unknown>> | null;
-    if (!saved || typeof saved.open !== "boolean" || typeof saved.height !== "number" || !Number.isFinite(saved.height) || saved.height <= 0) return null;
-    return { open: saved.open, height: Math.round(saved.height) };
+    if (!saved || typeof saved.open !== "boolean") return null;
+    const sized = typeof saved.height === "number" && Number.isFinite(saved.height) && saved.height > 0;
+    return sized ? { open: saved.open, height: Math.round(saved.height as number) } : { open: saved.open };
   } catch {
     return null;
   }
@@ -25,7 +26,7 @@ export function readPanelLayout(): PanelLayout | null {
 
 export function rememberPanelLayout(layout: PanelLayout) {
   try {
-    localStorage.setItem(PANEL_LAYOUT_KEY, JSON.stringify({ open: layout.open, height: Math.round(layout.height) }));
+    localStorage.setItem(PANEL_LAYOUT_KEY, JSON.stringify(layout.height == null ? { open: layout.open } : { open: layout.open, height: Math.round(layout.height) }));
   } catch {
     // Storage that's full or switched off leaves the panel as it opens by default.
   }

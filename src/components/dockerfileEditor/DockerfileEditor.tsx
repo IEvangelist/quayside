@@ -90,6 +90,15 @@ interface Handlers {
 
 const findingOf = new WeakMap<Diagnostic, DockerfileFinding>();
 
+/** When a pointer last went down anywhere, so focus that follows a click can tell it wasn't the keyboard's. */
+let pointerAt = -Infinity;
+let watchingPointer = false;
+function watchPointer() {
+  if (watchingPointer) return;
+  watchingPointer = true;
+  document.addEventListener("pointerdown", () => void (pointerAt = performance.now()), { capture: true, passive: true });
+}
+
 const severityName = (s: FindingSeverity) =>
   s === "problem" ? t("dockerfileChecks.severity.problem", "Problem") : s === "warning" ? t("dockerfileChecks.severity.warning", "Warning") : t("dockerfileChecks.severity.note", "Note");
 
@@ -146,33 +155,47 @@ function skipInFile(view: EditorView, check: string, announce: (message: string)
     announce(t("dockerfileEditor.skipCheck.done", "Added {{check}} to the checks this Dockerfile skips.", { check }));
 }
 
-/** A finding as a diagnostic across its lines. Its card has Fix, Explain and Skip This Check as buttons of its own, named in the window's language. */
+/**
+ * A finding as a diagnostic on its instruction's keyword, so the code under it stays readable: the
+ * gutter marks the line, and the keyword carries the underline and opens the card. Its card has Fix,
+ * Explain and Skip This Check as buttons of its own, named in the window's language.
+ */
 function toDiagnostics(doc: Text, findings: readonly DockerfileFinding[], handlers: Handlers): Diagnostic[] {
   return findings.map((f) => {
     const first = doc.line(Math.min(Math.max(f.line, 1), doc.lines));
-    const last = doc.line(Math.min(Math.max(f.endLine, f.line, 1), doc.lines));
-    const indent = /^\s*/.exec(first.text)![0].length;
+    const indent = Math.min(/^\s*/.exec(first.text)![0].length, first.length);
+    const keyword = /^\S+/.exec(first.text.slice(indent))?.[0].length ?? 0;
     const actions: { name: string; run: (view: EditorView) => void }[] = [];
     if (f.fixable) actions.push({ name: t("dockerfileEditor.action.fix", "Fix"), run: () => handlers.fix([f.id]) });
     actions.push({ name: t("dockerfileEditor.action.explain", "Explain"), run: () => handlers.explain(f.id) });
     const check = f.dockerCheck;
     if (check) actions.push({ name: t("dockerfileEditor.action.skipCheck", "Skip This Check"), run: (view) => skipInFile(view, check, handlers.announce) });
     const diagnostic: Diagnostic = {
-      from: first.from + Math.min(indent, first.length),
-      to: Math.max(last.to, first.from + Math.min(indent, first.length)),
+      from: first.from + indent,
+      to: keyword ? first.from + indent + keyword : first.to,
       severity: SEVERITY[f.severity],
       message: f.title,
       source: check ? `${f.rule} · ${check}` : f.rule,
       renderMessage: (view) => {
         const box = el("div", "cm-df-diagnostic");
-        box.append(el("p", "cm-df-diagnostic-title", f.title), el("p", "cm-df-diagnostic-detail", f.detail));
+        const head = el("p", "cm-df-diagnostic-head");
+        head.dataset.severity = f.severity;
+        const lamp = el("span", "cm-df-severity");
+        lamp.setAttribute("aria-hidden", "true");
+        head.append(lamp, el("span", "", severityName(f.severity)));
+        box.append(head, el("p", "cm-df-diagnostic-title", f.title), el("p", "cm-df-diagnostic-detail", f.detail));
         const row = el("div", "cm-df-diagnostic-actions");
         for (const action of actions) {
-          const button = el("button", "cm-diagnosticAction", action.name);
+          const button = el("button", "cm-diagnosticAction");
+          button.append(el("span", "btn-label", action.name));
           button.type = "button";
-          // The editor keeps focus, so the change lands where the cursor is.
+          // The editor keeps focus, so the change lands where the cursor is, and an action taken from
+          // the keyboard in the card F8 opened gives focus back to it.
           button.addEventListener("mousedown", (e) => e.preventDefault());
-          button.addEventListener("click", () => action.run(view));
+          button.addEventListener("click", () => {
+            action.run(view);
+            view.focus();
+          });
           row.append(button);
         }
         box.append(row);
@@ -185,6 +208,62 @@ function toDiagnostics(doc: Text, findings: readonly DockerfileFinding[], handle
 }
 
 let lastProblem: { view: EditorView; index: number; pos: number } | null = null;
+
+/**
+ * The card F8 and Ctrl+. open on a line's findings, as resting the pointer opens it, so its Fix,
+ * Explain and Skip This Check have a keyboard path. It closes when the text changes, the cursor
+ * leaves the place it opened at, or Escape.
+ */
+const setCard = StateEffect.define<number | null>();
+const cardField = StateField.define<number | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(setCard)) return e.value;
+    if (value == null || tr.docChanged) return null;
+    return tr.selection && tr.state.selection.main.head !== value ? null : value;
+  },
+  provide: (f) =>
+    showTooltip.compute([f], (state) => {
+      const pos = state.field(f);
+      return pos == null ? null : { pos, above: false, create: (view) => ({ dom: cardDom(view, pos) }) };
+    }),
+});
+
+/** The findings on the line at `pos`, each as its hover card shows it. */
+function findingsOnLine(state: EditorState, pos: number) {
+  const line = state.doc.lineAt(pos);
+  const found: Diagnostic[] = [];
+  forEachDiagnostic(state, (d, from, to) => void (from <= line.to && to >= line.from && found.push(d)));
+  return found;
+}
+
+function cardDom(view: EditorView, pos: number): HTMLElement {
+  const list = el("ul", "cm-tooltip-lint cm-df-card");
+  list.setAttribute("aria-label", t("dockerfileEditor.card.label", "Findings on this line"));
+  for (const d of findingsOnLine(view.state, pos)) {
+    const item = el("li", `cm-diagnostic cm-diagnostic-${d.severity}`);
+    item.append(d.renderMessage ? d.renderMessage(view) : el("span", "", d.message));
+    if (d.source) item.append(el("div", "cm-diagnosticSource", d.source));
+    list.append(item);
+  }
+  list.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return; // i18n-ignore: a key name
+    e.preventDefault();
+    view.dispatch({ effects: setCard.of(null) });
+    view.focus();
+  });
+  return list;
+}
+
+/** Ctrl+.: the card for the cursor's line, with focus on its first action. */
+function focusCard(view: EditorView) {
+  const found = findingsOnLine(view.state, view.state.selection.main.head);
+  if (found.length === 0) return false;
+  const head = view.state.selection.main.head;
+  if (view.state.field(cardField) !== head) view.dispatch({ effects: setCard.of(head) });
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(".cm-df-card .cm-diagnosticAction")?.focus());
+  return true;
+}
 
 /** F8 and Shift+F8: the cursor to the next or previous problem, said aloud with its place in the list. */
 function moveToProblem(view: EditorView, forward: boolean, announce: (message: string) => void) {
@@ -205,7 +284,7 @@ function moveToProblem(view: EditorView, forward: boolean, announce: (message: s
   }
   const next = list[index];
   lastProblem = { view, index, pos: next.from };
-  view.dispatch({ selection: { anchor: next.from }, effects: EditorView.scrollIntoView(next.from, { y: "center" }), userEvent: "select" });
+  view.dispatch({ selection: { anchor: next.from }, effects: [EditorView.scrollIntoView(next.from, { y: "center" }), setCard.of(next.from)], userEvent: "select" });
   const finding = findingOf.get(next.diagnostic);
   const line = view.state.doc.lineAt(next.from).number;
   announce(
@@ -271,7 +350,10 @@ const instructionHover = hoverTooltip((view, pos, side) => {
   const word = keywordsAt(view.state.doc, view.state.doc.lineAt(pos).number).find(
     (w) => pos >= w.from && pos <= w.to && !(pos === w.to && side > 0) && !(pos === w.from && side < 0),
   );
-  const dom = word && helpDom(word.keyword);
+  // A keyword with a finding opens the finding's card instead; Ctrl+Shift+Space still shows the help.
+  let found = false;
+  if (word) forEachDiagnostic(view.state, (_d, from, to) => void (found ||= from < word.to && to > word.from));
+  const dom = word && !found && helpDom(word.keyword);
   return word && dom ? { pos: word.from, end: word.to, above: true, create: () => ({ dom }) } : null;
 });
 
@@ -433,7 +515,15 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
     };
     const extensions: Extension = [
       lineNumbers(),
-      foldGutter(),
+      foldGutter({
+        // The app's chevrons, drawn in the gutter's ink, in place of CodeMirror's text glyphs.
+        markerDOM: (open) => {
+          const marker = el("span", "cm-df-fold");
+          marker.dataset.open = String(open);
+          marker.title = open ? t("dockerfileEditor.phrase.foldLine", "Fold line") : t("dockerfileEditor.phrase.unfoldLine", "Unfold line");
+          return marker;
+        },
+      }),
       lintGutter(),
       highlightActiveLineGutter(),
       highlightSpecialChars(),
@@ -453,10 +543,12 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
       dockerfile(),
       notesField,
       helpField,
+      cardField,
       instructionHover,
       keymap.of([
         { key: "F8", run: (v) => moveToProblem(v, true, handlers.announce) },
         { key: "Shift-F8", run: (v) => moveToProblem(v, false, handlers.announce) },
+        { key: "Mod-.", run: focusCard },
         { key: "Shift-Alt-f", run: (v) => formatDocument(v, handlers.announce) },
         { key: "Mod-g", mac: "Ctrl-g", run: gotoLine },
         {
@@ -472,8 +564,9 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
         {
           key: "Escape", // i18n-ignore: a key name
           run: (v) => {
-            if (!v.state.field(helpField)) return false;
-            v.dispatch({ effects: setHelp.of(null) });
+            if (v.state.field(helpField)) v.dispatch({ effects: setHelp.of(null) });
+            else if (v.state.field(cardField) != null) v.dispatch({ effects: setCard.of(null) });
+            else return false;
             return true;
           },
         },
@@ -489,10 +582,15 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
       EditorView.updateListener.of((u) => {
         if (u.docChanged) latest.current.onChange(u.state.doc.toString());
         if (u.docChanged || u.selectionSet) writePosition(u.state);
-        // The ring around the editor, and what the accessibility audit looks for on a focused control.
-        if (u.focusChanged) u.view.dom.toggleAttribute("data-focus-within", u.view.hasFocus);
+        // The frame around the editor, and what the accessibility audit looks for on a focused control:
+        // the accent ring for the keyboard, a hairline for focus that follows a click, as a text field's.
+        if (u.focusChanged) {
+          u.view.dom.toggleAttribute("data-focus-within", u.view.hasFocus);
+          u.view.dom.toggleAttribute("data-focus-ring", u.view.hasFocus && performance.now() - pointerAt > 600);
+        }
       }),
     ];
+    watchPointer();
     const v = new EditorView({ state: restore(initial, extensions), parent: host.current! });
     view.current = v;
     writePosition(v.state);

@@ -265,9 +265,18 @@ describe("the bottom panel's layout", () => {
     expect(readPanelLayout()).toEqual({ open: true, height: 241 });
   });
 
+  it("keeps a folded or opened panel the page sizes itself without a height", () => {
+    rememberPanelLayout({ open: false });
+    expect(store.get(PANEL_LAYOUT_KEY)).toBe('{"open":false}');
+    expect(readPanelLayout()).toEqual({ open: false });
+    // A height that doesn't read leaves the page to size the panel, and keeps whether it was open.
+    store.set(PANEL_LAYOUT_KEY, '{"open":true,"height":-4}');
+    expect(readPanelLayout()).toEqual({ open: true });
+  });
+
   it("opens by default when nothing was saved or what was saved doesn't read", () => {
     expect(readPanelLayout()).toBeNull();
-    for (const bad of ["{", "null", '{"open":"yes","height":200}', '{"open":true,"height":-4}', '{"open":true}']) {
+    for (const bad of ["{", "null", '{"open":"yes","height":200}', '{"height":200}']) {
       store.set(PANEL_LAYOUT_KEY, bad);
       expect(readPanelLayout(), bad).toBeNull();
     }

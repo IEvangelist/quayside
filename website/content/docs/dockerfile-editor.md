@@ -44,7 +44,7 @@ Create never replaces a file, and when the `.dockerignore` can't be written, it 
 
 The editor colors instructions, flags, base images with their tags and digests, stage names, variables, strings, comments, heredocs and parser directives such as `# syntax=`. The status row under the text shows the cursor's line and column and whether the file ends its lines with LF or CRLF. Saving keeps the file's line endings and byte order mark.
 
-Rest the pointer on an instruction's keyword, or press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> with the cursor on it, to read what the instruction does, its forms and what catches people out, with a link to Docker's reference. <kbd>Esc</kbd> closes it.
+Rest the pointer on an instruction's keyword, or press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> with the cursor on it, to read what the instruction does, its forms and what catches people out, with a link to Docker's reference. <kbd>Esc</kbd> closes it. On a keyword with a finding, the pointer opens the finding's card instead, and <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> still shows the help.
 
 ::shot dockerfile-editor-help | FROM's help in the editor: what it does, its forms and what catches people out
 
@@ -71,7 +71,8 @@ The tabs share a panel under the editor. Drag the bar between them to give eithe
 | <kbd>Ctrl</kbd> <kbd>S</kbd> | Save |
 | <kbd>Ctrl</kbd> <kbd>Space</kbd> | Show suggestions |
 | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> | Show what the instruction at the cursor does |
-| <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> | Go to the next or previous problem |
+| <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> | Go to the next or previous problem and open its card |
+| <kbd>Ctrl</kbd> <kbd>.</kbd> | Move to the buttons of the card for the problems on the cursor's line |
 | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>M</kbd> | Show or hide the panel under the editor |
 | <kbd>Ctrl</kbd> <kbd>F</kbd> | Find |
 | <kbd>Ctrl</kbd> <kbd>H</kbd> | Find and replace |
@@ -131,9 +132,9 @@ Hover an image on a FROM line for when its tag was pushed, its size and platform
 
 ## Checks as you type
 
-When you stop typing, Quayside checks the editor's text with the same checks as [Check a Dockerfile](/docs/builds#check-a-dockerfile), on this computer and without AI. Each problem and warning underlines what it's about, wavy in its lamp's color, and puts its lamp's shape in the gutter: a circle for a problem, a triangle for a warning and a square for a note. The status row counts them, and the **Findings** tab lists them.
+When you stop typing, Quayside checks the editor's text with the same checks as [Check a Dockerfile](/docs/builds#check-a-dockerfile), on this computer and without AI. Each finding puts its lamp in the gutter: a crossed circle for a problem, a triangle for a warning and an info circle for a note. A problem also underlines its instruction's keyword with a wavy line and a warning with a dotted one, while a note leaves the code as it is. The status row counts problems and warnings, and the **Findings** tab lists every finding.
 
-Rest the pointer on an underline to open its card. The card says what Quayside found. **Fix** makes the fix when Quayside can, and **Explain** opens the finding in the **Findings** tab. For checks that come from Docker's build checks, **Skip This Check** adds the check to the file's `# check=skip=` line. From the keyboard, <kbd>F8</kbd> moves the cursor to the next problem and <kbd>Shift</kbd> <kbd>F8</kbd> to the one before, and a screen reader says which problem it is. **Fix This** in the **Findings** tab makes the same fixes as **Fix**.
+Rest the pointer on an underlined keyword or a lamp in the gutter to open the finding's card. The card says what Quayside found. **Fix** makes the fix when Quayside can, and **Explain** opens the finding in the **Findings** tab. For checks that come from Docker's build checks, **Skip This Check** adds the check to the file's `# check=skip=` line. From the keyboard, <kbd>F8</kbd> moves the cursor to the next problem and <kbd>Shift</kbd> <kbd>F8</kbd> to the one before, opening its card, and a screen reader says which problem it is. <kbd>Ctrl</kbd> <kbd>.</kbd> moves focus to the card's buttons, and <kbd>Esc</kbd> closes the card. **Fix This** in the **Findings** tab makes the same fixes as **Fix**.
 
 A fix changes the editor's text as one edit, so <kbd>Ctrl</kbd> <kbd>Z</kbd> takes it back, and **Save** writes it. **Review Fixes…** in the **Findings** tab shows several fixes as a diff before it makes them. A new `.dockerignore` is a file of its own, so Quayside writes it when you make the fix rather than when you save.
 

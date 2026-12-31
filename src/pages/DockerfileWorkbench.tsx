@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ChevronDown, ChevronUp, CircleCheck, CircleX, Code, FileCode, FileDiff, FolderOpen, Hammer, LoaderCircle, Maximize2, Minimize2, RefreshCw, RotateCcw, Save, TriangleExclamationPoint } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, CircleCheck, CircleX, FileCode, FileDiff, FolderOpen, Hammer, LoaderCircle, Maximize2, Minimize2, RefreshCw, RotateCcw, Save, SquareCode, TriangleExclamationPoint, Wand } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Breadcrumb, Breadcrumbs, Dialog, Heading, Link, Modal, ModalOverlay, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { DiffView } from "../components/ai/DiffView";
@@ -9,7 +9,7 @@ import { ContainerArt } from "../components/art";
 import { suggestTag } from "../components/BuildDialog";
 import { CopyButton, DetailHeader, MetaItem } from "../components/DetailLayout";
 import { LearnPanel, StagesStrip, useDockerfileCheck, useFixReview, type FixTarget } from "../components/DockerfileChecks";
-import { insightCounts, OptimizePanel, SecurityPanel, ValidatePanel, type InsightProps } from "../components/DockerfileInsights";
+import type { InsightProps } from "../components/DockerfileInsights";
 import { lineDiff } from "../components/dockerfileEditor/diff";
 import { DockerfileEditor, type DockerfileEditorHandle } from "../components/dockerfileEditor/DockerfileEditor";
 import { FindingsPanel } from "../components/dockerfileEditor/FindingsPanel";
@@ -24,10 +24,18 @@ import { dockerfileCompletion } from "../lib/dockerfileCompletion";
 import { keepBuffer, readBuffer, useUnsavedDockerfiles } from "../lib/dockerfileEditor";
 import { editorApi, fromFile, textChecker, toFile, type TextChecker } from "../lib/dockerfileEditorCalls";
 import { useLineNotes } from "../lib/dockerfileInsights";
+import { insightCounts, insightFixes } from "../lib/dockerfileInsightCounts";
 import { useEngine } from "../lib/engine";
 import { useLanguage, useT, type Translate } from "../lib/i18n";
 import { shortcutText } from "../lib/platform";
 import { useUi } from "../lib/ui";
+
+// Optimize, Security and Validate load with their tab, after the editor, so the editor opens without
+// them; the page starts loading them once the file is open, so a tab rarely waits.
+const insightPanels = () => import("../components/DockerfileInsights");
+const OptimizePanel = lazy(() => insightPanels().then((m) => ({ default: m.OptimizePanel })));
+const SecurityPanel = lazy(() => insightPanels().then((m) => ({ default: m.SecurityPanel })));
+const ValidatePanel = lazy(() => insightPanels().then((m) => ({ default: m.ValidatePanel })));
 
 const parts = (path: string) => path.split(/[\\/]/).filter(Boolean);
 /** "api/Dockerfile": the file with its folder, so two Dockerfiles named alike can be told apart. */
@@ -172,6 +180,7 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
   const file = useDockerfileCheck(path, context, { refetchOnWindowFocus: false });
   const editor = useRef<DockerfileEditorHandle>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
+  useEffect(() => void (opened && insightPanels()), [opened]);
   /** The latest check of the editor's text, and that text. */
   const [checked, setChecked] = useState<{ check: DockerfileCheck; text: string } | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
@@ -220,7 +229,11 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
   const minOpen = room ? Math.round(room.bar + room.rem * 8) : 0;
   const maxOpen = room ? Math.round(room.total - room.editorMin - splitter) : 0;
   const panelOpen = linked || (layout ? layout.open : (fitsAtFirst ?? true));
-  const panelHeight = room ? clampPanel(layout?.height ?? room.total * 0.38, minOpen, maxOpen) : 0;
+  // Until someone sizes it, a long file shares the room 62 to 38 with the panel, and a short one gives
+  // the panel the lines it would leave empty. Counted when the file opens, so typing never moves it.
+  const openedLines = useMemo(() => (opened ? opened.text.split("\n").length : 0), [opened]);
+  const autoHeight = room ? Math.max(room.total * 0.38, room.total - splitter - Math.max(room.editorMin, ((openedLines + 1) * (room.editorMin - 3 * room.rem)) / 12 + 3 * room.rem)) : 0;
+  const panelHeight = room ? clampPanel(layout?.height ?? autoHeight, minOpen, maxOpen) : 0;
   const resizePanel = useCallback(
     (height: number) => {
       const next = { open: true, height: clampPanel(height, minOpen, maxOpen) };
@@ -235,7 +248,7 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
     moved.current = null;
   }, []);
   const togglePanel = useCallback(() => {
-    const next = { open: !panelOpen, height: panelHeight || layout?.height || 240 };
+    const next: PanelLayout = layout?.height == null ? { open: !panelOpen } : { open: !panelOpen, height: layout.height };
     reveal.current = next.open;
     // Focus in the panel would go nowhere when it folds; it goes back to the code, or from the
     // splitter, which folding removes, to the button that opens the panel again.
@@ -244,19 +257,22 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
     setLinked(false);
     setLayout(next);
     rememberPanelLayout(next);
-  }, [panelOpen, panelHeight, layout]);
+  }, [panelOpen, layout]);
   const openPanel = useCallback(() => void (!panelOpen && togglePanel()), [panelOpen, togglePanel]);
-  // A click does what dragging the splitter does: the tallest the editor's 12 lines allow, and back.
-  const restoreTo = useRef<number | null>(null);
+  // A click does what dragging the splitter does: the tallest the editor's 12 lines allow, and back to
+  // the height before, which may be the page's own choice; with none, to 38% of the room.
+  const restoreTo = useRef<number | undefined | null>(null);
   const tallest = panelOpen && maxOpen > minOpen && panelHeight >= maxOpen - 1;
   const maximizePanel = useCallback(() => {
     if (!room) return;
-    if (!tallest) restoreTo.current = panelHeight;
-    const next = { open: true, height: clampPanel(tallest ? (restoreTo.current ?? room.total * 0.38) : maxOpen, minOpen, maxOpen) };
+    if (!tallest) restoreTo.current = layout?.height;
+    const height = tallest ? (restoreTo.current === null ? room.total * 0.38 : restoreTo.current) : maxOpen;
+    if (tallest) restoreTo.current = null;
+    const next: PanelLayout = height === undefined ? { open: true } : { open: true, height: clampPanel(height, minOpen, maxOpen) };
     setLinked(false);
     setLayout(next);
     rememberPanelLayout(next);
-  }, [room, tallest, panelHeight, minOpen, maxOpen]);
+  }, [room, tallest, layout, minOpen, maxOpen]);
   const toggleRef = useRef(togglePanel);
   toggleRef.current = togglePanel;
   useLayoutEffect(() => {
@@ -517,10 +533,13 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
   const selectedLine = data?.findings.find((f) => f.id === selected)?.line;
   const counts = data ? findingCounts(data.findings) : null;
   const insights = data ? insightCounts(data) : null;
+  // The tab's fixes, reviewed together from the panel's bar, as an IDE puts a view's actions on its tabs.
+  const tabFixes = !data ? [] : tab === "findings" ? data.findings.filter((f) => f.fixable).map((f) => f.id) : tab === "optimize" || tab === "security" ? insightFixes(data)[tab] : [];
   const format = readBuffer(path)?.format;
   const insightProps: InsightProps | null = data
     ? { check: data, text, engine, onJump: (line) => editor.current?.jump(line), onFix: (fixes) => void fix(fixes) }
     : null;
+  const panelLoading = <SkeletonRows rows={3} label={t("dockerfileWorkbench.panel.loading", "Loading the tab")} />;
 
   const statusLamp: LampSpec | null = checkError
     ? { tone: "danger", icon: CircleX, label: t("dockerfileWorkbench.status.checkFailed", "Couldn't check the text") }
@@ -559,18 +578,29 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
               <span className="mono truncate df-path" translate="no">
                 {path}
               </span>
+              <span className="df-path-actions">
+                <CopyButton value={path} label={t("dockerfileWorkbench.copyDockerfilePath", "Copy Dockerfile path")} />
+                <IconButton
+                  size="sm"
+                  icon={FolderOpen}
+                  label={t("dockerfileWorkbench.showFolder", "Show in folder")}
+                  tooltip={t("dockerfileWorkbench.showFolder", "Show in folder")}
+                  onPress={() => void revealItemInDir(path).catch((e: unknown) => notify({ tone: "danger", title: t("dockerfileWorkbench.couldntShowFile", "Couldn't show the file"), description: String(e) }, "failure"))}
+                />
+              </span>
             </MetaItem>
             {data && data.stages.length > 1 && <MetaItem>{t("dockerfileWorkbench.stages", { one: "{{count}} stage", other: "{{count}} stages" }, { count: data.stages.length })}</MetaItem>}
           </>
         }
         actions={
           <>
-            <CopyButton value={path} label={t("dockerfileWorkbench.copyDockerfilePath", "Copy Dockerfile path")} />
-            <IconButton icon={FolderOpen} label={t("dockerfileWorkbench.showFolder", "Show in folder")} tooltip={t("dockerfileWorkbench.showFolder", "Show in folder")} onPress={() => void revealItemInDir(path).catch((e: unknown) => notify({ tone: "danger", title: t("dockerfileWorkbench.couldntShowFile", "Couldn't show the file"), description: String(e) }, "failure"))} />
             <IconButton icon={RefreshCw} label={t("dockerfileWorkbench.checkAgain", "Check again")} tooltip={t("dockerfileWorkbench.checkAgain", "Check again")} isDisabled={file.isFetching} onPress={() => void file.refetch().then(() => checker.now())} />
-            <Button icon={Code} onPress={() => void openUrl(vscodeFileLink(path, selectedLine)).catch((e: unknown) => notify({ tone: "danger", title: t("dockerfileWorkbench.couldntOpenVsCode", "Couldn't open VS Code"), description: String((e as { message?: string })?.message ?? e) }, "failure"))}>
-              {t("dockerfileWorkbench.openVsCode", "Open in VS Code")}
-            </Button>
+            <IconButton
+              icon={SquareCode}
+              label={t("dockerfileWorkbench.openVsCode", "Open in VS Code")}
+              tooltip={t("dockerfileWorkbench.openVsCode", "Open in VS Code")}
+              onPress={() => void openUrl(vscodeFileLink(path, selectedLine)).catch((e: unknown) => notify({ tone: "danger", title: t("dockerfileWorkbench.couldntOpenVsCode", "Couldn't open VS Code"), description: String((e as { message?: string })?.message ?? e) }, "failure"))}
+            />
             <Button icon={Save} isPending={saving} unavailable={!opened ? t("dockerfileWorkbench.save.loading", "The Dockerfile is still loading") : dirty ? null : t("dockerfileWorkbench.save.none", "No changes to save")} onPress={() => void save()}>
               {t("dockerfileWorkbench.save.button", "Save")}
             </Button>
@@ -734,6 +764,11 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
                     {t("dockerfileWorkbench.learn", "Learn")}
                   </Tab>
                 </TabList>
+                {tabFixes.length > 0 && (
+                  <Button size="sm" icon={Wand} onPress={() => review(tabFixes)}>
+                    {t("dockerfileChecks.findings.review", { one: "Review {{count}} Fix…", other: "Review {{count}} Fixes…" }, { count: tabFixes.length })}
+                  </Button>
+                )}
                 {panelOpen && maxOpen > minOpen && (
                   <IconButton
                     size="sm"
@@ -781,13 +816,13 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
                 )}
               </TabPanel>
               <TabPanel id="optimize" className="tab-panel df-panel-body">
-                {insightProps && <OptimizePanel {...insightProps} />}
+                <Suspense fallback={panelLoading}>{insightProps && <OptimizePanel {...insightProps} />}</Suspense>
               </TabPanel>
               <TabPanel id="security" className="tab-panel df-panel-body">
-                {insightProps && <SecurityPanel {...insightProps} />}
+                <Suspense fallback={panelLoading}>{insightProps && <SecurityPanel {...insightProps} />}</Suspense>
               </TabPanel>
               <TabPanel id="validate" className="tab-panel df-panel-body">
-                {insightProps && <ValidatePanel {...insightProps} />}
+                <Suspense fallback={panelLoading}>{insightProps && <ValidatePanel {...insightProps} />}</Suspense>
               </TabPanel>
               <TabPanel id="learn" className="tab-panel df-panel-body">
                 <LearnPanel />

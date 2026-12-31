@@ -5805,6 +5805,9 @@
 			"fix": "Fix",
 			"skipCheck": "Skip This Check"
 		},
+		"card": {
+			"label": "Findings on this line"
+		},
 		"close": {
 			"body": "Changes you haven't saved are lost when Quayside closes.",
 			"confirm": "Close Without Saving",
@@ -5943,11 +5946,7 @@
 				"body": "Quayside's checks found nothing that slows builds down or makes the image bigger than it needs to be.",
 				"title": "Nothing to optimize"
 			},
-			"smaller": "Smaller base images",
-			"summary": {
-				"one": "{{count}} way to build faster or ship a smaller image",
-				"other": "{{count}} ways to build faster or ship a smaller image"
-			}
+			"smaller": "Smaller base images"
 		},
 		"pin": {
 			"action": "Pin to Digest",
@@ -5956,10 +5955,6 @@
 			"notPinnedText": "The tag can move to a different image between builds",
 			"pinned": "Pinned",
 			"pinnedText": "Pinned to a digest, so every build gets the same image"
-		},
-		"reviewFixes": {
-			"one": "Review {{count}} Fix…",
-			"other": "Review {{count}} Fixes…"
 		},
 		"scan": {
 			"again": "Scan Again",
@@ -6066,6 +6061,7 @@
 		"panel": {
 			"hide": "Hide the Panel",
 			"hideTip": "Hide the panel ({{keys}})",
+			"loading": "Loading the tab",
 			"maximize": "Maximize the Panel",
 			"restore": "Restore the Panel",
 			"show": "Show the Panel",
@@ -13888,7 +13884,7 @@
 			"kept": "The folder's {{file}} stays as it is.",
 			"write": "Add a {{file}} too, so the build leaves out what the image doesn't need"
 		},
-		"lede": "Start from what Quayside finds in the folder, from a language, or from an empty file. Create writes it and opens it in the workbench.",
+		"lede": "Start from what Quayside finds in the folder, from a language, or from an empty file. Create writes it and opens it in the editor.",
 		"name": {
 			"characters": "Use letters, numbers, dots, dashes and underscores.",
 			"device": "Windows keeps {{name}} for a device. Choose another name.",
@@ -19061,6 +19057,7 @@
 				"nextProblem": "Next problem",
 				"panel": "Show or hide the panel under the editor",
 				"previousProblem": "Previous problem",
+				"problemActions": "Fix, explain or skip the problem on the line",
 				"replace": "Find and replace",
 				"save": "Save",
 				"selectNext": "Select the next match too",

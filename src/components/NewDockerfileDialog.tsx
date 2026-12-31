@@ -225,7 +225,7 @@ export function NewDockerfileDialog({
               <Heading slot="title" className="dialog-title">
                 {t("newDockerfile.title", "New Dockerfile")}
               </Heading>
-              <p className="dialog-description">{t("newDockerfile.lede", "Start from what Quayside finds in the folder, from a language, or from an empty file. Create writes it and opens it in the workbench.")}</p>
+              <p className="dialog-description">{t("newDockerfile.lede", "Start from what Quayside finds in the folder, from a language, or from an empty file. Create writes it and opens it in the editor.")}</p>
             </div>
             <DialogBody className="nd-body">
               <div className="nd-where">
@@ -355,7 +355,7 @@ export function NewDockerfileDialog({
                           <span className="nd-starter-body">
                             <span className="nd-starter-name">{starterName(t, s, report)}</span>
                             {s.image ? (
-                              <span className="nd-starter-image mono truncate" translate="no" title={s.image}>
+                              <span className="nd-starter-image mono" translate="no" title={s.image}>
                                 {s.image}
                               </span>
                             ) : (
