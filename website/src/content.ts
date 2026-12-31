@@ -47,6 +47,11 @@ export const reactDocs: Record<string, { title: string; description: string; sha
     description: "Every keyboard shortcut in Quayside, from the command palette to moving between tabs.",
     share: "Every Quayside action, from the keyboard",
   },
+  gallery: {
+    title: "Screenshot gallery",
+    description: "Every screenshot on this site, in the light and dark theme, grouped by the page that shows it.",
+    share: "Every Quayside screenshot, light and dark",
+  },
 };
 
 export function hasDoc(slug: string) {

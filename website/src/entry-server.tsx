@@ -9,6 +9,7 @@ import { engines } from "./lamps.mjs";
 import { CONTRIBUTORS_DESCRIPTION, CONTRIBUTORS_TITLE } from "./pages/Contributors";
 import { authors, loadPost, postBySlug, posts } from "./blog";
 import { BLOG_DESCRIPTION, BLOG_TITLE } from "./pages/Blog";
+import { gallerySections } from "./pages/Gallery";
 import changelog from "../../CHANGELOG.md?raw";
 
 const rawDocs = import.meta.glob<string>("../content/docs/*.md", { query: "?raw", import: "default", eager: true });
@@ -191,7 +192,7 @@ export function shares(): Share[] {
         card: { kind: "release", headline, sub: description, section: where, version: release.version, date, notes },
       };
     }
-    const shot = docCardShot(slug) ?? docShots(slug)[0] ?? null;
+    const shot = docCardShot(slug) ?? docShots(slug)[0] ?? (slug === "gallery" ? "containers" : null);
     if (!shot) {
       const commands = docCommands(slug);
       if (commands.length) {
@@ -357,6 +358,7 @@ export function markdownInput() {
     pages: docOrder.map(({ slug }) => ({ slug, title: docTitle(slug), description: docDescription(slug), group: section(slug) })),
     shortcutList,
     shortcutGroups: allContextGroups(),
+    gallery: gallerySections,
     release,
   };
 }

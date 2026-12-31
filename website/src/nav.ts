@@ -26,6 +26,7 @@ import {
   Group,
   Hammer,
   HardDrive,
+  Images,
   Keyboard,
   Layers,
   LifeBuoy,
@@ -151,6 +152,7 @@ export const docsNav: NavGroup[] = [
     items: [
       { slug: "compatibility", title: "Engine compatibility", icon: Grid3x3 },
       { slug: "release-notes", title: "Release notes", icon: ScrollText },
+      { slug: "gallery", title: "Screenshot gallery", icon: Images },
       { slug: "troubleshooting", title: "Troubleshooting", icon: LifeBuoy },
       { slug: "build-from-source", title: "Build from source", icon: Code },
       { slug: "privacy", title: "Privacy", icon: Lock },

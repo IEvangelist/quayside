@@ -69,11 +69,23 @@ function shortcutsMd(shortcutList, groups) {
   ].join("\n");
 }
 
+function galleryMd(sections, shots, site) {
+  return sections
+    .flatMap((s) => [
+      `## ${s.title}`,
+      "",
+      ...s.shots.map((id) => `- ${markdownText(shots[id].alt)} ([light](${site}${shots[id].light}), [dark](${site}${shots[id].dark}))`),
+      "",
+    ])
+    .join("\n")
+    .trim();
+}
+
 /**
  * @param {object} o
  * @param {{ slug: string, title: string, description: string, group: string }[]} o.pages docs in nav order
  */
-export function writeMarkdown({ dist, repo, site, siteUrl, pages, shortcutList, shortcutGroups, release }) {
+export function writeMarkdown({ dist, repo, site, siteUrl, pages, shortcutList, shortcutGroups, gallery, release }) {
   const gen = join(site, "src", "generated");
   const shots = JSON.parse(readFileSync(join(gen, "shots.json"), "utf8"));
   const compat = JSON.parse(readFileSync(join(gen, "compatibility.json"), "utf8"));
@@ -84,6 +96,7 @@ export function writeMarkdown({ dist, repo, site, siteUrl, pages, shortcutList, 
     let body;
     if (p.slug === "compatibility") body = compatibilityMd(compat);
     else if (p.slug === "keyboard-shortcuts") body = shortcutsMd(shortcutList, shortcutGroups);
+    else if (p.slug === "gallery") body = galleryMd(gallery, shots, siteUrl);
     else if (p.slug === "release-notes") body = portable(frontmatter(readFileSync(join(gen, "release-notes.md"), "utf8")), ctx);
     else body = portable(frontmatter(readFileSync(join(site, "content", "docs", `${p.slug}.md`), "utf8")), ctx);
     const doc = `# ${p.title}\n\n> ${p.description}\n\nSource: ${siteUrl}docs/${p.slug}\n\n${body}\n`;

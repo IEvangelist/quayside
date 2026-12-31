@@ -483,6 +483,100 @@ html:has(.lightbox[open]) {
   color: var(--ink);
 }
 
+/* Gallery stepping: room at the sides so the arrows never sit on the screenshot. */
+.lightbox:has(.lightbox-step) {
+  padding-inline: calc(2 * var(--s4) + 2.25rem);
+}
+
+.lightbox-step {
+  position: fixed;
+  top: 50%;
+  translate: 0 -50%;
+  border: var(--hairline) solid var(--line-strong);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-button);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.lightbox-prev {
+  left: var(--s4);
+}
+
+.lightbox-next {
+  right: var(--s4);
+}
+
+.lightbox-count {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ───────────── Screenshot gallery ───────────── */
+
+.gallery-filter {
+  width: fit-content;
+  margin-top: var(--s4);
+}
+
+.gallery-filter .engine-tab {
+  cursor: pointer;
+}
+
+.prose .gallery-section > h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.prose .gallery-section > h2 a:hover {
+  text-decoration: underline;
+}
+
+.prose .gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--s3);
+  margin: var(--s4) 0 var(--s8);
+  padding: 0;
+  list-style: none;
+}
+
+.prose .gallery-grid li {
+  margin: 0;
+}
+
+.gallery-zoom {
+  position: relative;
+  overflow: clip;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.gallery-zoom img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.gallery-theme {
+  position: absolute;
+  bottom: var(--s1-5);
+  left: var(--s1-5);
+  padding: 0 var(--s1-5);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--type-xs);
+  line-height: 1.6;
+}
+
 ::view-transition-group(zoom) {
   animation-duration: var(--dur-hero);
   animation-timing-function: var(--ease-out);
@@ -4942,6 +5036,27 @@ html:has(.compat-drawer[open]) {
     left: var(--s4);
     max-width: calc(100vw - 2 * var(--s4));
     text-align: left;
+  }
+
+  .lightbox:has(.lightbox-step) {
+    grid-template-rows: auto;
+    padding-inline: 0;
+    padding-bottom: calc(2 * var(--s4) + 2.25rem);
+  }
+
+  .lightbox-step {
+    top: auto;
+    bottom: var(--s4);
+    translate: none;
+  }
+
+  .lightbox-count {
+    position: fixed;
+    bottom: var(--s4);
+    left: 50%;
+    translate: -50% 0;
+    line-height: 2.25rem;
+    white-space: nowrap;
   }
 }
 

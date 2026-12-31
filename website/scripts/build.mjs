@@ -86,6 +86,7 @@ function sourceOf(path) {
   if (slug === "compatibility") return "docs/compatibility.md";
   if (slug === "keyboard-shortcuts") return "src/lib/shortcuts.ts";
   if (slug === "release-notes") return "CHANGELOG.md";
+  if (slug === "gallery") return "website/shots.json";
   return `website/content/docs/${slug}.md`;
 }
 const lastCommit = new Map();

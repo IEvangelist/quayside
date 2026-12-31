@@ -10,6 +10,7 @@ import { BASE, Kbd } from "../components/ui";
 import { docDescription, docTitle, hasDoc, reactDocs, useDoc, type Heading } from "../content";
 import { compatibility } from "../data";
 import { allContextGroups, shortcutAnchor } from "../shortcut-groups";
+import { GalleryDoc } from "./Gallery";
 import { NotFound } from "./NotFound";
 
 /** Same-site links inside rendered Markdown navigate in the app instead of reloading the page. */
@@ -139,6 +140,7 @@ export function DocPage() {
   if (!exists) return <NotFound />;
   if (slug === "compatibility") return <CompatibilityDoc />;
   if (slug === "keyboard-shortcuts") return <ShortcutsDoc />;
+  if (slug === "gallery") return <GalleryDoc />;
   return <MarkdownDoc slug={slug} />;
 }
 

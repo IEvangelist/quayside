@@ -23,7 +23,7 @@ const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const generated = join(site, "src", "generated");
 const langs = ["powershell", "bash", "shell", "yaml", "json", "jsonc", "dockerfile", "ts", "tsx", "js", "ini", "toml", "rust", "nginx", "text"];
 
-const generatedDocs = ["compatibility", "keyboard-shortcuts", "release-notes"];
+const generatedDocs = ["compatibility", "keyboard-shortcuts", "release-notes", "gallery"];
 export function docExists(slug) {
   return generatedDocs.includes(slug) || existsSync(join(site, "content", "docs", `${slug}.md`));
 }
