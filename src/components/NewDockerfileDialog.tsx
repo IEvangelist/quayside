@@ -229,40 +229,58 @@ export function NewDockerfileDialog({
             </div>
             <DialogBody className="nd-body">
               <div className="nd-where">
-                <TextField
-                  className="field nd-folder"
-                  value={typed}
-                  onChange={setTyped}
-                  onBlur={() => {
-                    setTouched(true);
-                    commit(typed);
-                  }}
-                  onKeyDown={(e) => {
-                    // React Aria stops a key here unless told otherwise, and Escape has to reach the dialog.
-                    if (e.key !== "Enter") return e.continuePropagation();
-                    e.preventDefault();
-                    commit(typed);
-                  }}
-                  isInvalid={!!folderProblem}
-                  validationBehavior="aria"
-                  autoFocus={!start}
-                  name="new-dockerfile-folder"
-                >
-                  <Label className="field-label">{t("newDockerfile.folder.label", "Folder")}</Label>
-                  <div className="run-row run-row-picker">
-                    {/* i18n-ignore: an example path */}
-                    <Input className="input mono" placeholder="C:\src\app" spellCheck={false} autoComplete="off" />
-                    <Button icon={FolderOpen} onPress={() => void choose()}>
-                      {t("newDockerfile.folder.choose", "Choose Folder…")}
-                    </Button>
-                  </div>
-                  {!folderProblem && read.isFetching && folder && (
-                    <Text slot="description" className="field-description">
-                      {t("newDockerfile.folder.reading", "Reading {{folder}}…", { folder: folderName(folder) })}
-                    </Text>
+                <div className="nd-folder">
+                  <TextField
+                    className="field"
+                    value={typed}
+                    onChange={setTyped}
+                    onBlur={() => {
+                      setTouched(true);
+                      commit(typed);
+                    }}
+                    onKeyDown={(e) => {
+                      // React Aria stops a key here unless told otherwise, and Escape has to reach the dialog.
+                      if (e.key !== "Enter") return e.continuePropagation();
+                      e.preventDefault();
+                      commit(typed);
+                    }}
+                    isInvalid={!!folderProblem}
+                    validationBehavior="aria"
+                    autoFocus={!start}
+                    name="new-dockerfile-folder"
+                  >
+                    <Label className="field-label">{t("newDockerfile.folder.label", "Folder")}</Label>
+                    <div className="run-row run-row-picker">
+                      {/* i18n-ignore: an example path */}
+                      <Input className="input mono" placeholder="C:\src\app" spellCheck={false} autoComplete="off" />
+                      <Button icon={FolderOpen} onPress={() => void choose()}>
+                        {t("newDockerfile.folder.choose", "Choose Folder…")}
+                      </Button>
+                    </div>
+                    {!folderProblem && read.isFetching && folder && (
+                      <Text slot="description" className="field-description">
+                        {t("newDockerfile.folder.reading", "Reading {{folder}}…", { folder: folderName(folder) })}
+                      </Text>
+                    )}
+                    <FieldError className="field-error">{folderProblem}</FieldError>
+                  </TextField>
+                  {recent.some((r) => !sameFolder(r, folder)) && (
+                    <div className="nd-recent" role="group" aria-labelledby="nd-recent-label">
+                      <span id="nd-recent-label" className="subtle">
+                        {t("newDockerfile.folder.recent", "Recent folders")}
+                      </span>
+                      {recent
+                        .filter((r) => !sameFolder(r, folder))
+                        .map((r) => (
+                          <Button key={r} size="sm" variant="quiet" icon={FolderOpen} onPress={() => use(r)} aria-label={t("newDockerfile.folder.use", "{{name}}, {{path}}", { name: folderName(r), path: r })}>
+                            <span title={r} translate="no">
+                              {folderName(r)}
+                            </span>
+                          </Button>
+                        ))}
+                    </div>
                   )}
-                  <FieldError className="field-error">{folderProblem}</FieldError>
-                </TextField>
+                </div>
                 <div className="nd-name">
                   <TextField className="field" value={name} onChange={(v) => setTypedName(v)} isInvalid={showNameError || !!found} validationBehavior="aria" name="new-dockerfile-name">
                     <Label className="field-label">{t("newDockerfile.name.label", "File name")}</Label>
@@ -283,22 +301,6 @@ export function NewDockerfileDialog({
                   )}
                 </div>
               </div>
-              {recent.some((r) => !sameFolder(r, folder)) && (
-                <div className="nd-recent" role="group" aria-labelledby="nd-recent-label">
-                  <span id="nd-recent-label" className="subtle">
-                    {t("newDockerfile.folder.recent", "Recent folders")}
-                  </span>
-                  {recent
-                    .filter((r) => !sameFolder(r, folder))
-                    .map((r) => (
-                      <Button key={r} size="sm" variant="quiet" icon={FolderOpen} onPress={() => use(r)} aria-label={t("newDockerfile.folder.use", "{{name}}, {{path}}", { name: folderName(r), path: r })}>
-                        <span title={r} translate="no">
-                          {folderName(r)}
-                        </span>
-                      </Button>
-                    ))}
-                </div>
-              )}
 
               <div className="nd-layout">
                 <div className="nd-choose">

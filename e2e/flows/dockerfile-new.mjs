@@ -10,12 +10,14 @@ const plus = { role: "button", name: "New Dockerfile", exact: true };
 const workbench = (path) => new RegExp(`#/builds/dockerfile\\?path=${encodeURIComponent(path).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
 
 /** Extra routes for e2e/a11y-demo.mjs, in its ROUTES shape. `--only dockerfile-new` runs them all. */
+// The audit's steps (e2e/a11y-demo.mjs) have no waitFor: focus waits for its element, and a click or
+// a key press skips the audit's focus walk, so only the route that needs a starter chosen clicks.
 export const a11y = [
-  { id: "dockerfile-new", route: open(CATALOG), steps: [{ waitFor: { text: "No problems or warnings" } }, { wait: 300 }] },
-  { id: "dockerfile-new-alone", route: open(null), steps: [{ waitFor: { role: "radio", name: /^Node\.js/ } }, { click: { role: "radio", name: /^Static site/ }, force: true }, { wait: 300 }] },
-  { id: "dockerfile-new-existing", route: at("existing"), steps: [{ waitFor: { role: "textbox", name: "File name" } }, { fill: { role: "textbox", name: "File name" }, value: "Dockerfile" }, { wait: 300 }] },
-  { id: "dockerfile-new-monorepo", route: at("monorepo", "C:\\src\\platform"), steps: [{ waitFor: { role: "button", name: "api (Go)" } }, { wait: 300 }] },
-  { id: "dockerfile-new-error", route: at("error"), steps: [{ waitFor: { text: "the device is not ready" } }, { wait: 300 }] },
+  { id: "dockerfile-new", route: open(CATALOG), steps: [{ focus: ".nd-code" }] },
+  { id: "dockerfile-new-alone", route: open(null), steps: [{ click: '.nd-starter:has-text("Static site")' }, { focus: ".nd-code" }] },
+  { id: "dockerfile-new-existing", route: at("existing"), steps: [{ focus: ".nd-code" }, { fill: { role: "textbox", name: "File name", value: "Dockerfile" } }, { focus: ".nd-name .field-error" }] },
+  { id: "dockerfile-new-monorepo", route: at("monorepo", "C:\\src\\platform"), steps: [{ focus: ".nd-subprojects button" }] },
+  { id: "dockerfile-new-error", route: at("error"), steps: [{ focus: ".nd-folder .field-error" }, { focus: ".nd-starter-grid" }] },
 ];
 
 export const flows = [
@@ -86,7 +88,7 @@ export const flows = [
       { expectUrl: "#/builds" },
       { expect: dialog },
       { click: { role: "button", name: "Choose Folder…" } },
-      { waitFor: { role: "status", text: "Quayside found no project it knows in notes. Choose a starter below." } },
+      { waitFor: { role: "status", text: "Quayside found no project it knows in landing. Choose a starter below." } },
       { expect: { role: "radio", name: /Found in/, count: 0 } },
       { expect: { css: ".nd-starter[data-selected]" }, count: 0 },
       { click: { role: "button", name: "Create" }, force: true },
@@ -104,8 +106,8 @@ export const flows = [
       { click: { role: "radio", name: /^Python/ }, force: true },
       { shot: "language" },
       { click: { role: "button", name: "Create" } },
-      { expectIpc: { cmd: "craft_dockerfile_create", args: { folder: "C:\\src\\notes", name: "Dockerfile", text: /FROM python:3\.13-slim AS build/ } } },
-      { expectUrl: workbench("C:\\src\\notes\\Dockerfile") },
+      { expectIpc: { cmd: "craft_dockerfile_create", args: { folder: "C:\\src\\landing", name: "Dockerfile", text: /FROM python:3\.13-slim AS build/ } } },
+      { expectUrl: workbench("C:\\src\\landing\\Dockerfile") },
     ],
   },
   {

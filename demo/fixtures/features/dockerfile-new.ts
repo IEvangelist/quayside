@@ -18,7 +18,7 @@ import raw from "./dockerfile-new.json";
 export const scenarios = {
   "dockerfile-new-existing": "C:\\src\\catalog has a Dockerfile and a .dockerignore already, so New Dockerfile suggests Dockerfile.node, keeps the folder's .dockerignore and offers Open It for Dockerfile.",
   "dockerfile-new-monorepo": "The folder picker answers C:\\src\\platform, which holds api (Go) and catalog (Node.js) in subfolders.",
-  "dockerfile-new-unknown": "The folder picker answers C:\\src\\notes, which holds no project Quayside knows.",
+  "dockerfile-new-unknown": "The folder picker answers C:\\src\\landing, which holds no project Quayside knows.",
   "dockerfile-new-error": "Reading or writing the folder fails: the drive it's on went away.",
 };
 
@@ -26,11 +26,11 @@ const is = (name: string) => scenario === `dockerfile-new-${name}`;
 const data = raw as unknown as Record<"alone" | "catalog" | "platform" | "api", Starters>;
 const CATALOG = "C:\\src\\catalog";
 const PLATFORM = "C:\\src\\platform";
-const NOTES = "C:\\src\\notes";
+const LANDING = "C:\\src\\landing";
 
 /** The folder picker, by its title in src/components/NewDockerfileDialog.tsx. */
 export const dialogs = {
-  "Choose a folder for the new Dockerfile": () => (is("monorepo") ? PLATFORM : is("unknown") ? NOTES : CATALOG),
+  "Choose a folder for the new Dockerfile": () => (is("monorepo") ? PLATFORM : is("unknown") ? LANDING : CATALOG),
 };
 
 function fail(message: string, code: EngineErrorPayload["code"] = "io"): never {

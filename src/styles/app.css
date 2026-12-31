@@ -22580,11 +22580,15 @@ button.flight-row-head[data-focus-visible] {
   gap: var(--s3) var(--s4);
 }
 
+.nd-folder,
 .nd-name {
   display: grid;
-  justify-items: start;
   gap: var(--s2);
   min-width: 0;
+}
+
+.nd-name {
+  justify-items: start;
 }
 
 .nd-name > .field {
