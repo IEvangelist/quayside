@@ -96,7 +96,8 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Retrospective | [Detail pages and the sidebar in a small window](specs/retro-0.12.md#retro-small-window) |  | Done |
 | Retrospective | [Run a container from Containers, and a palette for everyday tasks](specs/retro-0.12.md#retro-everyday) |  | Done |
 | Retrospective | [Faster CI, steadier releases and changelog fragments](specs/retro-0.12.md#retro-ci-release) |  | Done |
-| Retrospective | [Startup without lazy pages' code](specs/retro-0.12.md#retro-startup-bundle) |  | In progress |
+| Retrospective | [Startup without lazy pages' code](specs/retro-0.12.md#retro-startup-bundle) |  | Done |
+| Retrospective | [Follow-ups the 0.12 batch found](specs/retro-0.12.md#follow-ups) |  | Planned |
 
 These need the maintainer rather than code: a SignPath (or Azure Trusted Signing) account and certificate (#14); an Apple Developer ID and notarization credentials (#54); `WINGET_TOKEN` and the first winget-pkgs review; a Chocolatey API key, a Homebrew tap and a Scoop bucket; the Flathub submission; publishing the extension SDK to npm; a live-suite run on an Apple silicon Mac (#52); and asking Microsoft to list Quayside among WSL containers community tools and Aspire to mention it in its Compose deployment docs.
 

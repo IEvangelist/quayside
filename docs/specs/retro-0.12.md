@@ -242,3 +242,17 @@ Starts once the other items have landed, because it moves code they edit.
 Budget: startup at or under 840 KB (885 KB now). Tests: the bundle check, and a test for the welcome page's lazy load. Docs: performance.md's startup row.
 
 As built: 909,040 bytes (888 KB) on the batch's base to 857,972 (838 KB). `check-bundle.mjs` counts the page's module script and every file it imports statically, and reports what only lazy pages use by tree-shaking the entry again without its export list; with a hidden source map it names the modules. Code that shares state with what startup runs stayed put: `queries.ts`'s stats readers, `insights.ts`'s dismissals and `setInsights`, and the assists `ai.ts` registers for the palette. So did React Aria's autocomplete (4.9 KB), whose module the search fields at startup share. The demo builds without preload lists too, so flows load pages the way the app does. Without them a part fetches its shared chunks one after another, so a Ctrl+K in the first moments after launch lost what was typed more often; the palette now keeps it as its search.
+
+## Follow-ups
+
+What the batch found and left for later, with the item it came up in where that's known. None of it blocked 0.14.0.
+
+- Remote Docker engines: a remote engine's reads still open about 20 SSH sessions a minute (retro-process-spawns). Podman's remote reads go over kept connections since this batch; Docker's could do the same.
+- Portability: a remote engine's column adds 21 to 37% to the check, against a 10% budget, though both checks run about three times as fast as in 0.13.0 (retro-perf-misses). Profile each remote column's own work: every service's image becomes a use and an image name on the host with the other processor, and findings that name the host are built for each column.
+- Startup: 3.7 KB of what only lazy pages use shares state with code startup runs (the stats readers in `queries.ts`, Insights' dismissals, AI's registered assists, `formatCompact` and `formatDate`), and React Aria's autocomplete adds 7.2 KB (retro-startup-bundle).
+- Podman's Make a Pod and Quadlet should read the container with `Purpose::Recreate`, as Update and Roll Back do (retro-image-updates).
+- Ctrl+C in a sandbox's exec came up and wasn't looked into: check what it reaches.
+- The cost of the stylesheet's page-wide `:has()` rules hasn't been measured.
+- The MCP gateway's `docker start --attach` and Network Doctor's probe containers change the engine outside Quayside's commands, so only the engine's events end the shared container list's reuse for them (retro-engine-calls).
+- Settings: grouping the Labs section's flags, the rest of C6 (retro-settings).
+- Tests: `src/test/fileTypes.test.ts` doesn't await `fc.assert`, and the GPUs check's "cancels a running check" failed once on the release workflow's macOS runner and passed on its retry.
