@@ -255,4 +255,4 @@ What the batch found and left for later, with the item it came up in where that'
 - The cost of the stylesheet's page-wide `:has()` rules hasn't been measured.
 - The MCP gateway's `docker start --attach` and Network Doctor's probe containers change the engine outside Quayside's commands, so only the engine's events end the shared container list's reuse for them (retro-engine-calls).
 - Settings: grouping the Labs section's flags, the rest of C6 (retro-settings).
-- Tests: `src/test/fileTypes.test.ts` doesn't await `fc.assert`, and the GPUs check's "cancels a running check" failed once on the release workflow's macOS runner and passed on its retry.
+- Tests: `src/test/fileTypes.test.ts` doesn't await `fc.assert`. The GPUs check's "cancels a running check" fails about one run in three when the file's other tests run before it, and passes alone: Cancel reaches Activity's `cancel` with the job's id, but the demo's `job_cancel` isn't called, so the check finishes. It failed on the release workflow's macOS runner and in CI.
