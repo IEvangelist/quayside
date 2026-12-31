@@ -142,11 +142,13 @@ const sameNumbers = (a: Record<string, number>, b: Record<string, number>) => {
 const FONT_PROPERTIES = ["--font-ui", "--font-display", "--font-mono", "--mono-weight", "--font-prose"];
 
 /**
- * What on the root element changes how wide text renders. Other inline styles there, such as the
- * scroll lock every dialog sets while it's open, leave it alone, so a dialog opening over a long
- * table doesn't make the table render again.
+ * What on the root element changes how wide text renders, its own font size included (as a zoom
+ * or the accessibility audit's 200% text sets it). Other inline styles there, such as the scroll
+ * lock every dialog sets while it's open, leave it alone, so a dialog opening over a long table
+ * doesn't make the table render again.
  */
-const appearanceKey = (root: HTMLElement) => [root.className, root.dataset.scale, root.dataset.density, ...FONT_PROPERTIES.map((p) => root.style.getPropertyValue(p))].join("|");
+const appearanceKey = (root: HTMLElement) =>
+  [root.className, root.dataset.scale, root.dataset.density, root.style.fontSize, ...FONT_PROPERTIES.map((p) => root.style.getPropertyValue(p))].join("|");
 
 /** Bumps whenever text size, fonts or density change, since all of them change how wide content renders. */
 function useAppearanceVersion() {

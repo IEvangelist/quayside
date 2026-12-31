@@ -170,6 +170,12 @@ describe("a table behind a dialog", () => {
         root.style.setProperty("--font-ui", "Verdana, sans-serif");
       });
       expect(renders, "a new font measures the columns again").toBeGreaterThan(scaled);
+      const fonted = renders;
+      // The root's own font size, as the audit's 200% text sets it once the page has loaded.
+      await act(async () => {
+        root.style.fontSize = "200%";
+      });
+      expect(renders, "a new root font size measures the columns again").toBeGreaterThan(fonted);
     } finally {
       root.removeAttribute("style");
       delete root.dataset.scale;
