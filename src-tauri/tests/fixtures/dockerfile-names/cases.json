@@ -1,0 +1,23 @@
+{
+  "valid": [
+    "Dockerfile",
+    "dockerfile",
+    "Containerfile",
+    "Dockerfile.dev",
+    "Dockerfile.node-2",
+    "Dockerfile.multistage",
+    "Dockerfile.web.prod",
+    "Containerfile.test",
+    "api.Dockerfile",
+    "web.prod.dockerfile",
+    "worker.Containerfile",
+    "Dockerfile.nul"
+  ],
+  "invalid": {
+    "empty": [""],
+    "characters": ["Docker file", "Dockerfile/dev", "..\\Dockerfile", "Dockerfile:stream", "Dockérfile", "Dockerfile.dev ", "Dockerfile\u0000"],
+    "form": ["notes.txt", "Makefile", "Dockerfile.", ".Dockerfile", "Dockerfile..dev", "Dockerfile.dockerignore", "api.Dockerfile.dev", "app.dockerignore"],
+    "device": ["NUL.Dockerfile", "con.dockerfile", "COM1.Dockerfile", "lpt9.Containerfile", "aux.web.Dockerfile"],
+    "runnable": ["Dockerfile.bat", "Dockerfile.CMD", "Containerfile.ps1", "Dockerfile.sh", "Dockerfile.lnk", "Dockerfile.dev.exe", "Dockerfile.plist", "Dockerfile.desktop"]
+  }
+}

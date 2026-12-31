@@ -62,6 +62,24 @@ pub struct Report {
     pub apps: Vec<AppOption>,
 }
 
+impl Report {
+    /// What the detection report shows of a project.
+    pub(crate) fn of(project: &detect::Project) -> Self {
+        Self {
+            stack: project.stack,
+            label: project.stack.label(),
+            framework: project.framework,
+            version: project.version.clone(),
+            tool: project.tool.clone(),
+            entry: project.entry.clone(),
+            port: project.port.clone(),
+            evidence: project.evidence.clone(),
+            notes: project.notes.clone(),
+            apps: project.apps.clone(),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum FileState {
@@ -150,7 +168,7 @@ pub struct Written {
     pub compose: Option<String>,
 }
 
-fn checked_folder(folder: &Path) -> EngineResult<PathBuf> {
+pub(crate) fn checked_folder(folder: &Path) -> EngineResult<PathBuf> {
     if !folder.is_absolute() {
         return Err(EngineError::InvalidInput("Choose a folder by its full path.".into()));
     }
@@ -193,7 +211,7 @@ fn proposed(folder: &Path, name: &str, text: String) -> ProposedFile {
 
 /// The `.dockerignore` lines Quayside's check would still ask for with `ignore` in place, as the
 /// check writes them.
-fn gaps(ctx: &context::ContextFacts, ignore: &str, at: &Path) -> Vec<String> {
+pub(crate) fn gaps(ctx: &context::ContextFacts, ignore: &str, at: &Path) -> Vec<String> {
     let probe = ctx.clone().with_ignore(ignore, at);
     let mut out = Vec::new();
     for f in probe.found.iter().filter(|f| !f.ignored) {
@@ -215,7 +233,7 @@ fn gaps(ctx: &context::ContextFacts, ignore: &str, at: &Path) -> Vec<String> {
 
 /// The workbench's view of a Dockerfile's text: Quayside's checks against the build folder as
 /// `ctx` describes it, with its instructions and stages.
-fn review(text: &str, ctx: &context::ContextFacts) -> Review {
+pub(crate) fn review(text: &str, ctx: &context::ContextFacts) -> Review {
     let parsed = dockerfile::parse(text);
     Review {
         findings: rules::check(&parsed, ctx),
@@ -304,18 +322,7 @@ pub fn propose(folder: &Path, choices: &Choices) -> EngineResult<Proposal> {
 
     proposal.files =
         vec![proposed(&folder, dockerfile_name, dockerfile_text), proposed(&folder, ".dockerignore", ignore), proposed(&folder, compose_name, compose_text)];
-    proposal.report = Some(Report {
-        stack: project.stack,
-        label: project.stack.label(),
-        framework: project.framework,
-        version: project.version.clone(),
-        tool: project.tool.clone(),
-        entry: project.entry.clone(),
-        port: project.port.clone(),
-        evidence: project.evidence.clone(),
-        notes: project.notes.clone(),
-        apps: project.apps.clone(),
-    });
+    proposal.report = Some(Report::of(&project));
     proposal.bases = bases;
     proposal.base = Some(base.id.to_string());
     proposal.project = match &project.app {

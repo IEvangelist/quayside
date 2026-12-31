@@ -1,0 +1,1782 @@
+{
+  "alone": {
+    "folder": null,
+    "report": null,
+    "project": null,
+    "subprojects": [],
+    "existing": [],
+    "ignoreExists": false,
+    "starters": [
+      {
+        "id": "node",
+        "kind": "language",
+        "stack": "node",
+        "text": "# Quayside wrote this Dockerfile for a Node.js 26 app. Change anything you like.\n\n# Production dependencies install in their own stage, so editing code doesn't reinstall them.\nFROM node:26-slim AS deps\nWORKDIR /app\nCOPY package.json package-lock.json ./\nRUN --mount=type=cache,target=/root/.npm \\\n    npm ci --omit=dev\n\nFROM node:26-slim\nWORKDIR /app\nENV NODE_ENV=production\nCOPY --from=deps /app/node_modules ./node_modules\nCOPY . .\nUSER node\nEXPOSE 3000\nHEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \\\n    CMD [\"node\", \"-e\", \"require('net').connect(3000, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))\"]\nCMD [\"node\", \"server.js\"]\n",
+        "dockerignore": "# Quayside wrote this for a Node.js app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\n**/node_modules\nnpm-debug.log*\nyarn-error.log*\ncoverage\n.turbo\n",
+        "image": "node:26-slim",
+        "tool": "npm",
+        "entry": "node server.js",
+        "port": 3000,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "node:26-slim can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM node:26-slim@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:10",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 10,
+              "endLine": 10,
+              "title": "node:26-slim can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM node:26-slim@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 7,
+              "endLine": 8,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 10,
+              "endLine": 10,
+              "stage": 1
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 11,
+              "endLine": 11,
+              "stage": 1
+            },
+            {
+              "keyword": "ENV",
+              "line": 12,
+              "endLine": 12,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 13,
+              "endLine": 13,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 14,
+              "endLine": 14,
+              "stage": 1
+            },
+            {
+              "keyword": "USER",
+              "line": 15,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 16,
+              "endLine": 16,
+              "stage": 1
+            },
+            {
+              "keyword": "HEALTHCHECK",
+              "line": 17,
+              "endLine": 18,
+              "stage": 1
+            },
+            {
+              "keyword": "CMD",
+              "line": 19,
+              "endLine": 19,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "deps",
+              "base": "node:26-slim",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "node:26-slim",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "node:26-slim",
+              "line": 10,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "node:26-slim",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "python",
+        "kind": "language",
+        "stack": "python",
+        "text": "# Quayside wrote this Dockerfile for a Python 3.13 app. Change anything you like.\n\n# Dependencies install into a virtual environment in their own stage.\nFROM python:3.13-slim AS build\nWORKDIR /app\nENV PATH=\"/opt/venv/bin:$PATH\"\nCOPY requirements.txt ./\nRUN --mount=type=cache,target=/root/.cache/pip \\\n    python -m venv /opt/venv \\\n    && pip install -r requirements.txt\n\nFROM python:3.13-slim\nWORKDIR /app\nENV PATH=\"/opt/venv/bin:$PATH\" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1\nRUN useradd --create-home --uid 10001 app\nCOPY --from=build /opt/venv /opt/venv\nCOPY . .\nUSER app\nEXPOSE 8000\nCMD [\"python\", \"main.py\"]\n",
+        "dockerignore": "# Quayside wrote this for a Python app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\n**/__pycache__\n**/*.py[cod]\n.venv\nvenv\n.pytest_cache\n.mypy_cache\n.ruff_cache\n*.egg-info\ndist\nbuild\n",
+        "image": "python:3.13-slim",
+        "tool": "pip",
+        "entry": "python main.py",
+        "port": 8000,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "python:3.13-slim can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM python:3.13-slim@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:12",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 12,
+              "endLine": 12,
+              "title": "python:3.13-slim can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM python:3.13-slim@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "ENV",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 7,
+              "endLine": 7,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 8,
+              "endLine": 10,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 12,
+              "endLine": 12,
+              "stage": 1
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 13,
+              "endLine": 13,
+              "stage": 1
+            },
+            {
+              "keyword": "ENV",
+              "line": 14,
+              "endLine": 14,
+              "stage": 1
+            },
+            {
+              "keyword": "RUN",
+              "line": 15,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 16,
+              "endLine": 16,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 17,
+              "endLine": 17,
+              "stage": 1
+            },
+            {
+              "keyword": "USER",
+              "line": 18,
+              "endLine": 18,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 19,
+              "endLine": 19,
+              "stage": 1
+            },
+            {
+              "keyword": "CMD",
+              "line": 20,
+              "endLine": 20,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "build",
+              "base": "python:3.13-slim",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "python:3.13-slim",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "python:3.13-slim",
+              "line": 12,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "python:3.13-slim",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "go",
+        "kind": "language",
+        "stack": "go",
+        "text": "# Quayside wrote this Dockerfile for a Go 1.27 app. Change anything you like.\n\n# Compile a static binary; the module download is cached between builds.\nFROM golang:1.27 AS build\nWORKDIR /src\nCOPY go.mod go.sum ./\nRUN --mount=type=cache,target=/go/pkg/mod \\\n    go mod download\nCOPY . .\nRUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \\\n    CGO_ENABLED=0 go build -trimpath -ldflags=\"-s -w\" -o /out/app .\n\nFROM gcr.io/distroless/static-debian13:nonroot\nCOPY --from=build /out/app /app\nEXPOSE 8080\nENTRYPOINT [\"/app\"]\n",
+        "dockerignore": "# Quayside wrote this for a Go app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\nbin\n*.test\ncoverage.out\n",
+        "image": "gcr.io/distroless/static-debian13:nonroot",
+        "tool": "Go modules",
+        "entry": "go build .",
+        "port": 8080,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "golang:1.27 can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM golang:1.27@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:13",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 13,
+              "endLine": 13,
+              "title": "gcr.io/distroless/static-debian13:nonroot can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM gcr.io/distroless/static-debian13:nonroot@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 7,
+              "endLine": 8,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 9,
+              "endLine": 9,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 10,
+              "endLine": 11,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 13,
+              "endLine": 13,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 14,
+              "endLine": 14,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 15,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "ENTRYPOINT",
+              "line": 16,
+              "endLine": 16,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "build",
+              "base": "golang:1.27",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "golang:1.27",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "gcr.io/distroless/static-debian13:nonroot",
+              "line": 13,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "gcr.io/distroless/static-debian13:nonroot",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "dotnet",
+        "kind": "language",
+        "stack": "dotnet",
+        "text": "# Quayside wrote this Dockerfile for a .NET 10.0 app. Change anything you like.\n\n# Restore NuGet packages first, so they're only fetched again when a project file changes.\nFROM mcr.microsoft.com/dotnet/sdk:10.0 AS build\nWORKDIR /src\nCOPY App.csproj ./\nRUN --mount=type=cache,target=/root/.nuget/packages \\\n    dotnet restore App.csproj\nCOPY . .\nRUN --mount=type=cache,target=/root/.nuget/packages \\\n    dotnet publish App.csproj --configuration Release --no-restore --output /app\n\nFROM mcr.microsoft.com/dotnet/aspnet:10.0\nWORKDIR /app\nCOPY --from=build /app ./\nUSER $APP_UID\nEXPOSE 8080\nENTRYPOINT [\"dotnet\", \"App.dll\"]\n",
+        "dockerignore": "# Quayside wrote this for a .NET app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\n**/bin\n**/obj\n**/*.user\nTestResults\n",
+        "image": "mcr.microsoft.com/dotnet/aspnet:10.0",
+        "tool": "dotnet",
+        "entry": "dotnet App.dll",
+        "port": 8080,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "mcr.microsoft.com/dotnet/sdk:10.0 can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:13",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 13,
+              "endLine": 13,
+              "title": "mcr.microsoft.com/dotnet/aspnet:10.0 can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 7,
+              "endLine": 8,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 9,
+              "endLine": 9,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 10,
+              "endLine": 11,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 13,
+              "endLine": 13,
+              "stage": 1
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 14,
+              "endLine": 14,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 15,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "USER",
+              "line": 16,
+              "endLine": 16,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 17,
+              "endLine": 17,
+              "stage": 1
+            },
+            {
+              "keyword": "ENTRYPOINT",
+              "line": 18,
+              "endLine": 18,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "build",
+              "base": "mcr.microsoft.com/dotnet/sdk:10.0",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "mcr.microsoft.com/dotnet/sdk:10.0",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "mcr.microsoft.com/dotnet/aspnet:10.0",
+              "line": 13,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "mcr.microsoft.com/dotnet/aspnet:10.0",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "java",
+        "kind": "language",
+        "stack": "java",
+        "text": "# Quayside wrote this Dockerfile for a Java 21 app. Change anything you like.\n\n# Download dependencies first, so they're only fetched again when pom.xml changes.\nFROM maven:3-eclipse-temurin-21 AS build\nWORKDIR /src\nCOPY pom.xml ./\nRUN --mount=type=cache,target=/root/.m2 \\\n    mvn --batch-mode --quiet dependency:go-offline\nCOPY . .\nRUN --mount=type=cache,target=/root/.m2 \\\n    mvn --batch-mode --quiet package -DskipTests \\\n    && mkdir -p /out \\\n    && cp \"$(ls target/*.jar | grep -v -- '-plain.jar' | head -n 1)\" /out/app.jar\n\nFROM eclipse-temurin:21-jre\nWORKDIR /app\nRUN useradd --system --uid 10001 --no-create-home app\nCOPY --from=build /out/app.jar ./app.jar\nUSER app\nEXPOSE 8080\nENTRYPOINT [\"java\", \"-jar\", \"/app/app.jar\"]\n",
+        "dockerignore": "# Quayside wrote this for a Java app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\ntarget\n",
+        "image": "eclipse-temurin:21-jre",
+        "tool": "Maven",
+        "entry": "java -jar app.jar",
+        "port": 8080,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "maven:3-eclipse-temurin-21 can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM maven:3-eclipse-temurin-21@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:15",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 15,
+              "endLine": 15,
+              "title": "eclipse-temurin:21-jre can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM eclipse-temurin:21-jre@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 7,
+              "endLine": 8,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 9,
+              "endLine": 9,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 10,
+              "endLine": 13,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 15,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 16,
+              "endLine": 16,
+              "stage": 1
+            },
+            {
+              "keyword": "RUN",
+              "line": 17,
+              "endLine": 17,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 18,
+              "endLine": 18,
+              "stage": 1
+            },
+            {
+              "keyword": "USER",
+              "line": 19,
+              "endLine": 19,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 20,
+              "endLine": 20,
+              "stage": 1
+            },
+            {
+              "keyword": "ENTRYPOINT",
+              "line": 21,
+              "endLine": 21,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "build",
+              "base": "maven:3-eclipse-temurin-21",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "maven:3-eclipse-temurin-21",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "eclipse-temurin:21-jre",
+              "line": 15,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "eclipse-temurin:21-jre",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "rust",
+        "kind": "language",
+        "stack": "rust",
+        "text": "# Quayside wrote this Dockerfile for a Rust app. Change anything you like.\n\n# Compile on the same Debian release the final image uses; the registry and target folders are cached.\nFROM rust:1-trixie AS build\nWORKDIR /src\nCOPY . .\nRUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \\\n    cargo build --release --locked \\\n    && mkdir -p /out \\\n    && cp target/release/app /out/app\n\nFROM debian:13-slim\nRUN apt-get update \\\n    && apt-get install -y --no-install-recommends ca-certificates libssl3t64 \\\n    && rm -rf /var/lib/apt/lists/* \\\n    && useradd --system --uid 10001 --no-create-home app\nCOPY --from=build /out/app /usr/local/bin/app\nUSER app\nEXPOSE 8080\nENTRYPOINT [\"/usr/local/bin/app\"]\n",
+        "dockerignore": "# Quayside wrote this for a Rust app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\ntarget\n",
+        "image": "debian:13-slim",
+        "tool": "Cargo",
+        "entry": "/usr/local/bin/app",
+        "port": 8080,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "rust:1-trixie can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM rust:1-trixie@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:12",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 12,
+              "endLine": 12,
+              "title": "debian:13-slim can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM debian:13-slim@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 7,
+              "endLine": 10,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 12,
+              "endLine": 12,
+              "stage": 1
+            },
+            {
+              "keyword": "RUN",
+              "line": 13,
+              "endLine": 16,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 17,
+              "endLine": 17,
+              "stage": 1
+            },
+            {
+              "keyword": "USER",
+              "line": 18,
+              "endLine": 18,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 19,
+              "endLine": 19,
+              "stage": 1
+            },
+            {
+              "keyword": "ENTRYPOINT",
+              "line": 20,
+              "endLine": 20,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "build",
+              "base": "rust:1-trixie",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "rust:1-trixie",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "debian:13-slim",
+              "line": 12,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "debian:13-slim",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "php",
+        "kind": "language",
+        "stack": "php",
+        "text": "# Quayside wrote this Dockerfile for a PHP 8.4 app. Change anything you like.\n\n# Install Composer packages in their own stage; the runtime image doesn't need Composer.\nFROM composer:2 AS vendor\nWORKDIR /app\nCOPY composer.json composer.lock ./\nRUN --mount=type=cache,target=/tmp/cache \\\n    composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction --ignore-platform-reqs\nCOPY . .\nRUN composer dump-autoload --optimize --no-dev --no-interaction\n\nFROM php:8.4-apache\nRUN sed -ri -e 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf \\\n    && sed -ri -e 's/:80>/:8080>/' /etc/apache2/sites-available/000-default.conf \\\n    && a2enmod rewrite\nCOPY --chown=www-data:www-data . /var/www/html\nCOPY --from=vendor --chown=www-data:www-data /app/vendor /var/www/html/vendor\nUSER www-data\nEXPOSE 8080\nHEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \\\n    CMD [\"php\", \"-r\", \"exit(@fsockopen('127.0.0.1', 8080) ? 0 : 1);\"]\n",
+        "dockerignore": "# Quayside wrote this for a PHP app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\nvendor\n**/node_modules\nstorage/logs/*\nbootstrap/cache/*.php\n",
+        "image": "php:8.4-apache",
+        "tool": "Composer",
+        "entry": "Apache",
+        "port": 8080,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "composer:2 can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM composer:2@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:12",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 12,
+              "endLine": 12,
+              "title": "php:8.4-apache can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM php:8.4-apache@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 7,
+              "endLine": 8,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 9,
+              "endLine": 9,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 10,
+              "endLine": 10,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 12,
+              "endLine": 12,
+              "stage": 1
+            },
+            {
+              "keyword": "RUN",
+              "line": 13,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 16,
+              "endLine": 16,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 17,
+              "endLine": 17,
+              "stage": 1
+            },
+            {
+              "keyword": "USER",
+              "line": 18,
+              "endLine": 18,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 19,
+              "endLine": 19,
+              "stage": 1
+            },
+            {
+              "keyword": "HEALTHCHECK",
+              "line": 20,
+              "endLine": 21,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "vendor",
+              "base": "composer:2",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "composer:2",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "php:8.4-apache",
+              "line": 12,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "php:8.4-apache",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "ruby",
+        "kind": "language",
+        "stack": "ruby",
+        "text": "# Quayside wrote this Dockerfile for a Ruby 3.4 app. Change anything you like.\n\n# Gems with native extensions compile here, so the final image has no compilers.\nFROM ruby:3.4-slim AS build\nWORKDIR /app\nENV BUNDLE_DEPLOYMENT=1 BUNDLE_PATH=/usr/local/bundle BUNDLE_WITHOUT=\"development:test\"\nRUN apt-get update \\\n    && apt-get install -y --no-install-recommends build-essential git pkg-config \\\n    && rm -rf /var/lib/apt/lists/*\nCOPY Gemfile Gemfile.lock ./\nRUN bundle install \\\n    && rm -rf ~/.bundle \"${BUNDLE_PATH}\"/ruby/*/cache\n\nFROM ruby:3.4-slim\nWORKDIR /app\nENV BUNDLE_DEPLOYMENT=1 BUNDLE_PATH=/usr/local/bundle BUNDLE_WITHOUT=\"development:test\"\nRUN useradd --create-home --uid 10001 app\nCOPY --from=build /usr/local/bundle /usr/local/bundle\nCOPY --chown=app:app . .\nUSER app\nEXPOSE 9292\nHEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \\\n    CMD [\"ruby\", \"-rsocket\", \"-e\", \"TCPSocket.new('127.0.0.1', 9292).close\"]\nCMD [\"bundle\", \"exec\", \"rackup\", \"--host\", \"0.0.0.0\", \"--port\", \"9292\"]\n",
+        "dockerignore": "# Quayside wrote this for a Ruby app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\nvendor/bundle\nlog/*\ntmp/*\nstorage/*\npublic/assets\n**/node_modules\n",
+        "image": "ruby:3.4-slim",
+        "tool": "Bundler",
+        "entry": "bundle exec rackup",
+        "port": 9292,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "ruby:3.4-slim can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM ruby:3.4-slim@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:14",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 14,
+              "endLine": 14,
+              "title": "ruby:3.4-slim can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM ruby:3.4-slim@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "ENV",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 7,
+              "endLine": 9,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 10,
+              "endLine": 10,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 11,
+              "endLine": 12,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 14,
+              "endLine": 14,
+              "stage": 1
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 15,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "ENV",
+              "line": 16,
+              "endLine": 16,
+              "stage": 1
+            },
+            {
+              "keyword": "RUN",
+              "line": 17,
+              "endLine": 17,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 18,
+              "endLine": 18,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 19,
+              "endLine": 19,
+              "stage": 1
+            },
+            {
+              "keyword": "USER",
+              "line": 20,
+              "endLine": 20,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 21,
+              "endLine": 21,
+              "stage": 1
+            },
+            {
+              "keyword": "HEALTHCHECK",
+              "line": 22,
+              "endLine": 23,
+              "stage": 1
+            },
+            {
+              "keyword": "CMD",
+              "line": 24,
+              "endLine": 24,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "build",
+              "base": "ruby:3.4-slim",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "ruby:3.4-slim",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "ruby:3.4-slim",
+              "line": 14,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "ruby:3.4-slim",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "static",
+        "kind": "language",
+        "stack": null,
+        "text": "# Quayside wrote this Dockerfile for a static site. Change anything you like.\n\n# nginx serves the files in public/ as a non-root user on port 8080. If index.html is in another\n# folder, change the COPY line to that folder.\nFROM nginxinc/nginx-unprivileged:1.30-alpine\nCOPY public/ /usr/share/nginx/html/\nUSER 101\nEXPOSE 8080\nHEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \\\n    CMD [\"wget\", \"--quiet\", \"--spider\", \"http://127.0.0.1:8080/\"]\n",
+        "dockerignore": "# Quayside wrote this .dockerignore. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\n**/node_modules\n",
+        "image": "nginxinc/nginx-unprivileged:1.30-alpine",
+        "tool": null,
+        "entry": "nginx",
+        "port": 8080,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:5",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 5,
+              "endLine": 5,
+              "title": "nginxinc/nginx-unprivileged:1.30-alpine can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM nginxinc/nginx-unprivileged:1.30-alpine@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "USER",
+              "line": 7,
+              "endLine": 7,
+              "stage": 0
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 8,
+              "endLine": 8,
+              "stage": 0
+            },
+            {
+              "keyword": "HEALTHCHECK",
+              "line": 9,
+              "endLine": 10,
+              "stage": 0
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": null,
+              "base": "nginxinc/nginx-unprivileged:1.30-alpine",
+              "line": 5,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "nginxinc/nginx-unprivileged:1.30-alpine",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "multistage",
+        "kind": "skeleton",
+        "stack": null,
+        "text": "# Quayside wrote this multi-stage Dockerfile. Change anything you like.\n\n# Build in a stage of its own, so its tools and sources stay out of the final image. Replace the\n# RUN line with your build, and have it put what the app needs to run in /out.\nFROM alpine:3.25 AS build\nWORKDIR /src\nCOPY . .\nRUN mkdir -p /out && cp -R . /out/\n\n# The final image gets only what the build put in /out, and runs it as a user that isn't root.\nFROM alpine:3.25\nWORKDIR /app\nRUN addgroup -S app && adduser -S -G app -u 10001 app\nCOPY --from=build /out/ ./\nUSER app\n# Replace this with the command that starts your app.\nCMD [\"ls\", \"-l\", \"/app\"]\n",
+        "dockerignore": "# Quayside wrote this .dockerignore. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\n**/node_modules\n",
+        "image": "alpine:3.25",
+        "tool": null,
+        "entry": null,
+        "port": null,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:5",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 5,
+              "endLine": 5,
+              "title": "alpine:3.25 can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM alpine:3.25@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:11",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 11,
+              "endLine": 11,
+              "title": "alpine:3.25 can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM alpine:3.25@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 7,
+              "endLine": 7,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 8,
+              "endLine": 8,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 11,
+              "endLine": 11,
+              "stage": 1
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 12,
+              "endLine": 12,
+              "stage": 1
+            },
+            {
+              "keyword": "RUN",
+              "line": 13,
+              "endLine": 13,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 14,
+              "endLine": 14,
+              "stage": 1
+            },
+            {
+              "keyword": "USER",
+              "line": 15,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "CMD",
+              "line": 17,
+              "endLine": 17,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "build",
+              "base": "alpine:3.25",
+              "line": 5,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "alpine:3.25",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "alpine:3.25",
+              "line": 11,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "alpine:3.25",
+              "isFinal": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "empty",
+        "kind": "empty",
+        "stack": null,
+        "text": "",
+        "dockerignore": "# Quayside wrote this .dockerignore. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\n**/node_modules\n",
+        "image": null,
+        "tool": null,
+        "entry": null,
+        "port": null,
+        "review": null
+      }
+    ]
+  },
+  "catalog": {
+    "folder": "C:\\src\\catalog",
+    "report": {
+      "stack": "node",
+      "label": "Node.js",
+      "framework": "Express",
+      "version": {
+        "value": "26",
+        "from": null
+      },
+      "tool": {
+        "value": "Yarn 1",
+        "from": "yarn.lock"
+      },
+      "entry": {
+        "value": "node ./bin/www",
+        "from": "package.json"
+      },
+      "port": {
+        "value": "3000",
+        "from": "bin/www"
+      },
+      "evidence": [
+        {
+          "file": "package.json",
+          "says": "lists express"
+        },
+        {
+          "file": "yarn.lock",
+          "says": "Yarn 1's lockfile"
+        },
+        {
+          "file": "package.json",
+          "says": "start runs node ./bin/www"
+        },
+        {
+          "file": "bin/www",
+          "says": "listens on port 3000"
+        }
+      ],
+      "notes": [],
+      "apps": []
+    },
+    "project": null,
+    "subprojects": [],
+    "existing": [],
+    "ignoreExists": false,
+    "starters": [
+      {
+        "id": "detected",
+        "kind": "detected",
+        "stack": "node",
+        "text": "# Quayside wrote this Dockerfile for an Express app on Node.js 26. Change anything you like.\n\n# Production dependencies install in their own stage, so editing code doesn't reinstall them.\nFROM node:26-slim AS deps\nWORKDIR /app\nRUN --mount=type=cache,target=/root/.npm \\\n    npm install --global --force corepack && corepack enable\nCOPY package.json yarn.lock ./\nRUN --mount=type=cache,target=/usr/local/share/.cache/yarn \\\n    yarn install --frozen-lockfile --production\n\nFROM node:26-slim\nWORKDIR /app\nENV NODE_ENV=production\nCOPY --from=deps /app/node_modules ./node_modules\nCOPY . .\nUSER node\nEXPOSE 3000\nHEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \\\n    CMD [\"node\", \"-e\", \"require('net').connect(3000, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))\"]\nCMD [\"node\", \"./bin/www\"]\n",
+        "dockerignore": "# Quayside wrote this for a Node.js app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\n**/node_modules\nnpm-debug.log*\nyarn-error.log*\ncoverage\n.turbo\n",
+        "image": "node:26-slim",
+        "tool": "Yarn 1",
+        "entry": "node ./bin/www",
+        "port": 3000,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "node:26-slim can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM node:26-slim@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:12",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 12,
+              "endLine": 12,
+              "title": "node:26-slim can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM node:26-slim@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 6,
+              "endLine": 7,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 8,
+              "endLine": 8,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 9,
+              "endLine": 10,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 12,
+              "endLine": 12,
+              "stage": 1
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 13,
+              "endLine": 13,
+              "stage": 1
+            },
+            {
+              "keyword": "ENV",
+              "line": 14,
+              "endLine": 14,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 15,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 16,
+              "endLine": 16,
+              "stage": 1
+            },
+            {
+              "keyword": "USER",
+              "line": 17,
+              "endLine": 17,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 18,
+              "endLine": 18,
+              "stage": 1
+            },
+            {
+              "keyword": "HEALTHCHECK",
+              "line": 19,
+              "endLine": 20,
+              "stage": 1
+            },
+            {
+              "keyword": "CMD",
+              "line": 21,
+              "endLine": 21,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "deps",
+              "base": "node:26-slim",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "node:26-slim",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "node:26-slim",
+              "line": 12,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "node:26-slim",
+              "isFinal": true
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "platform": {
+    "folder": "C:\\src\\platform",
+    "report": null,
+    "project": null,
+    "subprojects": [
+      {
+        "folder": "api",
+        "stack": "go"
+      },
+      {
+        "folder": "catalog",
+        "stack": "node"
+      }
+    ],
+    "existing": [],
+    "ignoreExists": false,
+    "starters": []
+  },
+  "api": {
+    "folder": "C:\\src\\platform\\api",
+    "report": {
+      "stack": "go",
+      "label": "Go",
+      "framework": null,
+      "version": {
+        "value": "1.24",
+        "from": "go.mod"
+      },
+      "tool": {
+        "value": "Go modules",
+        "from": "go.mod"
+      },
+      "entry": {
+        "value": "go build ./cmd/inventory",
+        "from": "cmd/inventory/main.go"
+      },
+      "port": {
+        "value": "8080",
+        "from": "cmd/inventory/main.go"
+      },
+      "evidence": [
+        {
+          "file": "go.mod",
+          "says": "module example.com/inventory"
+        },
+        {
+          "file": "go.mod",
+          "says": "needs Go 1.24"
+        },
+        {
+          "file": "cmd/inventory/main.go",
+          "says": "listens on port 8080"
+        }
+      ],
+      "notes": [
+        "go.mod asks for Go 1.24 or newer, so the image builds with Go 1.27, the newest release."
+      ],
+      "apps": []
+    },
+    "project": null,
+    "subprojects": [],
+    "existing": [],
+    "ignoreExists": false,
+    "starters": [
+      {
+        "id": "detected",
+        "kind": "detected",
+        "stack": "go",
+        "text": "# Quayside wrote this Dockerfile for a Go 1.24 app. Change anything you like.\n\n# Compile a static binary; the module download is cached between builds.\nFROM golang:1.27 AS build\nWORKDIR /src\nCOPY go.mod ./\nRUN --mount=type=cache,target=/go/pkg/mod \\\n    go mod download\nCOPY . .\nRUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \\\n    CGO_ENABLED=0 go build -trimpath -ldflags=\"-s -w\" -o /out/app ./cmd/inventory\n\nFROM gcr.io/distroless/static-debian13:nonroot\nCOPY --from=build /out/app /app\nEXPOSE 8080\nENTRYPOINT [\"/app\"]\n",
+        "dockerignore": "# Quayside wrote this for a Go app. What's listed here stays out of the image's build.\n.git\n.env*\n!.env.example\n**/.DS_Store\n.vs\n.vscode\n.idea\nDockerfile*\n.dockerignore\ncompose*.y*ml\ndocker-compose*.y*ml\n*.log\nbin\n*.test\ncoverage.out\n",
+        "image": "gcr.io/distroless/static-debian13:nonroot",
+        "tool": "Go modules",
+        "entry": "go build ./cmd/inventory",
+        "port": 8080,
+        "review": {
+          "findings": [
+            {
+              "id": "base-not-pinned:4",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 4,
+              "endLine": 4,
+              "title": "golang:1.27 can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM golang:1.27@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            },
+            {
+              "id": "base-not-pinned:13",
+              "rule": "base-not-pinned",
+              "category": "security",
+              "severity": "note",
+              "line": 13,
+              "endLine": 13,
+              "title": "gcr.io/distroless/static-debian13:nonroot can change under the same tag",
+              "detail": "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.",
+              "fix": "Pin the digest after the tag when you need repeatable builds.",
+              "snippet": "FROM gcr.io/distroless/static-debian13:nonroot@sha256:<digest>",
+              "dockerCheck": null,
+              "fixable": false
+            }
+          ],
+          "instructions": [
+            {
+              "keyword": "FROM",
+              "line": 4,
+              "endLine": 4,
+              "stage": 0
+            },
+            {
+              "keyword": "WORKDIR",
+              "line": 5,
+              "endLine": 5,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 6,
+              "endLine": 6,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 7,
+              "endLine": 8,
+              "stage": 0
+            },
+            {
+              "keyword": "COPY",
+              "line": 9,
+              "endLine": 9,
+              "stage": 0
+            },
+            {
+              "keyword": "RUN",
+              "line": 10,
+              "endLine": 11,
+              "stage": 0
+            },
+            {
+              "keyword": "FROM",
+              "line": 13,
+              "endLine": 13,
+              "stage": 1
+            },
+            {
+              "keyword": "COPY",
+              "line": 14,
+              "endLine": 14,
+              "stage": 1
+            },
+            {
+              "keyword": "EXPOSE",
+              "line": 15,
+              "endLine": 15,
+              "stage": 1
+            },
+            {
+              "keyword": "ENTRYPOINT",
+              "line": 16,
+              "endLine": 16,
+              "stage": 1
+            }
+          ],
+          "stages": [
+            {
+              "index": 0,
+              "name": "build",
+              "base": "golang:1.27",
+              "line": 4,
+              "fromStage": null,
+              "copiesFrom": [],
+              "image": "golang:1.27",
+              "isFinal": false
+            },
+            {
+              "index": 1,
+              "name": null,
+              "base": "gcr.io/distroless/static-debian13:nonroot",
+              "line": 13,
+              "fromStage": null,
+              "copiesFrom": [
+                0
+              ],
+              "image": "gcr.io/distroless/static-debian13:nonroot",
+              "isFinal": true
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

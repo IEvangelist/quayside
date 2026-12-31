@@ -1,0 +1,17 @@
+# Quayside wrote this multi-stage Dockerfile. Change anything you like.
+
+# Build in a stage of its own, so its tools and sources stay out of the final image. Replace the
+# RUN line with your build, and have it put what the app needs to run in /out.
+FROM alpine:{{ALPINE}} AS build
+WORKDIR /src
+COPY . .
+RUN mkdir -p /out && cp -R . /out/
+
+# The final image gets only what the build put in /out, and runs it as a user that isn't root.
+FROM alpine:{{ALPINE}}
+WORKDIR /app
+RUN addgroup -S app && adduser -S -G app -u 10001 app
+COPY --from=build /out/ ./
+USER app
+# Replace this with the command that starts your app.
+CMD ["ls", "-l", "/app"]
