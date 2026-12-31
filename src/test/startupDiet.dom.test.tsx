@@ -183,9 +183,14 @@ describe("the command palette", () => {
     expect(screen.queryByRole("searchbox")).toBeNull();
 
     await user.keyboard("Turm{Backspace}n");
+    // A key the palette keeps is spent: a search field that appears before its character lands
+    // mustn't take it too.
+    const key = new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true });
+    act(() => void document.body.dispatchEvent(key));
+    expect(key.defaultPrevented, "the kept key is spent").toBe(true);
     act(() => chunks.palette.release());
     const search = await screen.findByRole("searchbox", { name: "Search commands" }, LOADING);
-    expect((search as HTMLInputElement).value).toBe("Turn");
+    expect((search as HTMLInputElement).value).toBe("Turns");
   }, 60_000);
 });
 

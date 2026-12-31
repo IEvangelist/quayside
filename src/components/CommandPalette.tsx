@@ -38,8 +38,14 @@ export function CommandPalette() {
     if (Body) return;
     const keep = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      // Once the search field is there, it takes its keys itself.
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "Backspace") setTypedEarly((s) => s.slice(0, -1));
       else if (e.key.length === 1) setTypedEarly((s) => s + e.key);
+      else return;
+      // The key is kept here, so the search field, should it appear before the key's character
+      // lands, doesn't take it as well.
+      e.preventDefault();
     };
     window.addEventListener("keydown", keep);
     return () => window.removeEventListener("keydown", keep);
