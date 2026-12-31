@@ -17,7 +17,7 @@ pnpm site:preview       # serve the build on http://localhost:4322/quayside/
 | Engine compatibility page and every engine-support lamp | `docs/compatibility.md` |
 | Release notes page | `CHANGELOG.md` |
 | Version and download links | The latest GitHub release (falls back to `src-tauri/tauri.conf.json` offline) |
-| Keyboard shortcuts page | `shortcutList` and `contextShortcuts` in `src/lib/shortcuts.ts` |
+| Keyboard shortcuts page | `shortcutList` in `src/lib/shortcuts.ts` and `contextShortcuts` in `src/lib/contextShortcuts.ts` |
 
 ### Engine compatibility page
 
