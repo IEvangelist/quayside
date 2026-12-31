@@ -151,6 +151,12 @@ See [Updates](/docs/updates).
 | Motion | **System** (default) follows your OS's reduce-motion setting (Animation effects on Windows). **Reduce** turns off transitions and spinners |
 | Use the system title bar | Linux only. Your desktop draws the title bar and window buttons, and Quayside's search and tools sit in a bar below it. Off by default |
 
+### Palettes
+
+The Containers page in each palette, in the theme this site is using. Select one to enlarge it, then use the arrow buttons or the Left and Right keys to compare the rest.
+
+::palettes
+
 ### Language
 
 Quayside is written in English, and the Language list also has machine-translated languages: Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）. Each is listed in its own name, with its name in your current language and how much of Quayside it covers so far. GitHub Copilot wrote the first translations, Azure AI Translator translates text added after them, and native speakers haven't checked them yet, so anything not translated shows in English. Text that comes from an engine or from Quayside's backend stays in English in every language: an engine's errors, insights, desktop notifications and the confirmations MCP clients ask for. This website is in English too.

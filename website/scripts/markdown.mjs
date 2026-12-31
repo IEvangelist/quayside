@@ -6,6 +6,7 @@
 //   ::shot <id> [| caption]     a theme-aware screenshot from website/src/generated/shots.json
 //   ::engines <workflow text>   live engine support for a row of docs/compatibility.md
 //   ::diagram <id> [| caption]  a theme-aware diagram from website/src/diagrams.mjs
+//   ::palettes                  a screenshot in every palette, from website/src/palettes.mjs
 // GitHub-style callouts (> [!NOTE], [!TIP], [!WARNING], [!IMPORTANT]) and fenced code highlighted
 // by Shiki in both themes. A chain of bold UI names listed in website/src/app-links.mjs, such as
 // **Extensions** > **Marketplace**, becomes a quayside://open link to that page in the app.
@@ -17,6 +18,7 @@ import { createHighlighter } from "shiki";
 import { linkAppChains } from "../src/app-links.mjs";
 import { lampSvg, lampTone, matrixEngines } from "../src/lamps.mjs";
 import { diagramHtml } from "../src/diagrams.mjs";
+import { paletteShotIds, palettesHtml } from "../src/palettes.mjs";
 import { htmlText } from "./html-text.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -109,6 +111,11 @@ export function markdown({ base }) {
       group = null;
       const eng = !fenced && /^::engines\s+(.+?)\s*$/.exec(line);
       const dia = !fenced && /^::diagram\s+([\w-]+)(?:\s*\|\s*(.+))?\s*$/.exec(line);
+      if (!fenced && /^::palettes\s*$/.test(line)) {
+        shotIds.push(...paletteShotIds);
+        out.push(`\n${palettesHtml(base, shots)}\n`);
+        continue;
+      }
       out.push(eng ? `\n${supportHtml(compat, eng[1])}\n` : dia ? `\n${diagramHtml(dia[1], dia[2])}\n` : line);
     }
     const source = out

@@ -58,7 +58,8 @@ if (!existsSync(join(dist, "index.html"))) {
   process.exit(1);
 }
 
-/** @type {{id: string, alt: string, route: string, steps?: object[], width?: number, height?: number, theme?: "both"|"light"|"dark", settle?: number, toasts?: boolean}[]} */
+/** `prefs` is merged into the app's saved preferences, such as `{ "palette": "harbor" }`.
+ * @type {{id: string, alt: string, route: string, steps?: object[], width?: number, height?: number, theme?: "both"|"light"|"dark", settle?: number, toasts?: boolean, prefs?: object}[]} */
 const manifest = loadShots(manifestPath);
 const ids = new Set();
 for (const shot of manifest) {
@@ -247,8 +248,8 @@ async function capture(shot, theme) {
   const height = shot.height ?? 800;
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, reducedMotion: "reduce", colorScheme: theme, locale: "en-US", timezoneId: "America/Chicago" });
   await context.addInitScript(
-    ({ theme, css }) => {
-      localStorage.setItem("quayside.preferences.v1", JSON.stringify({ theme, motion: "reduced" }));
+    ({ theme, css, prefs }) => {
+      localStorage.setItem("quayside.preferences.v1", JSON.stringify({ theme, motion: "reduced", ...prefs }));
       localStorage.setItem("quayside.lastEngineName", "WSL Containers");
       const style = () => {
         const el = document.createElement("style");
@@ -259,7 +260,7 @@ async function capture(shot, theme) {
       if (document.head) style();
       else document.addEventListener("DOMContentLoaded", style, { once: true });
     },
-    { theme, css: STILL + (shot.toasts ? "" : NO_TOASTS) },
+    { theme, css: STILL + (shot.toasts ? "" : NO_TOASTS), prefs: shot.prefs ?? {} },
   );
   const page = await context.newPage();
   const problems = [];

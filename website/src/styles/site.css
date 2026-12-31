@@ -577,6 +577,51 @@ html:has(.lightbox[open]) {
   line-height: 1.6;
 }
 
+.prose .palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--s4) var(--s3);
+  margin: var(--s4) 0 var(--s6);
+  padding: 0;
+  list-style: none;
+}
+
+.prose .palette-grid li {
+  margin: 0;
+}
+
+.palette-tile {
+  margin: 0;
+}
+
+.palette-zoom {
+  overflow: clip;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.palette-zoom img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.palette-tile figcaption {
+  margin-top: var(--s1-5);
+  color: var(--ink-2);
+  font-size: var(--type-xs);
+  line-height: 1.4;
+}
+
+.palette-tile figcaption strong {
+  display: block;
+  color: var(--ink);
+  font-size: var(--type-small);
+}
+
 ::view-transition-group(zoom) {
   animation-duration: var(--dur-hero);
   animation-timing-function: var(--ease-out);

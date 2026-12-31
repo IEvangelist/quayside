@@ -73,6 +73,10 @@ jobs:
               - "vite.config.ts"
               - "website/scripts/html-text*.mjs"
               - "website/scripts/contributors*.mjs"
+              # website/scripts/palettes.test.mjs holds the site's palette screenshots to src/lib/preferences.tsx.
+              - "website/scripts/palettes.test.mjs"
+              - "website/src/palettes.mjs"
+              - "website/shots/palettes.json"
               # Their tests run in pnpm test, and scripts/server-json.test.mjs checks server.json.
               - "scripts/**"
               - "packaging/**"
