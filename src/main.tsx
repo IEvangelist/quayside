@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import React, { lazy, Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router";
@@ -8,7 +8,7 @@ import { ActivityProvider, useActivity } from "./lib/activity";
 import { EngineProvider } from "./lib/engine";
 import { PreferencesProvider } from "./lib/preferences";
 import { ContextMenuProvider } from "./lib/contextMenu";
-import { queryDefaults } from "./lib/queryDefaults";
+import { queryClient } from "./lib/queryClient";
 import { UiProvider } from "./lib/ui";
 import { UpdatesProvider } from "./lib/updates";
 import { TooltipLayer } from "./components/Tooltips";
@@ -27,8 +27,6 @@ reportUncaughtErrors();
 followWindowFocus();
 // Styles follow the OS: macOS's traffic lights sit over the title bar, for one.
 document.documentElement.dataset.platform = platform;
-
-const queryClient = new QueryClient({ defaultOptions: { queries: queryDefaults } });
 
 function EngineWithNotifications({ children }: { children: React.ReactNode }) {
   const t = useT();

@@ -591,6 +591,7 @@ pub fn run() {
             // df-insights' commands
             craft::craft_image_readiness,
             // df-completion's commands
+            craft::complete::craft_context_paths,
             craft::scaffold::craft_containerize_propose,
             craft::scaffold::craft_containerize_write,
             // df-new's commands

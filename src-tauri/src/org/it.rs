@@ -97,7 +97,8 @@ fn setting_field(name: &str) -> Option<&'static Field> {
         | "sidebarCollapsed"
         | "closeToTray"
         | "nativeTitleBar"
-        | "singleKeyShortcuts" => &BOOL,
+        | "singleKeyShortcuts"
+        | "imageSuggestions" => &BOOL,
         "logMaxLines" => &LINES,
         "diagnosticsDays" => &DAYS,
         "diagnosticsMaxMb" => &MB,
