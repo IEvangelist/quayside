@@ -32,7 +32,10 @@ export const a11y = [
   {
     id: "remote-ports-refused",
     route: at("refused", "#/containers"),
-    steps: [...useBuildBox, { go: "#/containers/shop-api-1" }, { wait: 900 }, { click: ".remote-endpoint .btn" }, { wait: 1200 }],
+    // A short window (narrow, pseudo) folds the facts, Endpoints among them, into one line that opens
+    // them. The click takes the last of the page's heading and that line: the line where it shows,
+    // and the heading, which does nothing, where the facts already show.
+    steps: [...useBuildBox, { go: "#/containers/shop-api-1" }, { wait: 900 }, { click: "main h1:visible, .facts-line-items:visible >> nth=-1" }, { click: ".remote-endpoint .btn" }, { wait: 1200 }],
     probe: ".remote-endpoints",
   },
   {
@@ -224,6 +227,8 @@ export const flows = [
       { shot: "ports-small-dark" },
       { axe: { include: ".ports-table" } },
       { go: "#/apps/shop" },
+      // At the smallest window the app's facts, its forwards among them, fold into one line that opens them.
+      { click: { role: "button", name: "Show Details", exact: true } },
       { waitFor: { css: ".remote-app" } },
       { shot: "app-small-dark" },
       { axe: { include: ".remote-app" } },

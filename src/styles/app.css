@@ -15201,11 +15201,15 @@ a.graph-node[data-hovered] {
 
   /* A detail page fits the window, so its tabs fill what's left rather than the page scrolling, and
      the fact tiles fold into one line that opens them (FactsFold). Focus mode shows 15 lines of a
-     log at 960 by 640. */
+     log at 960 by 640. The page's ::after stands in for its bottom padding. */
   :root .page.page-detail {
     --stack-gap: var(--s3);
     min-height: 0;
-    padding-block: var(--s3);
+    padding-top: var(--s3);
+  }
+
+  :root .page-detail::after {
+    height: var(--s3);
   }
 
   :root .page-detail > .collapsible > .collapsible-inner {

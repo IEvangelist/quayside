@@ -178,6 +178,8 @@ export const flows = [
       { expect: { css: ".stack-line", hasText: "feature/cart" }, text: "43080" },
       { shot: "apps-narrow" },
       { go: "#/apps/shop-feature-cart" },
+      // At the smallest window the stack's facts, its moved ports among them, fold into one line that opens them.
+      { click: { role: "button", name: "Show Details", exact: true } },
       { expect: { role: "list", name: "Ports shop-feature-cart moved" } },
       { shot: "stack-narrow" },
     ],
