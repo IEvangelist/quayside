@@ -1427,27 +1427,33 @@ fn bases(o: &mut Out<'_>) {
 
 // ───────────── Secrets, keys and certificates ─────────────
 
-/// Credentials with a shape of their own, each with what it is.
-static TOKENS: std::sync::LazyLock<Vec<(regex::Regex, &'static str)>> = std::sync::LazyLock::new(|| {
-    [
-        (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "An AWS access key ID"),
-        (r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}\b", "A GitHub token"),
-        (r"\bgithub_pat_[A-Za-z0-9_]{22,255}\b", "A GitHub token"),
-        (r"\bglpat-[A-Za-z0-9_\-]{20,}", "A GitLab token"),
-        (r"\bxox[abprs]-[A-Za-z0-9\-]{10,}", "A Slack token"),
-        (r"\bnpm_[A-Za-z0-9]{36}\b", "An npm token"),
-    ]
-    .into_iter()
-    .map(|(pattern, what)| (regex::Regex::new(pattern).expect("credential pattern"), what))
-    .collect()
-});
+/// Credentials with a shape of their own, each with what it is. The word boundaries are ASCII ones,
+/// which keep every pattern on the regex crate's fast engines.
+const TOKEN_PATTERNS: [(&str, &str); 6] = [
+    (r"(?-u:\b)(?:AKIA|ASIA)[0-9A-Z]{16}(?-u:\b)", "An AWS access key ID"),
+    (r"(?-u:\b)(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}(?-u:\b)", "A GitHub token"),
+    (r"(?-u:\b)github_pat_[A-Za-z0-9_]{22,255}(?-u:\b)", "A GitHub token"),
+    (r"(?-u:\b)glpat-[A-Za-z0-9_\-]{20,}", "A GitLab token"),
+    (r"(?-u:\b)xox[abprs]-[A-Za-z0-9\-]{10,}", "A Slack token"),
+    (r"(?-u:\b)npm_[A-Za-z0-9]{36}(?-u:\b)", "An npm token"),
+];
 
-static PRIVATE_KEY: std::sync::LazyLock<regex::Regex> =
-    std::sync::LazyLock::new(|| regex::Regex::new(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----").expect("private key pattern"));
+const PRIVATE_KEY_PATTERN: &str = r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----";
+
+static TOKENS: std::sync::LazyLock<Vec<(regex::Regex, &'static str)>> =
+    std::sync::LazyLock::new(|| TOKEN_PATTERNS.iter().map(|(pattern, what)| (regex::Regex::new(pattern).expect("credential pattern"), *what)).collect());
+
+static PRIVATE_KEY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(PRIVATE_KEY_PATTERN).expect("private key pattern"));
+
+/// Every shaped credential at once, so a line without one costs a single pass.
+static ANY_CREDENTIAL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    let all: Vec<&str> = TOKEN_PATTERNS.iter().map(|(pattern, _)| *pattern).chain([PRIVATE_KEY_PATTERN]).collect();
+    regex::Regex::new(&all.join("|")).expect("credential patterns")
+});
 
 /// `scheme://user:password@host`.
 static URL_PASSWORD: std::sync::LazyLock<regex::Regex> =
-    std::sync::LazyLock::new(|| regex::Regex::new(r#"\b[A-Za-z][A-Za-z0-9+.\-]*://([^\s/:@'"]+):([^\s/@'"]+)@"#).expect("URL password pattern"));
+    std::sync::LazyLock::new(|| regex::Regex::new(r#"(?-u:\b)[A-Za-z][A-Za-z0-9+.\-]*://([^\s/:@'"]+):([^\s/@'"]+)@"#).expect("URL password pattern"));
 
 /// Passwords in examples, which aren't anyone's.
 fn placeholder(value: &str) -> bool {
@@ -1465,13 +1471,18 @@ fn masked(token: &str) -> String {
 
 /// The credential a line holds, as what it is and how to show it.
 fn credential_in(line: &str) -> Option<(&'static str, String)> {
-    if PRIVATE_KEY.is_match(line) {
-        return Some(("A private key", "a private key".into()));
-    }
-    for (pattern, what) in TOKENS.iter() {
-        if let Some(m) = pattern.find(line) {
-            return Some((*what, masked(m.as_str())));
+    if ANY_CREDENTIAL.is_match(line) {
+        if PRIVATE_KEY.is_match(line) {
+            return Some(("A private key", "a private key".into()));
         }
+        for (pattern, what) in TOKENS.iter() {
+            if let Some(m) = pattern.find(line) {
+                return Some((*what, masked(m.as_str())));
+            }
+        }
+    }
+    if !(line.contains("://") && line.contains('@')) {
+        return None;
     }
     let c = URL_PASSWORD.captures_iter(line).find(|c| !placeholder(&c[2]))?;
     Some(("A password in a URL", format!("{}:****@", &c[1])))
@@ -1529,7 +1540,7 @@ fn secrets_in_source(o: &mut Out<'_>) {
             Vec::new(),
         );
     }
-    for ins in p.instructions.iter().filter(|i| i.keyword == "RUN") {
+    for ins in p.instructions.iter().filter(|i| i.keyword == "RUN" && mentions_any(i, &["login"])) {
         if let Some(shown) = commands(ins).iter().find_map(|c| login_password(c)) {
             o.at(
                 &SECRET_IN_SOURCE,
@@ -1567,7 +1578,8 @@ fn loopback(host: &str) -> bool {
     host == "localhost" || host.starts_with("127.") || host.starts_with("[::1]")
 }
 
-static HTTP_URL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#"\bhttp://([^/\s:'"]+)"#).expect("http URL pattern"));
+static HTTP_URL: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| regex::Regex::new(r#"(?-u:\b)http://([^/\s:'"]+)"#).expect("http URL pattern"));
 
 /// Whether a RUN runs what it downloaded: piped to a shell, made executable, run by path, or installed as a package.
 fn runs_download(all: &str, cmds: &[String]) -> bool {
@@ -1583,6 +1595,9 @@ fn runs_download(all: &str, cmds: &[String]) -> bool {
 }
 
 fn insecure_run(ins: &Instruction) -> Option<Insecure> {
+    if !mentions_any(ins, &["curl", "wget", "--trusted-host", "strict-ssl", "sslverify"]) {
+        return None;
+    }
     let cmds = commands(ins);
     for c in &cmds {
         let w: Vec<&str> = c.split_whitespace().collect();
@@ -1654,6 +1669,18 @@ fn insecure_run(ins: &Instruction) -> Option<Insecure> {
 }
 
 /// Variables that turn certificate checks off for everything that runs after them.
+const INSECURE_VARIABLES: [&str; 4] = ["NODE_TLS_REJECT_UNAUTHORIZED", "PYTHONHTTPSVERIFY", "NPM_CONFIG_STRICT_SSL", "GIT_SSL_NO_VERIFY"];
+
+/// Whether an instruction's text, heredocs included, holds any of `words` (lowercase) in any case:
+/// a cheap look before parsing its commands, which most instructions never need.
+fn mentions_any(ins: &Instruction, words: &[&str]) -> bool {
+    std::iter::once(ins.args.as_str()).chain(ins.heredocs.iter().map(|h| h.body.as_str())).any(|text| {
+        let lower = text.to_ascii_lowercase();
+        words.iter().any(|w| lower.contains(w))
+    })
+}
+
+/// What one of `INSECURE_VARIABLES` set to `value` does.
 fn insecure_env(name: &str, value: &str) -> Option<Insecure> {
     let off = |v: &str| matches!(v.trim_matches(|c| c == '"' || c == '\'').to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off");
     let on = |v: &str| matches!(v.trim_matches(|c| c == '"' || c == '\'').to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on");
@@ -1695,7 +1722,7 @@ fn insecure_downloads(o: &mut Out<'_>) {
     for ins in &p.instructions {
         let found = match ins.keyword.as_str() {
             "RUN" => insecure_run(ins),
-            "ENV" => env_decls(&ins.args).iter().find_map(|(k, v)| insecure_env(k, v)),
+            "ENV" if INSECURE_VARIABLES.iter().any(|name| ins.args.contains(name)) => env_decls(&ins.args).iter().find_map(|(k, v)| insecure_env(k, v)),
             _ => None,
         };
         let Some(f) = found else { continue };
@@ -1800,7 +1827,8 @@ fn key_kind(source: &str) -> Option<Key> {
 
 fn keys_in_image(o: &mut Out<'_>) {
     let p = o.p;
-    for ins in p.instructions.iter().filter(|i| matches!(i.keyword.as_str(), "COPY" | "ADD")) {
+    let named = |i: &&Instruction| mentions_any(i, &["id_", ".ssh", ".npmrc", ".pypirc", ".env", ".pem", ".key"]);
+    for ins in p.instructions.iter().filter(|i| matches!(i.keyword.as_str(), "COPY" | "ADD")).filter(named) {
         let parts: Vec<String> = match &ins.json {
             Some(w) => w.clone(),
             None => ins.args.split_whitespace().filter(|w| !w.starts_with("<<")).map(str::to_string).collect(),
