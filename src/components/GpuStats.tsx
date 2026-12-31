@@ -3,20 +3,14 @@ import { toEngineError, type Container, type EngineKind } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatPercent } from "../lib/format";
 import {
-  formatGpuMemory,
-  GPU_SAMPLE_INTERVAL,
   gpuReach,
   gpusLabel,
-  gpusPhrase,
-  sampleIds,
   useContainersGpus,
   useEngineGpus,
-  useGpuHistory,
-  useGpuHost,
-  useGpuSample,
   type ContainerGpus,
   type GpuReading,
 } from "../lib/gpus";
+import { formatGpuMemory, GPU_SAMPLE_INTERVAL, gpusPhrase, sampleIds, useGpuHistory, useGpuHost, useGpuSample } from "../lib/gpuDetails";
 import { useT } from "../lib/i18n";
 import { formatList } from "../lib/lists";
 import { platform } from "../lib/platform";

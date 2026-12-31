@@ -4,7 +4,7 @@ import { Button as AriaButton } from "react-aria-components";
 import { useActivity } from "../../lib/activity";
 import { copilotCliCommand, vscodeHandoff, type Handoff } from "../../lib/handoff";
 import { useT } from "../../lib/i18n";
-import { useMcpAgentSetups } from "../../lib/mcp";
+import { useMcpAgentSetups } from "../../lib/mcpSetup";
 import { platform } from "../../lib/platform";
 import { ActionMenu, type MenuAction } from "../ui";
 

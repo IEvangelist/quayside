@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { backendLines } from "../components/extensions/Review";
-import { callError, commandsOf, contributionSummary, isPageMessage, pagesOf, runExtensionCommand, serveCommands, stateOf, tabsFor, type Manifest, type QuaysideExtension } from "../lib/quaysideExtensions";
+import { pagesOf, type Manifest, type QuaysideExtension } from "../lib/quaysideExtensions";
+import { callError, commandsOf, contributionSummary, isPageMessage, runExtensionCommand, serveCommands, stateOf, tabsFor } from "../lib/quaysideExtensionsHost";
 
 const manifest = (over: Partial<Manifest> = {}): Manifest => ({
   manifestVersion: 1,

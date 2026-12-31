@@ -4,18 +4,14 @@ import podmanCdi from "../../src-tauri/tests/fixtures/gpu/podman-inspect-cdi.jso
 import wslcInspect from "../../src-tauri/tests/fixtures/gpu/wslc-inspect-gpus.json";
 import {
   chipTitle,
-  choiceLine,
-  fieldOf,
-  formatGpuMemory,
   gpuReach,
-  gpusFromInspect,
   gpusLabel,
-  gpusPhrase,
   idsKey,
   isCdiName,
-  specGpus,
   type GpuHost,
 } from "../lib/gpus";
+import { choiceLine, fieldOf, formatGpuMemory, gpusPhrase, specGpus } from "../lib/gpuDetails";
+import { gpusFromInspect } from "../lib/gpuInspect";
 import { stepLine } from "../lib/gpuCheck";
 import { specFromContainer } from "../lib/inspect";
 

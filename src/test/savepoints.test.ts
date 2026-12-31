@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { takenToast, transferText, triggerText, type SavePoint, type TakenEvent } from "../lib/savepoints";
+import { takenToast, triggerText } from "../lib/savePointBridge";
+import { transferText, type SavePoint, type TakenEvent } from "../lib/savepoints";
 
 const point = (volume: string, more: Partial<SavePoint> = {}): SavePoint => ({
   id: `quayside-sp-${volume}-20261221-162900`,

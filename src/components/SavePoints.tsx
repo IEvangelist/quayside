@@ -47,7 +47,6 @@ import {
   runLamp,
   savePoints,
   transferText,
-  triggerText,
   useBackupKeys,
   useBackups,
   useSavePoints,
@@ -66,6 +65,7 @@ import {
   type Transfer,
   type Trigger,
 } from "../lib/savepoints";
+import { triggerText } from "../lib/savePointBridge";
 import { useUi } from "../lib/ui";
 import { Lamp } from "./status";
 import { ActionMenu, Banner, Button, ButtonGroup, DialogBody, EmptyState, FormDialog, IconButton, Segmented, SkeletonRows } from "./ui";

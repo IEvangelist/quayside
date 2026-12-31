@@ -4,7 +4,8 @@ import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import type { ExtensionPermissions } from "../../lib/extensions";
 import { t, useT } from "../../lib/i18n";
 import { digestGroups, trustLamp } from "../../lib/imageUpdates";
-import { contributionSummary, type PermissionKind, type Review } from "../../lib/quaysideExtensions";
+import { type PermissionKind, type Review } from "../../lib/quaysideExtensions";
+import { contributionSummary } from "../../lib/quaysideExtensionsHost";
 import { Lamp } from "../status";
 import { Button, DialogBody } from "../ui";
 

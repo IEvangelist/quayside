@@ -8,18 +8,14 @@ import { useActiveKind } from "../../lib/engine";
 import { extApi, EXTENSIONS_KEY, permissionLines } from "../../lib/extensions";
 import { T, t, useT } from "../../lib/i18n";
 import {
-  contributionSummary,
   pageHref,
   qextApi,
   QEXT_KEY,
-  sourceText,
-  stateOf,
-  useExtensionIconUrl,
-  type ExtensionState,
   type Prepared,
   type QuaysideExtension,
   type Review,
 } from "../../lib/quaysideExtensions";
+import { contributionSummary, sourceText, stateOf, useExtensionIconUrl, type ExtensionState } from "../../lib/quaysideExtensionsHost";
 import { useUi } from "../../lib/ui";
 import { Lamp, type LampSpec } from "../status";
 import { Button } from "../ui";

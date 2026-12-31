@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Dialog, Heading, Link, Modal, ModalOverlay, RouterProvider } from "react-aria-components";
 import { useHref, useLocation, useNavigate } from "react-router";
 import { T, useT, type Translate } from "../lib/i18n";
-import { contextShortcuts, helpKeys, shortcutKeys, shortcutList, useSingleKeys, type ShortcutGroup } from "../lib/shortcuts";
+import { helpKeys, shortcutKeys, shortcutList, useSingleKeys } from "../lib/shortcuts";
+import { contextShortcuts, type ShortcutGroup } from "../lib/contextShortcuts";
 import { Button, DialogBody, Kbd, SearchFilter } from "./ui";
 
 const titles = (t: Translate): [RegExp, string][] => [

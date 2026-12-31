@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { agentToolTitle } from "../lib/aiPage";
 import { addSentences, askedSettings, catalogSize, defaultWay, missingValues, nameProblem, serverLamp, sourceLabelOf, toolsLine, type Setting, type Way } from "../lib/gateway";
-import { mcpSnippet, vscodeInstallLink } from "../lib/mcp";
+import { mcpSnippet, vscodeInstallLink } from "../lib/mcpSetup";
 
 const secret: Setting = { key: "env:API_KEY", label: "API_KEY", required: true, secret: true, folder: false, fixed: false, target: { kind: "env", name: "API_KEY" } };
 const header: Setting = { key: "header:Authorization", label: "Authorization", required: true, secret: true, folder: false, fixed: false, target: { kind: "header", name: "Authorization", template: "Bearer {token}" } };

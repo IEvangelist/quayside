@@ -1,5 +1,5 @@
 import type { PortBinding, RunSpec } from "./api";
-import { devicesFromInspect, gpusFromInspect } from "./gpuSpec";
+import { devicesFromInspect, gpusFromInspect } from "./gpuInspect";
 import { t } from "./i18n";
 import { isolatingRuntime } from "./isolation";
 

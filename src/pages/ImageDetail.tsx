@@ -47,7 +47,7 @@ import { summarizeImage } from "../lib/inspect";
 import { compareHref, imageReference, matchesImage } from "../lib/compare";
 import { checkFor, hasUpdate, publishedText, useImageUpdates } from "../lib/imageUpdateResults";
 import { useContainers, useImages, useInspect, useRemove } from "../lib/queries";
-import { useExtensionTabs } from "../lib/quaysideExtensions";
+import { useExtensionTabs } from "../lib/quaysideExtensionsHost";
 import { ExtensionTabLabel, ExtensionTabPanel, extensionTabName } from "../components/extensions/Tabs";
 import { useUi } from "../lib/ui";
 import { useT } from "../lib/i18n";

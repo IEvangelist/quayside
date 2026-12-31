@@ -9,7 +9,6 @@ import {
   MCP_POLICIES_KEY,
   MCP_POLICY_LEVELS,
   MCP_SKILL_SETUPS_KEY,
-  MCP_STATUS_KEY as KEY,
   mcpAgents,
   mcpPolicyLevel,
   mcpPolicyTargets,
@@ -17,11 +16,11 @@ import {
   useMcpAgentSetups,
   useMcpPolicies,
   useMcpSkillSetups,
-  useMcpStatus,
   vscodeInstallLink,
   withMcpPolicy,
   type McpAgent,
-} from "../lib/mcp";
+} from "../lib/mcpSetup";
+import { MCP_STATUS_KEY as KEY, useMcpStatus } from "../lib/mcp";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useFeature } from "../lib/features";

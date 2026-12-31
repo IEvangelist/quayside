@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useActivity } from "../../lib/activity";
 import { useT } from "../../lib/i18n";
 import { bindListener } from "../../lib/listen";
-import { QEXT_RELOAD, QEXT_TOOL, running, serveCommands, useQuaysideExtensions, type ToolCallEvent } from "../../lib/quaysideExtensions";
+import { running, useQuaysideExtensions, type ToolCallEvent } from "../../lib/quaysideExtensions";
+import { QEXT_RELOAD, QEXT_TOOL, serveCommands } from "../../lib/quaysideExtensionsHost";
 import { ServiceFrame } from "./Frame";
 
 /**

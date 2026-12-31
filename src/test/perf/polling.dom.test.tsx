@@ -408,7 +408,7 @@ describe("the polling budget", () => {
 
     const { STATS_INTERVAL } = await import("../../lib/queries");
     const { pauseLiveUpdates, resumeLiveUpdates } = await import("../../lib/liveUpdates");
-    const { GPU_SAMPLE_INTERVAL } = await import("../../lib/gpus");
+    const { GPU_SAMPLE_INTERVAL } = await import("../../lib/gpuDetails");
     const { ENERGY_SAMPLE_INTERVAL } = await import("../../lib/energy");
     const { SCAN_INTERVAL } = await import("../../lib/models");
     const { MACHINES_INTERVAL } = await import("../../lib/machines");

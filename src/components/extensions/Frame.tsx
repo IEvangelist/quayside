@@ -9,17 +9,13 @@ import { useActiveKind } from "../../lib/engine";
 import { t, useT } from "../../lib/i18n";
 import { bindListener } from "../../lib/listen";
 import {
-  callError,
-  currentTheme,
-  isPageMessage,
   qextApi,
   QEXT_KEY,
-  QEXT_RELOAD,
   type Frame,
   type FrameContext,
-  type FrameTheme,
   type QuaysideExtension,
 } from "../../lib/quaysideExtensions";
+import { callError, currentTheme, isPageMessage, QEXT_RELOAD, type FrameTheme } from "../../lib/quaysideExtensionsHost";
 import { Banner } from "../ui";
 
 /**

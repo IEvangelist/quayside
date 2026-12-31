@@ -1,4 +1,4 @@
-import { contextShortcuts, type ShortcutGroup } from "@app/lib/shortcuts";
+import { contextShortcuts, type ShortcutGroup } from "@app/lib/contextShortcuts";
 
 /** Every place-specific shortcut group in the app, each listed once, in the order the app's pages come. */
 export function allContextGroups(): ShortcutGroup[] {

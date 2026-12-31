@@ -34,7 +34,7 @@ import { containerTrouble, TROUBLE_LABEL } from "../lib/ai";
 import { checkForContainer, hasUpdate, useImageUpdates } from "../lib/imageUpdateResults";
 import { useAssist } from "../components/ai/Assist";
 import { useFeature } from "../lib/features";
-import { useExtensionTabs } from "../lib/quaysideExtensions";
+import { useExtensionTabs } from "../lib/quaysideExtensionsHost";
 import { ExtensionTabLabel, ExtensionTabPanel, extensionTabName } from "../components/extensions/Tabs";
 import { useT } from "../lib/i18n";
 import { useLiveUpdatesPausedAt } from "../lib/liveUpdates";

@@ -76,7 +76,7 @@ import { KubeControls, KubeNotices } from "../components/Kube";
 import { AppSavePointDialog } from "../components/SavePoints";
 import { canRestart, kubeHref, kubeSubject, objectName, useKubeApps, useKubeJob, useKubeStatus } from "../lib/kube";
 import { useFeature } from "../lib/features";
-import { useExtensionTabs } from "../lib/quaysideExtensions";
+import { useExtensionTabs } from "../lib/quaysideExtensionsHost";
 import { ExtensionTabLabel, ExtensionTabPanel, extensionTabName } from "../components/extensions/Tabs";
 import { DevChip } from "../components/DevContainerParts";
 import { busyLamp, devHref, devLamp, isDevContainer, sourceSummary, useDevActions, useDevContainers, useDevRuns, type DevContainerApp } from "../lib/devcontainers";

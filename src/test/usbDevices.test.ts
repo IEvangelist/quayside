@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { devicesFromInspect } from "../lib/gpuSpec";
+import { devicesFromInspect } from "../lib/gpuInspect";
 import { specFromContainer } from "../lib/inspect";
 import {
   attachedKey,

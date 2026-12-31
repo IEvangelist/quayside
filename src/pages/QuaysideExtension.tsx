@@ -12,7 +12,8 @@ import { formatDuration, useCalls, type Call } from "../lib/diagnostics";
 import { formatTime } from "../lib/format";
 import { useT, type Translate } from "../lib/i18n";
 import { useTitleSubject } from "../lib/titles";
-import { pageHref, sourceText, stateOf, useQuaysideExtensions, type QuaysideExtension } from "../lib/quaysideExtensions";
+import { pageHref, useQuaysideExtensions, type QuaysideExtension } from "../lib/quaysideExtensions";
+import { sourceText, stateOf } from "../lib/quaysideExtensionsHost";
 
 /** One Quayside extension's page (docs/extension-api.md), in a frame on its own origin, with what's wrong with its folder and its calls to Quayside. */
 

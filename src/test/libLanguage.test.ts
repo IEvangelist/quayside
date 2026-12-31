@@ -8,7 +8,8 @@ import { pullOf, pullTitle } from "../lib/models";
 import * as platform from "../lib/platform";
 import { accents } from "../lib/preferences";
 import * as sandboxes from "../lib/sandboxes";
-import { contextShortcuts, shortcutList } from "../lib/shortcuts";
+import { shortcutList } from "../lib/shortcuts";
+import { contextShortcuts } from "../lib/contextShortcuts";
 
 /** The pseudo-locale's shape: accented, longer, in brackets. */
 const PSEUDO = /^\[.*[^\x20-\x7e].*\]$/;

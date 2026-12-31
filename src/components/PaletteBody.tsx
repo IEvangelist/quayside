@@ -33,7 +33,8 @@ import { catalogKey, templatesApi } from "../lib/templates";
 import { useKubeClusterOnce } from "../lib/kube";
 import { canStart, useStartCluster } from "../lib/kubeRecovery";
 import { useAskBeforeSwitch } from "../lib/portability";
-import { commandsOf, pagesOf, runExtensionCommand, useQuaysideExtensions } from "../lib/quaysideExtensions";
+import { pagesOf, useQuaysideExtensions } from "../lib/quaysideExtensions";
+import { commandsOf, runExtensionCommand } from "../lib/quaysideExtensionsHost";
 import { setLiveUpdatesPaused, useLiveUpdatesPaused } from "../lib/liveUpdates";
 
 /** A command; one shown under Recent names the command it repeats in `source`. */

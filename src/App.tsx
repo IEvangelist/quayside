@@ -35,7 +35,7 @@ import { useRestartEngine } from "./lib/restartEngine";
 import { RestingBanner } from "./components/ResourceSaver";
 import { useTrayBridge } from "./lib/tray";
 import { useOtelBridge } from "./lib/otel";
-import { useSavePointBridge } from "./lib/savepoints";
+import { useSavePointBridge } from "./lib/savePointBridge";
 import { useResourceSaverBridge } from "./lib/resourceSaver";
 import { Splash } from "./components/Splash";
 
