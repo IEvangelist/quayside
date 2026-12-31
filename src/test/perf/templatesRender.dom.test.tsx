@@ -161,8 +161,18 @@ describe("the Templates page's render budget", () => {
     };
     const url = (to: string, expected: "none" | "added" | "all") => step(() => act(async () => go(to)), to, expected, 2);
     await url("?q=postgres&kind=container", "none");
-    // Emptying the box is a keystroke too.
-    await step(() => user.clear(screen.getByRole("searchbox", { name: "Filter templates" })), "clearing the text", "added", 3);
+    // Emptying the box is a keystroke too, with at most three commits as above, and the address catches
+    // up 300 ms later with one more, which renders no row. The step waits for both: a slow runner takes
+    // long enough over the key for that write to land within the step anyway.
+    await step(
+      async () => {
+        await user.clear(screen.getByRole("searchbox", { name: "Filter templates" }));
+        await waitFor(() => expect(search).toBe("?kind=container"), { timeout: 5_000 });
+      },
+      "clearing the text and the address catching up",
+      "added",
+      4,
+    );
     await url("?kind=container&category=databases", "none");
     await url("?kind=container&category=databases&has=no-license", "none");
     await url("?kind=container&has=no-license", "added");
