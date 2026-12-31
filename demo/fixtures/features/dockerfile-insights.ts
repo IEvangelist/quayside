@@ -389,7 +389,11 @@ export const handlers: Record<string, Handler> = {
 
 export const wraps: Record<string, (base: Handler) => Handler> = {
   craft_dockerfile_check: (base) => (a) => withNewFindings(base(a) as DockerfileCheck),
-  craft_dockerfile_check_text: (base) => (a) => withNewFindings(base(a) as DockerfileCheck),
+  craft_dockerfile_check_text: (base) => (a) => {
+    // A scenario can answer later (the editor's slow check), so take a promise as well as a check.
+    const check = base(a) as DockerfileCheck | Promise<DockerfileCheck>;
+    return check instanceof Promise ? check.then(withNewFindings) : withNewFindings(check);
+  },
   craft_dockerfile_fix_text: (base) => (a) => {
     const original = String(a.text ?? "");
     let text = original;

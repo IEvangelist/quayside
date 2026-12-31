@@ -5365,7 +5365,6 @@
 		},
 		"stages": {
 			"copiesFrom": "{{stages}} からコピー",
-			"final": "最終",
 			"finalImage": "最終イメージ",
 			"from": "{{base}} から",
 			"index": "ステージ {{index}}",

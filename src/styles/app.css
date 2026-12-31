@@ -23219,10 +23219,16 @@ button.flight-row-head[data-focus-visible] {
 }
 
 .df-base-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s1) var(--s2);
+}
+
+/* A long name keeps its line and moves the size and the button under it. */
+.df-base-row > .mono {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 
 .df-base-size {
@@ -23298,6 +23304,11 @@ button.flight-row-head[data-focus-visible] {
   --df-editor-min: calc(12 * var(--df-line) + 3rem);
 }
 
+/* The header names the file; its check result is in the status row under the code. */
+.df-page .meta-item:first-child::before {
+  display: none;
+}
+
 .df-workspace {
   display: flex;
   flex: 1 1 0;
@@ -23360,7 +23371,7 @@ button.flight-row-head[data-focus-visible] {
   box-shadow: var(--focus-ring);
 }
 
-.df-panel {
+.df-workspace > .df-panel {
   display: flex;
   flex: none;
   flex-direction: column;
@@ -23372,7 +23383,7 @@ button.flight-row-head[data-focus-visible] {
   overflow: clip;
 }
 
-.df-workspace[data-panel="folded"] .df-panel {
+.df-workspace[data-panel="folded"] > .df-panel {
   height: auto;
   margin-top: var(--s2);
 }
@@ -23402,6 +23413,8 @@ button.flight-row-head[data-focus-visible] {
   padding-top: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  /* What's focused or scrolled to stops under the list's sticky bar, not behind it. */
+  scroll-padding-top: var(--s10);
   container: df-panel / inline-size;
 }
 
@@ -23460,7 +23473,7 @@ button.flight-row-head[data-focus-visible] {
 
 .df-finding-row {
   display: grid;
-  grid-template-columns: 7rem 4.5rem minmax(0, 1fr) minmax(0, max-content) var(--s8);
+  grid-template-columns: 6rem 4rem minmax(0, 1fr) minmax(0, max-content) var(--s8);
   align-items: center;
   gap: var(--s3);
   min-height: var(--s8);
@@ -23571,6 +23584,10 @@ button.flight-row-head[data-focus-visible] {
     overscroll-behavior: contain;
   }
 
+  .df-findings-main {
+    scroll-padding-top: var(--s10);
+  }
+
   .df-detail {
     border-top: 0;
     border-inline-start: var(--hairline) solid var(--line);
@@ -23579,7 +23596,7 @@ button.flight-row-head[data-focus-visible] {
 
 @container df-panel (max-width: 36rem) {
   .df-finding-row {
-    grid-template-columns: 6.5rem 4rem minmax(0, 1fr) var(--s8);
+    grid-template-columns: 6rem 3.5rem minmax(0, 1fr) var(--s8);
   }
 
   .df-finding-category {
@@ -24238,11 +24255,30 @@ button.flight-row-head[data-focus-visible] {
 
 /* ───────────── Dockerfile insights: Optimize, Security and Validate ───────────── */
 
-/* A panel beside the editor: a summary line with its action, then groups under small headings. */
+/* A panel under the editor: what to change on the left, what Quayside knows about the last build and
+   the base image on the right. Wide enough, each column scrolls on its own, as Findings' do. */
 .dfi {
   display: grid;
-  gap: var(--s4);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   min-width: 0;
+}
+
+.dfi-main,
+.dfi-aside {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.dfi-main {
+  padding-bottom: var(--s3);
+}
+
+.dfi-aside {
+  gap: var(--s4);
+  padding: var(--s3) var(--s4) var(--s4);
+  border-top: var(--hairline) solid var(--line);
 }
 
 .dfi-bar {
@@ -24250,7 +24286,21 @@ button.flight-row-head[data-focus-visible] {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s2);
+  gap: var(--s2) var(--s3);
+}
+
+.dfi-main > .dfi-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: var(--s10);
+  padding: var(--s1) var(--s3) var(--s1) var(--s4);
+  border-bottom: var(--hairline) solid var(--line);
+  background: var(--surface-2);
+}
+
+.dfi-main > :is(.banner, .dfi-status, .dfi-summary, p) {
+  margin: var(--s3) var(--s4) 0;
 }
 
 .dfi-summary {
@@ -24258,6 +24308,10 @@ button.flight-row-head[data-focus-visible] {
   min-width: 0;
   color: var(--ink-2);
   font-size: var(--text-sm);
+}
+
+.dfi-bar .dfi-summary {
+  font-size: var(--text-xs);
 }
 
 .dfi-command {
@@ -24288,60 +24342,148 @@ button.flight-row-head[data-focus-visible] {
   min-width: 0;
 }
 
-/* A finding or a BuildKit warning: what it is, why, then where it is and its fix. */
-.dfi-cards {
+.dfi-main .dfi-group {
+  gap: 0;
+}
+
+.dfi-group > .df-category-title {
+  margin: 0;
+}
+
+.dfi-main .dfi-group > .df-category-title {
+  padding: var(--s3) var(--s4) var(--s1);
+}
+
+/* A finding or a BuildKit warning on one line: its lamp and title open what it is and its fix, and
+   where it is and the fix itself sit at the end, lined up down the list. */
+.dfi-rows {
   display: grid;
-  gap: var(--s2);
+  grid-template-columns: minmax(0, 1fr) repeat(2, max-content);
+  column-gap: var(--s2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.dfi-card {
+.dfi-row {
   display: grid;
-  gap: var(--s2);
-  padding: var(--s2) var(--s3);
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--r2);
-  background: var(--surface-2);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding-inline: var(--s4) var(--s3);
 }
 
-.dfi-card-head {
+.dfi-row:not([data-open]):hover {
+  background: var(--surface-hover);
+}
+
+.dfi-row[data-open] {
+  background: var(--surface-1);
+}
+
+.dfi-row-toggle {
   display: flex;
-  flex-wrap: wrap;
+  grid-column: 1;
   align-items: center;
   gap: var(--s2);
-}
-
-.dfi-card-title {
-  flex: 1 1 10rem;
   min-width: 0;
-  font-weight: var(--weight-semibold);
-  overflow-wrap: anywhere;
+  min-height: var(--s8);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  outline: none;
+  cursor: pointer;
 }
 
-.dfi-card-body {
+.dfi-row-toggle[data-focus-visible] {
+  box-shadow: var(--focus-ring);
+}
+
+.dfi-row-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: rotate var(--dur-1) var(--ease-out);
+}
+
+.dfi-row[data-open] .dfi-row-chevron {
+  rotate: 90deg;
+}
+
+.dfi-row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dfi-row-jump {
+  grid-column: 2;
+}
+
+.dfi-row-fix {
+  grid-column: 3;
+}
+
+.dfi-row-body {
+  grid-column: 1 / -1;
+}
+
+.dfi-row-text {
   display: grid;
+  justify-items: start;
   gap: var(--s2);
+  padding: 0 0 var(--s3) calc(var(--s8) + var(--s2));
   color: var(--ink-2);
   font-size: var(--text-sm);
 }
 
-.dfi-card-body p {
+.dfi-row-text > p {
+  max-width: 72ch;
   margin: 0;
 }
 
-.dfi-card-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
+.dfi-row-text > .df-snippet {
+  justify-self: stretch;
+  max-width: 72ch;
+}
+
+.dfi-row-rule {
   font-size: var(--text-xs);
 }
 
-.dfi-card-foot > .mono {
-  min-width: 0;
+.dfi-whole {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+@container df-panel (min-width: 52rem) {
+  .dfi-split {
+    grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
+    height: 100%;
+  }
+
+  .dfi-split > :is(.dfi-main, .dfi-aside) {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .dfi-split > .dfi-main {
+    scroll-padding-top: var(--s10);
+  }
+
+  .dfi-split > .dfi-aside {
+    border-top: 0;
+    border-inline-start: var(--hairline) solid var(--line);
+  }
 }
 
 .dfi-agree {

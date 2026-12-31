@@ -11,6 +11,21 @@ const WIDE = `#/builds/dockerfile?path=${encodeURIComponent("C:\\Users\\dev\\src
 const EDITOR = { role: "textbox", name: "api/Dockerfile" };
 const STATUS = { css: ".df-status" };
 const TIP = { css: ".cm-tooltip-lint" };
+const PANEL = { css: ".df-workspace" };
+const SPLITTER = { role: "separator", name: "Panel height" };
+
+/** Reloads the window, as closing Quayside and opening it again would. */
+const reload = { title: "Reload the window", run: async ({ page }) => void (await page.reload()) };
+
+/** How many of the editor's lines show, and how far the page scrolls past the window. */
+const room = (page) =>
+  page.evaluate(() => {
+    const scroller = document.querySelector(".cm-scroller").getBoundingClientRect();
+    const line = document.querySelector(".cm-line").getBoundingClientRect().height;
+    const main = document.querySelector(".page").parentElement;
+    const panel = document.querySelector(".df-panel").getBoundingClientRect();
+    return { lines: scroller.height / line, overflow: main.scrollHeight - main.clientHeight, panelBottom: panel.bottom, mainBottom: main.getBoundingClientRect().bottom };
+  });
 
 /** Puts the cursor at the end of the line that holds `text`, after moving the pointer off any hover card. */
 const toLine = (text) => [{ hover: { css: ".detail-crumbs" } }, { click: { css: ".cm-content .cm-line", hasText: text } }, { press: "End" }];
@@ -103,12 +118,13 @@ export const flows = [
       problemCard("CMD npm start"),
       { click: { role: "button", name: "Explain", within: TIP } },
       { expect: { role: "tab", name: /^Findings/ }, state: "selected" },
-      { expect: { css: ".df-finding[data-selected]" }, text: "CMD uses shell form" },
+      { expect: { css: ".df-finding-row[data-selected]" }, text: "CMD uses shell form" },
+      { expect: { role: "heading", name: "CMD uses shell form" } },
       { hover: { role: "heading", name: "api/Dockerfile" } },
       problemCard("CMD npm start"),
       { click: { role: "button", name: "Skip This Check", within: TIP } },
       { expect: EDITOR, text: "# check=skip=JSONArgsRecommended" },
-      { expect: { role: "button", name: /CMD uses shell form/ }, count: 0 },
+      { expect: { css: ".df-finding-row", hasText: "CMD uses shell form" }, count: 0 },
       { expect: STATUS, text: "1 problem, 6 warnings" },
     ],
   },
@@ -149,6 +165,8 @@ export const flows = [
       { expect: { role: "dialog", name: "Keyboard Shortcuts" }, count: 0 },
       { expect: EDITOR, text: "# EXPOSE 3000" },
       { press: "Escape" },
+      { press: "Tab" },
+      { expect: SPLITTER, state: "focused" },
       { press: "Tab" },
       { expect: { role: "tab", name: /^Findings/ }, state: "focused" },
     ],
@@ -266,26 +284,95 @@ export const flows = [
   },
   {
     id: "dockerfile-editor-small-window",
-    title: "At the smallest window the editor keeps at least 12 lines, with the panels under it",
+    title: "At the smallest window the editor keeps at least 12 lines and the panel starts folded under it; a tab opens it and brings it into view",
     route: DOCKERFILE,
     viewport: { width: 960, height: 640 },
     steps: [
       { expect: EDITOR },
+      { expect: PANEL, attr: { "data-panel": "folded" } },
       {
-        title: "The editor shows 12 lines or more, and the panels start below it",
+        title: "The editor shows 12 lines or more, and the page fits the window",
         run: async ({ page }) => {
-          const seen = await page.evaluate(() => {
-            const scroller = document.querySelector(".cm-scroller").getBoundingClientRect();
-            const line = document.querySelector(".cm-line").getBoundingClientRect().height;
-            const side = document.querySelector(".df-editing-side").getBoundingClientRect();
-            const editor = document.querySelector(".df-editor").getBoundingClientRect();
-            return { lines: scroller.height / line, below: side.top >= editor.bottom - 1 };
-          });
+          const seen = await room(page);
           if (seen.lines < 12) throw new Error(`The editor shows ${seen.lines.toFixed(1)} lines at 960x640; it should keep at least 12.`);
-          if (!seen.below) throw new Error("The panels aren't below the editor at 960x640.");
+          if (seen.overflow > 1) throw new Error(`With the panel folded, the page scrolls ${seen.overflow} pixels past a 960x640 window.`);
         },
       },
       { shot: "small" },
+      { click: { role: "tab", name: /^Optimize/ } },
+      { expect: PANEL, attr: { "data-panel": "open" } },
+      { expect: { role: "button", name: "Hide the Panel" } },
+      {
+        title: "The editor still shows 12 lines, and the opened panel is in view",
+        run: async ({ page }) => {
+          const seen = await room(page);
+          if (seen.lines < 12) throw new Error(`The editor shows ${seen.lines.toFixed(1)} lines with the panel open at 960x640; it should keep at least 12.`);
+          if (seen.panelBottom > seen.mainBottom + 1) throw new Error("The panel opened below the fold and stayed there.");
+        },
+      },
+      { shot: "small-open" },
+    ],
+  },
+  {
+    id: "dockerfile-editor-panel",
+    title: "Resize the panel under the editor with the keys and with a click, fold it with Enter and Ctrl+Shift+M, and find it as it was left after a reload",
+    route: DOCKERFILE,
+    viewport: { width: 1280, height: 800 },
+    steps: [
+      { expect: EDITOR },
+      { expect: PANEL, attr: { "data-panel": "open" } },
+      { focus: SPLITTER },
+      {
+        title: "The arrow keys, End and Home move the bar, the editor keeps 12 lines, and a screen reader hears the panel's share",
+        run: async ({ page }) => {
+          const bar = page.getByRole("separator", { name: "Panel height" });
+          const value = async (name) => Number(await bar.getAttribute(name));
+          const height = () => page.locator(".df-panel").evaluate((el) => el.getBoundingClientRect().height);
+          /** Waits up to a second for `ok` to hold, as the page paints each key press. */
+          const until = async (ok, why) => {
+            for (let i = 0; i < 20; i++, await page.waitForTimeout(50)) if (await ok()) return;
+            throw new Error(why());
+          };
+          const [start, was] = [await value("aria-valuenow"), await height()];
+          await page.keyboard.press("ArrowUp");
+          await page.keyboard.press("ArrowUp");
+          await until(async () => (await height()) - was >= 47, () => "Two presses of ArrowUp didn't make the panel 48 pixels taller.");
+          await until(async () => (await value("aria-valuenow")) > start, () => "aria-valuenow didn't grow with the panel.");
+          await page.keyboard.press("End");
+          await until(async () => (await value("aria-valuenow")) === (await value("aria-valuemin")), () => "End didn't make the panel its shortest.");
+          await page.keyboard.press("Home");
+          await until(async () => (await value("aria-valuenow")) === (await value("aria-valuemax")), () => "Home didn't make the panel its tallest.");
+          const seen = await room(page);
+          if (seen.lines < 12) throw new Error(`At its tallest the panel leaves the editor ${seen.lines.toFixed(1)} lines; it should leave 12.`);
+          if (seen.overflow > 1) throw new Error(`At its tallest the panel makes the page scroll ${seen.overflow} pixels.`);
+          const text = await bar.getAttribute("aria-valuetext");
+          if (!/^The panel takes \d+% of the height$/.test(text ?? "")) throw new Error(`The splitter reads "${text}" to a screen reader.`);
+        },
+      },
+      { shot: "tallest" },
+      { click: { role: "button", name: "Restore the Panel" } },
+      { expect: { role: "button", name: "Maximize the Panel" } },
+      { click: { role: "button", name: "Maximize the Panel" } },
+      { expect: { role: "button", name: "Restore the Panel" } },
+      { focus: SPLITTER },
+      { press: "Enter" },
+      { expect: PANEL, attr: { "data-panel": "folded" } },
+      { expect: SPLITTER, count: 0 },
+      { expect: { role: "button", name: "Show the Panel" }, state: "focused" },
+      { shot: "folded" },
+      { press: "Enter" },
+      { expect: PANEL, attr: { "data-panel": "open" } },
+      { expect: { role: "button", name: "Hide the Panel" }, state: "focused" },
+      { click: { css: ".df-finding-row", hasText: "WORKDIR is a relative path" } },
+      { press: "Control+Shift+M" },
+      { expect: PANEL, attr: { "data-panel": "folded" } },
+      { expect: EDITOR, state: "focused" },
+      reload,
+      { expect: EDITOR },
+      { expect: PANEL, attr: { "data-panel": "folded" } },
+      { click: { role: "tab", name: /^Security/ } },
+      { expect: PANEL, attr: { "data-panel": "open" } },
+      { expect: { role: "button", name: "Restore the Panel" } },
     ],
   },
   {
@@ -392,4 +479,9 @@ export const a11y = [
   { id: "dockerfile-editor-long", route: LONG },
   // Two stages, and lines wider than the editor at every window size, so the code scrolls sideways.
   { id: "dockerfile-editor-wide", route: WIDE },
+  // The panel folded to its tabs, and the bar between it and the editor focused.
+  { id: "dockerfile-editor-folded", route: `${DOCKERFILE}&tab=findings`, steps: [{ click: { role: "button", name: "Hide the Panel" } }, { wait: 300 }] },
+  { id: "dockerfile-editor-splitter", route: `${DOCKERFILE}&tab=findings`, steps: [{ focus: ".df-splitter" }, { wait: 200 }] },
+  // An insight opened in its row, on the row's tint.
+  { id: "dockerfile-editor-insight-open", route: `${DOCKERFILE}&tab=optimize`, steps: [{ click: ".dfi-row-toggle:has-text('Any code change reinstalls')" }, { wait: 500 }] },
 ];

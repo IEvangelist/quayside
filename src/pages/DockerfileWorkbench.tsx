@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ChevronDown, ChevronUp, CircleCheck, CircleX, Code, FileCode, FileDiff, FolderOpen, Hammer, LoaderCircle, RefreshCw, RotateCcw, Save, TriangleExclamationPoint } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleCheck, CircleX, Code, FileCode, FileDiff, FolderOpen, Hammer, LoaderCircle, Maximize2, Minimize2, RefreshCw, RotateCcw, Save, TriangleExclamationPoint } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Breadcrumb, Breadcrumbs, Dialog, Heading, Link, Modal, ModalOverlay, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
@@ -209,12 +209,17 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
   const panelId = useId();
   const [room, setRoom] = useState<{ total: number; editorMin: number; bar: number; rem: number } | null>(null);
   const [layout, setLayout] = useState<PanelLayout | null>(() => readPanelLayout());
+  // Nothing saved yet, the panel opens when it fits the window the page first finds, and keeps that
+  // when something above it, such as a banner, takes room later.
+  const [fitsAtFirst, setFitsAtFirst] = useState<boolean | null>(null);
   const [linked, setLinked] = useState(() => params.has("tab"));
   const moved = useRef<PanelLayout | null>(null);
+  const reveal = useRef(params.has("tab"));
+  const holdFocus = useRef(false);
   const splitter = room ? room.rem / 2 : 0;
   const minOpen = room ? Math.round(room.bar + room.rem * 8) : 0;
   const maxOpen = room ? Math.round(room.total - room.editorMin - splitter) : 0;
-  const panelOpen = linked || (layout ? layout.open : !room || maxOpen >= minOpen);
+  const panelOpen = linked || (layout ? layout.open : (fitsAtFirst ?? true));
   const panelHeight = room ? clampPanel(layout?.height ?? room.total * 0.38, minOpen, maxOpen) : 0;
   const resizePanel = useCallback(
     (height: number) => {
@@ -231,31 +236,67 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
   }, []);
   const togglePanel = useCallback(() => {
     const next = { open: !panelOpen, height: panelHeight || layout?.height || 240 };
+    reveal.current = next.open;
+    // Focus in the panel would go nowhere when it folds; it goes back to the code, or from the
+    // splitter, which folding removes, to the button that opens the panel again.
+    if (!next.open && document.activeElement?.closest(".df-panel-body")) editor.current?.focus();
+    holdFocus.current = !next.open && !!document.activeElement?.closest(".df-splitter");
     setLinked(false);
     setLayout(next);
     rememberPanelLayout(next);
   }, [panelOpen, panelHeight, layout]);
   const openPanel = useCallback(() => void (!panelOpen && togglePanel()), [panelOpen, togglePanel]);
+  // A click does what dragging the splitter does: the tallest the editor's 12 lines allow, and back.
+  const restoreTo = useRef<number | null>(null);
+  const tallest = panelOpen && maxOpen > minOpen && panelHeight >= maxOpen - 1;
+  const maximizePanel = useCallback(() => {
+    if (!room) return;
+    if (!tallest) restoreTo.current = panelHeight;
+    const next = { open: true, height: clampPanel(tallest ? (restoreTo.current ?? room.total * 0.38) : maxOpen, minOpen, maxOpen) };
+    setLinked(false);
+    setLayout(next);
+    rememberPanelLayout(next);
+  }, [room, tallest, panelHeight, minOpen, maxOpen]);
   const toggleRef = useRef(togglePanel);
   toggleRef.current = togglePanel;
   useLayoutEffect(() => {
     const ws = workspace.current;
-    if (!ws) return;
+    const page = ws?.closest<HTMLElement>(".page");
+    const main = page?.parentElement;
+    if (!ws || !page || !main) return;
     const measure = () => {
+      // The room the window leaves the editor and its panel: the main area less what sits above and
+      // below them. Measured from the workspace itself, it would grow with the panel it holds.
+      const box = ws.getBoundingClientRect();
+      const pageBox = page.getBoundingClientRect();
+      const style = getComputedStyle(main);
+      const height = main.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       const next = {
-        total: ws.clientHeight,
+        total: Math.max(0, Math.round(height - (box.top - pageBox.top) - (pageBox.bottom - box.bottom))),
         editorMin: parseFloat(getComputedStyle(source.current ?? ws).minHeight) || 0,
         bar: panelBar.current?.offsetHeight ?? 0,
         rem: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
       };
       setRoom((was) => (was && was.total === next.total && was.editorMin === next.editorMin && was.bar === next.bar && was.rem === next.rem ? was : next));
+      setFitsAtFirst((was) => was ?? next.total - next.editorMin - next.rem / 2 >= next.bar + next.rem * 8);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(ws);
-    if (panelBar.current) observer.observe(panelBar.current);
+    for (const box of [main, page, ws, panelBar.current]) if (box) observer.observe(box);
     return () => observer.disconnect();
   }, [opened]);
+  useEffect(() => {
+    if (panelOpen || !holdFocus.current) return;
+    holdFocus.current = false;
+    panelBar.current?.querySelector<HTMLElement>("button[aria-expanded]")?.focus();
+  }, [panelOpen]);
+  // Opened, or linked to, in a window too short for it, the panel sits below the fold; bring it up
+  // once there's room measured for it.
+  useEffect(() => {
+    if (!room || !panelOpen || !reveal.current) return;
+    reveal.current = false;
+    panelBar.current?.closest(".df-panel")?.scrollIntoView({ block: "nearest" });
+  }, [room, panelOpen]);
 
   /** A word in the status row for a moment after a save or a fix, where the eye already is. */
   const [flash, setFlash] = useState<{ text: string; tone: "ok" | "info" } | null>(null);
@@ -514,7 +555,6 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
         }
         status={
           <>
-            {statusLamp && <Lamp spec={statusLamp} />}
             <MetaItem title={path}>
               <span className="mono truncate df-path" translate="no">
                 {path}
@@ -694,6 +734,15 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
                     {t("dockerfileWorkbench.learn", "Learn")}
                   </Tab>
                 </TabList>
+                {panelOpen && maxOpen > minOpen && (
+                  <IconButton
+                    size="sm"
+                    icon={tallest ? Minimize2 : Maximize2}
+                    label={tallest ? t("dockerfileWorkbench.panel.restore", "Restore the Panel") : t("dockerfileWorkbench.panel.maximize", "Maximize the Panel")}
+                    tooltip={tallest ? t("dockerfileWorkbench.panel.restore", "Restore the Panel") : t("dockerfileWorkbench.panel.maximize", "Maximize the Panel")}
+                    onPress={maximizePanel}
+                  />
+                )}
                 <IconButton
                   size="sm"
                   icon={panelOpen ? ChevronDown : ChevronUp}

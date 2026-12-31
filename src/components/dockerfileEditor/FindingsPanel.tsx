@@ -3,10 +3,24 @@ import { useId, useMemo } from "react";
 import { GridList, GridListItem } from "react-aria-components";
 import { findingCounts, type DockerfileCheck, type DockerfileFinding } from "../../lib/craft";
 import { useT, type Translate } from "../../lib/i18n";
+import { formatList } from "../../lib/lists";
 import { CopyButton } from "../DetailLayout";
 import { categoryNames, RANK, severityLamps } from "../DockerfileChecks";
 import { Lamp } from "../status";
 import { Button, IconButton } from "../ui";
+
+/** "1 problem, 7 warnings, 3 notes": each severity the findings have, each count with its own plural. */
+export function severityCounts(t: Translate, findings: readonly DockerfileFinding[]): string {
+  const counts = findingCounts(findings);
+  return formatList(
+    [
+      counts.problems ? t("dockerfileChecks.findings.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: counts.problems }) : "",
+      counts.warnings ? t("dockerfileChecks.findings.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: counts.warnings }) : "",
+      counts.notes ? t("dockerfileChecks.findings.notes", { one: "{{count}} note", other: "{{count}} notes" }, { count: counts.notes }) : "",
+    ].filter(Boolean),
+    "unit",
+  );
+}
 
 /** "Ln 3" on screen, and "Line 3" for screen readers; a finding over several lines gives its first and last. */
 function where(f: DockerfileFinding, t: Translate) {
@@ -105,7 +119,6 @@ export function FindingsPanel({
     );
   }
   const shown = ordered.find((f) => f.id === selected) ?? ordered[0];
-  const counts = findingCounts(ordered);
   const fixable = ordered.filter((f) => f.fixable);
   const lamps = severityLamps(t);
   const categories = categoryNames(t);
@@ -114,13 +127,7 @@ export function FindingsPanel({
       <div className="df-findings-main">
         <div className="df-findings-bar">
           <span className="df-counts">
-            {[
-              counts.problems && t("dockerfileChecks.findings.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: counts.problems }),
-              counts.warnings && t("dockerfileChecks.findings.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: counts.warnings }),
-              counts.notes && t("dockerfileChecks.findings.notes", { one: "{{count}} note", other: "{{count}} notes" }, { count: counts.notes }),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            {severityCounts(t, ordered)}
             {stale && <span className="df-stale"> {t("dockerfileEditor.findings.stale", "From the last check that worked")}</span>}
           </span>
           {fixable.length > 0 && (
@@ -145,7 +152,13 @@ export function FindingsPanel({
           {ordered.map((f) => {
             const at = where(f, t);
             return (
-              <GridListItem key={f.id} id={f.id} textValue={`${lamps[f.severity].label}, ${at.long}: ${f.title}`} className="df-finding-row" data-severity={f.severity}>
+              <GridListItem
+                key={f.id}
+                id={f.id}
+                textValue={t("dockerfileEditor.findings.row", "{{severity}}, {{line}}: {{title}}", { severity: lamps[f.severity].label, line: at.long, title: f.title })}
+                className="df-finding-row"
+                data-severity={f.severity}
+              >
                 <span className="df-finding-severity">
                   <Lamp spec={lamps[f.severity]} />
                 </span>
@@ -153,7 +166,9 @@ export function FindingsPanel({
                   <span aria-hidden="true">{at.short}</span>
                   <span className="visually-hidden">{at.long}</span>
                 </span>
-                <span className="df-finding-name">{f.title}</span>
+                <span className="df-finding-name" title={f.title}>
+                  {f.title}
+                </span>
                 <span className="df-finding-category subtle">{categories[f.category]}</span>
                 <span className="df-finding-act">{f.fixable && <IconButton size="sm" icon={Wand} label={t("dockerfileEditor.findings.fixNamed", "Fix: {{title}}", { title: f.title })} tooltip={t("dockerfileChecks.finding.fixThis", "Fix This")} onPress={() => onFix([f.id])} />}</span>
               </GridListItem>

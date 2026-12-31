@@ -4,7 +4,7 @@ description: Create a Dockerfile from a starter that fits your project, write it
 share: Write Dockerfiles with completion from your registries and checks as you type
 ---
 
-The Dockerfile editor is where you write and change Dockerfiles in Quayside. Open a Dockerfile from the Builds page, or create one there with **+**. The editor takes most of the page, with a multi-stage Dockerfile's stages above it and the **Findings**, **Optimize**, **Security**, **Validate** and **Learn** tabs beside it. In a window narrower than 1,180 pixels the tabs move below the editor, which keeps at least 12 lines.
+The Dockerfile editor is where you write and change Dockerfiles in Quayside. Open a Dockerfile from the Builds page, or create one there with **+**. The editor takes most of the page, with a multi-stage Dockerfile's stages above it and a panel under it with the **Findings**, **Optimize**, **Security**, **Validate** and **Learn** tabs.
 
 ::shot dockerfile-editor | The editor with the card for two warnings on a RUN instruction, each with Fix and Explain
 
@@ -54,6 +54,14 @@ Each stage folds from its `FROM` line, a heredoc from the line that opens it, an
 
 When you leave the page with unsaved changes, Quayside keeps the text and its undo history until it closes, for up to 20 Dockerfiles, and Recent Dockerfiles marks those files **Unsaved**.
 
+### The panel under the editor
+
+The tabs share a panel under the editor. Drag the bar between them to give either one more room, or focus the bar and use the arrow keys, <kbd>Page Up</kbd> and <kbd>Page Down</kbd>, <kbd>Home</kbd> for the tallest panel and <kbd>End</kbd> for the shortest. The editor always keeps at least 12 lines. **Maximize the Panel** at the end of the tabs makes the panel as tall as those 12 lines allow, and **Restore the Panel** puts it back.
+
+**Hide the Panel** folds the panel down to its tabs, as do <kbd>Enter</kbd> on the bar and <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>M</kbd>. Choosing a tab, **Show the Panel** or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>M</kbd> opens it again. Quayside remembers the panel's height and whether it was folded for the next Dockerfile you open. A window too short for the panel and 12 lines, such as 960 by 640 pixels, starts with the panel folded, and opening it scrolls the page to show it.
+
+**Findings** lists one finding a line, with its severity, line, title, category and a fix when Quayside has one. The chosen finding is explained beside the list, or under it in a narrow window, with **Fix This**, **Go to Line** and, for Docker's own checks, **Skip This Check**. **Optimize** and **Security** list their findings the same way, and each line opens to say what Quayside found and how to fix it.
+
 ### Keyboard shortcuts
 
 <kbd>Tab</kbd> indents. To move focus out of the editor, press <kbd>Esc</kbd> and then <kbd>Tab</kbd>, or press <kbd>Ctrl</kbd> <kbd>M</kbd> so that <kbd>Tab</kbd> moves focus until you press it again.
@@ -64,6 +72,7 @@ When you leave the page with unsaved changes, Quayside keeps the text and its un
 | <kbd>Ctrl</kbd> <kbd>Space</kbd> | Show suggestions |
 | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> | Show what the instruction at the cursor does |
 | <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> | Go to the next or previous problem |
+| <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>M</kbd> | Show or hide the panel under the editor |
 | <kbd>Ctrl</kbd> <kbd>F</kbd> | Find |
 | <kbd>Ctrl</kbd> <kbd>H</kbd> | Find and replace |
 | <kbd>Ctrl</kbd> <kbd>G</kbd> | Go to a line |

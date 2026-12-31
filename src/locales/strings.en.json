@@ -5409,7 +5409,6 @@
 		},
 		"stages": {
 			"copiesFrom": "copies from {{stages}}",
-			"final": "final",
 			"finalImage": "Final image",
 			"foldOthers": "Pressed, the editor folds the other stages.",
 			"from": "from {{base}}",
@@ -5814,6 +5813,17 @@
 				"other": "Close Quayside with {{count}} unsaved Dockerfiles?"
 			}
 		},
+		"findings": {
+			"fixNamed": "Fix: {{title}}",
+			"goToLine": "Go to Line",
+			"label": "Findings",
+			"lineShort": "Ln {{line}}",
+			"linesShort": "Ln {{from}}–{{to}}",
+			"none": "No problems or warnings",
+			"noneBody": "Quayside checks the text as you type. Learn explains what each instruction does and where people slip.",
+			"row": "{{severity}}, {{line}}: {{title}}",
+			"stale": "From the last check that worked"
+		},
 		"format": {
 			"already": "The Dockerfile is already formatted.",
 			"done": "Formatted the Dockerfile."
@@ -5859,6 +5869,10 @@
 		"skipCheck": {
 			"done": "Added {{check}} to the checks this Dockerfile skips."
 		},
+		"splitter": {
+			"label": "Panel height",
+			"value": "The panel takes {{percent}}% of the height"
+		},
 		"status": {
 			"position": "Ln {{line}}, Col {{column}}",
 			"selections": "{{count}} selections"
@@ -5872,9 +5886,12 @@
 		},
 		"build": {
 			"allCached": "Every step came from the build cache.",
+			"cached": {
+				"one": "{{cached}} of {{count}} step from the cache",
+				"other": "{{cached}} of {{count}} steps from the cache"
+			},
 			"changed": "Changed",
 			"changedTitle": "This line isn't in the editor as it was built.",
-			"facts": "{{when}} on {{engine}}, {{time}}, {{cached}} of {{steps}} steps from the cache",
 			"failed": "Failed",
 			"none": "No build of this Dockerfile yet. After one, this shows how long each step took, and the editor shows it at the end of the line that ran it.",
 			"open": "Open Build",
@@ -5882,7 +5899,8 @@
 			"slowest": "Slowest steps",
 			"stopped": "Stopped",
 			"succeeded": "Succeeded",
-			"title": "Last build"
+			"title": "Last build",
+			"when": "{{when}} on {{engine}}"
 		},
 		"category": {
 			"cache": "Build cache",
@@ -5959,14 +5977,6 @@
 			"none": {
 				"body": "Quayside's checks found no secrets, keys, unchecked downloads or risky steps in this Dockerfile.",
 				"title": "No security findings"
-			},
-			"summary": {
-				"one": "{{count}} finding",
-				"other": "{{count}} findings"
-			},
-			"summaryProblems": {
-				"one": "{{count}} finding, {{problems}} of them problems",
-				"other": "{{count}} findings, {{problems}} of them problems"
 			}
 		},
 		"time": {
@@ -5998,8 +6008,8 @@
 			"run": "Validate",
 			"running": "BuildKit is checking the text. It looks up each base image in its registry.",
 			"someAgree": {
-				"one": "Quayside's checks found {{agreed}} of them too.",
-				"other": "Quayside's checks found {{agreed}} of them too."
+				"one": "Quayside's checks found {{count}} of them too.",
+				"other": "Quayside's checks found {{count}} of them too."
 			},
 			"stale": "The text changed since this check.",
 			"stop": "BuildKit can't read this Dockerfile",
@@ -6053,6 +6063,14 @@
 		"optimize": "Optimize",
 		"optimizeCount": "Optimize ({{count}})",
 		"overwrite": "Overwrite",
+		"panel": {
+			"hide": "Hide the Panel",
+			"hideTip": "Hide the panel ({{keys}})",
+			"maximize": "Maximize the Panel",
+			"restore": "Restore the Panel",
+			"show": "Show the Panel",
+			"showTip": "Show the panel ({{keys}})"
+		},
 		"problems": {
 			"one": "{{count}} problem",
 			"other": "{{count}} problems"
@@ -6080,6 +6098,8 @@
 		"status": {
 			"checkFailed": "Couldn't check the text",
 			"checking": "Checking the text…",
+			"fixed": "Fixed. {{keys}} takes it back.",
+			"saved": "Saved",
 			"unsaved": "Unsaved changes"
 		},
 		"tryAgain": "Try Again",
@@ -19039,6 +19059,7 @@
 				"leave": "Leave the editor",
 				"moveLines": "Move lines up or down",
 				"nextProblem": "Next problem",
+				"panel": "Show or hide the panel under the editor",
 				"previousProblem": "Previous problem",
 				"replace": "Find and replace",
 				"save": "Save",

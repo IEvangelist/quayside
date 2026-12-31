@@ -5365,7 +5365,6 @@
 		},
 		"stages": {
 			"copiesFrom": "copia de {{stages}}",
-			"final": "final",
 			"finalImage": "Imagem final",
 			"from": "de {{base}}",
 			"index": "estágio {{index}}",

@@ -48,9 +48,9 @@ When the Dockerfile has problems or warnings, the dialog says how many under the
 
 **Dockerfiles** at the top of the page lists the Dockerfiles you opened before, each with how many problems and warnings its last check found. **Open Dockerfile…**, **Open Folder…**, **Check a Dockerfile…** in the command palette, or dragging a Dockerfile or a folder with one in it from File Explorer onto the page opens it in the Dockerfile workbench. In a folder, Quayside looks for `Dockerfile`, `Containerfile` or `dockerfile`; a folder without one offers **Containerize This Folder**. A file without a `FROM` line isn't treated as a Dockerfile.
 
-::shot dockerfile-workbench | The Dockerfile editor with each problem and warning underlined, and the findings beside it
+::shot dockerfile-workbench | The Dockerfile editor with each problem and warning underlined, and the findings in the panel under it
 
-The workbench opens the Dockerfile in the [Dockerfile editor](/docs/dockerfile-editor), which checks the text as you type. Each problem and warning is underlined, with its lamp's shape in the gutter, and the findings are beside the editor, grouped into correctness, security, build cache and image size, worst first. Each finding says what Quayside found, why it matters and how to fix it, often with a snippet to copy. Select a finding to see its lines in the editor. Rest the pointer on an instruction's keyword, like `CMD` or `ARG`, to read what it does, its forms and what catches people out. The checks run on this computer, without AI, and the workbench checks the file again when you come back to the window, so edits you make elsewhere show up.
+The workbench opens the Dockerfile in the [Dockerfile editor](/docs/dockerfile-editor), which checks the text as you type. Each problem and warning is underlined, with its lamp's shape in the gutter, and the **Findings** tab in the [panel under the editor](/docs/dockerfile-editor#the-panel-under-the-editor) lists them worst first, one a line with its category: correctness, security, build cache or image size. The finding you choose says what Quayside found, why it matters and how to fix it, often with a snippet to copy, and the editor shows its lines. Rest the pointer on an instruction's keyword, like `CMD` or `ARG`, to read what it does, its forms and what catches people out. The checks run on this computer, without AI, and the workbench checks the file again when you come back to the window, so edits you make elsewhere show up.
 
 **Save** (<kbd>Ctrl</kbd> <kbd>S</kbd>) writes the editor's text to the file. **Build…** saves first, then opens the Build an Image dialog for this Dockerfile and its folder. **Open in VS Code** opens the file at the selected finding's line, and the buttons beside it copy the path, show the file in its folder and check it again.
 
@@ -66,7 +66,7 @@ To turn a check off for one instruction, put `# quayside ignore=<rule>` on the l
 
 ### Base image
 
-**Base Image** looks up smaller images of the same version as the one the final stage starts from, such as `node:22-slim` and `node:22-alpine` for `node:22`, distroless and chiseled images, or a JRE instead of a JDK. Each one is checked against its registry, with its download size for this computer's platform and what you give up (Alpine's musl libc, no shell, the need for a build stage). **Use This Image** changes the `FROM` line, after showing you the diff, for images that work without other changes. It never suggests another major version.
+**Smaller base images** on the editor's [Optimize tab](/docs/dockerfile-editor#optimize) looks up smaller images of the same version as the one the final stage starts from, such as `node:22-slim` and `node:22-alpine` for `node:22`, distroless and chiseled images, or a JRE instead of a JDK. Each one is checked against its registry, with its download size for this computer's platform and what you give up (Alpine's musl libc, no shell, the need for a build stage). **Use This Image** changes the `FROM` line, after showing you the diff, for images that work without other changes. It never suggests another major version.
 
 ### Learn
 

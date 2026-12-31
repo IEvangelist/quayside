@@ -5365,7 +5365,6 @@
 		},
 		"stages": {
 			"copiesFrom": "从 {{stages}} 复制",
-			"final": "最终",
 			"finalImage": "最终镜像",
 			"from": "基于 {{base}}",
 			"index": "阶段 {{index}}",
