@@ -2,10 +2,11 @@
 // which failed, and when the suite didn't finish, whether it hit its time limit and which test was
 // running then. A run cut off at the limit otherwise looks like a run where nothing failed.
 //
-//   node scripts/live-summary.mjs <log> [--title <heading>] [--started <file>] [--limit <minutes>] [--also <regex>]
+//   node scripts/live-summary.mjs <log> [--title <heading>] [--started <file>] [--limit <minutes>] [--also <phrases>]
 //
 // --started names a file holding the suite's start in seconds since 1970 (`date +%s`), and --limit
-// the minutes its step may run. --also adds lines matching the pattern to the log excerpt.
+// the minutes its step may run. --also adds lines containing any of its `|`-separated phrases to the
+// log excerpt. The phrases are plain text, not a pattern.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -70,11 +71,13 @@ export function summarize(log, { title = "Live suite", elapsed, limit, also } = 
   if (failed.length) {
     out.push("| Failed test |", "|---|", ...failed.slice(0, 50).map((name) => `| \`${name}\` |`), "");
   }
-  const keep = new RegExp(`^test .*(FAILED|ok)$|^test result|panicked${also ? `|${also}` : ""}`);
+  const phrases = also ? also.split("|").filter(Boolean) : [];
+  const keep = (line) =>
+    /^test .*(FAILED|ok)$|^test result|panicked/.test(line) || phrases.some((phrase) => line.includes(phrase));
   const excerpt = log
     .split(/\r?\n/)
     .map((line) => line.replace(/\x1b\[[0-9;]*m/g, ""))
-    .filter((line) => keep.test(line))
+    .filter(keep)
     .slice(-200);
   if (running) excerpt.push(`test ${running} ... (still running)`);
   if (excerpt.length) out.push("<details><summary>The suite's log</summary>", "", "```", ...excerpt, "```", "", "</details>", "");

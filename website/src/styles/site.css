@@ -2347,7 +2347,7 @@ html:has(.lightbox[open]) {
 
 .docs-mobile-bar,
 .docs-scrim,
-.docs-drawer-close {
+.docs-drawer-head {
   display: none;
 }
 
@@ -2495,28 +2495,49 @@ html:has(.lightbox[open]) {
     display: contents;
   }
 
+  /* On a phone the drawer takes the whole width, its links at body size with 44px rows. It's a
+     column: the header holds still and only the links below it scroll, so nothing can show
+     above the header mid-scroll the way a sticky header inside the scroller lets it. */
   .docs-sidebar {
+    display: flex;
+    flex-direction: column;
     position: fixed;
     top: var(--header-h);
     bottom: 0;
     left: 0;
     z-index: var(--z-drawer);
-    width: min(20rem, 85vw);
+    width: 100%;
     max-height: none;
-    overscroll-behavior: contain;
-    scroll-padding-block: 0;
+    overflow: clip;
     mask-image: none;
-    padding: var(--s5);
-    border-right: var(--hairline) solid var(--line);
+    padding: 0;
     background: var(--surface-1);
-    box-shadow: var(--shadow-pop);
     visibility: hidden;
     transform: translateX(-100%);
     transition: transform var(--dur-3) var(--ease-out), visibility 0s var(--dur-3);
   }
 
+  .docs-sidebar .docs-nav-link {
+    min-height: 2.75rem;
+    font-size: var(--type-body);
+  }
+
+  .docs-sidebar .docs-nav-heading {
+    min-height: 2.75rem;
+  }
+
+  /* A flat gutter in the drawer's own color: the page's fading track read as the page showing
+     through beside the drawer's header. */
+  .docs-sidebar .docs-nav::-webkit-scrollbar-track:vertical {
+    background: var(--surface-1);
+  }
+
   .docs-nav {
-    padding: 0;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--s2) var(--s5) var(--s8);
   }
 
   .docs[data-menu] .docs-sidebar {
@@ -2536,12 +2557,31 @@ html:has(.lightbox[open]) {
     cursor: pointer;
   }
 
+  /* The drawer's title and close button, above the links. */
+  .docs-drawer-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--s3) var(--s3) var(--s3) var(--s5);
+    border-bottom: var(--hairline) solid var(--line);
+    background: var(--surface-1);
+  }
+
+  .docs-drawer-title {
+    font-size: var(--type-ui-lg);
+    font-weight: var(--weight-semibold);
+  }
+
   .docs-drawer-close {
-    display: inline-flex;
-    margin-bottom: var(--s4);
+    width: 2.75rem;
+    height: 2.75rem;
+    color: var(--ink);
+    cursor: pointer;
   }
 
   .docs-main {
+    position: relative;
     padding-top: var(--s4);
   }
 
@@ -2552,9 +2592,24 @@ html:has(.lightbox[open]) {
     margin-bottom: var(--s6);
   }
 
-  .docs-mobile-group {
-    color: var(--ink-3);
-    font-size: var(--type-small);
+  /* Copy page joins All docs on the bar's row, at its right end and at the same height. */
+  .doc-header .page-actions {
+    position: absolute;
+    top: var(--s4);
+    right: 0;
+    margin: 0;
+  }
+
+  .doc-header .page-actions .button {
+    height: 2.25rem;
+  }
+
+  .doc-header h1 {
+    grid-row: 1;
+  }
+
+  .docs-main .doc-header {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .doc-pager {
@@ -5496,15 +5551,6 @@ a.page-menu-item:hover {
   .doc-header {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .page-actions {
-    grid-column: 1;
-    margin-bottom: var(--s4);
-  }
-
-  .doc-header h1 {
-    grid-row: 2;
-  }
 }
 /* ───────────── Search ───────────── */
 
@@ -5796,7 +5842,9 @@ a.page-menu-item:hover {
 
 @media (max-width: 75rem) {
   .search-button {
-    width: auto;
+    flex: none;
+    width: 10.5rem;
+    white-space: nowrap;
   }
 
   .search-button-keys {
@@ -5804,7 +5852,14 @@ a.page-menu-item:hover {
   }
 }
 
-@media (max-width: 40rem) {
+/* Icon only on phones, and where the header's links take the room (52rem to 62rem). */
+@media (min-width: 52.0625rem) and (max-width: 62rem) {
+  .site-header-inner {
+    gap: var(--s4);
+  }
+}
+
+@media (max-width: 40rem), (min-width: 52.0625rem) and (max-width: 62rem) {
   .search-button {
     width: 2.25rem;
     padding: 0;
@@ -5821,7 +5876,9 @@ a.page-menu-item:hover {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
 
+@media (max-width: 40rem) {
   .search-foot {
     display: none;
   }

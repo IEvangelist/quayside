@@ -227,7 +227,6 @@ export function DocsLayout({
   const prev = index > 0 ? docOrder[index - 1] : null;
   const next = index >= 0 && index < docOrder.length - 1 ? docOrder[index + 1] : null;
   const item = docOrder[index];
-  const group = publishedNav.find((g) => g.items.some((i) => i.slug === slug));
   const Icon = item?.icon;
   const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 
@@ -235,10 +234,12 @@ export function DocsLayout({
     <div className="docs" data-menu={menuOpen || undefined}>
       <div className="docs-rail" ref={railRef}>
         <aside className="docs-sidebar" id="docs-sidebar" aria-label="Docs navigation" ref={sidebarRef}>
-          <button type="button" className="button docs-drawer-close" ref={closeRef} onClick={closeMenu}>
-            <X size={16} aria-hidden="true" />
-            Close
-          </button>
+          <div className="docs-drawer-head">
+            <span className="docs-drawer-title">Docs</span>
+            <button type="button" className="icon-button docs-drawer-close" ref={closeRef} aria-label="Close docs navigation" title="Close" onClick={closeMenu}>
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
           <DocsSidebar slug={slug} />
         </aside>
       </div>
@@ -249,7 +250,6 @@ export function DocsLayout({
             <Menu size={16} aria-hidden="true" />
             All docs
           </button>
-          {group && <span className="docs-mobile-group">{group.title}</span>}
         </div>
         <article className="doc">
           <header className="doc-header">

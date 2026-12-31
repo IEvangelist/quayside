@@ -45,4 +45,12 @@ describe("the live suite's summary", () => {
     expect(complete).toBe(true);
     expect(running).toBeNull();
   });
+
+  it("adds lines holding an --also phrase as plain text, not a pattern", () => {
+    const log = lines("running 1 test", "pulled (a.b) in 3s", "pulled abxb in 3s", "noise", "test live::x::wslc ... ok");
+    const text = summarize(log, { also: "(a.b)|woke in" });
+    expect(text).toContain("pulled (a.b) in 3s");
+    expect(text).not.toContain("abxb");
+    expect(text).not.toContain("noise");
+  });
 });
