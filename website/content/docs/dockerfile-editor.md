@@ -27,7 +27,7 @@ Shortcuts for the editor are listed here.
 
 Suggestions open as you type and fit where the cursor is. <kbd>Ctrl</kbd> <kbd>Space</kbd> opens them anywhere, and on a Mac <kbd>Option</kbd> <kbd>I</kbd> does too. <kbd>↑</kbd> and <kbd>↓</kbd> move through them, <kbd>Enter</kbd> takes the one selected and <kbd>Esc</kbd> closes the list. The panel beside the list says more about the selected suggestion: what an instruction does, what a flag sets, an image's description and pull count, or when a tag was pushed, its size and its platforms.
 
-::shot dockerfile-completion-images | Completion on a FROM line: a stage, images on the engine, official images and Docker Hub's answers, each saying where it came from
+::shot dockerfile-completion-images | Completion after FROM: the stage above first, then the images on the engine and official images, each saying where it came from
 
 | Where | What completes |
 |---|---|

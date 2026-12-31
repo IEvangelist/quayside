@@ -173,5 +173,12 @@ export const flows = [
 ];
 
 export const a11y = [
-  { id: "dockerfile-completion-settings", route: "#/settings?section=builds", steps: [{ wait: 600 }], probe: "[data-section=builds], #builds" },
+  { id: "dockerfile-completion-settings", route: "#/settings?section=builds", steps: [{ wait: 600 }], probe: "#settings-builds" },
+  // The list open on tags, with the detail panel beside the selected one, at every size and in forced colors.
+  {
+    id: "dockerfile-completion-list",
+    route: API,
+    steps: [{ wait: 1200 }, { click: ".cm-content" }, { press: "Control+End" }, { type: "FROM node" }, { press: "Escape" }, { wait: 900 }, { type: ":" }, { wait: 1200 }],
+    probe: "[role=listbox]",
+  },
 ];
