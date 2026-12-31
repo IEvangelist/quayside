@@ -89,6 +89,13 @@ export function useLineNotes(path: string | null, text: string): LineNote[];
 
 df-editor's editor takes `lineNotes: LineNote[]` and shows them after the line's text, muted, with the title as the tooltip and accessible name.
 
+`src/lib/dockerfileEditor.ts` (df-editor fills it in; df-new's Recent Dockerfiles card reads it):
+
+```ts
+/** Paths of Dockerfiles with unsaved changes in the editor. */
+export function useUnsavedDockerfiles(): ReadonlySet<string>;
+```
+
 ## The editor (`df-editor`)
 
 ### Engine
