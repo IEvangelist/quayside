@@ -110,7 +110,12 @@ impl Ctx {
             return Err(EngineError::Unsupported(ELSEWHERE.into()));
         }
         let wsl = wsl::exe().ok_or_else(|| EngineError::Unsupported(NO_WSL.into()))?;
-        let quayside = std::env::current_exe().map_err(|e| EngineError::Io(e.to_string()))?;
+        // The Store's package runs from a folder named for its version, so a distro's relay starts
+        // the bridge through the execution alias, which updates keep.
+        let quayside = match crate::msix::alias() {
+            Some(alias) => alias,
+            None => std::env::current_exe().map_err(|e| EngineError::Io(e.to_string()))?,
+        };
         Ok(Ctx { wsl, data_dir, quayside, relay: relay(app)?, pipe: None })
     }
 

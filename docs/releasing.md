@@ -447,7 +447,7 @@ Submitting every Stable release is optional, since installed copies update thems
 
 ## Microsoft Store
 
-Quayside's first Microsoft Store submission (0.13.0, x64) went to certification on December 30, 2026. The name is reserved in Partner Center as `DavidPine.Quayside` (Store ID `9NGZ6NBPP5SG`, <https://apps.microsoft.com/detail/9NGZ6NBPP5SG>, under David Pine's individual developer account). No release job builds the package yet; it was built by hand with the script below.
+Quayside's first Microsoft Store submission (0.13.0, x64) went to certification on December 30, 2026, and the Store refused the `unvirtualizedResources` capability it asked for, so the package no longer asks for it. The name is reserved in Partner Center as `DavidPine.Quayside` (Store ID `9NGZ6NBPP5SG`, <https://apps.microsoft.com/detail/9NGZ6NBPP5SG>, under David Pine's individual developer account). No release job builds the package yet; it's built by hand with the script below.
 
 The Store copy is an MSIX package, built from the same `quayside.exe` as the installers by [`scripts/msix.ps1`](../scripts/msix.ps1) with [`packaging/msix/AppxManifest.xml`](../packaging/msix/AppxManifest.xml). The Store signs the package when it accepts it, so it needs no SignPath certificate, and the Store installs its updates. Differences from an installer's copy, all in [`src-tauri/src/msix.rs`](../src-tauri/src/msix.rs) and the manifest:
 
@@ -457,9 +457,16 @@ The Store copy is an MSIX package, built from the same `quayside.exe` as the ins
 | `quayside` in a terminal | `bin\quayside.cmd`, added to the user's PATH | The manifest's `quayside.exe` execution alias, a console app so the shell waits for it |
 | `quayside://` links | Registered under HKCU at each start | Declared in the manifest; Quayside never registers it |
 | Start at sign-in | The autostart plugin's Run key, with `--minimized` | The manifest's `QuaysideStartup` task. Windows can't pass arguments to it, so Quayside asks how it was activated |
-| Agents' MCP config | The path of `quayside.exe` | The execution alias, which stays the same across updates |
+| Agents' MCP config and WSL distros' relay | The path of `quayside.exe` | The execution alias, which stays the same across updates |
+| Log and cache folders | `%LOCALAPPDATA%\dev.quayside.app` | The same folder when an installer's copy made it; otherwise the package's private copy of it, `%LOCALAPPDATA%\Packages\DavidPine.Quayside_5cdy9yqhwgc1t\LocalCache\Local\dev.quayside.app` |
 
-The manifest turns off file and registry write virtualization (`unvirtualizedResources`), so the Store's copy reads and writes the same data folder, PATH and registry as an installer's copy, and other programs see them. Moving between the two keeps your settings. The Store reviews that capability and `runFullTrust` by hand, from the reasons given in the submission's **Submission options**: Quayside runs engine CLIs and talks to pipes outside its package, and terminals, agents and WSL distros read what it writes. The Store also refuses a second app with no Start entry (a "headless" app) from new publishers, which is why the `quayside` alias is a console alias on the one app rather than an app of its own.
+Windows virtualizes the package's writes to AppData and HKCU. A folder it creates directly under `%LOCALAPPDATA%` or `%APPDATA%` goes to the package's private copy, which the package sees in place of the real one and nothing else does; anything it writes inside a folder that's already there, a new file or a rename included, lands in the real one. HKCU\Software writes stay private. So:
+
+- The data folder, `~/.quayside`, isn't in AppData and is the same for both copies. Moving from an installer's copy to the Store's keeps your settings.
+- VS Code's and Claude Desktop's MCP settings are in folders those apps made (`%APPDATA%\Code`, `%APPDATA%\Claude`), so Quayside's changes to them land where the agents read them. Quayside only writes them when the folder is there.
+- `msix::on_disk` puts the log and cache folders straight in the private copy when the real ones aren't there, so **Show in Folder** opens a folder that exists.
+
+The Store reviews `runFullTrust` by hand, from the reason given in the submission's **Submission options**: Quayside runs engine CLIs and talks to pipes outside its package. It refused `unvirtualizedResources`, which would have turned virtualization off. The Store also refuses a second app with no Start entry (a "headless" app) from new publishers, which is why the `quayside` alias is a console alias on the one app rather than an app of its own.
 
 ### Try the package locally
 

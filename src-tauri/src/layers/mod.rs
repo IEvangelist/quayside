@@ -153,7 +153,7 @@ impl Reporter {
 
 /// Where layers are cached: their tars, indexes and image summaries.
 pub fn cache_root(app: &AppHandle) -> EngineResult<PathBuf> {
-    app.path().app_cache_dir().map(|d| crate::places::under(&d, "layers")).map_err(|e| EngineError::Io(format!("Quayside couldn't find its cache folder: {e}")))
+    app.path().app_cache_dir().map(|d| crate::places::under(&crate::msix::on_disk(d), "layers")).map_err(|e| EngineError::Io(format!("Quayside couldn't find its cache folder: {e}")))
 }
 
 fn cache_of(app: &AppHandle) -> EngineResult<Cache> {

@@ -3,8 +3,10 @@
   Quayside's MSIX package, for the Microsoft Store. scripts/msix.ps1 fills in the {{...}} values,
   with the identity from Partner Center (Quayside > Product identity) by default.
 
-  Writes to AppData and HKCU aren't virtualized, so the data folder, the PATH and the registry are
-  the same ones the NSIS and MSI installs use, and other programs (terminals, agents) see them.
+  Windows virtualizes the package's writes to AppData and HKCU: a new file it creates under
+  AppData goes to the package's private copy, while changes to files that already exist land in
+  the real ones (src-tauri/src/msix.rs). The Store refused unvirtualizedResources, which would
+  turn that off.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -12,9 +14,8 @@
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
-  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap5 desktop desktop4 desktop6 rescap">
+  IgnorableNamespaces="uap uap5 desktop desktop4 rescap">
 
   <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="{{ARCH}}" />
 
@@ -22,8 +23,6 @@
     <DisplayName>Quayside</DisplayName>
     <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
-    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
   </Properties>
 
   <Dependencies>
@@ -64,6 +63,5 @@
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
 </Package>

@@ -195,7 +195,7 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(WINDOW_STATE).skip_initial_state("main").build())
         .setup(|app| {
             main_window(app)?;
-            telemetry::init(app.path().app_log_dir()?);
+            telemetry::init(msix::on_disk(app.path().app_log_dir()?));
             let data = home::init(&app.path().app_config_dir()?);
             // Managed settings before anything they set or lock is read, the network included.
             policy::init();
@@ -239,7 +239,7 @@ pub fn run() {
             engine::apple::set_data_dir(data.clone());
             engine::windows::set_data_dir(data.clone());
             engine::remote::init(&data);
-            places::init(data.clone(), app.path().app_cache_dir()?);
+            places::init(data.clone(), msix::on_disk(app.path().app_cache_dir()?));
             engine::compose::init_profiles(&data);
             // So a compose file in a git worktree runs as a stack of its own (Labs: Parallel stacks).
             stacks::init(&data);
