@@ -149,7 +149,7 @@ export const noticeField = StateField.define<Notice | null>({
 export function notify(view: EditorView | undefined, notice: Notice | null) {
   if (!view) return;
   queueMicrotask(() => {
-    if (view.state.field(noticeField, false) === undefined) return;
+    if (!view.dom.isConnected || view.state.field(noticeField, false) === undefined) return;
     view.dispatch({ effects: setNotice.of(notice) });
   });
 }

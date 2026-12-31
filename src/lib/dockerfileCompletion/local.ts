@@ -161,7 +161,7 @@ function snippets(model: DocModel, line: number, empty: boolean): Completion[] {
     }
     const user = nonRootUser(baseImageOf(model, stage));
     const shown = user.split("\n").at(-1)!.replace(/\$\{(\w*)\}/g, "$1");
-    snippet(user, user.startsWith("RUN") ? "RUN" : "USER", shown, t("dockerfileCompletion.snippet.user", "Runs as a user that isn't root"));
+    snippet(user, "USER", shown, t("dockerfileCompletion.snippet.user", "Runs as a user that isn't root"));
     snippet(
       `HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 ${model.escape}\n\tCMD \${curl -fsS http://localhost:8080/ || exit 1}`,
       "HEALTHCHECK",

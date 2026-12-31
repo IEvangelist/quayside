@@ -523,7 +523,7 @@ export function registryPlan(typed: string, registries: Registry[]): PlanStep[] 
   return [];
 }
 
-/** Signed-in registries, as hosts to type: `contoso.azurecr.io/`, and GitHub's as `ghcr.io/<your name>/`; then public registries' hosts. */
+/** Signed-in registries, as hosts to type: `contoso.azurecr.io/`, and GitHub's as `ghcr.io/<your name>/`; then, once a name starts like one, public registries' hosts. */
 export function registryHosts(typed: string, registries: Registry[]): ImageSuggestion[] {
   if (typed.includes("/")) return [];
   const hosts: ImageSuggestion[] = [];
@@ -533,6 +533,7 @@ export function registryHosts(typed: string, registries: Registry[]): ImageSugge
     const name = host === "ghcr.io" && r.username ? `ghcr.io/${r.username.toLowerCase()}/` : `${host}/`;
     hosts.push({ name, source: "host", about: "", official: false, pulls: null, registry: host });
   }
+  if (!typed) return hosts;
   for (const host of PUBLIC_HOSTS) if (!hosts.some((h) => h.registry === host)) hosts.push({ name: `${host}/`, source: "host", about: "", official: false, pulls: null });
   return hosts.filter((h) => nameScore(h.name, typed) >= 60);
 }

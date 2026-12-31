@@ -26,7 +26,7 @@ Today the workbench shows a Dockerfile read-only with Quayside's checks on its l
 | Session | Builds | Owns |
 |---|---|---|
 | `df-editor` | The editor, checks as you type, fixes in the editor, save, the workbench page | `src/components/dockerfileEditor/` (new), `src/pages/DockerfileWorkbench.tsx`, `src/lib/dockerfileEditor.ts` (new), `src-tauri/src/craft/editor.rs` (new), the editor's CSS, `demo/fixtures/features/dockerfile-editor.ts`, `e2e/flows/dockerfile-editor.mjs`, `website/shots/dockerfile-editor.json`, `DESIGN.md` |
-| `df-completion` | Completion and image hovers, the registry suggestions setting | `src/lib/dockerfileCompletion.ts` (and `src/lib/dockerfileCompletion/` if it grows), `src/lib/imageSuggest.ts` (new), `src-tauri/src/craft/complete.rs` (new), its Settings row, `demo/fixtures/features/dockerfile-completion.ts`, `e2e/flows/dockerfile-completion.mjs`, `website/shots/dockerfile-completion.json`, the privacy page |
+| `df-completion` | Completion and image hovers, the registry suggestions setting | `src/lib/dockerfileCompletion.ts` and `src/lib/dockerfileCompletion/`, `src/lib/imageSuggest.ts` (new), `src-tauri/src/craft/complete.rs` (new), `src/settings/sections/builds.tsx` (new), `demo/fixtures/features/dockerfile-completion.ts`, `e2e/flows/dockerfile-completion.mjs`, `website/shots/dockerfile-completion.json`, the privacy page |
 | `df-insights` | New checks, Optimize, Security and Validate panels, build times on lines | `src/components/DockerfileInsights.tsx`, `src/lib/dockerfileInsights.ts`, `src-tauri/src/craft/validate.rs` (new), `src-tauri/src/craft/rules.rs`, `src-tauri/src/craft/eol.rs` (new), `src/lib/dockerfileDocs.ts`, `demo/fixtures/features/dockerfile-insights.ts`, `e2e/flows/dockerfile-insights.mjs`, `website/shots/dockerfile-insights.json`, the checks table in `website/content/docs/builds.md` |
 | `df-new` | The **+**, the New Dockerfile dialog and its starters | `src/components/NewDockerfileDialog.tsx` (new), `src/lib/dockerfileStarters.ts` (new), `src-tauri/src/craft/starters.rs` (new) and `src-tauri/src/craft/starters/`, the header and Recent Dockerfiles card in `src/pages/Builds.tsx`, the palette command, `demo/fixtures/features/dockerfile-new.ts`, `e2e/flows/dockerfile-new.mjs`, `website/shots/dockerfile-new.json` |
 
@@ -150,7 +150,7 @@ The editor replaces `DockerfileCode`. The side tabs become Findings, Optimize, S
 |---|---|
 | Start of a line | Instructions, with their summary from `dockerfileDocs.ts`, and snippets: a multi-stage build when the file is empty, `RUN` with a cache mount for the package manager the file uses, a non-root `USER` for the base image, `HEALTHCHECK`, exec-form `CMD` and `ENTRYPOINT` |
 | First lines, after `#` | `syntax=docker/dockerfile:1`, `escape=`, `check=skip=` and `check=error=true`, and BuildKit's check names after `skip=` |
-| After `--` | The instruction's flags: FROM `--platform`; COPY `--from`, `--chown`, `--chmod`, `--link`, `--parents`, `--exclude`; ADD `--checksum`, `--keep-git-dir` and the COPY flags; RUN `--mount`, `--network`, `--security`; HEALTHCHECK's timings |
+| After `--` | The instruction's flags: FROM `--platform`; COPY `--from`, `--chown`, `--chmod`, `--link`, `--parents`, `--exclude`; ADD `--checksum`, `--keep-git-dir`, `--chown`, `--chmod`, `--link` and `--exclude` (ADD takes neither `--from` nor `--parents`); RUN `--mount`, `--network`, `--security`; HEALTHCHECK's timings. Each once, except `--mount` and `--exclude` |
 | Flag values | `--platform=` platforms, with `$BUILDPLATFORM` and `$TARGETPLATFORM`; `--from=` stages and images; `--mount=` keys (`type`, `target`, `source`, `from`, `id`, `sharing`, `mode`, `uid`, `gid`, `required`) and their values; `--network=` and `--security=` values |
 | `$` and `${` | ARG and ENV names in scope at that line, then BuildKit's predefined ARGs (`TARGETPLATFORM`, `TARGETOS`, `TARGETARCH`, `TARGETVARIANT`, `BUILDPLATFORM`, `BUILDOS`, `BUILDARCH`, `BUILDVARIANT`, the proxy ARGs) |
 | FROM and `--from=` | Stage names defined above, then images (below) |
@@ -169,14 +169,17 @@ Image suggestions merge these sources, labeled, and ranked by how well the name 
 4. GitHub Container Registry packages (`ghcr_browse`) when the name starts with `ghcr.io/<owner>/`.
 5. Every registry signed in to on the engine (`registries_list`): its repositories (`registry_catalog`) when the name starts with its host, and its host as a suggestion when the name could start one.
 
-Tags come from `image_tags`, which already reads Docker Hub, Quay, MCR and any registry with the engine's credentials. They list newest first, version tags sorted as versions, with variant groups (`-alpine`, `-slim`) together, and show when each was pushed, its size and its platforms; tags for this computer's platform come first. Digests come from `registry_tag_details`.
+Tags come from `image_tags`, which already reads Docker Hub, Quay, MCR and any registry with the engine's credentials. The engine's own tags of the image come first, then the registry's: tags for this computer's platform before the rest, then plain tags, then each variant group (`-alpine`, `-slim`) together, the most recently pushed group first; within a group the floating tags (`latest`, `lts`, `alpine`) newest first, then version tags sorted as versions, newest first. Each shows when it was pushed and its size, with its platforms in the panel beside the list. Digests come from `registry_tag_details`: the tag's index digest, and its platform digest as a second choice.
+
+Two sources feed CodeMirror: a synchronous one for everything local (`dockerfileCompletion/local.ts`) and an asynchronous one for registries (`dockerfileCompletion/registry.ts`), which leaves out every name the local one can show, so an image is listed once. Within a match, `boost` sets the order above (stages, local, official and signed in, the rest) and `sortText` keeps each source's own ranking among equal ones.
 
 ### Cost and privacy
 
-- Built-in sources answer synchronously; network sources wait 150 ms after the last keystroke, are cancelled by the next one, run one at a time per source, and are cached for 10 minutes by source and text. A result is capped at 50 items.
+- Built-in sources answer synchronously; network sources wait 150 ms after the last keystroke, are cancelled by the next one, run one at a time per source, and are cached for 10 minutes by source and text. A result is capped at 50 items, after it's filtered by what's typed, so a capped list never hides a match.
 - What reaches a registry is the image name being typed, sent only to that registry (Docker Hub for names without one). Credentials stay in the backend, as they do for Explore.
-- **Settings** > **Builds** gets "Suggest images from registries while you type", on by default. Off, completion uses the engine's images, the built-in list and stage names. The privacy page says what's sent and where.
-- A registry that can't be reached, or refuses, adds nothing and says so once in the completion list's footer, never in a toast.
+- **Settings** > **Builds** (`src/settings/sections/builds.tsx`, in the Images and storage group) gets "Suggest images from registries while you type", on by default. It's the `imageSuggestions` preference, so a policy can set or lock it, and the extension reads it with `preferenceNow` because it runs outside React. Off, completion uses the engine's images, the built-in list and stage names. The privacy page says what's sent and where.
+- A registry that can't be reached, or refuses, adds nothing and says so once in the completion list's footer, never in a toast. Quayside doesn't ask that registry again for a minute, so typing offline doesn't queue a request per pause.
+- Completion reads the images and sign-ins the app already holds (`[engine, "images"]`, `[engine, "registries"]`) through the app's one `QueryClient` (`src/lib/queryClient.ts`), reading each once when the app hasn't.
 
 ### Hovers
 
@@ -184,7 +187,7 @@ Hovering an image on a FROM line shows its size, platforms and when the tag was 
 
 ### The context paths command
 
-`craft_context_paths(context, dir)` lists one folder level inside the build folder: name, folder or file, and whether `.dockerignore` excludes it. `dir` is relative; `..`, absolute paths and links that lead outside the build folder are refused (canonicalize, then check the prefix). At most 500 entries, folders first.
+`craft_context_paths(context, dir)` lists one folder level inside the build folder: `{ entries: [{ name, dir, ignored }], truncated }`, where `ignored` says the build folder's `.dockerignore` excludes the entry (completion knows the build folder, not the Dockerfile, so a Dockerfile's own `<name>.dockerignore` isn't read). `dir` is relative; `..`, absolute paths and links that lead outside the build folder are refused (canonicalize, then check the prefix), and a link inside a listing that leads outside is left out. A folder that doesn't exist yet, as while its name is typed, lists nothing. At most 500 entries, folders first. The editor keeps a listing for 5 seconds, so typing within one folder asks once.
 
 ## Validate, optimize, secure (`df-insights`)
 
