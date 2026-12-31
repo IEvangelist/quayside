@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { clearExplanations, explanationsNow, recordExplanation } from "../lib/aiHistory";
 import { fileType } from "../lib/fileTypes";
-import { formatAge } from "../lib/format";
+import { formatAge } from "../lib/formatAge";
 import { onLanguageChange, switchLanguage } from "../lib/i18n";
 import * as microvm from "../lib/microvm";
 import { pullOf, pullTitle } from "../lib/models";

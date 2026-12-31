@@ -4,13 +4,14 @@ import { BadgeCheck, Download, LoaderCircle, Search, Star, TriangleExclamationPo
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, SearchField, Text, TextField } from "react-aria-components";
 import { api, type EngineInfo, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
-import { formatAge, formatBytes, formatCompact, formatRelative } from "../lib/format";
+import { formatBytes, formatCompact, formatRelative } from "../lib/format";
+import { formatAge } from "../lib/formatAge";
 import { T, useT } from "../lib/i18n";
 import { findLocal, localImages, matchLocal, type LocalImage } from "../lib/localImages";
 import { useRefusal } from "../lib/org";
 import { registryOf } from "../lib/registry";
 import { readString, writeString } from "../lib/storage";
-import { validateReference } from "../lib/ui";
+import { validateReference } from "../lib/imageReference";
 import { CopyButton } from "./DetailLayout";
 import { Button, DialogBody, IconButton, PlayIcon } from "./ui";
 

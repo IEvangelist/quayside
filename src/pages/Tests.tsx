@@ -46,7 +46,8 @@ import { useFeatures } from "../lib/features";
 import { formatDateTime } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
-import { useCanOpenTrace, useOtelStatus } from "../lib/otel";
+import { useOtelStatus } from "../lib/otel";
+import { useCanOpenTrace } from "../lib/otelTrace";
 import { useContainers } from "../lib/queries";
 import {
   countsText,

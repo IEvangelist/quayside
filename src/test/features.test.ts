@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_FLAGS, policyView } from "../../demo/fixtures/features/w0-flags-policy";
 import { managedProviders } from "../components/ai/AiSettings";
-import { changeable, featureCommands, hiddenCount, isOn, labsFeatures, lockLabel, type Feature, type FeaturesView } from "../lib/features";
+import { isOn, type Feature, type FeaturesView } from "../lib/features";
+import { changeable, featureCommands, hiddenCount, labsFeatures, lockLabel } from "../lib/labsFeatures";
 import { type PolicyView } from "../lib/policy";
 import { mcpDefault, policyGroups, policyValue } from "../lib/policyView";
 import { defaultPreferences, managedPreferences } from "../lib/preferences";

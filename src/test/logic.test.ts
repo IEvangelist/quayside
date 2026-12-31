@@ -15,14 +15,15 @@ import { allRunning, appContainers, appLamp, layoutAppGraph, serviceLamp } from 
 import type { AppContainer, AppModel } from "../lib/api";
 import { fileStem, mermaidIds, mermaidLabel } from "../lib/graphExport";
 import { appendLog, failingLine, stepSummary } from "../pages/Builds";
-import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
+import { formatBytes, pluralize, shortId } from "../lib/format";
+import { formatAge } from "../lib/formatAge";
 import { specFromContainer, summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
 import { kernelText } from "../lib/isolation";
 import { nextSelection, sortBy } from "../lib/list";
 import { layoutColumns } from "../lib/columns";
 import { countFailures } from "../components/RecentLog";
-import { githubOwner } from "../lib/registry";
-import { validateReference } from "../lib/ui";
+import { githubOwner } from "../lib/exploreRegistries";
+import { validateReference } from "../lib/imageReference";
 import { readJson, readString, writeJson, writeString } from "../lib/storage";
 import { sanitizePreferences } from "../lib/preferences";
 import { crashReport, ErrorBoundary, type FallbackProps } from "../components/ErrorBoundary";

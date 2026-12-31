@@ -8,7 +8,8 @@ import type { DashboardStatus, OtelMinute, OtelSettings, OtelSource, OtelStatus 
 import { useEngine } from "../lib/engine";
 import { formatDateTime } from "../lib/format";
 import { useT, type Translate } from "../lib/i18n";
-import { dashboardQueryKey, OTEL_QUERY_KEY, useOtelStatus } from "../lib/otel";
+import { OTEL_QUERY_KEY, useOtelStatus } from "../lib/otel";
+import { dashboardQueryKey } from "../lib/otelTrace";
 import { Section } from "./Section";
 import { Banner, Button } from "./ui";
 import { SwitchControl } from "./pageControls";

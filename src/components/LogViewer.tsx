@@ -28,7 +28,7 @@ import { useActivity } from "../lib/activity";
 import { useMenuResolver } from "../lib/contextMenu";
 import { useActiveKind } from "../lib/engine";
 import { useAiOn, type AssistInput } from "../lib/ai";
-import { useAssist } from "./ai/Assist";
+import { useAssist } from "./ai/useAssist";
 import { useFeature } from "../lib/features";
 import { formatCount } from "../lib/format";
 import { T, t, useT } from "../lib/i18n";

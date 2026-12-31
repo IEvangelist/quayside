@@ -13,7 +13,7 @@ import { useDiskUsage } from "../lib/detailQueries";
 import { useCleanup } from "../lib/cleanup";
 import { BREAKDOWN_KEY, onWindows } from "../lib/wsldoctor";
 import { PageHeading } from "../components/PageHeading";
-import { useAssist } from "../components/ai/Assist";
+import { useAssist } from "../components/ai/useAssist";
 import { DataLocations } from "../components/DataLocations";
 import { DataDisks } from "../components/DataDisks";
 

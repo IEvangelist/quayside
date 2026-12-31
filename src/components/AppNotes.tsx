@@ -4,7 +4,7 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { Label, TextArea, TextField } from "react-aria-components";
 import { api, toEngineError, type AppNote } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
-import { formatAge } from "../lib/format";
+import { formatAge } from "../lib/formatAge";
 import { useT } from "../lib/i18n";
 import { formatLocale } from "../lib/locale";
 import { Button, IconButton } from "./ui";

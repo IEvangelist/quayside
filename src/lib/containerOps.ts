@@ -117,44 +117,12 @@ export function opSupport(info: EngineInfo | undefined, op: ContainerOp): { ok: 
   return support?.support === "unsupported" ? { ok: false, reason: support.reason } : { ok: true };
 }
 
-/** The container whose page is open, from the route: `/containers/<id>`. */
-export function containerOnScreen(pathname: string): string | null {
-  const match = /^\/containers\/([^/]+)$/.exec(pathname);
-  return match ? decodeURIComponent(match[1]) : null;
-}
-
 export const OP_LABELS: Record<ContainerOp, string> = {
   get rename() { return t("containerOps.menu.rename", "Rename…"); },
   get duplicate() { return t("containerOps.menu.duplicate", "Duplicate…"); },
   get commit() { return t("containerOps.menu.commit", "Commit to Image…"); },
   get export() { return t("containerOps.menu.export", "Export Filesystem…"); },
 };
-
-/**
- * The palette's commands for container ops: every op for the container whose page is open, and
- * for the others only once something is typed, so the palette stays short when it opens. Ops the
- * engine can't do are left out.
- */
-export function paletteOps(
-  containers: readonly Container[],
-  onScreen: string | null,
-  typed: boolean,
-  info: EngineInfo | undefined,
-): { op: ContainerOp; container: Container; label: string }[] {
-  const ops = CONTAINER_OPS.filter((op) => opSupport(info, op).ok);
-  const shown = containers.filter((c) => typed || c.id === onScreen || c.name === onScreen || (!!onScreen && c.id.startsWith(onScreen)));
-  return shown.flatMap((container) =>
-    ops.map((op) => ({
-      op,
-      container,
-      label: t(
-        "containerOps.palette.label",
-        { rename: "Rename {{name}}…", duplicate: "Duplicate {{name}}…", commit: "Commit {{name}} to an Image…", other: "Export {{name}}'s Filesystem…" },
-        { select: op, name: container.name },
-      ),
-    })),
-  );
-}
 
 // ───────────── Opening one from anywhere ─────────────
 

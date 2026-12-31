@@ -1,5 +1,6 @@
 import { LabsEmpty, LabsFlag } from "../../components/Labs";
-import { hiddenCount, labsFeatures, useFeatures } from "../../lib/features";
+import { useFeatures } from "../../lib/features";
+import { hiddenCount, labsFeatures } from "../../lib/labsFeatures";
 import { useT, type Translate } from "../../lib/i18n";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 

@@ -63,7 +63,7 @@ import { Section } from "./Section";
 import { Snippet } from "./Snippet";
 import { Lamp, type LampSpec } from "./status";
 import { Banner, Button, DialogBody, Segmented, SkeletonRows } from "./ui";
-import { useAssist } from "./ai/Assist";
+import { useAssist } from "./ai/useAssist";
 import { traceFacts } from "../lib/aiAssist";
 
 export const severityLamp: Record<FindingSeverity, LampSpec> = {

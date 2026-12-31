@@ -15,13 +15,15 @@ import { formatDateTime, formatRelative } from "./format";
 import { useActiveKind } from "./engine";
 import { t, useT } from "./i18n";
 import { formatList } from "./lists";
-import { publishedText, readUpdates, seconds, updatesKey, type AppliedUpdate, type ImageUpdates, type UpdateCheck } from "./imageUpdateResults";
+import { readUpdates, updatesKey, type AppliedUpdate, type ImageUpdates, type UpdateCheck } from "./imageUpdateResults";
+import { publishedText, seconds } from "./imageUpdateDetails";
 import { savePoints } from "./savepoints";
 import { useUi } from "./ui";
 
 // ───────────── What the backend sends ─────────────
 
 export * from "./imageUpdateResults";
+export * from "./imageUpdateDetails";
 
 export type CheckEvent = { kind: "started"; total: number } | { kind: "checked"; checks: UpdateCheck[]; done: number; total: number };
 

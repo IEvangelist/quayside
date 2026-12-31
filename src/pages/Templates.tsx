@@ -14,7 +14,8 @@ import { ActionMenu, Banner, Button, ConfirmDialog, EmptyState, IconButton, Sear
 import { useActivity } from "../lib/activity";
 import { engineNames, type EngineErrorPayload, type EngineKind } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
-import { formatAge, formatBytes } from "../lib/format";
+import { formatBytes } from "../lib/format";
+import { formatAge } from "../lib/formatAge";
 import { T, useLanguage, useT, type Translate } from "../lib/i18n";
 import { credentialStore } from "../lib/platform";
 import { useContainers } from "../lib/queries";

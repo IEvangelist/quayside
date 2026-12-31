@@ -7,7 +7,7 @@ import { countFindings, type NetFinding } from "../lib/netdiag";
 import { FindingsList } from "./NetDiag";
 import { Section } from "./Section";
 import { Banner, Button, EmptyState, SkeletonRows } from "./ui";
-import { useAssist } from "./ai/Assist";
+import { useAssist } from "./ai/useAssist";
 
 /** What preflight looks at, in the words the empty state uses. */
 const nothingFound = (name: string) =>

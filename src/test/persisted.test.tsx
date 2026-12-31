@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { answerFinder, explanationsNow, HISTORY_KEY, OLD_TITLES, reloadExplanations, type Explanation } from "../lib/aiHistory";
 import { ASK_DOCK_KEY, savedDockLayout } from "../lib/askDock";
 import { DISMISSED_KEY, reloadDismissed, useDismissed } from "../lib/insights";
-import { EXPLORE_REGISTRIES_KEY, savedExploreRegistries } from "../lib/registry";
+import { EXPLORE_REGISTRIES_KEY, savedExploreRegistries } from "../lib/exploreRegistries";
 import aiHistory from "./fixtures/v0.1.2/ai-history.json";
 import aiHistoryAssists from "./fixtures/v0.12.1/ai-history.json";
 import dismissed from "./fixtures/v0.2.0/insights-dismissed.json";

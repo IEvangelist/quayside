@@ -7,7 +7,7 @@ import { Button } from "../../components/ui";
 import { useEngine } from "../../lib/engine";
 import { useT, type Translate } from "../../lib/i18n";
 import { mirrorsTopic } from "../../lib/mirrors";
-import { exploreHref } from "../../lib/registry";
+import { exploreHref } from "../../lib/exploreRegistries";
 import { useUi } from "../../lib/ui";
 import type { SettingRow, SettingsSection, SettingsGroupId } from "../types";
 

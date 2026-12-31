@@ -4,7 +4,6 @@ import { RUN_EVENT } from "./runRequest";
 import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
-import { t } from "./i18n";
 import { whenIdle } from "./idle";
 import type { BuildSpec } from "./api";
 import { usePreferences } from "./preferences";
@@ -66,17 +65,6 @@ function loadRunDialog() {
 
 const UiContext = createContext<UiContextValue | null>(null);
 const UiFlagsContext = createContext<UiFlags | null>(null);
-
-const referencePattern = /^[a-z0-9][a-z0-9._\-/:@]*$/i;
-
-export function validateReference(value: string): string | null {
-  const v = value.trim();
-  if (!v) return t("ui.reference.empty", "Enter an image reference.");
-  if (/\s/.test(v)) return t("ui.reference.spaces", "Image references can't contain spaces.");
-  if (!referencePattern.test(v)) return t("ui.reference.characters", "Use letters, numbers, and {{characters}} only, starting with a letter or number.", { characters: ". _ - / : @" });
-  if (/[/:@]$/.test(v) || v.includes("//")) return t("ui.reference.unfinished", "Finish the image name.");
-  return null;
-}
 
 const NARROW = "(max-width: 860px)";
 

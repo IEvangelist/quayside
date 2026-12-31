@@ -9,7 +9,7 @@ import { formatBytes, formatRelative } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { formatLocale } from "../lib/locale";
 import { jobFacts } from "../lib/aiAssist";
-import { useAssist } from "./ai/Assist";
+import { useAssist } from "./ai/useAssist";
 import { buildSummary, jobSummary, pullSummary } from "./Activity";
 import { Button, IconButton } from "./ui";
 

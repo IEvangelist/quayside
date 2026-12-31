@@ -62,7 +62,7 @@ import { AppForward, type AppPorts } from "../components/RemotePorts";
 import { useConfirmedMissing } from "../lib/detailQueries";
 import { MAIN_LIST } from "../lib/queryDefaults";
 import { useWithContainersPoll } from "../lib/containersPoll";
-import { useAssist } from "../components/ai/Assist";
+import { useAssist } from "../components/ai/useAssist";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";

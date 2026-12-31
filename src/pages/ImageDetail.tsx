@@ -40,13 +40,14 @@ import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SkeletonR
 import { ButtonGroup } from "../components/pageControls";
 import { useQuery } from "@tanstack/react-query";
 import { api, type BuildRecord, type Container } from "../lib/api";
-import { useAssist } from "../components/ai/Assist";
+import { useAssist } from "../components/ai/useAssist";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, shortId } from "../lib/format";
 import { summarizeImage } from "../lib/inspect";
 import { compareHref, imageReference, matchesImage } from "../lib/compare";
-import { checkFor, hasUpdate, publishedText, useImageUpdates } from "../lib/imageUpdateResults";
+import { hasUpdate, useImageUpdates } from "../lib/imageUpdateResults";
+import { checkFor, publishedText } from "../lib/imageUpdateDetails";
 import { useContainers, useImages, useRemove } from "../lib/queries";
 import { useInspect } from "../lib/detailQueries";
 import { useExtensionTabs } from "../lib/quaysideExtensionsHost";

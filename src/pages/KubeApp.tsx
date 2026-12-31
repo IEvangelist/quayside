@@ -19,7 +19,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import { Breadcrumb, Breadcrumbs, Input, Label, Link, Tab, TabList, TabPanel, Tabs, TextField, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
-import { useAssist } from "../components/ai/Assist";
+import { useAssist } from "../components/ai/useAssist";
 import { AppNotesPanel, useAppNoteCount } from "../components/AppNotes";
 import { ContainerArt } from "../components/art";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";

@@ -21,7 +21,7 @@ vi.mock("../lib/activity", () => ({ useActivity: () => ({ notify }) }));
 const confirm = vi.fn();
 vi.mock("../lib/ui", () => ({ useUi: () => ({ confirm }) }));
 vi.mock("../lib/engine", () => ({ useEngine: () => ({ engines: [], active: { kind: "wslc", generation: 1 } }), useActiveKind: () => "wslc" }));
-vi.mock("../components/ai/Assist", () => ({ useAssist: () => ({ button: null, panel: null }) }));
+vi.mock("../components/ai/useAssist", () => ({ useAssist: () => ({ button: null, panel: null }) }));
 
 const { PortabilityChips, PortabilityPanel } = await import("../components/Portability");
 const { useAskBeforeSwitch } = await import("../lib/portability");
