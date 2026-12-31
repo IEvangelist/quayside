@@ -9048,6 +9048,8 @@ button.files-crumb[data-focus-visible] {
 
 .diag {
   display: grid;
+  /* As wide as the page and no wider: the tab strip scrolls inside it instead of widening every panel. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s6);
   align-content: start;
 }
