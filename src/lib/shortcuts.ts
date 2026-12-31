@@ -70,6 +70,8 @@ function matchShortcut(event: KeyboardEvent, singleKeys: boolean): ShortcutId | 
   if (event.altKey && !ctrl && !event.shiftKey && event.key === "ArrowLeft") return "back";
   if (event.altKey && !ctrl && !event.shiftKey && event.key === "ArrowRight") return "forward";
   if (!ctrl || event.altKey) return null;
+  // In a code editor, Ctrl+F searches the file and Ctrl+/ comments lines, as in other editors.
+  if (!event.shiftKey && (key === "f" || key === "/") && (event.target as Element | null)?.closest?.(".cm-editor")) return null;
   if (event.shiftKey) {
     if (key === "d") return "pull";
     if (key === "a") return "activity";

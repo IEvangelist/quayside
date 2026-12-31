@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { isMac } from "./platform";
 
 /**
  * The shortcuts that apply where you are, for the shortcuts sheet and the docs site. Apart from
@@ -87,6 +88,31 @@ export function contextShortcuts(pathname: string, search: string, singleKeys = 
       id: section === "settings" ? "settings" : "page",
       title: section === "settings" ? t("shortcuts.context.page.settings", "Settings") : t("shortcuts.context.page.thisPage", "This page"),
       items: [{ label: section === "settings" ? t("shortcuts.context.page.searchSettings", "Search settings") : t("shortcuts.context.page.filter", "Filter"), keys: ["Ctrl", "F"] }, contextMenu],
+    });
+  if (section === "builds" && id === "dockerfile")
+    groups.push({
+      id: "dockerfileEditor",
+      title: t("shortcuts.context.dockerfileEditor.title", "Dockerfile editor"),
+      items: [
+        { label: t("shortcuts.context.dockerfileEditor.save", "Save"), keys: ["Ctrl", "S"] },
+        { label: t("shortcuts.context.dockerfileEditor.suggest", "Show suggestions"), keys: isMac ? ["Alt", "`"] : ["Ctrl", "Space"] },
+        { label: t("shortcuts.context.dockerfileEditor.help", "What the instruction does"), keys: ["Ctrl", "Shift", "Space"] },
+        { label: t("shortcuts.context.dockerfileEditor.nextProblem", "Next problem"), keys: ["F8"] },
+        { label: t("shortcuts.context.dockerfileEditor.previousProblem", "Previous problem"), keys: ["Shift", "F8"] },
+        { label: t("shortcuts.context.dockerfileEditor.find", "Find"), keys: ["Ctrl", "F"] },
+        { label: t("shortcuts.context.dockerfileEditor.replace", "Find and replace"), keys: isMac ? ["Ctrl", "Alt", "F"] : ["Ctrl", "H"] },
+        { label: t("shortcuts.context.dockerfileEditor.goToLine", "Go to a line"), keys: isMac ? ["⌃", "G"] : ["Ctrl", "G"] },
+        { label: t("shortcuts.context.dockerfileEditor.comment", "Comment or uncomment lines"), keys: ["Ctrl", "/"] },
+        { label: t("shortcuts.context.dockerfileEditor.format", "Format the Dockerfile"), keys: ["Shift", "Alt", "F"] },
+        { label: t("shortcuts.context.dockerfileEditor.selectNext", "Select the next match too"), keys: ["Ctrl", "D"] },
+        { label: t("shortcuts.context.dockerfileEditor.cursorBelow", "Add a cursor on the line below"), keys: ["Ctrl", "Alt", "↓"] },
+        { label: t("shortcuts.context.dockerfileEditor.moveLines", "Move lines up or down"), keys: ["Alt", "↑", "↓"] },
+        { label: t("shortcuts.context.dockerfileEditor.fold", "Fold"), keys: isMac ? ["Ctrl", "Alt", "["] : ["Ctrl", "Shift", "["] },
+        { label: t("shortcuts.context.dockerfileEditor.unfold", "Unfold"), keys: isMac ? ["Ctrl", "Alt", "]"] : ["Ctrl", "Shift", "]"] },
+        { label: t("shortcuts.context.dockerfileEditor.indent", "Indent"), keys: ["Tab"] },
+        { label: t("shortcuts.context.dockerfileEditor.leave", "Leave the editor"), keys: ["Esc", "Tab"] },
+        { label: t("shortcuts.context.dockerfileEditor.tabMode", "Make Tab move focus, or indent again"), keys: isMac ? ["Shift", "Alt", "M"] : ["Ctrl", "M"] },
+      ],
     });
   groups.push({
     id: "text",

@@ -34,6 +34,7 @@ import { ContainersPage } from "./pages/Containers";
 import { useRestartEngine } from "./lib/restartEngine";
 import { RestingBanner } from "./components/ResourceSaver";
 import { useTrayBridge } from "./lib/tray";
+import { useUnsavedCloseGuard } from "./lib/dockerfileEditor";
 import { useOtelBridge } from "./lib/otel";
 import { useSavePointBridge } from "./lib/savePointBridge";
 import { useResourceSaverBridge } from "./lib/resourceSaver";
@@ -355,6 +356,7 @@ function Workspace() {
   }, [location.pathname]);
 
   useTrayBridge();
+  useUnsavedCloseGuard();
   useOtelBridge();
   useSavePointBridge();
   useResourceSaverBridge();

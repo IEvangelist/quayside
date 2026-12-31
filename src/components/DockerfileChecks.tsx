@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, CircleAlert, CircleX, Info, Layers, Lightbulb, MoveRight, PackageMinus, TriangleExclamationPoint, Wand } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, ToggleButton } from "react-aria-components";
 import { useActivity } from "../lib/activity";
 import { baseFixId, craftApi, findingCounts, rememberDockerfile, tokenize, type BaseCandidate, type DockerfileCheck, type DockerfileFinding, type FindingCategory, type FindingSeverity, type FixPreview } from "../lib/craft";
 import { INSTRUCTIONS, LEARN } from "../lib/dockerfileDocs";
+import { editorApi, type TextFix } from "../lib/dockerfileEditorCalls";
 import { formatBytes } from "../lib/format";
 import { useT, type Translate } from "../lib/i18n";
 import { DiffView } from "./ai/DiffView";
@@ -28,15 +29,18 @@ const categoryNames = (t: Translate): Record<FindingCategory, string> => ({
 const CATEGORY_ORDER: FindingCategory[] = ["correctness", "security", "cache", "size"];
 const RANK: Record<FindingSeverity, number> = { problem: 0, warning: 1, note: 2 };
 
-/** Checks a Dockerfile, rechecking when the window comes back, and remembers it for the Builds page. */
-export function useDockerfileCheck(path: string | null, context?: string | null) {
+/**
+ * Checks a Dockerfile, rechecking when the window comes back unless the caller watches for that
+ * itself, and remembers it for the Builds page.
+ */
+export function useDockerfileCheck(path: string | null, context?: string | null, { refetchOnWindowFocus = true }: { refetchOnWindowFocus?: boolean } = {}) {
   const query = useQuery({
     queryKey: ["craft", "check", path, context ?? null],
     queryFn: () => craftApi.check(path!, context),
     enabled: !!path,
     retry: false,
     staleTime: 0,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus,
   });
   useEffect(() => {
     if (query.data) rememberDockerfile(query.data);
@@ -158,33 +162,62 @@ export function DockerfileCode({
   );
 }
 
-/** The stages of a multi-stage build, each with its base and the stages it copies from. */
-export function StagesStrip({ check }: { check: Pick<DockerfileCheck, "stages"> }) {
+/**
+ * The stages of a multi-stage build, each with its base and the stages it copies from. With
+ * `onSelect`, each stage is a toggle button: the editor folds the other stages while one is pressed.
+ */
+export function StagesStrip({ check, selected, onSelect }: { check: Pick<DockerfileCheck, "stages">; selected?: number | null; onSelect?: (index: number | null) => void }) {
   const t = useT();
+  const hint = useId();
   if (check.stages.length < 2) return null;
   const label = (i: number) => check.stages[i].name ?? t("dockerfileChecks.stages.index", "stage {{index}}", { index: String(i) });
   return (
-    <ol className="df-stages" aria-label={t("dockerfileChecks.stages.label", "Build stages")}>
-      {check.stages.map((s) => (
-        <li key={s.index} className="df-stage" data-final={s.isFinal || undefined}>
-          <span className="df-stage-head">
-            <Layers size={14} aria-hidden="true" />
-            <span className="df-stage-name mono" translate="no">
-              {s.name ?? (s.isFinal && check.stages.length > 1 ? t("dockerfileChecks.stages.final", "final") : t("dockerfileChecks.stages.index", "stage {{index}}", { index: String(s.index) }))}
+    <>
+      {onSelect && (
+        <span id={hint} hidden>
+          {t("dockerfileChecks.stages.foldOthers", "Pressed, the editor folds the other stages.")}
+        </span>
+      )}
+      <ol className="df-stages" aria-label={t("dockerfileChecks.stages.label", "Build stages")}>
+      {check.stages.map((s) => {
+        const body = (
+          <>
+            <span className="df-stage-head">
+              <Layers size={14} aria-hidden="true" />
+              <span className="df-stage-name mono" translate="no">
+                {s.name ?? (s.isFinal && check.stages.length > 1 ? t("dockerfileChecks.stages.final", "final") : t("dockerfileChecks.stages.index", "stage {{index}}", { index: String(s.index) }))}
+              </span>
+              {s.isFinal && <span className="tag">{t("dockerfileChecks.stages.finalImage", "Final image")}</span>}
             </span>
-            {s.isFinal && <span className="tag">{t("dockerfileChecks.stages.finalImage", "Final image")}</span>}
-          </span>
-          <span className="df-stage-base mono truncate" translate="no" title={s.base}>
-            {t("dockerfileChecks.stages.from", "from {{base}}", { base: s.fromStage != null ? label(s.fromStage) : s.base || "?" })}
-          </span>
-          {s.copiesFrom.length > 0 && (
-            <span className="df-stage-copies subtle">
-              <MoveRight size={12} aria-hidden="true" /> {t("dockerfileChecks.stages.copiesFrom", "copies from {{stages}}", { stages: s.copiesFrom.map(label).join(", ") })}
+            <span className="df-stage-base mono truncate" translate="no" title={s.base}>
+              {t("dockerfileChecks.stages.from", "from {{base}}", { base: s.fromStage != null ? label(s.fromStage) : s.base || "?" })}
             </span>
-          )}
-        </li>
-      ))}
-    </ol>
+            {s.copiesFrom.length > 0 && (
+              <span className="df-stage-copies subtle">
+                <MoveRight size={12} aria-hidden="true" /> {t("dockerfileChecks.stages.copiesFrom", "copies from {{stages}}", { stages: s.copiesFrom.map(label).join(", ") })}
+              </span>
+            )}
+          </>
+        );
+        return (
+          <li key={s.index} className="df-stage" data-final={s.isFinal || undefined} data-selected={(onSelect && selected === s.index) || undefined}>
+            {onSelect ? (
+              <ToggleButton
+                className="df-stage-toggle"
+                isSelected={selected === s.index}
+                onChange={(on) => onSelect(on ? s.index : null)}
+                aria-describedby={hint}
+              >
+                {body}
+              </ToggleButton>
+            ) : (
+              body
+            )}
+          </li>
+        );
+      })}
+      </ol>
+    </>
   );
 }
 
@@ -239,6 +272,7 @@ export function FindingsList({
   onSelect,
   onFix,
   empty,
+  announce = true,
 }: {
   check: Pick<DockerfileCheck, "findings">;
   selected: string | null;
@@ -246,6 +280,8 @@ export function FindingsList({
   onFix?: (ids: string[]) => void;
   /** What to say when there's nothing to fix; the workbench points at its Learn tab. */
   empty?: string;
+  /** Whether the counts are a live region. The editor says them itself, once per check. */
+  announce?: boolean;
 }) {
   const t = useT();
   const counts = findingCounts(check.findings);
@@ -261,7 +297,7 @@ export function FindingsList({
   return (
     <div className="df-findings">
       <div className="df-findings-bar">
-        <span className="df-counts" role="status">
+        <span className="df-counts" role={announce ? "status" : undefined}>
           {[counts.problems && t("dockerfileChecks.findings.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: counts.problems }), counts.warnings && t("dockerfileChecks.findings.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: counts.warnings }), counts.notes && t("dockerfileChecks.findings.notes", { one: "{{count}} note", other: "{{count}} notes" }, { count: counts.notes })].filter(Boolean).join(" · ")}
         </span>
         {onFix && fixable.length > 0 && (
@@ -290,30 +326,64 @@ export function FindingsList({
   );
 }
 
+/** Where reviewed fixes go: the Dockerfile editor, rather than the file. */
+export interface FixTarget {
+  /** The editor's text now. */
+  text: () => string;
+  /** Puts the fixed text in the editor, as one change. */
+  apply: (fixed: TextFix) => void;
+}
+
+let openings = 0;
+
 /**
- * Shows what the chosen fixes change, as diffs, and writes them only when asked. The write is
- * refused if the file changed since it was checked.
+ * Shows what the chosen fixes change, as diffs, and makes them only when asked. On a file, the write
+ * is refused if the file changed since it was checked. In the editor, the fixes change the editor's
+ * text (Save writes it), and a .dockerignore change is written when the person confirms it.
  */
-export function FixReviewDialog({ check, fixes, onClose, onApplied }: { check: DockerfileCheck; fixes: string[] | null; onClose: () => void; onApplied: (next: DockerfileCheck) => void }) {
+export function FixReviewDialog({
+  check,
+  fixes,
+  editor,
+  onClose,
+  onApplied,
+}: {
+  check: DockerfileCheck;
+  fixes: string[] | null;
+  editor?: FixTarget;
+  onClose: () => void;
+  onApplied: (next: DockerfileCheck | null) => void;
+}) {
   const t = useT();
   const { notify } = useActivity();
-  const preview = useQuery({
-    queryKey: ["craft", "preview", check.path, check.fingerprint, fixes],
-    queryFn: () => craftApi.fixPreview(check.path, check.context, check.fingerprint, fixes!),
+  // Each opening of the dialog previews the editor's text as it is then.
+  const opened = useMemo(() => ++openings, [fixes]);
+  const preview = useQuery<FixPreview>({
+    queryKey: ["craft", "preview", check.path, editor ? opened : check.fingerprint, fixes],
+    queryFn: () => (editor ? editorApi.fixText(editor.text(), check.path, check.context, fixes!, false) : craftApi.fixPreview(check.path, check.context, check.fingerprint, fixes!)),
     enabled: !!fixes?.length,
     retry: false,
     gcTime: 0,
   });
   const apply = useMutation({
-    mutationFn: () => craftApi.fixApply(check.path, check.context, check.fingerprint, fixes!),
+    mutationFn: async () => {
+      if (!editor) return craftApi.fixApply(check.path, check.context, check.fingerprint, fixes!);
+      const fixed = await editorApi.fixText(editor.text(), check.path, check.context, fixes!, true);
+      editor.apply(fixed);
+      return null;
+    },
     onSuccess: (next) => {
       const fixed = preview.data?.applied.length ?? 0;
-      notify({ tone: "ok", title: t("dockerfileChecks.fixes.made", { one: "Made {{count}} fix", other: "Made {{count}} fixes" }, { count: fixed }), description: next.findings.length ? t("dockerfileChecks.fixes.left", { one: "{{count}} finding left.", other: "{{count}} findings left." }, { count: next.findings.length }) : t("dockerfileChecks.fixes.noneLeft", "Nothing left to fix.") }, "info");
+      const made = t("dockerfileChecks.fixes.made", { one: "Made {{count}} fix", other: "Made {{count}} fixes" }, { count: fixed });
+      if (next)
+        notify({ tone: "ok", title: made, description: next.findings.length ? t("dockerfileChecks.fixes.left", { one: "{{count}} finding left.", other: "{{count}} findings left." }, { count: next.findings.length }) : t("dockerfileChecks.fixes.noneLeft", "Nothing left to fix.") }, "info");
+      else notify({ tone: "ok", title: made, description: t("dockerfileChecks.fixes.inEditor", "They're in the editor. Save writes them to the Dockerfile.") }, "info");
       onApplied(next);
     },
     onError: (e: { message: string }) => notify({ tone: "danger", title: t("dockerfileChecks.fixes.failed", "Couldn't make the fixes"), description: e.message }, "failure"),
   });
   const data: FixPreview | undefined = preview.data;
+  const ignore = data?.files.find((f) => f.path !== check.path);
   return (
     <FormDialog
       size="full"
@@ -340,7 +410,15 @@ export function FixReviewDialog({ check, fixes, onClose, onApplied }: { check: D
         </Banner>
       ) : data ? (
         <>
-          {data.files.length === 0 ? <p>{t("dockerfileChecks.fixes.noChange", "None of these fixes change the file as it is now.")}</p> : <p>{t("dockerfileChecks.fixes.writes", "Quayside writes these changes. Nothing else in the files changes.")}</p>}
+          {data.files.length === 0 ? (
+            <p>{t("dockerfileChecks.fixes.noChange", "None of these fixes change the file as it is now.")}</p>
+          ) : !editor ? (
+            <p>{t("dockerfileChecks.fixes.writes", "Quayside writes these changes. Nothing else in the files changes.")}</p>
+          ) : ignore ? (
+            <p>{t("dockerfileChecks.fixes.editorAndIgnore", "The Dockerfile's changes go into the editor, and Save writes them. Quayside writes the {{file}} change when you make the fixes.", { file: ignore.path.split(/[\\/]/).pop() ?? ignore.path })}</p>
+          ) : (
+            <p>{t("dockerfileChecks.fixes.editor", "These changes go into the editor, where Undo takes them back. Save writes them to the Dockerfile.")}</p>
+          )}
           {data.files.map((f) => (
             <Fragment key={f.path}>
               {f.created && <p className="subtle">{t("dockerfileChecks.fixes.creates", "Creates {{path}}.", { path: f.path })}</p>}
@@ -490,17 +568,21 @@ function CmdEntrypointTable() {
   );
 }
 
-/** Applies a fix chosen outside the findings list, such as a base image, through the same review. */
-export function useFixReview(check: DockerfileCheck | undefined) {
+/**
+ * Applies a fix chosen outside the findings list, such as a base image, through the same review.
+ * With `editor`, the fixes go into the Dockerfile editor's text rather than the file.
+ */
+export function useFixReview(check: DockerfileCheck | undefined, editor?: FixTarget) {
   const queryClient = useQueryClient();
   const [fixes, setFixes] = useState<string[] | null>(null);
   const dialog = check ? (
     <FixReviewDialog
       check={check}
       fixes={fixes}
+      editor={editor}
       onClose={() => setFixes(null)}
       onApplied={(next) => {
-        queryClient.setQueriesData<DockerfileCheck>({ queryKey: ["craft", "check", check.path] }, (old) => (old ? next : old));
+        if (next) queryClient.setQueriesData<DockerfileCheck>({ queryKey: ["craft", "check", check.path] }, (old) => (old ? next : old));
         setFixes(null);
       }}
     />
