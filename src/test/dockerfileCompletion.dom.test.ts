@@ -66,7 +66,7 @@ beforeEach(() => {
   invoke.mockReset();
   queryClient.setQueryData(["docker", "images"], [image("node", "22-alpine"), image("contoso/api", "1.4")]);
   queryClient.setQueryData(["docker", "registries"], [{ engine: "docker", server: "contoso.azurecr.io", username: "00000000", source: "az" }]);
-  invoke.mockImplementation(async (cmd, args) => {
+  invoke.mockImplementation(async (cmd) => {
     switch (cmd) {
       case "image_search":
         return [{ name: "nginxinc/nginx-unprivileged", description: "Unprivileged NGINX", stars: 164, pulls: 1_200_000_000, official: false }];

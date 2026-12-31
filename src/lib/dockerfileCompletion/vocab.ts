@@ -78,9 +78,9 @@ export function flagValues(flag: string): Word[] {
       ];
     case "chmod":
       return [
-        word("755", () => t("dockerfileCompletion.chmod.755", "Everyone reads and runs, the owner writes")),
-        word("644", () => t("dockerfileCompletion.chmod.644", "Everyone reads, the owner writes")),
-        word("600", () => t("dockerfileCompletion.chmod.600", "Only the owner reads and writes")),
+        word("755", () => t("dockerfileCompletion.chmod.everyoneRuns", "Everyone reads and runs, the owner writes")),
+        word("644", () => t("dockerfileCompletion.chmod.everyoneReads", "Everyone reads, the owner writes")),
+        word("600", () => t("dockerfileCompletion.chmod.ownerOnly", "Only the owner reads and writes")),
       ];
     case "link":
     case "keep-git-dir":
@@ -129,6 +129,7 @@ export const MOUNT_KEYS: MountKey[] = [
 ];
 
 /** Where package managers keep their caches, for `--mount=type=cache,target=`. */
+// i18n-ignore-start: package managers' own names
 export const CACHE_TARGETS: { path: string; tool: string }[] = [
   { path: "/root/.npm", tool: "npm" },
   { path: "/usr/local/share/.cache/yarn", tool: "Yarn" },
@@ -146,6 +147,7 @@ export const CACHE_TARGETS: { path: string; tool: string }[] = [
   { path: "/root/.gem", tool: "RubyGems" },
   { path: "/tmp/cache", tool: "Composer" },
 ];
+// i18n-ignore-end
 
 export function mountValues(key: string): Word[] {
   switch (key) {

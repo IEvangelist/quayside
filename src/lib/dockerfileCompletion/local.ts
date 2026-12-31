@@ -89,6 +89,7 @@ const BASES: [RegExp, Manager][] = [
   [/debian|ubuntu|bookworm|trixie|jammy|noble/, "apt"],
 ];
 
+// i18n-ignore-start: package managers' own names
 const CACHE_RUN: Record<Manager, { tool: string; template: (esc: string) => string }> = {
   npm: { tool: "npm", template: () => "RUN --mount=type=cache,target=/root/.npm npm ci" },
   yarn: { tool: "Yarn", template: () => "RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile" },
@@ -108,6 +109,7 @@ const CACHE_RUN: Record<Manager, { tool: string; template: (esc: string) => stri
   gem: { tool: "Bundler", template: () => "RUN --mount=type=cache,target=/root/.gem bundle install" },
   composer: { tool: "Composer", template: () => "RUN --mount=type=cache,target=/tmp/cache composer install" },
 };
+// i18n-ignore-end
 
 /** The package manager the stage at `line` uses: from its RUN lines, then the whole file's, then its base image. */
 export function packageManager(model: DocModel, line: number): Manager | null {

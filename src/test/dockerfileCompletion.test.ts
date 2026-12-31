@@ -1,4 +1,4 @@
-import { CompletionContext, type Completion, type CompletionResult } from "@codemirror/autocomplete";
+import { CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HubTag, Image, Registry, SearchHit, TagDetails } from "../lib/api";

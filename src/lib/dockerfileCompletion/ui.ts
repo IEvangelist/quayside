@@ -308,6 +308,7 @@ const theme = EditorView.theme({
     overflowWrap: "anywhere",
   },
   "@media (forced-colors: active)": {
+    // i18n-ignore: system colors
     ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": { background: "Highlight", color: "HighlightText" },
     ".cm-tooltip.cm-tooltip-autocomplete, .cm-tooltip.cm-completionInfo, .cm-tooltip.cm-tooltip-hover": { border: "var(--hairline) solid CanvasText" },
   },
