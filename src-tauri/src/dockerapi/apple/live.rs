@@ -150,7 +150,9 @@ async fn live_apple_containers() {
     .await;
     assert!(matches!(created, Ok(true)), "docker events reports the create");
     let _ = events.kill().await;
-    let listed = backend.containers().await.unwrap();
+    // Fresh lists: this backend reads through the endpoint with the docker CLI, while the endpoint's
+    // writes end the shared list's reuse for the backend that runs Apple's CLI (`engine::shared`).
+    let listed = backend.fresh_containers().await.unwrap();
     let web = listed.iter().find(|c| c.name == "quayside-live-web").expect("the created container is listed");
     assert_eq!(web.state, crate::engine::model::ContainerState::Created);
     let inspect = json(&docker.ok(&["inspect", "quayside-live-web"]).await);
@@ -170,7 +172,7 @@ async fn live_apple_containers() {
     }
 
     docker.ok(&["rm", "-f", "quayside-live-web"]).await;
-    assert!(!backend.containers().await.unwrap().iter().any(|c| c.name == "quayside-live-web"));
+    assert!(!backend.fresh_containers().await.unwrap().iter().any(|c| c.name == "quayside-live-web"));
     docker.ok(&["network", "rm", "quayside-live-net"]).await;
     docker.ok(&["volume", "rm", "quayside-live-vol"]).await;
     docker.ok(&["rmi", "quayside-live/alpine:1"]).await;
