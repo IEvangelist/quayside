@@ -3,13 +3,15 @@
 // Kubernetes cluster, which Remove Unused leaves and a removal by hand warns about; anonymous
 // volumes, shortened, with the container that made them; and what Remove Unused lists and takes.
 
+import { paintedTexts } from "../lib/steps.mjs";
+
 const LEFT = "?scenario=leftovers-left-behind&engine=docker";
 const FAILS = "?scenario=leftovers-prune-fails&engine=docker";
 /** The scenario's anonymous volumes (demo/fixtures/features/leftovers.ts): one the registry made, two nothing uses. */
 const MADE = "7a3e9c41d2b05f86e1c4a7b39d2e8f60a5c1b7d94e3f2a8c6b0d1e5f7a9c3b2d";
 
 /** The open cleanup confirmation's rows, each with its reason when it stays. A toast can be an alertdialog too. */
-const confirmRows = ({ page }) => page.getByRole("alertdialog", { name: / unused (networks?|volumes?)\?$/ }).getByRole("listitem").allInnerTexts();
+const confirmRows = ({ page }) => paintedTexts(page.getByRole("alertdialog", { name: / unused (networks?|volumes?)\?$/ }).getByRole("listitem"));
 const STAYS = "so it stays";
 
 /** Fails unless every name in `going` has a row without a reason, and each of `staying` a row with `reason`. */

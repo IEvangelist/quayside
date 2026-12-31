@@ -3,22 +3,13 @@
 // takes exactly that list, and the toast gives the count and the space freed. From Storage and from
 // Images, with nothing to remove, and for the build cache. The failure is in leftovers.mjs.
 
+import { paintedTexts } from "../lib/steps.mjs";
+
 const LEFT_OVER = "?scenario=retro-cleanups-left-over";
 const STAYS = "so it stays";
 
-/**
- * The open confirmation's rows, each with its size or its reason. A toast can be an alertdialog too.
- * Rows skip painting until they're laid out in view (`content-visibility`), and their text reads as
- * empty until then, so this waits for it.
- */
-async function rowsOf(page, name) {
-  const items = page.getByRole("alertdialog", { name }).getByRole("listitem");
-  for (let tries = 0; ; tries++) {
-    const rows = await items.allInnerTexts();
-    if ((rows.length && rows.every((row) => row.trim())) || tries >= 30) return rows;
-    await page.waitForTimeout(100);
-  }
-}
+/** The open confirmation's rows, each with its size or its reason. A toast can be an alertdialog too. */
+const rowsOf = (page, name) => paintedTexts(page.getByRole("alertdialog", { name }).getByRole("listitem"));
 
 /** Fails unless the confirmation named `name` lists each of `going` to go and each of `staying` with its reason. */
 async function listed({ page }, name, going, staying = []) {

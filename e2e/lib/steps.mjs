@@ -17,6 +17,19 @@ const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 const cut = (s, n = 200) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const isPlain = (v) => typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof RegExp);
 
+/**
+ * Each element's text as it shows, once every one has painted. Rows with `content-visibility: auto`,
+ * such as a confirmation's, skip painting until they're laid out in view, and read as empty until then.
+ */
+export async function paintedTexts(locator, timeout = TIMEOUTS.expect) {
+  const until = Date.now() + timeout;
+  for (;;) {
+    const texts = await locator.allInnerTexts();
+    if ((texts.length && texts.every((text) => text.trim())) || Date.now() > until) return texts;
+    await sleep(100);
+  }
+}
+
 /** Every element a target matches, as a Playwright locator. */
 export function locate(page, target) {
   if (typeof target === "string") return page.locator(target);
