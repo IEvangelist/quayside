@@ -592,6 +592,8 @@ pub fn run() {
             craft::editor::craft_dockerfile_save,
             craft::craft_base_advice,
             // df-insights' commands
+            craft::validate::craft_dockerfile_validate,
+            craft::eol::craft_base_lifecycle,
             craft::craft_image_readiness,
             // df-completion's commands
             craft::complete::craft_context_paths,
