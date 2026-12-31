@@ -2495,8 +2495,12 @@ html:has(.lightbox[open]) {
     display: contents;
   }
 
-  /* On a phone the drawer takes the whole width, its links at body size with 44px rows. */
+  /* On a phone the drawer takes the whole width, its links at body size with 44px rows. It's a
+     column: the header holds still and only the links below it scroll, so nothing can show
+     above the header mid-scroll the way a sticky header inside the scroller lets it. */
   .docs-sidebar {
+    display: flex;
+    flex-direction: column;
     position: fixed;
     top: var(--header-h);
     bottom: 0;
@@ -2504,10 +2508,9 @@ html:has(.lightbox[open]) {
     z-index: var(--z-drawer);
     width: 100%;
     max-height: none;
-    overscroll-behavior: contain;
-    scroll-padding-block: var(--s16) 0;
+    overflow: clip;
     mask-image: none;
-    padding: 0 var(--s5) var(--s8);
+    padding: 0;
     background: var(--surface-1);
     visibility: hidden;
     transform: translateX(-100%);
@@ -2525,12 +2528,16 @@ html:has(.lightbox[open]) {
 
   /* A flat gutter in the drawer's own color: the page's fading track read as the page showing
      through beside the drawer's header. */
-  .docs-sidebar::-webkit-scrollbar-track:vertical {
+  .docs-sidebar .docs-nav::-webkit-scrollbar-track:vertical {
     background: var(--surface-1);
   }
 
   .docs-nav {
-    padding: 0;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--s2) var(--s5) var(--s8);
   }
 
   .docs[data-menu] .docs-sidebar {
@@ -2550,15 +2557,12 @@ html:has(.lightbox[open]) {
     cursor: pointer;
   }
 
-  /* The drawer's title and close button stay at its top while the links scroll under them. */
+  /* The drawer's title and close button, above the links. */
   .docs-drawer-head {
     display: flex;
-    position: sticky;
-    top: 0;
-    z-index: 1;
+    flex: none;
     align-items: center;
     justify-content: space-between;
-    margin: 0 calc(-1 * var(--s5)) var(--s2);
     padding: var(--s3) var(--s3) var(--s3) var(--s5);
     border-bottom: var(--hairline) solid var(--line);
     background: var(--surface-1);
