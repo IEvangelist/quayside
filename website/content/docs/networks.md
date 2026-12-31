@@ -177,6 +177,16 @@ From a terminal, [`quayside trace <from> <to>`](/docs/command-line#find-where-a-
 
 ::engines Container DNS
 
+## Connections
+
+A container's Network tab lists what connects to it and what it connects to, and draws both around it. Quayside reads the container's TCP sockets every 5 seconds while the tab is open, so it sees every connection, whatever the image is.
+
+**Connect to it** lists the containers, the engine's host and the addresses that opened a connection to a port it listens on. **It connects to** lists where it opened connections itself, with the port and what usually runs there, like `postgres` or `https`. Each row says how many connections are open now, or **Closed** with when it last saw one. Rows stay for the day, and a container's name opens its own Network tab. Connections inside the container, over `localhost`, aren't listed.
+
+The first look offers **Pull Helper and Watch**, which pulls the same small `busybox` image a trace uses. The helper runs beside the container while the tab is open, and Quayside removes it when you leave. Windows containers can't run it.
+
+::engines Connections
+
 ## Network findings
 
 Quayside also checks container and network settings for common mistakes: a service that uses `localhost` to reach another one, names that can't resolve, ports that don't match or clash, internal networks, duplicate aliases, and reverse proxies. For nginx and Caddy, Quayside reads the config files in the container and checks every upstream; nginx upstreams that are only looked up when nginx starts are flagged too. For Traefik, it reads the routing labels on each container and checks the port they name, the service each router uses, and whether Traefik shares a network with the container. Findings appear on a container's Network tab and an app's Network tab, each marked as a problem, warning or note, with what it means and how to fix it. An app's [Checks tab](/docs/app-details#checks) runs the same checks against its compose file, so they show up before the first Start.

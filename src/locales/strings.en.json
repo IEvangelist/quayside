@@ -3387,6 +3387,43 @@
 			"tooltip": "{{label}} (Enter)"
 		}
 	},
+	"connections": {
+		"closed": "Closed",
+		"closing": "Closing",
+		"failed": "Couldn't read its connections",
+		"graphNoIncoming": "Nothing yet",
+		"graphNoOutgoing": "Nothing yet",
+		"helperNote": "Quayside reads connections from a small helper container that joins the network of {{name}}, so it works with any image. It needs {{image}} (about 2 MB) first, and removes the helper when you leave this tab.",
+		"host": "Engine host",
+		"hostNetwork": "{{name}} uses the engine host's network, so its connections are the host's and aren't listed here.",
+		"incoming": "Connect to it",
+		"intro": "Quayside looks every {{seconds}} seconds while this tab is open, and has since {{since}}. A connection that opens and closes between two looks can be missed.",
+		"lastSeen": "Last seen",
+		"listening": "It listens on {{ports}}.",
+		"loading": "Reading the connections of {{name}}",
+		"more": {
+			"one": "and {{count}} more",
+			"other": "and {{count}} more"
+		},
+		"networkOff": "Networking is turned off for {{name}}, so it has no connections.",
+		"noIncoming": "Nothing has connected to it yet.",
+		"noOutgoing": "It hasn't connected anywhere yet.",
+		"none": "Nothing has connected to {{name}}, and it hasn't connected anywhere, since Quayside started looking.",
+		"now": "Now",
+		"open": {
+			"one": "{{count}} open",
+			"other": "{{count}} open"
+		},
+		"opening": "Opening",
+		"outgoing": "It connects to",
+		"peer": "Peer",
+		"port": "Port",
+		"pullAndWatch": "Pull Helper and Watch",
+		"rightNow": "Now",
+		"startContainer": "Start {{name}} to see what connects to it and what it connects to.",
+		"title": "Connections",
+		"unsupported": "This engine can't show a container's connections."
+	},
 	"container": {
 		"tabs": {
 			"portability": "Portability"

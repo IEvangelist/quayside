@@ -59,6 +59,7 @@ import {
   type TraceStep,
 } from "../lib/netdiag";
 import { CopyButton } from "./DetailLayout";
+import { ContainerConnections } from "./Connections";
 import { Section } from "./Section";
 import { Snippet } from "./Snippet";
 import { Lamp, type LampSpec } from "./status";
@@ -733,6 +734,7 @@ export function ContainerNetworkPanel({ id, name, running }: { id: string; name:
                 <p className="summary-empty">{t("netDiagPanel.trace.startContainer", "Start {{name}} to trace requests from it. A stopped container has no network to test from.", { name })}</p>
               )}
             </Section>
+            <ContainerConnections id={id} name={name} running={running} />
             <FindingsSection overview={overview} refetch={() => void query.refetch()} isRefetching={query.isRefetching} scopeLabel={name} />
             <Section id="net-networks" title={t("netDiagPanel.networks.title", "Networks")} count={net?.networks.length || undefined}>
               {!net || net.networks.length === 0 ? (

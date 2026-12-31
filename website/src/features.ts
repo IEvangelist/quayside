@@ -91,7 +91,7 @@ export const features: Feature[] = [
     shot: "networks",
     doc: "/docs/networks",
     docLabel: "Networks",
-    rows: rows("Network details, connect", "Trace a request", "Network findings", "Container DNS"),
+    rows: rows("Network details, connect", "Trace a request", "Connections", "Network findings", "Container DNS"),
   },
   {
     id: "images",

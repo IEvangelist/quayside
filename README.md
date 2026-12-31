@@ -89,6 +89,8 @@ When your api can't reach the database, **Trace a Request** checks from inside t
 
 When a pull or a build can't get out, **Network Doctor** checks the way out through the engine's VM, this computer and your proxy: DNS, proxy settings, TCP, certificate chains, path MTU and routes, with the fix for the check that fails.
 
+A container's Network tab also lists what connects to it and what it connects to, read live from its TCP sockets.
+
 ## Know what's in your images
 
 The Layers tab lists every build step with its size, and the files each layer adds, changes and removes, without running the image. Registry images open the same way, one layer at a time.

@@ -160,6 +160,9 @@ export const READS = new Set([
   "network_suggest_subnet",
   "network_engine_status",
   "netdiag_overview",
+  // A container's Network tab looks at its connections every few seconds while it's open.
+  "container_connections",
+  "container_connections_stop",
   "netdiag_doctor_context",
   "registry_mirrors_engine_status",
   "disk_usage",

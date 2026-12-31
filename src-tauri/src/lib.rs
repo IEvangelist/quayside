@@ -608,6 +608,8 @@ pub fn run() {
             subnets::network_suggest_subnet,
             netdiag::netdiag_overview,
             netdiag::netdiag_trace,
+            netdiag::connections::container_connections,
+            netdiag::connections::container_connections_stop,
             netdiag::doctor::netdiag_doctor,
             netdiag::doctor::netdiag_doctor_context,
             netdiag::doctor::netdiag_doctor_trust,

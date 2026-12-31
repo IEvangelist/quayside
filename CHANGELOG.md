@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### See what a container talks to
+
+A container's Network tab has a new **Connections** section. It lists what connects to the container and what the container connects to: other containers, the engine host and outside addresses, with the port, what usually runs there, how many connections are open now and when each was last seen. Quayside looks every 5 seconds while the tab is open, from a small `busybox` helper that joins the container's network, so it works with any image. The first time, **Pull Helper and Watch** pulls the helper; leaving the tab removes it.
+
 ## [0.14.0] - 2026-12-30
 
 Quayside 0.14.0 follows through on the [0.12 retrospective](https://github.com/IEvangelist/quayside/blob/main/docs/retrospectives/0.12.md): pages and long lists draw faster, Quayside makes fewer engine calls and starts fewer processes, its window loads less JavaScript before it shows, and detail pages make room for their tabs in a small window. Someone new to containers finds **Run…** on Containers, the command palette runs containers and shows their logs, cleanups list what they remove, and image updates keep every setting and volume. Marketplace extensions also get pages of their own, a sandbox's flight record can go back to any moment of a run, and a template can launch with a newer tag of its image.
@@ -70,6 +74,8 @@ Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs i
 ### Cleanups say what they remove
 
 Cleanups say what they remove before they do it, and what they freed after. Remove Unused and Remove Untagged on Images, Remove Stopped on Containers, and Remove Unused on Volumes and Networks, from their own pages and from Storage, list each item with its size and a total, then what stays and why: pinned, in use, part of Quayside's Kubernetes cluster, or kept so an update can be rolled back. Only the listed items go, and the notification gives the count and the space freed, such as *Removed 3 images, freed 387 MB*. Clear Cache says what it freed too. Remove Stopped now keeps the containers of Quayside's Kubernetes cluster, which it used to delete with the rest ([5d65b842](https://github.com/IEvangelist/quayside/commit/5d65b842)).
+
+### Extension details
 
 ### Scrub through a sandbox's flight record
 

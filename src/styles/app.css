@@ -30330,3 +30330,126 @@ button.flight-row-head[data-focus-visible] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* A container's connections (Connections.tsx): what calls it, the container, what it calls. */
+.connections {
+  display: grid;
+  gap: var(--s4);
+}
+
+.connections-helper {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+}
+
+.connections-graph {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(var(--s8), var(--s16)) minmax(0, auto) minmax(var(--s8), var(--s16)) minmax(0, 1fr);
+  align-items: stretch;
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+}
+
+.connections-nodes {
+  display: grid;
+  grid-auto-rows: 1fr;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connections-node {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+  font-size: var(--text-sm);
+}
+
+.connections-nodes:first-child .connections-node {
+  align-items: flex-end;
+  text-align: end;
+}
+
+.connections-node-name,
+.connections-node-ports,
+.connections-center {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connections-node-ports {
+  font-size: var(--text-xs);
+}
+
+.connections-node:not([data-open]) .connections-node-name,
+.connections-node-empty,
+.connections-node-more {
+  color: var(--ink-3);
+}
+
+.connections-links {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.connections-links line {
+  stroke: var(--line-strong);
+  stroke-width: var(--hairline);
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.connections-links line[data-open] {
+  stroke: var(--accent);
+  stroke-width: calc(var(--hairline) * 2);
+  stroke-dasharray: none;
+}
+
+.connections-center {
+  align-self: center;
+  max-width: 16ch;
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--accent);
+  border-radius: var(--r3);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.connections-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 0 var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-emphasis);
+}
+
+.connections-kv thead th {
+  color: var(--ink-3);
+  font-weight: var(--weight-medium);
+}
+
+.connections-protocol {
+  margin-inline-start: var(--s2);
+}
+
+@media (forced-colors: active) {
+  .connections-links line {
+    stroke: CanvasText;
+  }
+
+  .connections-links line[data-open] {
+    stroke: Highlight;
+  }
+}
