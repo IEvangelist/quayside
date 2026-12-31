@@ -103,10 +103,10 @@ export function DownloadPicker() {
                       <small>{file.note}</small>
                     </span>
                     {file.page ? (
-                      // Microsoft's Store badge as it ships (get.microsoft.com), black on the light theme and white on the dark.
+                      // Microsoft's Store badge as it ships (get.microsoft.com), in the page's own theme.
                       <a className="downloads-store" href={file.page.url} aria-label={file.page.label}>
-                        <img className="downloads-store-light" src={`${BASE}store/microsoft-store-badge-dark.svg`} alt="" width={161} height={44} />
-                        <img className="downloads-store-dark" src={`${BASE}store/microsoft-store-badge-light.svg`} alt="" width={161} height={44} />
+                        <img className="downloads-store-light" src={`${BASE}store/microsoft-store-badge-light.svg`} alt="" width={161} height={44} />
+                        <img className="downloads-store-dark" src={`${BASE}store/microsoft-store-badge-dark.svg`} alt="" width={161} height={44} />
                       </a>
                     ) : (
                       <a
