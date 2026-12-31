@@ -1,0 +1,150 @@
+{
+  "warnings": [
+    {
+      "ruleName": "StageNameCasing",
+      "description": "Stage names should be lowercase",
+      "url": "https://docs.docker.com/go/dockerfile/rule/stage-name-casing/",
+      "detail": "Stage name 'Build' should be lowercase",
+      "location": {
+        "ranges": [
+          {
+            "start": {
+              "line": 1
+            },
+            "end": {
+              "line": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "ruleName": "FromAsCasing",
+      "description": "The 'as' keyword should match the case of the 'from' keyword",
+      "url": "https://docs.docker.com/go/dockerfile/rule/from-as-casing/",
+      "detail": "'as' and 'FROM' keywords' casing do not match",
+      "location": {
+        "ranges": [
+          {
+            "start": {
+              "line": 1
+            },
+            "end": {
+              "line": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "ruleName": "MaintainerDeprecated",
+      "description": "The MAINTAINER instruction is deprecated, use a label instead to define an image author",
+      "url": "https://docs.docker.com/go/dockerfile/rule/maintainer-deprecated/",
+      "detail": "Maintainer instruction is deprecated in favor of using label",
+      "location": {
+        "ranges": [
+          {
+            "start": {
+              "line": 2
+            },
+            "end": {
+              "line": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "ruleName": "WorkdirRelativePath",
+      "description": "Relative workdir without an absolute workdir declared within the build can have unexpected results if the base image changes",
+      "url": "https://docs.docker.com/go/dockerfile/rule/workdir-relative-path/",
+      "detail": "Relative workdir \"app\" can have unexpected results if the base image changes",
+      "location": {
+        "ranges": [
+          {
+            "start": {
+              "line": 3
+            },
+            "end": {
+              "line": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "ruleName": "SecretsUsedInArgOrEnv",
+      "description": "Sensitive data should not be used in the ARG or ENV commands",
+      "url": "https://docs.docker.com/go/dockerfile/rule/secrets-used-in-arg-or-env/",
+      "detail": "Do not use ARG or ENV instructions for sensitive data (ENV \"API_TOKEN\")",
+      "location": {
+        "ranges": [
+          {
+            "start": {
+              "line": 4
+            },
+            "end": {
+              "line": 4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "ruleName": "JSONArgsRecommended",
+      "description": "JSON arguments recommended for ENTRYPOINT/CMD to prevent unintended behavior related to OS signals",
+      "url": "https://docs.docker.com/go/dockerfile/rule/json-args-recommended/",
+      "detail": "JSON arguments recommended for CMD to prevent unintended behavior related to OS signals",
+      "location": {
+        "ranges": [
+          {
+            "start": {
+              "line": 6
+            },
+            "end": {
+              "line": 6
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "sources": [
+    {
+      "filename": "Dockerfile",
+      "data": "RlJPTSBhbHBpbmU6My4yMSBhcyBCdWlsZApNQUlOVEFJTkVSIEFuYSA8YW5hQGV4YW1wbGUuY29tPgpXT1JLRElSIGFwcApFTlYgQVBJX1RPS0VOPWNoYW5nZW1lCkNPUFkgLiAuCkNNRCBlY2hvICRQT1JUCg==",
+      "definition": {
+        "def": [
+          "WgAaxQEKEmxvY2FsOi8vZG9ja2VyZmlsZRIUCgxsb2NhbC5kaWZmZXISBG5vbmUSSgoRbG9jYWwuZm9sbG93cGF0aHMSNVsiRG9ja2VyZmlsZSIsIkRvY2tlcmZpbGUuZG9ja2VyaWdub3JlIiwiZG9ja2VyZmlsZSJdEioKDWxvY2FsLnNlc3Npb24SGXF3aHBuMHY4ajU5ZTdpZHU1dWE2cW0ydjcSIQoTbG9jYWwuc2hhcmVka2V5aGludBIKZG9ja2VyZmlsZQ==",
+          "CkkKR3NoYTI1NjpiNjQxZTk1N2IzMzdjMDk4MjRmNDhkNjQ3ZTQ2ODk4NzA3YTc3OWVlMzNmOGI3ZGMwYmI5Nzc0M2E1NDU1NTZj"
+        ],
+        "metadata": {
+          "sha256:2152daa98e8fa570be6f7ab6c9f6150bc118ae0a2d57059eef00b513a6e48644": {
+            "caps": {
+              "constraints": true,
+              "meta.description": true,
+              "platform": true
+            }
+          },
+          "sha256:b641e957b337c09824f48d647e46898707a779ee33f8b7dc0bb97743a545556c": {
+            "description": {
+              "llb.customname": "[internal] load build definition from Dockerfile"
+            },
+            "caps": {
+              "source.local": true,
+              "source.local.followpaths": true,
+              "source.local.sessionid": true,
+              "source.local.sharedkeyhint": true
+            }
+          }
+        },
+        "Source": {
+          "locations": {
+            "sha256:b641e957b337c09824f48d647e46898707a779ee33f8b7dc0bb97743a545556c": {}
+          }
+        }
+      },
+      "language": "Dockerfile"
+    }
+  ]
+}

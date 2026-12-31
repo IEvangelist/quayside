@@ -589,6 +589,8 @@ pub fn run() {
             // df-editor's commands (docs/specs/dockerfile-editor.md)
             craft::craft_base_advice,
             // df-insights' commands
+            craft::validate::craft_dockerfile_validate,
+            craft::eol::craft_base_lifecycle,
             craft::craft_image_readiness,
             // df-completion's commands
             craft::scaffold::craft_containerize_propose,

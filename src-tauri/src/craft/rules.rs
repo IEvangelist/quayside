@@ -126,10 +126,15 @@ const SDK_IN_FINAL: Rule = rule("build-tools-in-final-image", Size, Warning, Non
 const ADD_LOCAL: Rule = rule("add-instead-of-copy", Size, Warning, None);
 const DEV_DEPENDENCIES: Rule = rule("dev-dependencies-in-final-image", Size, Note, None);
 const MANY_RUNS: Rule = rule("consecutive-runs", Size, Note, None);
+const SECRET_IN_SOURCE: Rule = rule("secret-in-source", Security, Problem, None);
+const INSECURE_DOWNLOAD: Rule = rule("insecure-download", Security, Warning, None);
+const INSECURE_BUILD: Rule = rule("insecure-build", Security, Warning, None);
+const KEY_IN_IMAGE: Rule = rule("key-in-image", Security, Problem, None);
+const BASE_EOL: Rule = rule("base-end-of-life", Security, Warning, None);
 
 /// Every rule, so tests can hold the docs page to them.
 #[cfg(test)]
-pub const ALL: [&str; 43] = [
+pub const ALL: [&str; 48] = [
     PARSE_ERROR.id,
     SHELL_FORM_CMD.id,
     SHELL_FORM_ENTRYPOINT.id,
@@ -173,6 +178,11 @@ pub const ALL: [&str; 43] = [
     ADD_LOCAL.id,
     DEV_DEPENDENCIES.id,
     MANY_RUNS.id,
+    SECRET_IN_SOURCE.id,
+    INSECURE_DOWNLOAD.id,
+    INSECURE_BUILD.id,
+    KEY_IN_IMAGE.id,
+    BASE_EOL.id,
 ];
 
 struct Out<'a> {
@@ -194,6 +204,12 @@ fn text(title: impl Into<String>, detail: impl Into<String>, fix: impl Into<Stri
 
 impl Out<'_> {
     fn push(&mut self, r: &Rule, at: Option<&Instruction>, lines: (usize, usize), t: Text, edits: Vec<Edit>) {
+        self.push_as(r, r.severity, at, lines, t, edits);
+    }
+
+    /// `push`, at a severity other than the rule's own: a host network is a note where an
+    /// insecure step is a warning, and a Debian release in LTS a note where an ended one is a warning.
+    fn push_as(&mut self, r: &Rule, severity: Severity, at: Option<&Instruction>, lines: (usize, usize), t: Text, edits: Vec<Edit>) {
         if at.is_some_and(|i| i.ignore.iter().any(|x| x == r.id || x == "all")) {
             return;
         }
@@ -208,7 +224,7 @@ impl Out<'_> {
             id,
             rule: r.id,
             category: r.category,
-            severity: r.severity,
+            severity,
             line: lines.0,
             end_line: lines.1,
             title: t.title,
@@ -223,6 +239,10 @@ impl Out<'_> {
 
     fn at(&mut self, r: &Rule, ins: &Instruction, t: Text, edits: Vec<Edit>) {
         self.push(r, Some(ins), (ins.line, ins.end_line), t, edits);
+    }
+
+    fn at_as(&mut self, r: &Rule, severity: Severity, ins: &Instruction, t: Text, edits: Vec<Edit>) {
+        self.push_as(r, severity, Some(ins), (ins.line, ins.end_line), t, edits);
     }
 }
 
@@ -243,6 +263,14 @@ fn replace_in(p: &Parsed, ins: &Instruction, from: &str, to: &str) -> Vec<Edit> 
         }
     }
     Vec::new()
+}
+
+/// `replace_in`, only when `from` appears once in the instruction's own lines, so taking out
+/// curl's `-k` can't take out `sort -k` instead.
+fn replace_once(p: &Parsed, ins: &Instruction, from: &str, to: &str) -> Vec<Edit> {
+    let last = if ins.heredocs.is_empty() { ins.end_line } else { ins.line };
+    let count: usize = (ins.line..=last).map(|n| p.lines[n - 1].matches(from).count()).sum();
+    if count == 1 { replace_in(p, ins, from, to) } else { Vec::new() }
 }
 
 /// Adds ` && <command>` to the end of a shell-form RUN, on a continuation line.
@@ -1349,9 +1377,9 @@ fn sdk_in_final(o: &mut Out<'_>) {
 
 fn multi_stage_snippet(family: &str) -> String {
     match family {
-        "golang" => "FROM golang:1.23 AS build\nWORKDIR /src\nCOPY go.mod go.sum ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/app .\n\nFROM gcr.io/distroless/static-debian12:nonroot\nCOPY --from=build /out/app /app\nENTRYPOINT [\"/app\"]",
-        "rust" => "FROM rust:1 AS build\nWORKDIR /src\nCOPY . .\nRUN cargo build --release\n\nFROM gcr.io/distroless/cc-debian12:nonroot\nCOPY --from=build /src/target/release/app /app\nENTRYPOINT [\"/app\"]",
-        "sdk" => "FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build\nWORKDIR /src\nCOPY *.csproj ./\nRUN dotnet restore\nCOPY . .\nRUN dotnet publish -c Release -o /out\n\nFROM mcr.microsoft.com/dotnet/aspnet:9.0\nCOPY --from=build /out /app\nWORKDIR /app\nUSER $APP_UID\nENTRYPOINT [\"dotnet\", \"App.dll\"]",
+        "golang" => "FROM golang:1.27 AS build\nWORKDIR /src\nCOPY go.mod go.sum ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/app .\n\nFROM gcr.io/distroless/static-debian13:nonroot\nCOPY --from=build /out/app /app\nENTRYPOINT [\"/app\"]",
+        "rust" => "FROM rust:1 AS build\nWORKDIR /src\nCOPY . .\nRUN cargo build --release\n\nFROM gcr.io/distroless/cc-debian13:nonroot\nCOPY --from=build /src/target/release/app /app\nENTRYPOINT [\"/app\"]",
+        "sdk" => "FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build\nWORKDIR /src\nCOPY *.csproj ./\nRUN dotnet restore\nCOPY . .\nRUN dotnet publish -c Release -o /out\n\nFROM mcr.microsoft.com/dotnet/aspnet:10.0\nCOPY --from=build /out /app\nWORKDIR /app\nUSER $APP_UID\nENTRYPOINT [\"dotnet\", \"App.dll\"]",
         "maven" | "gradle" | "openjdk" | "eclipse-temurin" => "FROM maven:3-eclipse-temurin-21 AS build\nWORKDIR /src\nCOPY pom.xml ./\nRUN mvn -q dependency:go-offline\nCOPY . .\nRUN mvn -q package -DskipTests\n\nFROM eclipse-temurin:21-jre\nCOPY --from=build /src/target/app.jar /app.jar\nENTRYPOINT [\"java\", \"-jar\", \"/app.jar\"]",
         _ => "FROM <build image> AS build\nWORKDIR /src\nCOPY . .\nRUN <build command>\n\nFROM <runtime image>\nCOPY --from=build /src/out /app\nENTRYPOINT [\"/app/<program>\"]",
     }
@@ -1397,6 +1425,504 @@ fn bases(o: &mut Out<'_>) {
     }
 }
 
+// ───────────── Secrets, keys and certificates ─────────────
+
+/// Credentials with a shape of their own, each with what it is.
+static TOKENS: std::sync::LazyLock<Vec<(regex::Regex, &'static str)>> = std::sync::LazyLock::new(|| {
+    [
+        (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "An AWS access key ID"),
+        (r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}\b", "A GitHub token"),
+        (r"\bgithub_pat_[A-Za-z0-9_]{22,255}\b", "A GitHub token"),
+        (r"\bglpat-[A-Za-z0-9_\-]{20,}", "A GitLab token"),
+        (r"\bxox[abprs]-[A-Za-z0-9\-]{10,}", "A Slack token"),
+        (r"\bnpm_[A-Za-z0-9]{36}\b", "An npm token"),
+    ]
+    .into_iter()
+    .map(|(pattern, what)| (regex::Regex::new(pattern).expect("credential pattern"), what))
+    .collect()
+});
+
+static PRIVATE_KEY: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| regex::Regex::new(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----").expect("private key pattern"));
+
+/// `scheme://user:password@host`.
+static URL_PASSWORD: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| regex::Regex::new(r#"\b[A-Za-z][A-Za-z0-9+.\-]*://([^\s/:@'"]+):([^\s/@'"]+)@"#).expect("URL password pattern"));
+
+/// Passwords in examples, which aren't anyone's.
+fn placeholder(value: &str) -> bool {
+    let v = value.trim_matches(|c| c == '<' || c == '>' || c == '{' || c == '}').to_ascii_lowercase();
+    v.contains('$')
+        || v.chars().all(|c| c == '*' || c == 'x' || c == '.')
+        || matches!(v.as_str(), "password" | "pass" | "passwd" | "secret" | "token" | "changeme" | "pwd")
+}
+
+/// A token's own prefix, then stars: `ghp_****`, `AKIA****`.
+fn masked(token: &str) -> String {
+    let keep = if token.starts_with("github_pat_") { 11 } else { token.find(['_', '-']).map_or(4, |i| i + 1) };
+    format!("{}****", &token[..keep.min(token.len())])
+}
+
+/// The credential a line holds, as what it is and how to show it.
+fn credential_in(line: &str) -> Option<(&'static str, String)> {
+    if PRIVATE_KEY.is_match(line) {
+        return Some(("A private key", "a private key".into()));
+    }
+    for (pattern, what) in TOKENS.iter() {
+        if let Some(m) = pattern.find(line) {
+            return Some((*what, masked(m.as_str())));
+        }
+    }
+    let c = URL_PASSWORD.captures_iter(line).find(|c| !placeholder(&c[2]))?;
+    Some(("A password in a URL", format!("{}:****@", &c[1])))
+}
+
+/// `docker login -p secret`, `podman login --password=secret`, `helm registry login -p secret`:
+/// the password as the command was given it, masked.
+fn login_password(cmd: &str) -> Option<String> {
+    let w: Vec<&str> = cmd.split_whitespace().collect();
+    let login = w.iter().position(|x| *x == "login")?;
+    let tool = w[..login].iter().find(|x| !x.contains('='))?;
+    let tool = tool.rsplit('/').next().unwrap_or(tool);
+    if !matches!(tool, "docker" | "podman" | "buildah" | "skopeo" | "nerdctl" | "helm" | "oras" | "crane" | "regctl") {
+        return None;
+    }
+    let mut args = w[login + 1..].iter();
+    while let Some(a) = args.next() {
+        let value = match *a {
+            "-p" | "--password" => args.next().copied(),
+            _ => a.strip_prefix("--password=").or_else(|| a.strip_prefix("-p").filter(|v| !v.is_empty() && !v.starts_with('-'))),
+        };
+        if value.map(|v| v.trim_matches(|c| c == '"' || c == '\'')).is_some_and(|v| !v.is_empty() && !placeholder(v)) {
+            return Some(format!("{tool} login -p ****"));
+        }
+    }
+    None
+}
+
+fn secrets_in_source(o: &mut Out<'_>) {
+    let p = o.p;
+    let source_tail =
+        "Revoke it with whoever issued it, since it has already been shared, then pass a new one to the build as a secret, which is never saved in the image.";
+    for (i, line) in p.lines.iter().enumerate() {
+        let n = i + 1;
+        let Some((what, shown)) = credential_in(line) else { continue };
+        let ins = p.instructions.iter().find(|ins| ins.line <= n && n <= ins.end_line);
+        let end = if what == "A private key" { p.lines[i..].iter().position(|l| l.contains("-----END")).map_or(n, |k| n + k) } else { n };
+        let saved = match ins.map(|i| i.keyword.as_str()) {
+            None => "It's in a comment, so it isn't built into the image, but anyone who can read the Dockerfile or its repository can use it.",
+            Some("RUN" | "ARG" | "ENV" | "LABEL" | "ADD" | "COPY" | "FROM" | "ONBUILD") => {
+                "Anyone who can read the Dockerfile or its repository can use it, and the image's history keeps it too."
+            }
+            Some(_) => "Anyone who can read the Dockerfile or its repository can use it.",
+        };
+        o.push(
+            &SECRET_IN_SOURCE,
+            ins,
+            (n, end),
+            text(
+                format!("{what} is written in the Dockerfile"),
+                format!("Line {n} holds {shown}. {saved}"),
+                source_tail,
+                Some("RUN --mount=type=secret,id=token,env=TOKEN \\\n    <command that needs it>\n\n# docker build --secret id=token,env=TOKEN .".into()),
+            ),
+            Vec::new(),
+        );
+    }
+    for ins in p.instructions.iter().filter(|i| i.keyword == "RUN") {
+        if let Some(shown) = commands(ins).iter().find_map(|c| login_password(c)) {
+            o.at(
+                &SECRET_IN_SOURCE,
+                ins,
+                text(
+                    "A password is passed to a login command",
+                    format!("This RUN signs in with {shown}. Anyone who can read the Dockerfile or its repository can use the password, and the image's history keeps it too."),
+                    source_tail,
+                    Some("RUN --mount=type=secret,id=registry_password \\\n    docker login --username <user> --password-stdin <registry> < /run/secrets/registry_password".into()),
+                ),
+                Vec::new(),
+            );
+        }
+    }
+}
+
+/// Why a download skips its checks, and how to put them back.
+struct Insecure {
+    title: &'static str,
+    detail: &'static str,
+    fix: &'static str,
+    snippet: Option<&'static str>,
+    /// The flag to take out, as written, when taking it out is the whole fix.
+    remove: Option<&'static str>,
+}
+
+const CA_SNIPPET: &str = "COPY company-ca.crt /usr/local/share/ca-certificates/\nRUN update-ca-certificates";
+
+fn short_flags(word: &str, flag: char) -> bool {
+    word.strip_prefix('-').is_some_and(|f| !f.starts_with('-') && !f.is_empty() && f.chars().all(|c| c.is_ascii_alphabetic()) && f.contains(flag))
+}
+
+/// Hosts a plain-HTTP download can safely come from: this machine.
+fn loopback(host: &str) -> bool {
+    host == "localhost" || host.starts_with("127.") || host.starts_with("[::1]")
+}
+
+static HTTP_URL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#"\bhttp://([^/\s:'"]+)"#).expect("http URL pattern"));
+
+/// Whether a RUN runs what it downloaded: piped to a shell, made executable, run by path, or installed as a package.
+fn runs_download(all: &str, cmds: &[String]) -> bool {
+    PIPED.is_match(all)
+        || cmds.iter().any(|c| {
+            let w: Vec<&str> = c.split_whitespace().collect();
+            let first = w.first().copied().unwrap_or("");
+            (matches!(first, "sh" | "bash" | "dash" | "zsh" | "python" | "python3" | "perl" | "ruby" | "node") && w.get(1).is_some_and(|a| !a.starts_with('-')))
+                || first.starts_with("./")
+                || c.contains("chmod +x")
+                || ((runs(c, "dpkg", &[]) || runs(c, "rpm", &[])) && w.iter().any(|x| short_flags(x, 'i')))
+        })
+}
+
+fn insecure_run(ins: &Instruction) -> Option<Insecure> {
+    let cmds = commands(ins);
+    for c in &cmds {
+        let w: Vec<&str> = c.split_whitespace().collect();
+        let lower = c.to_ascii_lowercase();
+        if runs(c, "curl", &[]) && w.iter().any(|x| *x == "--insecure" || short_flags(x, 'k')) {
+            return Some(Insecure {
+                title: "curl skips the certificate check",
+                detail: "With -k (--insecure), curl accepts any certificate, so anyone between the builder and the server can send a different file, and the build uses it.",
+                fix: "Remove -k. If the server's certificate comes from your own certificate authority, add that authority to the image instead.",
+                snippet: Some(CA_SNIPPET),
+                remove: w.iter().find(|x| **x == "-k" || **x == "--insecure").map(|x| if *x == "-k" { " -k" } else { " --insecure" }),
+            });
+        }
+        if runs(c, "wget", &[]) && w.contains(&"--no-check-certificate") {
+            return Some(Insecure {
+                title: "wget skips the certificate check",
+                detail: "With --no-check-certificate, wget accepts any certificate, so anyone between the builder and the server can send a different file, and the build uses it.",
+                fix: "Remove --no-check-certificate. If the server's certificate comes from your own certificate authority, add that authority to the image instead.",
+                snippet: Some(CA_SNIPPET),
+                remove: Some(" --no-check-certificate"),
+            });
+        }
+        if w.iter().any(|x| *x == "--trusted-host" || x.starts_with("--trusted-host="))
+            && (runs(c, "pip", &[]) || runs(c, "pip3", &[]) || lower.contains("-m pip"))
+        {
+            return Some(Insecure {
+                title: "pip installs from a host without checking it",
+                detail: "--trusted-host turns off certificate checks for that host, so anyone between the builder and the index can swap a package.",
+                fix: "Remove --trusted-host, and give pip the index's certificate authority with --cert or PIP_CERT.",
+                snippet: Some(
+                    "RUN --mount=type=secret,id=ca,target=/etc/ssl/company-ca.pem \\\n    pip install --cert /etc/ssl/company-ca.pem -r requirements.txt",
+                ),
+                remove: None,
+            });
+        }
+        if lower.contains("strict-ssl false") || lower.contains("strict-ssl=false") {
+            return Some(Insecure {
+                title: "npm's certificate checks are turned off",
+                detail: "strict-ssl false lets npm accept any certificate from the registry, so anyone between the builder and the registry can swap a package.",
+                fix: "Remove it. For a registry with its own certificate authority, point npm at that authority with cafile.",
+                snippet: Some("RUN npm config set cafile /usr/local/share/ca-certificates/company-ca.crt"),
+                remove: None,
+            });
+        }
+        if lower.contains("http.sslverify=false") || lower.contains("http.sslverify false") {
+            return Some(Insecure {
+                title: "git's certificate checks are turned off",
+                detail: "http.sslVerify=false lets git accept any server certificate, so anyone between the builder and the server can send different code.",
+                fix: "Remove it. For a server with its own certificate authority, give git that authority with http.sslCAInfo.",
+                snippet: Some("RUN git config --global http.sslCAInfo /usr/local/share/ca-certificates/company-ca.crt"),
+                remove: None,
+            });
+        }
+    }
+    let all = ins.command_text();
+    let fetches_http = cmds.iter().any(|c| (runs(c, "curl", &[]) || runs(c, "wget", &[])) && HTTP_URL.captures_iter(c).any(|m| !loopback(&m[1])));
+    if fetches_http && runs_download(&all, &cmds) {
+        return Some(Insecure {
+            title: "A download over plain HTTP runs in the build",
+            detail: "http:// has no encryption and no certificate, so anyone on the network path can change what's downloaded, and the build runs whatever arrives.",
+            fix: "Download over https://, and check the file's SHA-256 against a known value before running it.",
+            snippet: Some(
+                "RUN curl -fsSLo /tmp/install.sh https://example.com/install.sh \\\n    && echo \"<sha256>  /tmp/install.sh\" | sha256sum -c - \\\n    && sh /tmp/install.sh && rm /tmp/install.sh",
+            ),
+            remove: None,
+        });
+    }
+    None
+}
+
+/// Variables that turn certificate checks off for everything that runs after them.
+fn insecure_env(name: &str, value: &str) -> Option<Insecure> {
+    let off = |v: &str| matches!(v.trim_matches(|c| c == '"' || c == '\'').to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off");
+    let on = |v: &str| matches!(v.trim_matches(|c| c == '"' || c == '\'').to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on");
+    match name {
+        "NODE_TLS_REJECT_UNAUTHORIZED" if off(value) => Some(Insecure {
+            title: "Node.js accepts any certificate",
+            detail: "NODE_TLS_REJECT_UNAUTHORIZED=0 turns off certificate checks for every HTTPS request Node.js makes, in the build and in containers made from the image.",
+            fix: "Remove it. Give Node.js your certificate authority with NODE_EXTRA_CA_CERTS instead.",
+            snippet: Some("ENV NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/company-ca.crt"),
+            remove: None,
+        }),
+        "PYTHONHTTPSVERIFY" if off(value) => Some(Insecure {
+            title: "Python skips certificate checks",
+            detail: "PYTHONHTTPSVERIFY=0 turns off certificate checks for Python's standard HTTPS requests, in the build and in containers made from the image.",
+            fix: "Remove it, and add your certificate authority to the image's trust store instead.",
+            snippet: Some(CA_SNIPPET),
+            remove: None,
+        }),
+        "NPM_CONFIG_STRICT_SSL" if off(value) => Some(Insecure {
+            title: "npm's certificate checks are turned off",
+            detail: "NPM_CONFIG_STRICT_SSL=false lets npm accept any certificate from the registry, so anyone between the builder and the registry can swap a package.",
+            fix: "Remove it. For a registry with its own certificate authority, set NPM_CONFIG_CAFILE instead.",
+            snippet: Some("ENV NPM_CONFIG_CAFILE=/usr/local/share/ca-certificates/company-ca.crt"),
+            remove: None,
+        }),
+        "GIT_SSL_NO_VERIFY" if on(value) => Some(Insecure {
+            title: "git's certificate checks are turned off",
+            detail: "GIT_SSL_NO_VERIFY lets git accept any server certificate, so anyone between the builder and the server can send different code.",
+            fix: "Remove it. For a server with its own certificate authority, set GIT_SSL_CAINFO instead.",
+            snippet: Some("ENV GIT_SSL_CAINFO=/usr/local/share/ca-certificates/company-ca.crt"),
+            remove: None,
+        }),
+        _ => None,
+    }
+}
+
+fn insecure_downloads(o: &mut Out<'_>) {
+    let p = o.p;
+    for ins in &p.instructions {
+        let found = match ins.keyword.as_str() {
+            "RUN" => insecure_run(ins),
+            "ENV" => env_decls(&ins.args).iter().find_map(|(k, v)| insecure_env(k, v)),
+            _ => None,
+        };
+        let Some(f) = found else { continue };
+        let edits = f.remove.map(|flag| replace_once(p, ins, &format!("{flag} "), " ")).unwrap_or_default();
+        o.at(&INSECURE_DOWNLOAD, ins, text(f.title, f.detail, f.fix, f.snippet.map(str::to_string)), edits);
+    }
+}
+
+fn insecure_builds(o: &mut Out<'_>) {
+    let p = o.p;
+    for ins in p.instructions.iter().filter(|i| i.keyword == "RUN") {
+        if ins.flag_value("security").is_some_and(|v| v.eq_ignore_ascii_case("insecure")) {
+            o.at(
+                &INSECURE_BUILD,
+                ins,
+                text(
+                    "This RUN runs with every privilege",
+                    "--security=insecure gives the step every Linux capability and the builder's devices, as a privileged container has. A package or script it runs can take over the builder, and the build only works with --allow security.insecure on a builder that permits it.",
+                    "Remove --security=insecure. If a step really needs it, build that part on its own, on a builder you keep for it.",
+                    None,
+                ),
+                Vec::new(),
+            );
+        } else if ins.flag_value("network").is_some_and(|v| v.eq_ignore_ascii_case("host")) {
+            o.at_as(
+                &INSECURE_BUILD,
+                Note,
+                ins,
+                text(
+                    "This RUN uses the host's network",
+                    "--network=host lets the step reach whatever the builder's host can, services on its localhost included, so what it downloads or sends depends on the machine that builds it. Builds need --allow network.host for it.",
+                    "Use the default network unless the step needs something only the host can reach.",
+                    None,
+                ),
+                Vec::new(),
+            );
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Key {
+    Ssh,
+    SshFolder,
+    PrivateFile,
+    Npmrc,
+    Pypirc,
+    Env,
+}
+
+/// Names a certificate or a public key goes by, which are safe to ship.
+fn public_name(stem: &str) -> bool {
+    stem.split(['-', '_', '.']).any(|w| {
+        matches!(
+            w,
+            "ca" | "cert"
+                | "certs"
+                | "certificate"
+                | "chain"
+                | "fullchain"
+                | "bundle"
+                | "root"
+                | "intermediate"
+                | "trust"
+                | "crt"
+                | "pub"
+                | "public"
+                | "gpg"
+                | "pgp"
+                | "apt"
+                | "repo"
+                | "keyring"
+                | "archive"
+                | "signing"
+                | "release"
+        )
+    })
+}
+
+/// What a COPY or ADD source is, when it's a key or credentials file.
+fn key_kind(source: &str) -> Option<Key> {
+    let path = source.trim_matches('"').trim_end_matches('/').to_ascii_lowercase();
+    let base = path.rsplit('/').next().unwrap_or(&path);
+    if matches!(base, "id_rsa" | "id_dsa" | "id_ecdsa" | "id_ed25519") {
+        return Some(Key::Ssh);
+    }
+    if base == ".ssh" || path.contains("/.ssh/") || path.starts_with(".ssh/") {
+        return Some(Key::SshFolder);
+    }
+    match base {
+        ".npmrc" => return Some(Key::Npmrc),
+        ".pypirc" => return Some(Key::Pypirc),
+        ".env" => return Some(Key::Env),
+        _ => {}
+    }
+    if let Some(variant) = base.strip_prefix(".env.") {
+        return (!matches!(variant, "example" | "sample" | "template" | "dist" | "defaults")).then_some(Key::Env);
+    }
+    let stem = base.strip_suffix(".pem").or_else(|| base.strip_suffix(".key"))?;
+    (!public_name(stem)).then_some(Key::PrivateFile)
+}
+
+fn keys_in_image(o: &mut Out<'_>) {
+    let p = o.p;
+    for ins in p.instructions.iter().filter(|i| matches!(i.keyword.as_str(), "COPY" | "ADD")) {
+        let parts: Vec<String> = match &ins.json {
+            Some(w) => w.clone(),
+            None => ins.args.split_whitespace().filter(|w| !w.starts_with("<<")).map(str::to_string).collect(),
+        };
+        if parts.len() < 2 {
+            continue;
+        }
+        let Some((source, kind)) = parts[..parts.len() - 1].iter().find_map(|s| key_kind(s).map(|k| (s.trim_matches('"'), k))) else { continue };
+        let name = source.rsplit('/').find(|s| !s.is_empty()).unwrap_or(source);
+        let (what, reads, fix, snippet) = match kind {
+            Key::Ssh => (
+                "an SSH private key".to_string(),
+                "the key",
+                "Don't copy keys into the image. Forward your SSH agent to the step that needs it with RUN --mount=type=ssh.",
+                "RUN --mount=type=ssh git clone git@github.com:owner/repo.git\n\n# docker build --ssh default .",
+            ),
+            Key::SshFolder => (
+                "an .ssh folder".to_string(),
+                "the keys in it",
+                "Don't copy keys into the image. Forward your SSH agent to the step that needs it with RUN --mount=type=ssh.",
+                "RUN --mount=type=ssh git clone git@github.com:owner/repo.git\n\n# docker build --ssh default .",
+            ),
+            Key::PrivateFile => (
+                name.to_string(),
+                "the key",
+                "Mount it only for the step that needs it with RUN --mount=type=secret, or into the container when it runs.",
+                "RUN --mount=type=secret,id=tls_key,target=/run/secrets/tls.key <command that needs it>\n\n# docker build --secret id=tls_key,src=tls.key .",
+            ),
+            Key::Npmrc => (
+                ".npmrc".to_string(),
+                "the registry tokens in it",
+                "Mount it only for the install with RUN --mount=type=secret, and leave it out with .dockerignore.",
+                "RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci\n\n# docker build --secret id=npmrc,src=$HOME/.npmrc .",
+            ),
+            Key::Pypirc => (
+                ".pypirc".to_string(),
+                "the index passwords in it",
+                "Mount it only for the step that needs it with RUN --mount=type=secret, and leave it out with .dockerignore.",
+                "RUN --mount=type=secret,id=pypirc,target=/root/.pypirc <command that needs it>\n\n# docker build --secret id=pypirc,src=$HOME/.pypirc .",
+            ),
+            Key::Env => (
+                name.to_string(),
+                "the settings in it",
+                "Pass settings to the container when it starts instead, and leave the file out with .dockerignore.",
+                "# docker run --env-file .env <image>",
+            ),
+        };
+        o.at(
+            &KEY_IN_IMAGE,
+            ins,
+            text(
+                format!("{} puts {what} in the image", ins.keyword),
+                format!(
+                    "Every file {} adds stays in its layer, even when a later step deletes it, so anyone who can pull the image can read {reads}.",
+                    ins.keyword
+                ),
+                fix,
+                Some(snippet.to_string()),
+            ),
+            Vec::new(),
+        );
+    }
+}
+
+// ───────────── End of life ─────────────
+
+fn end_of_life(o: &mut Out<'_>) {
+    let p = o.p;
+    let today = super::eol::today();
+    let source = format!("Dates from endoflife.date, as of {}.", super::eol::day(super::eol::TAKEN));
+    for (n, stage) in p.stages.iter().enumerate() {
+        let base = &stage.base;
+        if base.is_empty() || base == "scratch" || base.contains('$') || is_stage_ref(p, base, n) {
+            continue;
+        }
+        let Some(v) = super::eol::check(base, today) else { continue };
+        let from = &p.instructions[stage.instructions[0]];
+        let release = &v.release;
+        let (severity, title, mut detail) = match (v.stage, v.underneath) {
+            (super::eol::Stage::Ended(day), false) => (
+                Warning,
+                format!("{release} is past its end of life"),
+                format!(
+                    "{release} reached its end of life on {}, so security problems found since then stay in every image built on it.",
+                    super::eol::day(day)
+                ),
+            ),
+            (super::eol::Stage::Ended(day), true) => (
+                Warning,
+                format!("{base} is built on {release}, past its end of life"),
+                format!("{release} reached its end of life on {}, so the system packages in {base} get no more security fixes.", super::eol::day(day)),
+            ),
+            (super::eol::Stage::LongTerm { regular, until }, underneath) => (
+                Note,
+                if underneath { format!("{base} is built on {release}, in long-term support only") } else { format!("{release} is in long-term support only") },
+                format!(
+                    "Regular security support for {release} ended on {}. Debian LTS keeps fixing it until {}.{}",
+                    super::eol::day(regular),
+                    super::eol::day(until),
+                    v.newest.as_deref().map(|n| format!(" {n} is the current release.")).unwrap_or_default()
+                ),
+            ),
+        };
+        if let Some((also, day)) = &v.also {
+            detail.push_str(&format!(" The {also} under it reached its end of life on {} too.", super::eol::day(*day)));
+        }
+        detail.push(' ');
+        detail.push_str(&source);
+        let pinned = if base.contains('@') { " Then pin its digest again." } else { "" };
+        let fix = match (&v.replacement, &v.newest, v.underneath) {
+            (Some(r), _, true) => format!("Use {r}, which is built on a supported release.{pinned}"),
+            (Some(r), Some(newest), false) => format!("Move to {r}: {newest}, with the same variant.{pinned}"),
+            (Some(r), None, false) => format!("Move to {r}.{pinned}"),
+            (None, Some(newest), _) => format!("Move to {newest}."),
+            (None, None, _) => "Move to a release that's still supported.".to_string(),
+        };
+        let edits = v.replacement.as_deref().map(|r| replace_in(p, from, base, r)).unwrap_or_default();
+        let snippet = v.replacement.as_deref().map(|r| p.lines[from.line - 1].trim().replacen(base.as_str(), r, 1));
+        o.at_as(&BASE_EOL, severity, from, text(title, detail, fix, snippet), edits);
+    }
+}
+
 /// Runs every check on a parsed Dockerfile and its context.
 pub fn check(p: &Parsed, ctx: &ContextFacts) -> Vec<Finding> {
     let mut o = Out { p, skipped: p.skipped_checks(), findings: Vec::new() };
@@ -1426,6 +1952,11 @@ pub fn check(p: &Parsed, ctx: &ContextFacts) -> Vec<Finding> {
     dockerignore(&mut o, ctx);
     sdk_in_final(&mut o);
     bases(&mut o);
+    secrets_in_source(&mut o);
+    insecure_downloads(&mut o);
+    insecure_builds(&mut o);
+    keys_in_image(&mut o);
+    end_of_life(&mut o);
     let mut findings = o.findings;
     let rank = |s: Severity| match s {
         Problem => 0,
@@ -1649,5 +2180,143 @@ mod tests {
     #[test]
     fn parse_errors_are_findings() {
         fires("parse-error", "FROM alpine:3.20\nRUNN echo\n");
+    }
+
+    fn finding(rule: &str, text: &str) -> Finding {
+        check(&parse(text), &ContextFacts::default()).into_iter().find(|f| f.rule == rule).unwrap_or_else(|| panic!("{rule} should fire on:\n{text}"))
+    }
+
+    #[test]
+    fn credentials_written_into_the_file() {
+        let github = format!("ghp_{}", "a1".repeat(18));
+        let f = finding("secret-in-source", &format!("FROM alpine:3.25\nENV REPO_TOKEN={github}\n"));
+        assert!(f.detail.contains("ghp_****") && !f.detail.contains(&github), "the value is masked: {}", f.detail);
+        assert_eq!((f.line, f.severity), (2, Problem));
+        let aws = format!("AKIA{}", "Q7".repeat(8));
+        let c = finding("secret-in-source", &format!("FROM alpine:3.25\n# deploy with {aws}\n"));
+        assert!(c.detail.contains("comment") && c.detail.contains("AKIA****"), "{}", c.detail);
+        for value in [
+            format!("glpat-{}", "y".repeat(20)),
+            format!("xoxb-{}", "1".repeat(12)),
+            format!("npm_{}", "Z".repeat(36)),
+            format!("github_pat_{}", "b".repeat(30)),
+        ] {
+            fires("secret-in-source", &format!("FROM alpine:3.25\nRUN echo {value} > /tmp/t\n"));
+        }
+        let key = format!(
+            "FROM alpine:3.25\nCOPY <<EOF /root/.ssh/id\n{}\nabc\n-----END OPENSSH PRIVATE KEY-----\nEOF\n",
+            concat!("-----BEGIN ", "OPENSSH PRIVATE KEY-----")
+        );
+        let k = finding("secret-in-source", &key);
+        assert_eq!((k.line, k.end_line), (3, 5), "the whole key block");
+        let url = finding("secret-in-source", "FROM alpine:3.25\nRUN git clone https://ana:s3cr3t-pa55@git.example.com/acme/app.git\n");
+        assert!(url.detail.contains("ana:****@") && !url.detail.contains("s3cr3t"), "{}", url.detail);
+        let login = finding("secret-in-source", "FROM docker:27-cli\nRUN docker login -u ana -p hunter2 registry.example.com\n");
+        assert!(login.title.contains("login") && !login.detail.contains("hunter2"), "{}", login.detail);
+        quiet("secret-in-source", "FROM alpine:3.25\nRUN git clone https://ana:${GIT_TOKEN}@git.example.com/acme/app.git\n");
+        quiet("secret-in-source", "FROM alpine:3.25\nRUN curl -u ana:<password> https://user:<password>@example.com\n");
+        quiet("secret-in-source", "FROM docker:27-cli\nRUN docker login -u ana --password-stdin registry.example.com < /run/secrets/pw\n");
+        quiet("secret-in-source", "FROM docker:27-cli\nRUN docker login -u ana -p $REGISTRY_PASSWORD registry.example.com\n");
+        quiet("secret-in-source", "FROM alpine:3.25\nENV AWS_REGION=eu-west-1\nRUN echo $AWS_ACCESS_KEY_ID\n");
+        quiet("secret-in-source", &format!("FROM alpine:3.25\n# quayside ignore=secret-in-source\nENV REPO_TOKEN={github}\n"));
+    }
+
+    #[test]
+    fn downloads_that_skip_their_checks() {
+        let f = finding("insecure-download", "FROM alpine:3.25\nRUN curl -k -o /tmp/tool https://example.com/tool && chmod +x /tmp/tool\n");
+        assert_eq!(f.edits[0].text, vec!["RUN curl -o /tmp/tool https://example.com/tool && chmod +x /tmp/tool"]);
+        assert!(
+            !finding("insecure-download", "FROM alpine:3.25\nRUN curl -fsSLk https://example.com/a.tgz -o /tmp/a.tgz\n").fixable,
+            "a flag in a cluster is left to you"
+        );
+        assert!(
+            !finding("insecure-download", "FROM alpine:3.25\nRUN curl -k https://example.com/list -o /tmp/l && sort -k 2 /tmp/l\n").fixable,
+            "sort's -k stays"
+        );
+        for text in [
+            "FROM alpine:3.25\nRUN curl --insecure -o /tmp/a https://example.com/a\n",
+            "FROM alpine:3.25\nRUN wget --no-check-certificate https://example.com/a.tgz\n",
+            "FROM python:3.13-slim\nRUN pip install --trusted-host pypi.org -r requirements.txt\n",
+            "FROM node:24-slim\nRUN npm config set strict-ssl false && npm ci\n",
+            "FROM alpine:3.25\nRUN git -c http.sslVerify=false clone https://git.example.com/app.git\n",
+            "FROM node:24-slim\nENV NODE_TLS_REJECT_UNAUTHORIZED=0\n",
+            "FROM alpine:3.25\nENV GIT_SSL_NO_VERIFY=true\n",
+            "FROM alpine:3.25\nRUN curl -fsSL http://get.example.com/install.sh | sh\n",
+            "FROM debian:13\nRUN wget http://downloads.example.com/tool.deb && dpkg -i tool.deb\n",
+        ] {
+            fires("insecure-download", text);
+        }
+        quiet("insecure-download", "FROM alpine:3.25\nRUN curl -fsSL https://example.com/install.sh -o /tmp/install.sh\n");
+        quiet("insecure-download", "FROM alpine:3.25\nRUN curl -o /tmp/data.json http://example.com/data.json\n");
+        quiet("insecure-download", "FROM alpine:3.25\nRUN curl -fsS http://localhost:8080/ready | sh\n");
+        quiet("insecure-download", "FROM alpine:3.25\nHEALTHCHECK CMD curl -f http://localhost:8080/health || exit 1\n");
+        quiet("insecure-download", "FROM node:24-slim\nENV NODE_TLS_REJECT_UNAUTHORIZED=1\n");
+        quiet("insecure-download", "FROM alpine:3.25\nRUN sort -k 2 /etc/list\n");
+    }
+
+    #[test]
+    fn privileged_and_host_network_steps() {
+        let f = finding("insecure-build", "FROM alpine:3.25\nRUN --security=insecure ./setup.sh\n");
+        assert_eq!(f.severity, Warning);
+        let n = finding("insecure-build", "FROM alpine:3.25\nRUN --network=host apk add --no-cache curl\n");
+        assert_eq!(n.severity, Note, "the host's network is a note");
+        quiet("insecure-build", "FROM alpine:3.25\nRUN --network=none make test\nRUN --security=sandbox make\n");
+    }
+
+    #[test]
+    fn keys_and_credential_files_copied_in() {
+        for text in [
+            "FROM alpine:3.25\nCOPY id_rsa /root/.ssh/id_rsa\n",
+            "FROM alpine:3.25\nCOPY .ssh /root/.ssh\n",
+            "FROM nginx:1.29\nADD certs/server.key /etc/nginx/\n",
+            "FROM alpine:3.25\nCOPY *.pem /certs/\n",
+            "FROM node:24-slim\nCOPY .npmrc package.json ./\n",
+            "FROM python:3.13-slim\nCOPY [\".pypirc\", \"/root/\"]\n",
+            "FROM node:24-slim\nCOPY .env.production ./\n",
+            "FROM alpine:3.25 AS build\nFROM alpine:3.25\nCOPY --from=build /root/.ssh/id_ed25519 /tmp/\n",
+        ] {
+            fires("key-in-image", text);
+        }
+        let f = finding("key-in-image", "FROM nginx:1.29\nADD certs/server.key /etc/nginx/\n");
+        assert_eq!((f.title.as_str(), f.severity), ("ADD puts server.key in the image", Problem));
+        for text in [
+            "FROM alpine:3.25\nCOPY company-ca.pem /usr/local/share/ca-certificates/\n",
+            "FROM alpine:3.25\nCOPY id_rsa.pub /root/.ssh/authorized_keys\n",
+            "FROM node:24-slim\nCOPY .env.example ./\n",
+            "FROM debian:13\nCOPY nodesource-repo.gpg.key /etc/apt/keyrings/\n",
+            "FROM node:24-slim\nCOPY . .\n",
+        ] {
+            quiet("key-in-image", text);
+        }
+    }
+
+    #[test]
+    fn base_images_past_their_end_of_life() {
+        let f = finding("base-end-of-life", "FROM --platform=$BUILDPLATFORM node:16-alpine AS build\nRUN npm ci\n");
+        assert_eq!((f.title.as_str(), f.severity, f.category), ("Node.js 16 is past its end of life", Warning, Security));
+        assert!(f.detail.contains("2023-09-11") && f.detail.contains("endoflife.date, as of 2026-12-31"), "{}", f.detail);
+        assert_eq!(f.edits[0].text, vec!["FROM --platform=$BUILDPLATFORM node:26-alpine AS build"], "the newest LTS release, same variant");
+        assert_eq!(f.snippet.as_deref(), Some("FROM --platform=$BUILDPLATFORM node:26-alpine AS build"));
+        let os = finding("base-end-of-life", "FROM node:22-bullseye\n");
+        assert_eq!(os.title, "node:22-bullseye is built on Debian 11 (bullseye), past its end of life");
+        assert_eq!(os.edits[0].text, vec!["FROM node:22"]);
+        let lts = finding("base-end-of-life", "FROM python:3.13-slim-bookworm\n");
+        assert_eq!(lts.severity, Note, "Debian 12 still gets LTS fixes");
+        assert!(lts.detail.contains("Debian 13 (trixie) is the current release"), "{}", lts.detail);
+        assert!(finding("base-end-of-life", "FROM node:16@sha256:0123\n").fix.ends_with("Then pin its digest again."));
+        quiet("base-end-of-life", "FROM node:24-alpine\nFROM debian:trixie-slim\nFROM ubuntu:24.04\nFROM gcr.io/distroless/static-debian13\n");
+        quiet("base-end-of-life", "ARG NODE=16\nFROM node:${NODE}\n");
+        quiet("base-end-of-life", "FROM node:24 AS base\nFROM base\n");
+        quiet("base-end-of-life", "# quayside ignore=base-end-of-life\nFROM node:16\n");
+    }
+
+    #[test]
+    fn quaysides_own_snippets_pass_the_end_of_life_check() {
+        for family in ["golang", "rust", "sdk", "maven", "other"] {
+            let snippet = multi_stage_snippet(family);
+            let ended: Vec<String> =
+                check(&parse(&snippet), &ContextFacts::default()).into_iter().filter(|f| f.rule == "base-end-of-life").map(|f| f.title).collect();
+            assert!(ended.is_empty(), "{family}: {ended:?}");
+        }
     }
 }

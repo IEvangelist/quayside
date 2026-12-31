@@ -119,6 +119,11 @@ To turn a check off for one instruction, put `# quayside ignore=<rule>` on the l
 | `add-instead-of-copy` | `ADD` for local files that aren't archives |
 | `dev-dependencies-in-final-image` | `npm ci` or `npm install` in the final stage without `--omit=dev` |
 | `consecutive-runs` | Four or more `RUN` instructions in a row |
+| `secret-in-source` | A credential written into the file: an AWS access key ID, a GitHub, GitLab, Slack or npm token, a private key, a password in a URL, or a password given to a login command. The finding shows the value masked |
+| `insecure-download` | A download that skips its certificate check (`curl -k`, `wget --no-check-certificate`, `pip --trusted-host`, npm's `strict-ssl false`, git's `http.sslVerify=false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`), or a file fetched over plain `http://` that the same `RUN` runs |
+| `insecure-build` | `RUN --security=insecure`, and `RUN --network=host` as a note |
+| `key-in-image` | `COPY` or `ADD` of an SSH key or `.ssh` folder, a `.pem` or `.key` file that isn't a certificate, `.npmrc`, `.pypirc` or an `.env` file |
+| `base-end-of-life` | A base image, or the distribution its tag names, past its end of life: Node.js, Python, Go, .NET, Java, PHP, Ruby, Debian, Ubuntu or Alpine. A Debian release that only Debian LTS still fixes is a note |
 
 ## Bake
 

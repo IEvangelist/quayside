@@ -468,6 +468,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         Capability { feature: "builds.builders", support: builders::manage_support(kind) },
         Capability { feature: "builds.bake", support: bake::bake_support(kind) },
         Capability { feature: "builds.history", support: buildkit_history::history_support(kind) },
+        Capability { feature: "builds.check", support: crate::craft::validate::check_support(kind) },
         Capability { feature: "builds.cache.local", support: build::cache_kind_support(kind, build::CacheKind::Local) },
         Capability { feature: "builds.cache.registry", support: build::cache_kind_support(kind, build::CacheKind::Registry) },
         Capability { feature: "builds.cache.inline", support: build::cache_kind_support(kind, build::CacheKind::Inline) },
