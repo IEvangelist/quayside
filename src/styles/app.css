@@ -721,14 +721,15 @@ textarea {
 }
 
 /* While a toast shows, keyboard focus scrolls clear of it instead of landing underneath (WCAG 2.4.11).
-   Diagnostics' short tabs get the same room at their end, so their last controls can scroll clear too,
-   and so does an Inspect summary, which scrolls inside its tab rather than with the page. */
+   8rem holds a toast with a two-line title and an action at the smallest window. A detail page's
+   summary scrolls inside its tab rather than with the page, so it keeps the same room, and room at
+   its end as Diagnostics' short tabs have, so their last controls can scroll clear too. */
 :root:has(.toast-region .toast) :is(.main, .summary) {
-  scroll-padding-bottom: 7rem;
+  scroll-padding-bottom: 8rem;
 }
 
 :root:has(.toast-region .toast) :is(.page.diag, .summary) {
-  padding-bottom: 7rem;
+  padding-bottom: 8rem;
 }
 
 /* The sidebar and title bar share one column, so both glide together when the sidebar collapses. */

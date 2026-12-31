@@ -140,7 +140,7 @@ The [conformance report](https://ievangelist.github.io/quayside/docs/accessibili
 - Dragging (2.5.7): a column's width, the Ask dock's width and a graph's position take a drag with a single pointer. Fixed after 0.12.0: a column's header menu and the dock's width menu have **Wider** and **Narrower**, and a graph's toolbar has pan buttons.
 - Multiple ways (2.4.5): Sandboxes and Windows containers aren't in the command palette, though each has other ways in. Fixed after 0.12.0: each has a **Go to** entry, Windows containers while its Labs flag is on. Still open in 0.12.1: no record shows two ways to every detail page.
 
-The audit itself leaves gaps the manual passes cover: its Tab walk stops after 30 stops and doesn't enter dialogs, menus, popovers or the Ask dock once they're open, it doesn't review axe's results that need a person, and when it drops target-size findings under the pinned page header, it reads only a route's first four.
+The audit itself leaves gaps the manual passes cover: its Tab walk stops after 30 stops and doesn't enter dialogs, menus, popovers or the Ask dock once they're open, it doesn't review axe's results that need a person, and when it drops target-size findings under the pinned page header or a toast, it reads only a route's first four.
 
 ## Results: 0.2.x surfaces, December 2026
 
@@ -153,7 +153,7 @@ Every route and tab of 0.1.2, 0.2.0, 0.2.1 and the unreleased work (88 routes an
 - **200% text:** the full sidebar's last items slid under the status bar (it now scrolls); Compare's file tree assumed 32 px rows and its rows overlapped (now measured); the Packages list's fixed row heights clipped (now scale with the text).
 - **Tables:** the Images Tag column truncated its chips before other columns hid (now `keep`); long image, build, volume and network names truncated without the full text on hover.
 - **Screen readers:** the log footer was a status region whose line count changed with every batch; the trace verdict was announced twice; layer totals ran "1.8 MB" and "251 added" together.
-- **Focus Not Obscured (2.4.11):** a notification could cover the focused control; the main pane now keeps a scroll padding clear of toasts while one shows.
+- **Focus Not Obscured (2.4.11):** a notification could cover the focused control; the main pane, and a detail page's summary that scrolls inside it, now keep a scroll padding clear of toasts while one shows.
 - **Pointer:** the Files tab's permission labels used `cursor: help`.
 
 ## Left as they are
@@ -161,4 +161,5 @@ Every route and tab of 0.1.2, 0.2.0, 0.2.1 and the unreleased work (88 routes an
 - **Trace steps and assistant steps aren't each announced while an answer streams;** the trace status reads the latest step and the assistant reads its answer when complete, which keeps Narrator from talking over itself.
 - **Files tab rows for empty folders** keep the arrow cursor: they don't open.
 - **The graph canvas and the log** carry floating toolbars and the Jump to Latest button over their content by design; the overlap check skips scrollers and canvases, and content scrolling beneath a control that floats over its scroller (the `app-logs-jump` route keeps Jump to Latest showing to cover it).
+- **A toast covers what lies under it while it shows.** axe's target-size rule counts a button partly under one as too small: on `long-images` at the minimum window, the engine update notice covers part of the last rows' **More actions**. A toast leaves on its own or by its close button, and the main pane keeps a focused control clear of it (Focus Not Obscured, above), so the audit drops target-size findings under a toast, as it does under the pinned page header.
 - **The command palette's list** scrolls but isn't a tab stop. Focus stays in the search field, which moves through the list by `aria-activedescendant`: the arrow keys, Home, End and the page keys reach every command and scroll it into view (the `palette-everyday` flow presses End). axe's scrollable-region-focusable rule allows that only when the field is a combobox, so the audit skips that rule for a list a field controls with `aria-autocomplete="list"`.
