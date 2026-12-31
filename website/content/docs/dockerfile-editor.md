@@ -8,7 +8,6 @@ The Dockerfile editor is where you write and change Dockerfiles in Quayside. Ope
 
 ::shot dockerfile-editor | The editor with the card for two warnings on a RUN instruction, each with Fix and Explain
 
-<!-- df-new -->
 ## Create a Dockerfile
 
 Choose **+** at the top of the Builds page, **New Dockerfile…** in its Dockerfiles section, or **New Dockerfile…** in the command palette. The dialog asks for a folder, a starter and the file's name, and **Create** writes the file and opens it in the editor.
@@ -84,12 +83,11 @@ The tabs share a panel under the editor. Drag the bar between them to give eithe
 | <kbd>Alt</kbd> <kbd>↑</kbd> and <kbd>Alt</kbd> <kbd>↓</kbd> | Move lines up or down |
 | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>[</kbd> and <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>]</kbd> | Fold and unfold |
 
-On macOS, <kbd>Cmd</kbd> takes the place of <kbd>Ctrl</kbd>, with a few differences: <kbd>Ctrl</kbd> <kbd>G</kbd> goes to a line, <kbd>Cmd</kbd> <kbd>Alt</kbd> <kbd>F</kbd> finds and replaces, <kbd>Cmd</kbd> <kbd>Alt</kbd> <kbd>[</kbd> and <kbd>]</kbd> fold, <kbd>Alt</kbd> <kbd>`</kbd> shows suggestions, and <kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>M</kbd> switches what <kbd>Tab</kbd> does. Press <kbd>Ctrl</kbd> <kbd>/</kbd> outside the editor for every shortcut, or see [Keyboard shortcuts](/docs/keyboard-shortcuts#dockerfile-editor).
+On macOS, <kbd>Cmd</kbd> takes the place of <kbd>Ctrl</kbd>, with a few differences: <kbd>Ctrl</kbd> <kbd>G</kbd> goes to a line, <kbd>Cmd</kbd> <kbd>Option</kbd> <kbd>F</kbd> finds and replaces, <kbd>Cmd</kbd> <kbd>Option</kbd> <kbd>[</kbd> and <kbd>]</kbd> fold, <kbd>Option</kbd> <kbd>`</kbd> or <kbd>Option</kbd> <kbd>I</kbd> shows suggestions, and <kbd>Shift</kbd> <kbd>Option</kbd> <kbd>M</kbd> switches what <kbd>Tab</kbd> does. Press <kbd>Ctrl</kbd> <kbd>/</kbd> outside the editor for every shortcut, or see [Keyboard shortcuts](/docs/keyboard-shortcuts#dockerfile-editor).
 
-<!-- df-completion -->
 ## Completion
 
-Suggestions open as you type and fit where the cursor is. <kbd>Ctrl</kbd> <kbd>Space</kbd> opens them anywhere, and on a Mac <kbd>Option</kbd> <kbd>I</kbd> does too. <kbd>↑</kbd> and <kbd>↓</kbd> move through them, <kbd>Enter</kbd> takes the one selected and <kbd>Esc</kbd> closes the list. The panel beside the list says more about the selected suggestion: what an instruction does, what a flag sets, an image's description and pull count, or when a tag was pushed, its size and its platforms.
+Suggestions open as you type and fit where the cursor is. <kbd>Ctrl</kbd> <kbd>Space</kbd> opens them anywhere, and on a Mac so do <kbd>Option</kbd> <kbd>`</kbd> and <kbd>Option</kbd> <kbd>I</kbd>. <kbd>↑</kbd> and <kbd>↓</kbd> move through them, <kbd>Enter</kbd> takes the one selected and <kbd>Esc</kbd> closes the list. The panel beside the list says more about the selected suggestion: what an instruction does, what a flag sets, an image's description and pull count, or when a tag was pushed, its size and its platforms.
 
 ::shot dockerfile-completion-images | Completion after FROM: the stage above first, then the images on the engine and official images, each saying where it came from
 
@@ -140,7 +138,6 @@ A fix changes the editor's text as one edit, and **Save** writes it. For a few s
 
 Checks that look at the build folder, such as what `.dockerignore` leaves out, read the folder at most every 15 seconds while you type, and again after you save.
 
-<!-- df-insights -->
 ## Optimize
 
 The Optimize tab collects advice that makes builds faster and images smaller.
@@ -153,7 +150,6 @@ The findings about the build cache and the image's size come first, each with wh
 
 **Smaller base images** looks up smaller images of the same version as the one the final stage starts from, as the [workbench's base image advice](/docs/builds#base-image) does, and **Use This Image** changes the `FROM` line.
 
-<!-- df-insights -->
 ## Security
 
 The Security tab collects what puts the image or its build at risk: credentials written into the Dockerfile, keys and `.env` files copied into the image, downloads that skip their certificate check, steps that run with extra privileges, and base images past their end of life. [The checks](/docs/builds#the-checks) lists every rule.
@@ -171,7 +167,6 @@ Below the findings, **Base image** looks at the image the final stage starts fro
 
 ::shot dockerfile-insights-base-image | The base image's end of life, its pin and its last scan, under the security findings
 
-<!-- df-insights -->
 ## Validate with BuildKit
 
 The Validate tab runs BuildKit's own checks on the text in the editor, as `docker build --check` does, without building anything. Choose **Validate**. The check shows in Activity too, **Cancel** stops it, and it gives up after 2 minutes. BuildKit looks up each base image in its registry, so the first check of a file can take a few seconds.
