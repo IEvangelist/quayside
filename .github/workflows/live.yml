@@ -378,4 +378,4 @@ jobs:
       - name: Summary
         if: always()
         shell: bash
-        run: node scripts/live-summary.mjs live.log --title "Live suite on Windows containers" --started live.started --limit "$LIVE_MINUTES" --also '^skipped|set up in|started|pulled|rested|woke in|took|ran in|removed in|Windows containers via'
+        run: node scripts/live-summary.mjs live.log --title "Live suite on Windows containers" --started live.started --limit "$LIVE_MINUTES" --also 'skipped|set up in|started|pulled|rested|woke in|took|ran in|removed in|Windows containers via'

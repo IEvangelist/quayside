@@ -39,15 +39,18 @@ const anonymous = (count: number): Volume[] =>
     return { name, driver: "local", mountpoint: `/var/lib/docker/volumes/${name}/_data`, createdAt: ago(2 * HOUR + i * DAY) };
   });
 
-const lists: Record<string, () => Volume[]> = {
-  [`${id}-volumes`]: () => anonymous(8),
-  [`${id}-many`]: () => anonymous(500),
-};
+const lists = new Map<string, number>([
+  [`${id}-volumes`, 8],
+  [`${id}-many`, 500],
+]);
 
 /** The volumes a scenario shows: its anonymous ones, and the one the shop's database uses. */
-const listed = (base: Volume[]) => [...lists[scenario]!(), ...base.filter((v) => v.name === "shop_pgdata")];
+const listed = (count: number, base: Volume[]) => [...anonymous(count), ...base.filter((v) => v.name === "shop_pgdata")];
 
 export const wraps: Record<string, (base: Handler) => Handler> = {
-  volumes_list: (base) => async (args) => (Object.hasOwn(lists, scenario) ? listed((await base(args)) as Volume[]) : base(args)),
+  volumes_list: (base) => async (args) => {
+    const count = lists.get(scenario);
+    return count === undefined ? base(args) : listed(count, (await base(args)) as Volume[]);
+  },
   networks_list: (base) => async (args) => (scenario === `${id}-networks` ? [...((await base(args)) as Network[]), ...leftNetworks] : base(args)),
 };
