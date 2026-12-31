@@ -1,0 +1,16 @@
+[
+  {
+    "id": "dockerfile-completion-images",
+    "alt": "The Dockerfile editor on api/Dockerfile with line 12 reading FROM and completion open under it. The first suggestion is build, Stage, line 11. Then shop-api, shop-worker, nginx, node, python, postgres, redis, mcr.microsoft.com/aspire/nightly/dashboard and ubuntu, each On this engine. Then alpine, debian and golang, each Official image.",
+    "route": "#/builds/dockerfile?path=C%3A%5Csrc%5Cstorefront%5Capi%5CDockerfile",
+    "steps": [{ "waitFor": ".cm-content" }, { "click": ".cm-content" }, { "press": "Control+End" }, { "type": "FROM node:22 AS build" }, { "press": "Escape" }, { "press": "Enter" }, { "wait": 900 }, { "type": "FROM " }, { "wait": 900 }],
+    "settle": 600
+  },
+  {
+    "id": "dockerfile-completion-tags",
+    "alt": "The Dockerfile editor with FROM node: on line 11 and the tags of node listed under it. 22-alpine comes first, On this engine, with a panel beside it giving when it was built, its size of 146 MB and its platform, linux/amd64. Then Docker Hub's tags, each with when it was pushed and its size: latest, current, lts, 25, 24, 22 and 20, then 24-alpine and 20-alpine, then 22-slim and 22-bookworm.",
+    "route": "#/builds/dockerfile?path=C%3A%5Csrc%5Cstorefront%5Capi%5CDockerfile",
+    "steps": [{ "waitFor": ".cm-content" }, { "click": ".cm-content" }, { "press": "Control+End" }, { "type": "FROM node" }, { "press": "Escape" }, { "wait": 900 }, { "type": ":" }, { "wait": 1200 }],
+    "settle": 600
+  }
+]

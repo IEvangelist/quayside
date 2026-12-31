@@ -49,6 +49,7 @@
     <Property Id="QUAYSIDE_SETTING_FLIGHT_RECORD_MB" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_FLIGHT_EVENTS_SHOWN" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_FLIGHT_STEP_SECONDS" Secure="yes" />
+    <Property Id="QUAYSIDE_SETTING_IMAGE_SUGGESTIONS" Secure="yes" />
     <Property Id="QUAYSIDE_UPDATES_CHANNEL" Secure="yes" />
     <Property Id="QUAYSIDE_UPDATES_MODE" Secure="yes" />
     <Property Id="QUAYSIDE_AI_OFF" Secure="yes" />
@@ -261,6 +262,10 @@
         <Condition>QUAYSIDE_SETTING_FLIGHT_STEP_SECONDS</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Settings" Name="flightStepSeconds" Type="integer" Value="[QUAYSIDE_SETTING_FLIGHT_STEP_SECONDS]" KeyPath="yes" />
       </Component>
+      <Component Id="QuaysidePolicy_settings_imageSuggestions" Guid="*">
+        <Condition>QUAYSIDE_SETTING_IMAGE_SUGGESTIONS</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Settings" Name="imageSuggestions" Type="integer" Value="[QUAYSIDE_SETTING_IMAGE_SUGGESTIONS]" KeyPath="yes" />
+      </Component>
       <Component Id="QuaysidePolicy_updates_channel" Guid="*">
         <Condition>QUAYSIDE_UPDATES_CHANNEL</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Updates" Name="Channel" Type="string" Value="[QUAYSIDE_UPDATES_CHANNEL]" KeyPath="yes" />
@@ -402,6 +407,7 @@
       <ComponentRef Id="QuaysidePolicy_settings_flightRecordMb" />
       <ComponentRef Id="QuaysidePolicy_settings_flightEventsShown" />
       <ComponentRef Id="QuaysidePolicy_settings_flightStepSeconds" />
+      <ComponentRef Id="QuaysidePolicy_settings_imageSuggestions" />
       <ComponentRef Id="QuaysidePolicy_updates_channel" />
       <ComponentRef Id="QuaysidePolicy_updates_mode" />
       <ComponentRef Id="QuaysidePolicy_ai_off" />

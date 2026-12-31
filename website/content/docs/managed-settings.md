@@ -96,6 +96,7 @@ A boolean can be `true` and `false`, `1` and `0`, or a registry DWORD.
 | `flightRecordMb` | Megabytes each sandbox's flight record may grow to, from 1 to 1,024 (see [Sandboxes](/docs/settings#sandboxes)) |
 | `flightEventsShown` | Events the Flight Recorder tab loads, from 500 to 50,000 |
 | `flightStepSeconds` | Seconds <kbd>Shift</kbd> and an arrow move the flight recorder's playhead, from 1 to 3,600 |
+| `imageSuggestions` | `true` or `false`: whether the [Dockerfile editor's completion](/docs/dockerfile-editor#completion) asks registries for images, tags and digests. Locking it to `false` keeps completion to the engine's images, Quayside's list and the file's stages |
 
 ## Allowed registries
 

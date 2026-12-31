@@ -79,7 +79,46 @@ On macOS, <kbd>Cmd</kbd> takes the place of <kbd>Ctrl</kbd>, with a few differen
 <!-- df-completion -->
 ## Completion
 
-The editor suggests instructions, flags, variables, base images and tags as you type.
+Suggestions open as you type and fit where the cursor is. <kbd>Ctrl</kbd> <kbd>Space</kbd> opens them anywhere, and on a Mac <kbd>Option</kbd> <kbd>I</kbd> does too. <kbd>↑</kbd> and <kbd>↓</kbd> move through them, <kbd>Enter</kbd> takes the one selected and <kbd>Esc</kbd> closes the list. The panel beside the list says more about the selected suggestion: what an instruction does, what a flag sets, an image's description and pull count, or when a tag was pushed, its size and its platforms.
+
+::shot dockerfile-completion-images | Completion after FROM: the stage above first, then the images on the engine and official images, each saying where it came from
+
+| Where | What completes |
+|---|---|
+| The start of a line | Instructions, and snippets: a multi-stage build in an empty file, `RUN` with a cache mount for the package manager the file uses, `USER` with the base image's non-root user, `HEALTHCHECK`, and `CMD` and `ENTRYPOINT` in exec form |
+| `#` on the first lines | Parser directives: `syntax=`, `escape=` and `check=`, with BuildKit's check names after `check=skip=` |
+| `--` | The instruction's flags, each once, except `--mount` and `--exclude`, which can repeat |
+| A flag's value | Platforms for `--platform=`, stages and images for `--from=`, keys and values for `--mount=` (with the cache folders of the package manager the file uses first), and the values `--network=` and `--security=` take |
+| `$` and `${` | The ARG and ENV the line can use, nearest first, then BuildKit's own ARGs. A stage declares `TARGETARCH` and the other platform ARGs with `ARG` before it can use them, and their suggestions say so |
+| FROM, and `--from=` | Stages defined above, then images |
+| After `image:` | Tags |
+| After `image@` | The digest of the tag before it, or of `latest` |
+| COPY and ADD sources | Files and folders in the build folder, one folder at a time. The ones `.dockerignore` leaves out are marked and come last |
+| EXPOSE, USER, SHELL, STOPSIGNAL | `/tcp` and `/udp` after a port; the base image's non-root user; the usual shells, PowerShell first on a Windows base; signal names |
+
+### Images, tags and digests
+
+Image suggestions come from:
+
+- The images on the engine in use.
+- Quayside's own list of official and widely used bases, so completion works without a network.
+- Docker Hub search for a name without a registry, and Microsoft Artifact Registry or Quay search for a name that starts with `mcr.microsoft.com/` or `quay.io/`.
+- GitHub packages, once a name starts with `ghcr.io/` and a user or organization, through the GitHub CLI's sign-in as [Explore](/docs/explore) uses it.
+- The repositories of each registry your engine signed in to, once you type its host. The host is a suggestion too, so `con` offers `contoso.azurecr.io/`.
+
+Among names that match equally well, the file's stages come first, then images on the engine, then official images and images from registries you signed in to, then the rest. Each suggestion says where it came from.
+
+Tags start with the ones on the engine, then the registry's: tags for this computer's platform before the others, each variant (`-alpine`, `-slim`) together, and versions newest first. Each tag says when it was pushed and its size, and the panel lists its platforms. After `@`, completion offers the digest of the tag you typed, which keeps the build on the image the tag points at today.
+
+::shot dockerfile-completion-tags | Tags for node: the one on the engine first, then Docker Hub's, newest first, with when each was pushed and its size
+
+Quayside asks a registry 150 ms after you stop typing, one request at a time, and keeps each answer for 10 minutes, so going back over a name doesn't ask again. A registry that can't be reached, or turns Quayside away, adds nothing to the list, the list says so under its suggestions, and Quayside waits a minute before asking that registry again.
+
+Hover an image on a FROM line for when its tag was pushed, its size and platforms, whether the engine has it, and the counts from its latest [scan](/docs/security). Hover a variable for where it's declared and its default.
+
+### Turn registry suggestions off
+
+**Settings** > **Builds** > **Suggest images from registries while you type** is on unless you turn it off. Off, completion suggests the engine's images, Quayside's list and the file's stages, and asks no registry anything. The [privacy page](/docs/privacy#services-quayside-contacts) says what goes to each registry. An organization can set or lock it with the `imageSuggestions` key in [managed settings](/docs/managed-settings#settings-a-policy-can-set).
 
 ## Checks as you type
 

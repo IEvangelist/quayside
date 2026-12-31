@@ -116,6 +116,14 @@ Images comes after Registries. Its settings are about the images on your engines
 
 See [Check for updates](/docs/images#check-for-updates) and the [Updates tab](/docs/image-details#updates). An organization can set and lock automatic checks with the `imageUpdateChecks` key; see [Managed settings](/docs/managed-settings).
 
+## Builds
+
+| Setting | What it does |
+|---|---|
+| Suggest images from registries while you type | On (default), the [Dockerfile editor's completion](/docs/dockerfile-editor#completion) asks registries for images, tags and digests that match the name you're typing: Docker Hub, Quay, Microsoft Artifact Registry, GitHub and the registries your engine signed in to. Each registry gets only the name, and only when the name is on it. Off, completion suggests the engine's images, Quayside's list of official images and the file's stages, and asks no registry |
+
+An organization can set and lock it with the `imageSuggestions` key; see [Managed settings](/docs/managed-settings).
+
 ## Updates
 
 | Setting | What it does |
