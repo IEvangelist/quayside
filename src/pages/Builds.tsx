@@ -11,6 +11,7 @@ import {
   Ellipsis,
   Eraser,
   FileCode,
+  FilePlus,
   FolderInput,
   FolderOpen,
   GitCompareArrows,
@@ -18,6 +19,7 @@ import {
   Layers,
   LoaderCircle,
   PackageOpen,
+  Plus,
   RotateCcw,
   ScrollText,
   SlidersHorizontal,
@@ -55,6 +57,7 @@ import { useAssist } from "../components/ai/useAssist";
 import { buildFailureRequest } from "../lib/aiAssist";
 import { DockerfileCode, FindingsList, useDockerfileCheck } from "../components/DockerfileChecks";
 import { findingCounts, forgetDockerfile, recentDockerfiles, workbenchHref, type RecentDockerfile } from "../lib/craft";
+import { useUnsavedDockerfiles } from "../lib/dockerfileEditor";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { bakeHref, bakeRuns, baseName, buildDuration, buildkitApi, folderOf, isBakeFile, rebakeRequest, sourceKey, useStartBake } from "../lib/buildkit";
 import { BakeFiles } from "../components/BakeFiles";
@@ -62,6 +65,8 @@ import { BuildkitHistory } from "../components/BuildkitHistory";
 
 /** The efficiency card loads with the first finished build you open. */
 const BuildEfficiencyCard = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.BuildEfficiencyCard })));
+/** New Dockerfile loads when it's first opened. */
+const NewDockerfileDialog = lazy(() => import("../components/NewDockerfileDialog").then((m) => ({ default: m.NewDockerfileDialog })));
 
 const BUILD_COLUMNS: (ColumnSpec & { id: string; className: string })[] = [
   { id: "name", className: "", min: 160, max: 380, grow: 1 },
@@ -223,6 +228,20 @@ export function BuildsPage() {
   const list = useListState<"status" | "name" | "steps" | "duration" | "started">({ sort: "started", direction: "descending" });
   const startBuild = (spec?: BuildSpec) => openBuild(spec, (id) => navigate(`/builds/${id}`));
 
+  // New Dockerfile opens with ?new=1 (the command palette's), in ?folder= when it's given.
+  const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState<{ folder: string | null } | null>(null);
+  useEffect(() => {
+    if (params.get("new") !== "1") return;
+    setCreating({ folder: params.get("folder") });
+    setParams((p) => (p.delete("new"), p.delete("folder"), p), { replace: true });
+  }, [params, setParams]);
+  const newDockerfile = () => setCreating({ folder: null });
+  const openFile = (path: string) => {
+    setCreating(null);
+    navigate(workbenchHref(path));
+  };
+
   // Drop (or choose) a Dockerfile or a project folder to open it in the Dockerfile workbench. A
   // folder without one can be containerized instead, or baked when it has a Bake file.
   const openDockerfile = (path: string) => {
@@ -309,6 +328,7 @@ export function BuildsPage() {
           <Button variant="quiet" icon={Eraser} isDisabled={!all.some((b) => b.status !== "running")} onPress={() => void clearHistory()}>
             {t("builds.clearHistory", "Clear History")}
           </Button>
+          <IconButton variant="default" icon={Plus} label={t("builds.newDockerfile", "New Dockerfile")} onPress={newDockerfile} />
           <Button icon={PackageOpen} onPress={containerize}>
             {t("builds.containerizeAFolder", "Containerize a Folder…")}
           </Button>
@@ -318,7 +338,12 @@ export function BuildsPage() {
         </div>
       </header>
 
-      <RecentDockerfiles onOpen={(r) => navigate(workbenchHref(r.path, r.context))} onChoose={(dir) => void choose(dir)} />
+      <RecentDockerfiles onOpen={(r) => navigate(workbenchHref(r.path, r.context))} onChoose={(dir) => void choose(dir)} onNew={newDockerfile} />
+      {creating && (
+        <Suspense fallback={null}>
+          <NewDockerfileDialog folder={creating.folder} onClose={() => setCreating(null)} onCreated={(check) => openFile(check.path)} onOpen={openFile} />
+        </Suspense>
+      )}
       <BakeFiles />
 
       {all.length > 0 && (
@@ -493,24 +518,39 @@ export function BuildsPage() {
 }
 
 /** Dockerfiles opened in the workbench, newest first, each with what its last check found. */
-function RecentDockerfiles({ onOpen, onChoose }: { onOpen: (r: RecentDockerfile) => void; onChoose: (directory: boolean) => void }) {
+function RecentDockerfiles({ onOpen, onChoose, onNew }: { onOpen: (r: RecentDockerfile) => void; onChoose: (directory: boolean) => void; onNew: () => void }) {
   const t = useT();
   const [list, setList] = useState(recentDockerfiles);
+  const unsaved = useUnsavedDockerfiles();
   return (
     <section className="df-recent" aria-labelledby="df-recent-title">
       <div className="df-recent-head">
         <h2 id="df-recent-title" className="df-recent-title">
           {t("builds.recentDockerfiles.dockerfiles", "Dockerfiles")}
         </h2>
-        <span className="subtle">{t("builds.recentDockerfiles.checkDockerfileProblemsLearn", "Check a Dockerfile for problems, learn what each instruction does, and fix it before you build.")}</span>
-        <span className="toolbar-spacer" />
-        <Button size="sm" icon={FileCode} onPress={() => onChoose(false)}>
-          {t("builds.recentDockerfiles.openDockerfile", "Open Dockerfile…")}
-        </Button>
-        <Button size="sm" icon={FolderOpen} onPress={() => onChoose(true)}>
-          {t("builds.recentDockerfiles.openFolder", "Open Folder…")}
-        </Button>
+        <span className="subtle df-recent-lede">{t("builds.recentDockerfiles.checkDockerfileProblemsLearn", "Check a Dockerfile for problems, learn what each instruction does, and fix it before you build.")}</span>
+        <span className="df-recent-actions">
+          {list.length > 0 && (
+            <Button size="sm" icon={FilePlus} onPress={onNew}>
+              {t("builds.recentDockerfiles.newDockerfile", "New Dockerfile…")}
+            </Button>
+          )}
+          <Button size="sm" icon={FileCode} onPress={() => onChoose(false)}>
+            {t("builds.recentDockerfiles.openDockerfile", "Open Dockerfile…")}
+          </Button>
+          <Button size="sm" icon={FolderOpen} onPress={() => onChoose(true)}>
+            {t("builds.recentDockerfiles.openFolder", "Open Folder…")}
+          </Button>
+        </span>
       </div>
+      {list.length === 0 && (
+        <div className="df-recent-empty">
+          <span className="subtle">{t("builds.recentDockerfiles.empty", "Dockerfiles you open or create are listed here with what Quayside's checks found.")}</span>
+          <Button size="sm" icon={FilePlus} onPress={onNew}>
+            {t("builds.recentDockerfiles.newDockerfile", "New Dockerfile…")}
+          </Button>
+        </div>
+      )}
       {list.length > 0 && (
         <ul className="df-recent-list">
           {list.map((r) => (
@@ -526,6 +566,11 @@ function RecentDockerfiles({ onOpen, onChoose }: { onOpen: (r: RecentDockerfile)
                   </span>
                 </span>
                 <span className="df-recent-counts">
+                  {unsaved.has(r.path) && (
+                    <span className="tag" data-tone="warn">
+                      {t("builds.recentDockerfiles.unsaved", "Unsaved")}
+                    </span>
+                  )}
                   {r.problems > 0 && <Lamp spec={{ tone: "danger", label: t("builds.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: r.problems }), icon: CircleX }} />}
                   {r.warnings > 0 && <Lamp spec={{ tone: "warn", label: t("builds.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: r.warnings }), icon: TriangleExclamationPoint }} />}
                   {r.problems + r.warnings === 0 && <Lamp spec={{ tone: "ok", label: t("builds.recentDockerfiles.noWarnings", "No warnings"), icon: CircleCheck }} />}

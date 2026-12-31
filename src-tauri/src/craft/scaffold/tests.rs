@@ -88,7 +88,12 @@ fn detects_each_sample_with_its_evidence() {
     let worker = fact("python-worker");
     assert_eq!((worker.tool.value.as_str(), worker.port), ("Poetry", None));
     assert_eq!(fact("go").entry.unwrap().value, "go build ./cmd/inventory");
-    assert_eq!(fact("aspnet").version.value, "9.0");
+    // go.mod's go line is the oldest Go that builds the module; the image builds with the newest.
+    let go = fact("go");
+    assert_eq!((go.version.value.as_str(), go.version.from.as_deref()), ("1.24", Some("go.mod")));
+    assert!(go.notes.iter().any(|n| n.contains("builds with Go 1.27")), "{:?}", go.notes);
+    assert!(propose_sample("go", &Choices::default()).files[0].text.contains("FROM golang:1.27 AS build"));
+    assert_eq!(fact("aspnet").version.value, "11.0");
     assert_eq!(fact("worker").port, None);
     let maven = fact("spring-maven");
     assert_eq!((maven.version.value.as_str(), maven.port.unwrap().value.as_str()), ("21", "8081"));
@@ -132,13 +137,9 @@ fn every_draft_passes_the_dockerfile_checks_on_every_base() {
         for base in &first.bases {
             let p = propose_sample(name, &Choices { base: Some(base.id.into()), ..Choices::default() });
             let review = p.review.as_ref().unwrap();
-            // Pinning a digest needs the registry, so a version tag stays a note.
-            let left: Vec<String> = review
-                .findings
-                .iter()
-                .filter(|f| !(f.severity == Severity::Note && f.rule == "base-not-pinned"))
-                .map(|f| format!("{} on line {}: {}", f.rule, f.line, f.title))
-                .collect();
+            // Notes stay: pinning a digest needs the registry, and a base past its end of life is only a note while it still gets fixes.
+            let left: Vec<String> =
+                review.findings.iter().filter(|f| f.severity != Severity::Note).map(|f| format!("{} on line {}: {}", f.rule, f.line, f.title)).collect();
             assert!(left.is_empty(), "{name} on {}: {left:#?}\n\n{}", base.id, p.files[0].text);
             // Everything that installs or compiles does it in a stage of its own.
             assert!(review.stages.len() >= 2 || name == "node", "{name} on {} builds in stages", base.id);
@@ -381,6 +382,25 @@ fn a_refined_draft_says_how_it_changes_the_folder() {
         review.instructions.iter().any(|i| i.keyword == "RUN" && dockerfile.text.lines().nth(i.line - 1).is_some_and(|l| l.contains("chown node:node /data")))
     );
     assert_eq!((refined.problems, refined.warnings), (0, 0), "{:?}", review.findings.iter().map(|f| f.rule).collect::<Vec<_>>());
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Official Rust images reach Debian 13 at 1.88: a project that pins an older toolchain builds on
+/// Debian 12, and what it builds still runs on the final image's Debian 13.
+#[test]
+fn a_pinned_rust_toolchain_builds_on_a_debian_its_image_has() {
+    let root = temp("rust-pin");
+    copy_tree(&samples().join("rust"), &root);
+    for (channel, build) in
+        [("1.82", "FROM rust:1.82-bookworm AS build"), ("1.90", "FROM rust:1.90-trixie AS build"), ("1.88.0", "FROM rust:1.88.0-trixie AS build")]
+    {
+        fs::write(root.join("rust-toolchain.toml"), format!("[toolchain]\nchannel = \"{channel}\"\n")).unwrap();
+        let p = propose(&root, &Choices::default()).unwrap();
+        let dockerfile = &p.files[0].text;
+        assert!(dockerfile.contains(build) && dockerfile.contains("FROM debian:13-slim") && dockerfile.contains("libssl3t64"), "{channel}:\n{dockerfile}");
+        let left: Vec<&str> = p.review.as_ref().unwrap().findings.iter().filter(|f| f.severity != Severity::Note).map(|f| f.rule).collect();
+        assert!(left.is_empty(), "{channel}: {left:?}");
+    }
     let _ = fs::remove_dir_all(&root);
 }
 

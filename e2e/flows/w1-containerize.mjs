@@ -173,7 +173,7 @@ export const flows = [
       { expectUrl: /path=C%3A%5Csrc%5Cplatform%5Capi/ },
       { waitFor: { css: ".fact", text: /Go 1\.24\s*from go\.mod/ } },
       { expect: { role: "radio", name: /^Distroless/, state: "checked" } },
-      { expect: { css: ".df-code", text: "FROM gcr.io/distroless/static-debian12:nonroot" } },
+      { expect: { css: ".df-code", text: "FROM gcr.io/distroless/static-debian13:nonroot" } },
     ],
   },
   {
