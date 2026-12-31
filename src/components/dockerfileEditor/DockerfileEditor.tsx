@@ -45,6 +45,8 @@ export interface DockerfileEditorHandle {
   showStage(line: number | null): void;
   /** Format Document. */
   format(): void;
+  /** Adds a BuildKit check to the file's `# check=skip=` directive, as one change. */
+  skip(check: string): void;
   focus(): void;
   /** The text now. */
   text(): string;
@@ -564,6 +566,7 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
         v.dispatch({ effects });
       },
         format: () => void (view.current && formatDocument(view.current, handlers.announce)),
+        skip: (check) => void (view.current && skipInFile(view.current, check, handlers.announce)),
         focus: () => view.current?.focus(),
         text: () => view.current?.state.doc.toString() ?? initial.text,
       };

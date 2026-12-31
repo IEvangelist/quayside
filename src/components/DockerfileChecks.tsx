@@ -20,14 +20,14 @@ export const severityLamps = (t: Translate): Record<FindingSeverity, LampSpec> =
   note: { tone: "info", label: t("dockerfileChecks.severity.note", "Note"), icon: Info },
 });
 
-const categoryNames = (t: Translate): Record<FindingCategory, string> => ({
+export const categoryNames = (t: Translate): Record<FindingCategory, string> => ({
   correctness: t("dockerfileChecks.category.correctness", "Correctness"),
   security: t("dockerfileChecks.category.security", "Security"),
   cache: t("dockerfileChecks.category.cache", "Build cache"),
   size: t("dockerfileChecks.category.size", "Image size"),
 });
 const CATEGORY_ORDER: FindingCategory[] = ["correctness", "security", "cache", "size"];
-const RANK: Record<FindingSeverity, number> = { problem: 0, warning: 1, note: 2 };
+export const RANK: Record<FindingSeverity, number> = { problem: 0, warning: 1, note: 2 };
 
 /**
  * Checks a Dockerfile, rechecking when the window comes back unless the caller watches for that
@@ -165,11 +165,12 @@ export function DockerfileCode({
 /**
  * The stages of a multi-stage build, each with its base and the stages it copies from. With
  * `onSelect`, each stage is a toggle button: the editor folds the other stages while one is pressed.
+ * `always` shows a lone stage too, so a strip that has appeared stays put while the file changes.
  */
-export function StagesStrip({ check, selected, onSelect }: { check: Pick<DockerfileCheck, "stages">; selected?: number | null; onSelect?: (index: number | null) => void }) {
+export function StagesStrip({ check, selected, onSelect, always = false }: { check: Pick<DockerfileCheck, "stages">; selected?: number | null; onSelect?: (index: number | null) => void; always?: boolean }) {
   const t = useT();
   const hint = useId();
-  if (check.stages.length < 2) return null;
+  if (check.stages.length < (always ? 1 : 2)) return null;
   const label = (i: number) => check.stages[i].name ?? t("dockerfileChecks.stages.index", "stage {{index}}", { index: String(i) });
   return (
     <>
@@ -184,10 +185,10 @@ export function StagesStrip({ check, selected, onSelect }: { check: Pick<Dockerf
           <>
             <span className="df-stage-head">
               <Layers size={14} aria-hidden="true" />
-              <span className="df-stage-name mono" translate="no">
-                {s.name ?? (s.isFinal && check.stages.length > 1 ? t("dockerfileChecks.stages.final", "final") : t("dockerfileChecks.stages.index", "stage {{index}}", { index: String(s.index) }))}
+              <span className={s.name ? "df-stage-name mono" : "df-stage-name"} translate={s.name ? "no" : undefined}>
+                {s.name ?? (s.isFinal && check.stages.length > 1 ? t("dockerfileChecks.stages.finalImage", "Final image") : t("dockerfileChecks.stages.index", "stage {{index}}", { index: String(s.index) }))}
               </span>
-              {s.isFinal && <span className="tag">{t("dockerfileChecks.stages.finalImage", "Final image")}</span>}
+              {s.isFinal && s.name && <span className="tag">{t("dockerfileChecks.stages.finalImage", "Final image")}</span>}
             </span>
             <span className="df-stage-base mono truncate" translate="no" title={s.base}>
               {t("dockerfileChecks.stages.from", "from {{base}}", { base: s.fromStage != null ? label(s.fromStage) : s.base || "?" })}

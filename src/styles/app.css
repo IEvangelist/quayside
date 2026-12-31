@@ -23290,43 +23290,314 @@ button.flight-row-head[data-focus-visible] {
 
 /* ───────────── Dockerfile editor ───────────── */
 
-/* The editor beside its panels: as tall as the window leaves room for, and never under 12 lines.
-   The panels take 44% of the width, enough for their five tabs with counts at 1280px, and no more
-   than 28rem, so a wide window's room goes to the code. Under 1180px the panels go below it. */
-.df-editing {
+/* The editor over its panel, as an IDE has them. The page fills the window; the code takes what the
+   panel leaves and never has fewer than 12 lines. The panel is as tall as it was left (the page sets
+   --df-panel-height), or folds to its row of tabs. */
+.df-page {
   --df-line: calc(var(--text-sm) * var(--leading-code));
-  --df-editor-height: max(calc(12 * var(--df-line) + 5rem), calc(100vh - 18rem));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(22rem, 44%, 28rem);
-  gap: var(--s4);
-  height: var(--df-editor-height);
+  --df-editor-min: calc(12 * var(--df-line) + 3rem);
+}
+
+.df-workspace {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .df-editing-source {
   display: flex;
+  flex: 1 1 0;
   min-width: 0;
-  min-height: 0;
+  min-height: var(--df-editor-min);
 }
 
-.df-editing-side {
-  min-width: 0;
-  min-height: 0;
+/* The bar between them: a hairline that thickens into a handle under the pointer or the keyboard. */
+.df-splitter {
+  position: relative;
+  flex: none;
+  height: var(--s2);
+  border-radius: var(--r1);
+  cursor: row-resize;
+  touch-action: none;
+  outline: none;
 }
 
-.df-editing-side > .tab-panel {
+.df-splitter::before {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: var(--hairline);
+  background: transparent;
+  content: "";
+  transition: background-color var(--dur-1);
+}
+
+.df-splitter::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--s8);
+  height: var(--s1);
+  border-radius: var(--r-round);
+  background: var(--line-strong);
+  content: "";
+  translate: -50% -50%;
+  transition: background-color var(--dur-1);
+}
+
+.df-splitter:hover::before,
+.df-splitter:active::before {
+  background: var(--line-strong);
+}
+
+.df-splitter:hover::after,
+.df-splitter:active::after {
+  background: var(--ink-3);
+}
+
+.df-splitter:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.df-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  height: var(--df-panel-height);
+  min-height: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  overflow: clip;
+}
+
+.df-workspace[data-panel="folded"] .df-panel {
+  height: auto;
+  margin-top: var(--s2);
+}
+
+.df-workspace[data-panel="folded"] .df-panel-body {
+  display: none;
+}
+
+.df-panel-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s1) var(--s2) 0 var(--s4);
+}
+
+.df-workspace[data-panel="open"] .df-panel-bar {
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.df-panel-bar .tab-list {
+  flex: 1;
+  background: none;
+}
+
+.df-panel-body.tab-panel {
+  padding-top: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  container: df-panel / inline-size;
 }
 
-@media (max-width: 1180px) {
-  .df-editing {
-    grid-template-columns: minmax(0, 1fr);
-    height: auto;
+.df-panel-body > .df-learn,
+.df-panel-body > .skeleton-rows {
+  padding: var(--s3) var(--s4);
+}
+
+.df-panel-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s4);
+}
+
+/* Findings, one row each: severity, line, title, category and a fix; the chosen one explained beside. */
+.df-findings-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.df-findings-main {
+  min-width: 0;
+}
+
+.df-findings-panel .df-findings-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  min-height: var(--s10);
+  padding: var(--s1) var(--s3) var(--s1) var(--s4);
+  border-bottom: var(--hairline) solid var(--line);
+  background: var(--surface-2);
+}
+
+.df-findings-panel .df-counts {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.df-stale {
+  color: var(--warn);
+}
+
+.df-finding-rows {
+  display: grid;
+  padding-block: var(--s1);
+  outline: none;
+}
+
+.df-finding-row {
+  display: grid;
+  grid-template-columns: 7rem 4.5rem minmax(0, 1fr) minmax(0, max-content) var(--s8);
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--s8);
+  padding-inline: var(--s4) var(--s2);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  outline: none;
+  cursor: pointer;
+}
+
+.df-finding-row[data-hovered] {
+  background: var(--surface-hover);
+}
+
+.df-finding-row[data-selected] {
+  background: color-mix(in oklab, var(--accent-soft), transparent 35%);
+}
+
+.df-finding-row[data-focus-visible] {
+  box-shadow: var(--focus-ring-inset);
+}
+
+.df-finding-severity {
+  font-size: var(--text-xs);
+}
+
+.df-finding-at {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.df-finding-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-finding-category {
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.df-finding-act {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.df-detail {
+  display: grid;
+  align-content: start;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3) var(--s4) var(--s4);
+  border-top: var(--hairline) solid var(--line);
+  color: var(--ink-2);
+}
+
+.df-detail p {
+  max-width: 72ch;
+  margin: 0;
+}
+
+.df-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  font-size: var(--text-xs);
+}
+
+.df-detail-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.df-detail-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  margin-top: var(--s1);
+}
+
+.df-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.df-detail-rule {
+  font-size: var(--text-xs);
+}
+
+/* Wide enough, the explanation sits beside the list and each scrolls on its own. */
+@container df-panel (min-width: 52rem) {
+  .df-findings-panel {
+    grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+    height: 100%;
   }
 
-  .df-editing-source {
-    height: var(--df-editor-height);
+  .df-findings-main,
+  .df-detail {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
   }
+
+  .df-detail {
+    border-top: 0;
+    border-inline-start: var(--hairline) solid var(--line);
+  }
+}
+
+@container df-panel (max-width: 36rem) {
+  .df-finding-row {
+    grid-template-columns: 6.5rem 4rem minmax(0, 1fr) var(--s8);
+  }
+
+  .df-finding-category {
+    display: none;
+  }
+}
+
+/* A word in the status row for a moment after a save or a fix. */
+.df-status-flash {
+  font-weight: var(--weight-semibold);
+}
+
+.df-status-flash[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.df-status-flash[data-tone="info"] {
+  color: var(--ink);
 }
 
 /* The box: the code, then the status row under it. */
@@ -23910,6 +24181,25 @@ button.flight-row-head[data-focus-visible] {
 
 .df-page .df-stage {
   flex: none;
+  max-width: none;
+}
+
+/* Each stage one line on the editor's page: its name, its base, what it copies from. */
+.df-page .df-stage-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s3);
+  white-space: nowrap;
+}
+
+.df-page .df-stage-base,
+.df-page .df-stage-copies {
+  color: var(--ink-2);
+}
+
+.df-page .df-stage[data-final]:not([data-selected]) {
+  border-color: var(--line);
 }
 
 @media (forced-colors: active) {

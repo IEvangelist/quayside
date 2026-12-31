@@ -1,17 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { CircleCheck, CircleX, Code, FileCode, FileDiff, FolderOpen, Hammer, LoaderCircle, RefreshCw, RotateCcw, Save, TriangleExclamationPoint } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, CircleCheck, CircleX, Code, FileCode, FileDiff, FolderOpen, Hammer, LoaderCircle, RefreshCw, RotateCcw, Save, TriangleExclamationPoint } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Breadcrumb, Breadcrumbs, Dialog, Heading, Link, Modal, ModalOverlay, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { DiffView } from "../components/ai/DiffView";
 import { ContainerArt } from "../components/art";
 import { suggestTag } from "../components/BuildDialog";
 import { CopyButton, DetailHeader, MetaItem } from "../components/DetailLayout";
-import { FindingsList, LearnPanel, StagesStrip, useDockerfileCheck, useFixReview, type FixTarget } from "../components/DockerfileChecks";
+import { LearnPanel, StagesStrip, useDockerfileCheck, useFixReview, type FixTarget } from "../components/DockerfileChecks";
 import { insightCounts, OptimizePanel, SecurityPanel, ValidatePanel, type InsightProps } from "../components/DockerfileInsights";
 import { lineDiff } from "../components/dockerfileEditor/diff";
 import { DockerfileEditor, type DockerfileEditorHandle } from "../components/dockerfileEditor/DockerfileEditor";
+import { FindingsPanel } from "../components/dockerfileEditor/FindingsPanel";
+import { clampPanel, readPanelLayout, rememberPanelLayout, type PanelLayout } from "../components/dockerfileEditor/panelLayout";
+import { PanelSplitter } from "../components/dockerfileEditor/PanelSplitter";
 import { Lamp, type LampSpec } from "../components/status";
 import { Banner, Button, DialogBody, EmptyState, IconButton, modalClass, SkeletonRows } from "../components/ui";
 import { useActivity } from "../lib/activity";
@@ -23,6 +26,7 @@ import { editorApi, fromFile, textChecker, toFile, type TextChecker } from "../l
 import { useLineNotes } from "../lib/dockerfileInsights";
 import { useEngine } from "../lib/engine";
 import { useLanguage, useT, type Translate } from "../lib/i18n";
+import { shortcutText } from "../lib/platform";
 import { useUi } from "../lib/ui";
 
 const parts = (path: string) => path.split(/[\\/]/).filter(Boolean);
@@ -196,6 +200,78 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
   const tab = tabOf(params.get("tab"));
   const setTab = useCallback((k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true }), [setParams]);
 
+  // The panel under the editor: as tall as it was left, between the shortest it's useful at and the
+  // room the editor's 12 lines leave. Nothing saved yet, it opens when it fits and stays folded when
+  // it doesn't; a link to one of its tabs opens it.
+  const workspace = useRef<HTMLDivElement>(null);
+  const source = useRef<HTMLDivElement>(null);
+  const panelBar = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const [room, setRoom] = useState<{ total: number; editorMin: number; bar: number; rem: number } | null>(null);
+  const [layout, setLayout] = useState<PanelLayout | null>(() => readPanelLayout());
+  const [linked, setLinked] = useState(() => params.has("tab"));
+  const moved = useRef<PanelLayout | null>(null);
+  const splitter = room ? room.rem / 2 : 0;
+  const minOpen = room ? Math.round(room.bar + room.rem * 8) : 0;
+  const maxOpen = room ? Math.round(room.total - room.editorMin - splitter) : 0;
+  const panelOpen = linked || (layout ? layout.open : !room || maxOpen >= minOpen);
+  const panelHeight = room ? clampPanel(layout?.height ?? room.total * 0.38, minOpen, maxOpen) : 0;
+  const resizePanel = useCallback(
+    (height: number) => {
+      const next = { open: true, height: clampPanel(height, minOpen, maxOpen) };
+      moved.current = next;
+      setLinked(false);
+      setLayout(next);
+    },
+    [minOpen, maxOpen],
+  );
+  const commitPanel = useCallback(() => {
+    if (moved.current) rememberPanelLayout(moved.current);
+    moved.current = null;
+  }, []);
+  const togglePanel = useCallback(() => {
+    const next = { open: !panelOpen, height: panelHeight || layout?.height || 240 };
+    setLinked(false);
+    setLayout(next);
+    rememberPanelLayout(next);
+  }, [panelOpen, panelHeight, layout]);
+  const openPanel = useCallback(() => void (!panelOpen && togglePanel()), [panelOpen, togglePanel]);
+  const toggleRef = useRef(togglePanel);
+  toggleRef.current = togglePanel;
+  useLayoutEffect(() => {
+    const ws = workspace.current;
+    if (!ws) return;
+    const measure = () => {
+      const next = {
+        total: ws.clientHeight,
+        editorMin: parseFloat(getComputedStyle(source.current ?? ws).minHeight) || 0,
+        bar: panelBar.current?.offsetHeight ?? 0,
+        rem: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
+      };
+      setRoom((was) => (was && was.total === next.total && was.editorMin === next.editorMin && was.bar === next.bar && was.rem === next.rem ? was : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(ws);
+    if (panelBar.current) observer.observe(panelBar.current);
+    return () => observer.disconnect();
+  }, [opened]);
+
+  /** A word in the status row for a moment after a save or a fix, where the eye already is. */
+  const [flash, setFlash] = useState<{ text: string; tone: "ok" | "info" } | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const showFlash = useCallback((text: string, tone: "ok" | "info" = "ok") => {
+    clearTimeout(flashTimer.current);
+    setFlash({ text, tone });
+    flashTimer.current = setTimeout(() => setFlash(null), 2400);
+  }, []);
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
+
+  /** A check that runs long says so, rather than leaving the last one's counts as if they were current. */
+  const [checking, setChecking] = useState(false);
+  const slowCheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(slowCheck.current), []);
+
   // Checks the editor's text as typing pauses. Made in an effect, so React's development double run
   // disposes the first one and keeps the second.
   const checkerRef = useRef<TextChecker | null>(null);
@@ -204,13 +280,21 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
       text: () => latestText.current,
       run: (now) => {
         setText(now);
+        clearTimeout(slowCheck.current);
+        slowCheck.current = setTimeout(() => setChecking(true), 400);
         return editorApi.checkText(now, path, context);
       },
       apply: (check, now) => {
+        clearTimeout(slowCheck.current);
+        setChecking(false);
         setChecked({ check, text: now });
         setCheckError(null);
       },
-      fail: (error) => setCheckError(toEngineError(error).message),
+      fail: (error) => {
+        clearTimeout(slowCheck.current);
+        setChecking(false);
+        setCheckError(toEngineError(error).message);
+      },
     });
     checkerRef.current = made;
     return () => {
@@ -300,12 +384,13 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
         }
         editor.current?.replace(fixed.text);
         announce(t("dockerfileWorkbench.fix.made", "Made the fix. Undo takes it back."));
+        showFlash(t("dockerfileWorkbench.status.fixed", "Fixed. {{keys}} takes it back.", { keys: shortcutText("Ctrl+Z") }), "info");
         checker.now();
       } catch (e) {
         notify({ tone: "danger", title: t("dockerfileChecks.fixes.failed", "Couldn't make the fixes"), description: toEngineError(e).message }, "failure");
       }
     },
-    [review, target, path, context, notify, t, announce, checker],
+    [review, target, path, context, notify, t, announce, checker, showFlash],
   );
 
   /** Saves the editor's text, with the file's line breaks. Resolves to whether it saved. */
@@ -332,6 +417,7 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
         queryClient.setQueryData(["craft", "check", path, context ?? null], result.check);
         if (latestText.current === now) setChecked({ check: { ...result.check, text: now }, text: now });
         announce(t("dockerfileWorkbench.saved", "Saved {{name}}.", { name }));
+        showFlash(t("dockerfileWorkbench.status.saved", "Saved"));
         return true;
       } catch (e) {
         notify({ tone: "danger", title: t("dockerfileWorkbench.saveFailed", "Couldn't save {{name}}", { name }), description: toEngineError(e).message }, "failure");
@@ -340,7 +426,7 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
         setSaving(false);
       }
     },
-    [path, context, queryClient, announce, notify, t, name],
+    [path, context, queryClient, announce, notify, t, name, showFlash],
   );
 
   /** Puts the file on disk in the editor, as one change Undo takes back. */
@@ -360,13 +446,26 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (e.shiftKey && key === "m") {
+        e.preventDefault();
+        toggleRef.current();
+        return;
+      }
+      if (e.shiftKey || key !== "s") return;
       e.preventDefault();
       if (readBuffer(path) && readBuffer(path)!.text !== readBuffer(path)!.saved.text) void save();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [path, save]);
+
+  // Once a second stage shows the strip, it stays for the file, so typing doesn't move the editor again.
+  const [showStages, setShowStages] = useState(false);
+  useEffect(() => {
+    if ((checked?.check.stages.length ?? 0) > 1) setShowStages(true);
+  }, [checked]);
 
   const data = checked?.check;
   const build = async () => {
@@ -384,7 +483,7 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
 
   const statusLamp: LampSpec | null = checkError
     ? { tone: "danger", icon: CircleX, label: t("dockerfileWorkbench.status.checkFailed", "Couldn't check the text") }
-    : !counts || !data
+    : !counts || !data || checking
       ? { tone: "idle", icon: LoaderCircle, spin: true, label: t("dockerfileWorkbench.status.checking", "Checking the text…") }
       : { tone: counts.problems ? "danger" : counts.warnings ? "warn" : "ok", icon: counts.problems ? CircleX : counts.warnings ? TriangleExclamationPoint : CircleCheck, label: checkSummary(data.findings, tag, t) };
 
@@ -415,12 +514,12 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
         }
         status={
           <>
+            {statusLamp && <Lamp spec={statusLamp} />}
             <MetaItem title={path}>
               <span className="mono truncate df-path" translate="no">
                 {path}
               </span>
             </MetaItem>
-            {data && <MetaItem>{checkSummary(data.findings, tag, t)}</MetaItem>}
             {data && data.stages.length > 1 && <MetaItem>{t("dockerfileWorkbench.stages", { one: "{{count}} stage", other: "{{count}} stages" }, { count: data.stages.length })}</MetaItem>}
           </>
         }
@@ -511,9 +610,10 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
               {t("dockerfileWorkbench.quaysideLookedFirstFew", "Quayside looked at the first few thousand files in {{context}} for what belongs in .dockerignore.", { context: data.context })}
             </Banner>
           )}
-          {data && (
+          {data && (showStages || data.stages.length > 1) && (
             <StagesStrip
               check={data}
+              always
               selected={stage}
               onSelect={(index) => {
                 setStage(index);
@@ -521,8 +621,13 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
               }}
             />
           )}
-          <div className="df-editing">
-            <div className="df-editing-source">
+          <div
+            ref={workspace}
+            className="df-workspace"
+            data-panel={panelOpen ? "open" : "folded"}
+            style={{ "--df-panel-height": `${panelHeight}px`, minHeight: room ? Math.ceil(room.editorMin + (panelOpen ? splitter + panelHeight : room.bar)) : undefined } as CSSProperties}
+          >
+            <div ref={source} className="df-editing-source">
               <DockerfileEditor
                 ref={editor}
                 label={name}
@@ -534,7 +639,13 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
                 status={statusLamp && <Lamp spec={statusLamp} />}
                 statusEnd={
                   <>
-                    {dirty && <span className="df-status-unsaved">{t("dockerfileWorkbench.status.unsaved", "Unsaved changes")}</span>}
+                    {flash ? (
+                      <span className="df-status-flash" data-tone={flash.tone}>
+                        {flash.text}
+                      </span>
+                    ) : (
+                      dirty && <span className="df-status-unsaved">{t("dockerfileWorkbench.status.unsaved", "Unsaved changes")}</span>
+                    )}
                     {/* i18n-ignore: line ending names, the same in every language. */}
                     {format && <span translate="no">{format.crlf ? "CRLF" : "LF"}</span>}
                   </>
@@ -544,6 +655,7 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
                 onExplain={(id) => {
                   setSelected(id);
                   setTab("findings");
+                  openPanel();
                 }}
                 onAnnounce={announce}
                 onSnapshot={(snapshot) => {
@@ -552,51 +664,83 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
                 }}
               />
             </div>
-            <Tabs className="tabs df-editing-side" selectedKey={tab} onSelectionChange={setTab}>
-              <TabList className="tab-list" aria-label={t("dockerfileWorkbench.dockerfileViews", "Dockerfile views")}>
-                <Tab id="findings" className="tab">
-                  {data?.findings.length ? t("dockerfileWorkbench.findingsCount", "Findings ({{count}})", { count: data.findings.length }) : t("dockerfileWorkbench.findings", "Findings")}
-                </Tab>
-                <Tab id="optimize" className="tab">
-                  {insights?.optimize ? t("dockerfileWorkbench.optimizeCount", "Optimize ({{count}})", { count: insights.optimize }) : t("dockerfileWorkbench.optimize", "Optimize")}
-                </Tab>
-                <Tab id="security" className="tab">
-                  {insights?.security ? t("dockerfileWorkbench.securityCount", "Security ({{count}})", { count: insights.security }) : t("dockerfileWorkbench.security", "Security")}
-                </Tab>
-                <Tab id="validate" className="tab">
-                  {t("dockerfileWorkbench.validate", "Validate")}
-                </Tab>
-                <Tab id="learn" className="tab">
-                  {t("dockerfileWorkbench.learn", "Learn")}
-                </Tab>
-              </TabList>
-              <TabPanel id="findings" className="tab-panel">
+            {panelOpen && room && (
+              <PanelSplitter height={panelHeight} min={minOpen} max={maxOpen} total={room.total} panelId={panelId} onResize={resizePanel} onCommit={commitPanel} onToggle={togglePanel} />
+            )}
+            <Tabs
+              id={panelId}
+              className="tabs df-panel"
+              selectedKey={tab}
+              onSelectionChange={(key) => {
+                setTab(key);
+                openPanel();
+              }}
+            >
+              <div ref={panelBar} className="df-panel-bar">
+                <TabList className="tab-list" aria-label={t("dockerfileWorkbench.dockerfileViews", "Dockerfile views")}>
+                  <Tab id="findings" className="tab">
+                    {data?.findings.length ? t("dockerfileWorkbench.findingsCount", "Findings ({{count}})", { count: data.findings.length }) : t("dockerfileWorkbench.findings", "Findings")}
+                  </Tab>
+                  <Tab id="optimize" className="tab">
+                    {insights?.optimize ? t("dockerfileWorkbench.optimizeCount", "Optimize ({{count}})", { count: insights.optimize }) : t("dockerfileWorkbench.optimize", "Optimize")}
+                  </Tab>
+                  <Tab id="security" className="tab">
+                    {insights?.security ? t("dockerfileWorkbench.securityCount", "Security ({{count}})", { count: insights.security }) : t("dockerfileWorkbench.security", "Security")}
+                  </Tab>
+                  <Tab id="validate" className="tab">
+                    {t("dockerfileWorkbench.validate", "Validate")}
+                  </Tab>
+                  <Tab id="learn" className="tab">
+                    {t("dockerfileWorkbench.learn", "Learn")}
+                  </Tab>
+                </TabList>
+                <IconButton
+                  size="sm"
+                  icon={panelOpen ? ChevronDown : ChevronUp}
+                  label={panelOpen ? t("dockerfileWorkbench.panel.hide", "Hide the Panel") : t("dockerfileWorkbench.panel.show", "Show the Panel")}
+                  tooltip={
+                    panelOpen
+                      ? t("dockerfileWorkbench.panel.hideTip", "Hide the panel ({{keys}})", { keys: shortcutText("Ctrl+Shift+M") })
+                      : t("dockerfileWorkbench.panel.showTip", "Show the panel ({{keys}})", { keys: shortcutText("Ctrl+Shift+M") })
+                  }
+                  aria-expanded={panelOpen}
+                  aria-controls={panelId}
+                  onPress={togglePanel}
+                />
+              </div>
+              <TabPanel id="findings" className="tab-panel df-panel-body">
                 {data ? (
-                  <FindingsList
+                  <FindingsPanel
                     check={data}
                     selected={selected}
-                    announce={false}
+                    stale={!!checkError}
                     onSelect={(id) => {
                       setSelected(id);
                       const line = data.findings.find((f) => f.id === id)?.line;
                       if (line) editor.current?.reveal(line);
                     }}
+                    onOpen={(id) => {
+                      setSelected(id);
+                      const line = data.findings.find((f) => f.id === id)?.line;
+                      if (line) editor.current?.jump(line);
+                    }}
                     onFix={(ids) => void fix(ids)}
+                    onSkip={(name) => editor.current?.skip(name)}
                   />
                 ) : (
                   <SkeletonRows rows={4} label={t("dockerfileWorkbench.checkingDockerfile", "Checking the Dockerfile")} />
                 )}
               </TabPanel>
-              <TabPanel id="optimize" className="tab-panel">
+              <TabPanel id="optimize" className="tab-panel df-panel-body">
                 {insightProps && <OptimizePanel {...insightProps} />}
               </TabPanel>
-              <TabPanel id="security" className="tab-panel">
+              <TabPanel id="security" className="tab-panel df-panel-body">
                 {insightProps && <SecurityPanel {...insightProps} />}
               </TabPanel>
-              <TabPanel id="validate" className="tab-panel">
+              <TabPanel id="validate" className="tab-panel df-panel-body">
                 {insightProps && <ValidatePanel {...insightProps} />}
               </TabPanel>
-              <TabPanel id="learn" className="tab-panel">
+              <TabPanel id="learn" className="tab-panel df-panel-body">
                 <LearnPanel />
               </TabPanel>
             </Tabs>
