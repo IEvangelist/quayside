@@ -5412,7 +5412,7 @@
 			"finalImage": "Imagen final",
 			"foldOthers": "Cuando está presionado, el editor pliega las demás fases.",
 			"from": "desde {{base}}",
-			"index": "fase {{index}}",
+			"index": "Fase {{index}}",
 			"label": "Fases de compilación"
 		}
 	},
@@ -5802,8 +5802,13 @@
 	"dockerfileEditor": {
 		"action": {
 			"explain": "Explicar",
+			"explainNamed": "Explicar: {{title}}",
 			"fix": "Corregir",
-			"skipCheck": "Omitir esta comprobación"
+			"skipCheck": "Omitir esta comprobación",
+			"skipCheckNamed": "Omitir esta comprobación: {{title}}"
+		},
+		"card": {
+			"label": "Hallazgos en esta línea"
 		},
 		"close": {
 			"body": "Los cambios que no hayas guardado se pierden al cerrarse Quayside.",
@@ -5812,6 +5817,17 @@
 				"one": "¿Cerrar Quayside con un Dockerfile sin guardar?",
 				"other": "¿Cerrar Quayside con {{count}} Dockerfiles sin guardar?"
 			}
+		},
+		"findings": {
+			"fixNamed": "Corregir: {{title}}",
+			"goToLine": "Ir a la línea",
+			"label": "Hallazgos",
+			"lineShort": "Lín. {{line}}",
+			"linesShort": "Lín. {{from}}–{{to}}",
+			"none": "Sin problemas ni advertencias",
+			"noneBody": "Quayside comprueba el texto mientras escribes. Aprender explica qué hace cada instrucción y dónde es fácil equivocarse.",
+			"row": "{{severity}}, {{line}}: {{title}}",
+			"stale": "De la última comprobación que funcionó"
 		},
 		"format": {
 			"already": "El Dockerfile ya tiene el formato correcto.",
@@ -5858,6 +5874,10 @@
 		"skipCheck": {
 			"done": "Se agregó {{check}} a las comprobaciones que omite este Dockerfile."
 		},
+		"splitter": {
+			"label": "Altura del panel",
+			"value": "El panel ocupa el {{percent}} % de la altura"
+		},
 		"status": {
 			"position": "Lín. {{line}}, col. {{column}}",
 			"selections": "{{count}} selecciones"
@@ -5871,6 +5891,10 @@
 		},
 		"build": {
 			"allCached": "Todos los pasos salieron de la caché de compilación.",
+			"cached": {
+				"one": "{{cached}} de {{count}} paso en caché",
+				"other": "{{cached}} de {{count}} pasos en caché"
+			},
 			"changed": "Cambiado",
 			"changedTitle": "Esta línea no está en el editor tal como se compiló.",
 			"failed": "Fallida",
@@ -5880,7 +5904,8 @@
 			"slowest": "Pasos más lentos",
 			"stopped": "Detenida",
 			"succeeded": "Correcta",
-			"title": "Última compilación"
+			"title": "Última compilación",
+			"when": "{{when}} en {{engine}}"
 		},
 		"category": {
 			"cache": "Caché de compilación",
@@ -5920,8 +5945,8 @@
 		},
 		"optimize": {
 			"none": {
-				"body": "Las comprobaciones de Quayside no encontraron nada que ralentice las compilaciones ni que haga la imagen más grande de lo necesario.",
-				"title": "Nada que optimizar"
+				"body": "Las comprobaciones de Quayside no encontraron nada en los pasos de compilación que ralentice las compilaciones ni agrande la imagen.",
+				"title": "Sin hallazgos de caché ni de tamaño"
 			},
 			"smaller": "Imágenes base más pequeñas"
 		},
@@ -5979,6 +6004,10 @@
 			"noneAgree": "Las comprobaciones de Quayside buscan otras cosas.",
 			"run": "Validar",
 			"running": "BuildKit está comprobando el texto. Busca cada imagen base en su registro.",
+			"someAgree": {
+				"one": "Las comprobaciones de Quayside también encontraron {{count}} de ellas.",
+				"other": "Las comprobaciones de Quayside también encontraron {{count}} de ellas."
+			},
 			"stale": "El texto cambió desde esta comprobación.",
 			"stop": "BuildKit no puede leer este Dockerfile",
 			"unsupported": "{{engine}} no puede ejecutar las comprobaciones de BuildKit",
@@ -6026,11 +6055,24 @@
 		},
 		"learn": "Aprender",
 		"noProblemsWarnings": "Sin problemas ni advertencias",
+		"notes": {
+			"one": "{{count}} nota",
+			"other": "{{count}} notas"
+		},
 		"openDockerfileBuildsPage": "Abre un Dockerfile desde la página Compilaciones para comprobarlo.",
 		"openVsCode": "Abrir en VS Code",
 		"optimize": "Optimizar",
 		"optimizeCount": "Optimizar ({{count}})",
 		"overwrite": "Sobrescribir",
+		"panel": {
+			"hide": "Ocultar el panel",
+			"hideTip": "Ocultar el panel ({{keys}})",
+			"loading": "Cargando la pestaña",
+			"maximize": "Maximizar el panel",
+			"restore": "Restaurar el panel",
+			"show": "Mostrar el panel",
+			"showTip": "Mostrar el panel ({{keys}})"
+		},
 		"problems": {
 			"one": "{{count}} problema",
 			"other": "{{count}} problemas"
@@ -6058,6 +6100,9 @@
 		"status": {
 			"checkFailed": "No se pudo comprobar el texto",
 			"checking": "Comprobando el texto…",
+			"fixed": "Corregido",
+			"saved": "Guardado",
+			"undo": "Deshacer",
 			"unsaved": "Cambios sin guardar"
 		},
 		"tryAgain": "Reintentar",
@@ -9085,7 +9130,7 @@
 			"mssql": "SQL Server en Linux",
 			"mysql": "MySQL",
 			"nanoserver": "Nano Server, la base de Windows más pequeña",
-			"nginx": "nginx, para servir archivos o reenviar solicitudes",
+			"nginx": "nginx, un servidor web y proxy inverso",
 			"node": "Node.js, en Debian o Alpine",
 			"perl": "Perl, con cpanm",
 			"php": "PHP, con variantes FPM y Apache",
@@ -13846,7 +13891,7 @@
 			"kept": "El {{file}} de la carpeta se queda como está.",
 			"write": "Agregar también un {{file}} para que la compilación excluya lo que la imagen no necesita"
 		},
-		"lede": "Empieza con lo que Quayside encuentre en la carpeta, con un lenguaje o con un archivo vacío. Crear lo escribe y lo abre en el banco de trabajo.",
+		"lede": "Empieza con lo que Quayside encuentre en la carpeta, con un lenguaje o con un archivo vacío. Crear lo escribe y lo abre en el editor.",
 		"name": {
 			"characters": "Usa letras, números, puntos, guiones y guiones bajos.",
 			"device": "Windows reserva {{name}} para un dispositivo. Elige otro nombre.",
@@ -19018,7 +19063,9 @@
 				"leave": "Salir del editor",
 				"moveLines": "Mover líneas arriba o abajo",
 				"nextProblem": "Problema siguiente",
+				"panel": "Mostrar u ocultar el panel debajo del editor",
 				"previousProblem": "Problema anterior",
+				"problemActions": "Corregir, explicar u omitir el problema de la línea",
 				"replace": "Buscar y reemplazar",
 				"save": "Guardar",
 				"selectNext": "Seleccionar también la siguiente coincidencia",

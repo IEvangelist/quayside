@@ -5802,8 +5802,13 @@
 	"dockerfileEditor": {
 		"action": {
 			"explain": "説明",
+			"explainNamed": "説明: {{title}}",
 			"fix": "修正",
-			"skipCheck": "このチェックをスキップ"
+			"skipCheck": "このチェックをスキップ",
+			"skipCheckNamed": "このチェックをスキップ: {{title}}"
+		},
+		"card": {
+			"label": "この行の検出結果"
 		},
 		"close": {
 			"body": "Quayside を閉じると、保存していない変更は失われます。",
@@ -5812,6 +5817,17 @@
 				"one": "未保存の Dockerfile があります。Quayside を閉じますか?",
 				"other": "未保存の Dockerfile が {{count}} 個あります。Quayside を閉じますか?"
 			}
+		},
+		"findings": {
+			"fixNamed": "修正: {{title}}",
+			"goToLine": "行へ移動",
+			"label": "検出結果",
+			"lineShort": "行 {{line}}",
+			"linesShort": "行 {{from}}～{{to}}",
+			"none": "問題や警告はありません",
+			"noneBody": "Quayside は入力に合わせてテキストをチェックします。学習タブでは、各命令の働きと間違えやすい点を説明しています。",
+			"row": "{{severity}}、{{line}}: {{title}}",
+			"stale": "最後に成功したチェックの結果"
 		},
 		"format": {
 			"already": "Dockerfile は既に整形されています。",
@@ -5858,6 +5874,10 @@
 		"skipCheck": {
 			"done": "この Dockerfile でスキップするチェックに {{check}} を追加しました。"
 		},
+		"splitter": {
+			"label": "パネルの高さ",
+			"value": "パネルの高さは全体の {{percent}}% です"
+		},
 		"status": {
 			"position": "行 {{line}}、列 {{column}}",
 			"selections": "{{count}} 個の選択範囲"
@@ -5871,6 +5891,10 @@
 		},
 		"build": {
 			"allCached": "すべてのステップがビルド キャッシュから取得されました。",
+			"cached": {
+				"one": "{{count}} ステップ中 {{cached}} ステップがキャッシュから取得",
+				"other": "{{count}} ステップ中 {{cached}} ステップがキャッシュから取得"
+			},
 			"changed": "変更済み",
 			"changedTitle": "ビルド時のこの行は、エディターにはもうありません。",
 			"failed": "失敗",
@@ -5880,7 +5904,8 @@
 			"slowest": "最も遅いステップ",
 			"stopped": "停止",
 			"succeeded": "成功",
-			"title": "前回のビルド"
+			"title": "前回のビルド",
+			"when": "{{when}}、{{engine}} 上"
 		},
 		"category": {
 			"cache": "ビルド キャッシュ",
@@ -5920,8 +5945,8 @@
 		},
 		"optimize": {
 			"none": {
-				"body": "Quayside のチェックでは、ビルドを遅くしたり、イメージを必要以上に大きくしたりするものは見つかりませんでした。",
-				"title": "最適化する項目はありません"
+				"body": "Quayside のチェックでは、ビルド ステップ内に、ビルドを遅くしたりイメージを大きくしたりするものは見つかりませんでした。",
+				"title": "キャッシュやサイズの検出結果はありません"
 			},
 			"smaller": "より小さいベース イメージ"
 		},
@@ -5979,6 +6004,10 @@
 			"noneAgree": "Quayside のチェックは、これらとは別の項目を調べます。",
 			"run": "検証",
 			"running": "BuildKit がテキストをチェックしています。各ベース イメージをそれぞれのレジストリで検索します。",
+			"someAgree": {
+				"one": "そのうち {{count}} 件は Quayside のチェックでも検出されました。",
+				"other": "そのうち {{count}} 件は Quayside のチェックでも検出されました。"
+			},
 			"stale": "このチェックの後でテキストが変更されました。",
 			"stop": "BuildKit はこの Dockerfile を読み取れません",
 			"unsupported": "{{engine}} では BuildKit のチェックを実行できません",
@@ -6026,11 +6055,24 @@
 		},
 		"learn": "学習",
 		"noProblemsWarnings": "問題や警告はありません",
+		"notes": {
+			"one": "{{count}} 件の注記",
+			"other": "{{count}} 件の注記"
+		},
 		"openDockerfileBuildsPage": "確認するには、ビルド ページから Dockerfile を開いてください。",
 		"openVsCode": "VS Code で開く",
 		"optimize": "最適化",
 		"optimizeCount": "最適化 ({{count}})",
 		"overwrite": "上書き",
+		"panel": {
+			"hide": "パネルを非表示",
+			"hideTip": "パネルを非表示 ({{keys}})",
+			"loading": "タブを読み込み中",
+			"maximize": "パネルを最大化",
+			"restore": "パネルを元のサイズに戻す",
+			"show": "パネルを表示",
+			"showTip": "パネルを表示 ({{keys}})"
+		},
 		"problems": {
 			"one": "{{count}} 件の問題",
 			"other": "{{count}} 件の問題"
@@ -6058,6 +6100,9 @@
 		"status": {
 			"checkFailed": "テキストを確認できませんでした",
 			"checking": "テキストを確認中…",
+			"fixed": "修正しました",
+			"saved": "保存しました",
+			"undo": "元に戻す",
 			"unsaved": "未保存の変更"
 		},
 		"tryAgain": "再試行",
@@ -9085,7 +9130,7 @@
 			"mssql": "Linux 上の SQL Server",
 			"mysql": "MySQL",
 			"nanoserver": "最小の Windows ベースである Nano Server",
-			"nginx": "ファイルの配信やリクエストの転送に使う nginx",
+			"nginx": "Web サーバー兼リバース プロキシである nginx",
 			"node": "Debian または Alpine 上の Node.js",
 			"perl": "cpanm を含む Perl",
 			"php": "FPM と Apache のバリアントがある PHP",
@@ -13846,7 +13891,7 @@
 			"kept": "フォルダーの {{file}} はそのまま残ります。",
 			"write": "{{file}} も追加して、イメージに不要なものをビルドから除外する"
 		},
-		"lede": "Quayside がフォルダー内で見つけたもの、言語、または空のファイルから始めます。作成すると、ファイルが書き込まれ、ワークベンチで開きます。",
+		"lede": "Quayside がフォルダー内で見つけたもの、言語、または空のファイルから始めます。作成すると、ファイルが書き込まれてエディターで開かれます。",
 		"name": {
 			"characters": "英字、数字、ドット、ダッシュ、アンダースコアを使用してください。",
 			"device": "{{name}} は Windows でデバイス用に予約されています。別の名前を選択してください。",
@@ -19017,7 +19062,9 @@
 				"leave": "エディターからフォーカスを外す",
 				"moveLines": "行を上下に移動",
 				"nextProblem": "次の問題",
+				"panel": "エディターの下のパネルを表示/非表示",
 				"previousProblem": "前の問題",
+				"problemActions": "行の問題を修正、説明、またはスキップ",
 				"replace": "検索と置換",
 				"save": "保存",
 				"selectNext": "次の一致項目も選択",

@@ -5802,8 +5802,13 @@
 	"dockerfileEditor": {
 		"action": {
 			"explain": "解释",
+			"explainNamed": "解释：{{title}}",
 			"fix": "修复",
-			"skipCheck": "跳过此检查"
+			"skipCheck": "跳过此检查",
+			"skipCheckNamed": "跳过此检查：{{title}}"
+		},
+		"card": {
+			"label": "此行的检查结果"
 		},
 		"close": {
 			"body": "Quayside 关闭时，未保存的更改将会丢失。",
@@ -5812,6 +5817,17 @@
 				"one": "有一个未保存的 Dockerfile，要关闭 Quayside 吗？",
 				"other": "有 {{count}} 个未保存的 Dockerfile，要关闭 Quayside 吗？"
 			}
+		},
+		"findings": {
+			"fixNamed": "修复：{{title}}",
+			"goToLine": "转到行",
+			"label": "检查结果",
+			"lineShort": "行 {{line}}",
+			"linesShort": "行 {{from}}–{{to}}",
+			"none": "没有问题或警告",
+			"noneBody": "Quayside 会在你键入时检查文本。学习选项卡会解释每条指令的作用和容易出错的地方。",
+			"row": "{{severity}}，{{line}}：{{title}}",
+			"stale": "来自上次成功的检查"
 		},
 		"format": {
 			"already": "Dockerfile 的格式已经正确。",
@@ -5858,6 +5874,10 @@
 		"skipCheck": {
 			"done": "已将 {{check}} 添加到此 Dockerfile 跳过的检查中。"
 		},
+		"splitter": {
+			"label": "面板高度",
+			"value": "面板占高度的 {{percent}}%"
+		},
 		"status": {
 			"position": "行 {{line}}，列 {{column}}",
 			"selections": "{{count}} 个选区"
@@ -5871,6 +5891,10 @@
 		},
 		"build": {
 			"allCached": "每个步骤都来自构建缓存。",
+			"cached": {
+				"one": "{{count}} 个步骤中有 {{cached}} 个来自缓存",
+				"other": "{{count}} 个步骤中有 {{cached}} 个来自缓存"
+			},
 			"changed": "已更改",
 			"changedTitle": "编辑器中已没有构建时的这一行。",
 			"failed": "失败",
@@ -5880,7 +5904,8 @@
 			"slowest": "最慢的步骤",
 			"stopped": "已停止",
 			"succeeded": "成功",
-			"title": "上次构建"
+			"title": "上次构建",
+			"when": "{{when}}在 {{engine}} 上"
 		},
 		"category": {
 			"cache": "构建缓存",
@@ -5920,8 +5945,8 @@
 		},
 		"optimize": {
 			"none": {
-				"body": "Quayside 的检查未发现任何会拖慢构建或使镜像超出所需大小的内容。",
-				"title": "无需优化"
+				"body": "Quayside 的检查未在构建步骤中发现任何会拖慢构建或增大镜像的内容。",
+				"title": "没有缓存或大小检查结果"
 			},
 			"smaller": "更小的基础镜像"
 		},
@@ -5979,6 +6004,10 @@
 			"noneAgree": "Quayside 的检查查找的是其他内容。",
 			"run": "验证",
 			"running": "BuildKit 正在检查文本。它会在各自的注册表中查找每个基础镜像。",
+			"someAgree": {
+				"one": "Quayside 的检查也发现了其中 {{count}} 项。",
+				"other": "Quayside 的检查也发现了其中 {{count}} 项。"
+			},
 			"stale": "自此次检查以来，文本已更改。",
 			"stop": "BuildKit 无法读取此 Dockerfile",
 			"unsupported": "{{engine}} 无法运行 BuildKit 的检查",
@@ -6026,11 +6055,24 @@
 		},
 		"learn": "学习",
 		"noProblemsWarnings": "没有问题或警告",
+		"notes": {
+			"one": "{{count}} 条提示",
+			"other": "{{count}} 条提示"
+		},
 		"openDockerfileBuildsPage": "从构建页面打开 Dockerfile 以进行检查。",
 		"openVsCode": "在 VS Code 中打开",
 		"optimize": "优化",
 		"optimizeCount": "优化（{{count}}）",
 		"overwrite": "覆盖",
+		"panel": {
+			"hide": "隐藏面板",
+			"hideTip": "隐藏面板 ({{keys}})",
+			"loading": "正在加载选项卡",
+			"maximize": "最大化面板",
+			"restore": "还原面板",
+			"show": "显示面板",
+			"showTip": "显示面板 ({{keys}})"
+		},
 		"problems": {
 			"one": "{{count}} 个问题",
 			"other": "{{count}} 个问题"
@@ -6058,6 +6100,9 @@
 		"status": {
 			"checkFailed": "无法检查文本",
 			"checking": "正在检查文本…",
+			"fixed": "已修复",
+			"saved": "已保存",
+			"undo": "撤消",
 			"unsaved": "未保存的更改"
 		},
 		"tryAgain": "重试",
@@ -9085,7 +9130,7 @@
 			"mssql": "Linux 上的 SQL Server",
 			"mysql": "MySQL",
 			"nanoserver": "Nano Server，最小的 Windows 基础镜像",
-			"nginx": "nginx，用于提供文件或转发请求",
+			"nginx": "nginx，Web 服务器和反向代理",
 			"node": "Node.js，基于 Debian 或 Alpine",
 			"perl": "Perl，附带 cpanm",
 			"php": "PHP，提供 FPM 和 Apache 变体",
@@ -13846,7 +13891,7 @@
 			"kept": "该文件夹的 {{file}} 将保持不变。",
 			"write": "同时添加 {{file}}，以便构建时排除镜像不需要的内容"
 		},
-		"lede": "从 Quayside 在文件夹中找到的内容、某种语言或空文件开始。创建会写入文件并在工作台中打开它。",
+		"lede": "从 Quayside 在文件夹中找到的内容、某种语言或空文件开始。创建会写入文件并在编辑器中打开它。",
 		"name": {
 			"characters": "请使用字母、数字、点、短划线和下划线。",
 			"device": "Windows 将 {{name}} 保留给设备使用。请选择其他名称。",
@@ -19017,7 +19062,9 @@
 				"leave": "离开编辑器",
 				"moveLines": "上移或下移行",
 				"nextProblem": "下一个问题",
+				"panel": "显示或隐藏编辑器下方的面板",
 				"previousProblem": "上一个问题",
+				"problemActions": "修复、解释或跳过当前行的问题",
 				"replace": "查找和替换",
 				"save": "保存",
 				"selectNext": "同时选择下一个匹配项",

@@ -5412,7 +5412,7 @@
 			"finalImage": "Imagem final",
 			"foldOthers": "Quando pressionado, o editor recolhe os outros estágios.",
 			"from": "de {{base}}",
-			"index": "estágio {{index}}",
+			"index": "Estágio {{index}}",
 			"label": "Estágios de build"
 		}
 	},
@@ -5802,8 +5802,13 @@
 	"dockerfileEditor": {
 		"action": {
 			"explain": "Explicar",
+			"explainNamed": "Explicar: {{title}}",
 			"fix": "Corrigir",
-			"skipCheck": "Ignorar esta verificação"
+			"skipCheck": "Ignorar esta verificação",
+			"skipCheckNamed": "Ignorar esta verificação: {{title}}"
+		},
+		"card": {
+			"label": "Descobertas nesta linha"
 		},
 		"close": {
 			"body": "As alterações que você não salvou são perdidas quando o Quayside fecha.",
@@ -5812,6 +5817,17 @@
 				"one": "Fechar o Quayside com um Dockerfile não salvo?",
 				"other": "Fechar o Quayside com {{count}} Dockerfiles não salvos?"
 			}
+		},
+		"findings": {
+			"fixNamed": "Corrigir: {{title}}",
+			"goToLine": "Ir para a linha",
+			"label": "Descobertas",
+			"lineShort": "Lin. {{line}}",
+			"linesShort": "Lin. {{from}}–{{to}}",
+			"none": "Nenhum problema ou aviso",
+			"noneBody": "O Quayside verifica o texto enquanto você digita. A guia Aprender explica o que cada instrução faz e onde as pessoas costumam errar.",
+			"row": "{{severity}}, {{line}}: {{title}}",
+			"stale": "Da última verificação bem-sucedida"
 		},
 		"format": {
 			"already": "O Dockerfile já está formatado.",
@@ -5858,6 +5874,10 @@
 		"skipCheck": {
 			"done": "{{check}} adicionada às verificações que este Dockerfile ignora."
 		},
+		"splitter": {
+			"label": "Altura do painel",
+			"value": "O painel ocupa {{percent}}% da altura"
+		},
 		"status": {
 			"position": "Lin {{line}}, Col {{column}}",
 			"selections": "{{count}} seleções"
@@ -5871,6 +5891,10 @@
 		},
 		"build": {
 			"allCached": "Todas as etapas vieram do cache de build.",
+			"cached": {
+				"one": "{{cached}} de {{count}} etapa em cache",
+				"other": "{{cached}} de {{count}} etapas em cache"
+			},
 			"changed": "Alterada",
 			"changedTitle": "Esta linha não está no editor como estava no build.",
 			"failed": "Falhou",
@@ -5880,7 +5904,8 @@
 			"slowest": "Etapas mais lentas",
 			"stopped": "Interrompido",
 			"succeeded": "Concluído com êxito",
-			"title": "Último build"
+			"title": "Último build",
+			"when": "{{when}} em {{engine}}"
 		},
 		"category": {
 			"cache": "Cache de build",
@@ -5920,8 +5945,8 @@
 		},
 		"optimize": {
 			"none": {
-				"body": "As verificações do Quayside não encontraram nada que deixe os builds mais lentos ou a imagem maior do que precisa ser.",
-				"title": "Nada a otimizar"
+				"body": "As verificações do Quayside não encontraram nada nas etapas de build que deixe os builds mais lentos ou a imagem maior.",
+				"title": "Nenhuma descoberta de cache ou tamanho"
 			},
 			"smaller": "Imagens base menores"
 		},
@@ -5979,6 +6004,10 @@
 			"noneAgree": "As verificações do Quayside procuram outras coisas.",
 			"run": "Validar",
 			"running": "O BuildKit está verificando o texto. Ele consulta cada imagem base no registro dela.",
+			"someAgree": {
+				"one": "As verificações do Quayside também encontraram {{count}} deles.",
+				"other": "As verificações do Quayside também encontraram {{count}} deles."
+			},
 			"stale": "O texto mudou desde esta verificação.",
 			"stop": "O BuildKit não consegue ler este Dockerfile",
 			"unsupported": "{{engine}} não consegue executar as verificações do BuildKit",
@@ -6026,11 +6055,24 @@
 		},
 		"learn": "Aprender",
 		"noProblemsWarnings": "Nenhum problema ou aviso",
+		"notes": {
+			"one": "{{count}} observação",
+			"other": "{{count}} observações"
+		},
 		"openDockerfileBuildsPage": "Abra um Dockerfile na página Builds para verificá-lo.",
 		"openVsCode": "Abrir no VS Code",
 		"optimize": "Otimizar",
 		"optimizeCount": "Otimizar ({{count}})",
 		"overwrite": "Sobrescrever",
+		"panel": {
+			"hide": "Ocultar o painel",
+			"hideTip": "Ocultar o painel ({{keys}})",
+			"loading": "Carregando a guia",
+			"maximize": "Maximizar o painel",
+			"restore": "Restaurar o painel",
+			"show": "Mostrar o painel",
+			"showTip": "Mostrar o painel ({{keys}})"
+		},
 		"problems": {
 			"one": "{{count}} problema",
 			"other": "{{count}} problemas"
@@ -6058,6 +6100,9 @@
 		"status": {
 			"checkFailed": "Não foi possível verificar o texto",
 			"checking": "Verificando o texto…",
+			"fixed": "Corrigido",
+			"saved": "Salvo",
+			"undo": "Desfazer",
 			"unsaved": "Alterações não salvas"
 		},
 		"tryAgain": "Tentar novamente",
@@ -9085,7 +9130,7 @@
 			"mssql": "SQL Server no Linux",
 			"mysql": "MySQL",
 			"nanoserver": "Nano Server, a menor base do Windows",
-			"nginx": "nginx, para servir arquivos ou repassar solicitações",
+			"nginx": "nginx, um servidor web e proxy reverso",
 			"node": "Node.js, no Debian ou Alpine",
 			"perl": "Perl, com cpanm",
 			"php": "PHP, com variantes FPM e Apache",
@@ -13846,7 +13891,7 @@
 			"kept": "O {{file}} da pasta fica como está.",
 			"write": "Adicionar também um {{file}}, para que o build deixe de fora o que a imagem não precisa"
 		},
-		"lede": "Comece a partir do que o Quayside encontrar na pasta, de uma linguagem ou de um arquivo vazio. Criar grava o arquivo e o abre na bancada de trabalho.",
+		"lede": "Comece a partir do que o Quayside encontrar na pasta, de uma linguagem ou de um arquivo vazio. Criar grava o arquivo e o abre no editor.",
 		"name": {
 			"characters": "Use letras, números, pontos, hifens e sublinhados.",
 			"device": "O Windows reserva {{name}} para um dispositivo. Escolha outro nome.",
@@ -19018,7 +19063,9 @@
 				"leave": "Sair do editor",
 				"moveLines": "Mover linhas para cima ou para baixo",
 				"nextProblem": "Próximo problema",
+				"panel": "Mostrar ou ocultar o painel abaixo do editor",
 				"previousProblem": "Problema anterior",
+				"problemActions": "Corrigir, explicar ou ignorar o problema na linha",
 				"replace": "Localizar e substituir",
 				"save": "Salvar",
 				"selectNext": "Selecionar também a próxima correspondência",

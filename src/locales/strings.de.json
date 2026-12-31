@@ -5802,8 +5802,13 @@
 	"dockerfileEditor": {
 		"action": {
 			"explain": "Erklären",
+			"explainNamed": "Erklären: {{title}}",
 			"fix": "Beheben",
-			"skipCheck": "Diese Prüfung überspringen"
+			"skipCheck": "Diese Prüfung überspringen",
+			"skipCheckNamed": "Diese Prüfung überspringen: {{title}}"
+		},
+		"card": {
+			"label": "Befunde in dieser Zeile"
 		},
 		"close": {
 			"body": "Nicht gespeicherte Änderungen gehen verloren, wenn Quayside geschlossen wird.",
@@ -5812,6 +5817,17 @@
 				"one": "Quayside mit einem nicht gespeicherten Dockerfile schließen?",
 				"other": "Quayside mit {{count}} nicht gespeicherten Dockerfiles schließen?"
 			}
+		},
+		"findings": {
+			"fixNamed": "Beheben: {{title}}",
+			"goToLine": "Zur Zeile wechseln",
+			"label": "Befunde",
+			"lineShort": "Z. {{line}}",
+			"linesShort": "Z. {{from}}–{{to}}",
+			"none": "Keine Probleme oder Warnungen",
+			"noneBody": "Quayside prüft den Text, während Sie schreiben. Die Registerkarte Lernen erklärt, was jede Anweisung bewirkt und wo man leicht stolpert.",
+			"row": "{{severity}}, {{line}}: {{title}}",
+			"stale": "Aus der letzten erfolgreichen Prüfung"
 		},
 		"format": {
 			"already": "Das Dockerfile ist bereits formatiert.",
@@ -5858,6 +5874,10 @@
 		"skipCheck": {
 			"done": "{{check}} zu den Prüfungen hinzugefügt, die dieses Dockerfile überspringt."
 		},
+		"splitter": {
+			"label": "Höhe des Bereichs",
+			"value": "Der Bereich nimmt {{percent}} % der Höhe ein"
+		},
 		"status": {
 			"position": "Zeile {{line}}, Spalte {{column}}",
 			"selections": "{{count}} Auswahlen"
@@ -5871,6 +5891,10 @@
 		},
 		"build": {
 			"allCached": "Alle Schritte kamen aus dem Build-Cache.",
+			"cached": {
+				"one": "Aus dem Cache: {{cached}} von {{count}} Schritt",
+				"other": "Aus dem Cache: {{cached}} von {{count}} Schritten"
+			},
 			"changed": "Geändert",
 			"changedTitle": "Diese Zeile steht nicht so im Editor, wie sie gebaut wurde.",
 			"failed": "Fehlgeschlagen",
@@ -5880,7 +5904,8 @@
 			"slowest": "Langsamste Schritte",
 			"stopped": "Beendet",
 			"succeeded": "Erfolgreich",
-			"title": "Letzter Build"
+			"title": "Letzter Build",
+			"when": "{{when}} auf {{engine}}"
 		},
 		"category": {
 			"cache": "Build-Cache",
@@ -5920,8 +5945,8 @@
 		},
 		"optimize": {
 			"none": {
-				"body": "Die Prüfungen von Quayside haben nichts gefunden, was Builds verlangsamt oder das Image unnötig vergrößert.",
-				"title": "Nichts zu optimieren"
+				"body": "Die Prüfungen von Quayside haben in den Build-Schritten nichts gefunden, was Builds verlangsamt oder das Image vergrößert.",
+				"title": "Keine Cache- oder Größenbefunde"
 			},
 			"smaller": "Kleinere Basisimages"
 		},
@@ -5979,6 +6004,10 @@
 			"noneAgree": "Die Prüfungen von Quayside suchen nach anderen Dingen.",
 			"run": "Validieren",
 			"running": "BuildKit prüft den Text. Dabei schlägt es jedes Basisimage in der jeweiligen Registry nach.",
+			"someAgree": {
+				"one": "Die Prüfungen von Quayside haben {{count}} davon ebenfalls gefunden.",
+				"other": "Die Prüfungen von Quayside haben {{count}} davon ebenfalls gefunden."
+			},
 			"stale": "Der Text hat sich seit dieser Prüfung geändert.",
 			"stop": "BuildKit kann dieses Dockerfile nicht lesen",
 			"unsupported": "{{engine}} kann die BuildKit-Prüfungen nicht ausführen",
@@ -6026,11 +6055,24 @@
 		},
 		"learn": "Lernen",
 		"noProblemsWarnings": "Keine Probleme oder Warnungen",
+		"notes": {
+			"one": "{{count}} Hinweis",
+			"other": "{{count}} Hinweise"
+		},
 		"openDockerfileBuildsPage": "Öffnen Sie ein Dockerfile auf der Seite Builds, um es zu prüfen.",
 		"openVsCode": "In VS Code öffnen",
 		"optimize": "Optimieren",
 		"optimizeCount": "Optimieren ({{count}})",
 		"overwrite": "Überschreiben",
+		"panel": {
+			"hide": "Bereich ausblenden",
+			"hideTip": "Bereich ausblenden ({{keys}})",
+			"loading": "Registerkarte wird geladen",
+			"maximize": "Bereich maximieren",
+			"restore": "Bereich wiederherstellen",
+			"show": "Bereich anzeigen",
+			"showTip": "Bereich anzeigen ({{keys}})"
+		},
 		"problems": {
 			"one": "{{count}} Problem",
 			"other": "{{count}} Probleme"
@@ -6058,6 +6100,9 @@
 		"status": {
 			"checkFailed": "Der Text konnte nicht geprüft werden",
 			"checking": "Text wird geprüft…",
+			"fixed": "Behoben",
+			"saved": "Gespeichert",
+			"undo": "Rückgängig machen",
 			"unsaved": "Nicht gespeicherte Änderungen"
 		},
 		"tryAgain": "Erneut versuchen",
@@ -9085,7 +9130,7 @@
 			"mssql": "SQL Server unter Linux",
 			"mysql": "MySQL",
 			"nanoserver": "Nano Server, die kleinste Windows-Basis",
-			"nginx": "nginx, um Dateien auszuliefern oder Anfragen weiterzuleiten",
+			"nginx": "nginx, ein Webserver und Reverseproxy",
 			"node": "Node.js, unter Debian oder Alpine",
 			"perl": "Perl, mit cpanm",
 			"php": "PHP, mit FPM- und Apache-Varianten",
@@ -13846,7 +13891,7 @@
 			"kept": "Die {{file}} des Ordners bleibt unverändert.",
 			"write": "Auch eine {{file}} hinzufügen, damit der Build weglässt, was das Image nicht braucht"
 		},
-		"lede": "Beginnen Sie mit dem, was Quayside im Ordner findet, mit einer Sprache oder mit einer leeren Datei. Erstellen schreibt die Datei und öffnet sie in der Werkbank.",
+		"lede": "Beginnen Sie mit dem, was Quayside im Ordner findet, mit einer Sprache oder mit einer leeren Datei. Erstellen schreibt die Datei und öffnet sie im Editor.",
 		"name": {
 			"characters": "Verwenden Sie Buchstaben, Ziffern, Punkte, Bindestriche und Unterstriche.",
 			"device": "Windows reserviert {{name}} für ein Gerät. Wählen Sie einen anderen Namen.",
@@ -19018,7 +19063,9 @@
 				"leave": "Editor verlassen",
 				"moveLines": "Zeilen nach oben oder unten verschieben",
 				"nextProblem": "Nächstes Problem",
+				"panel": "Bereich unter dem Editor ein- oder ausblenden",
 				"previousProblem": "Vorheriges Problem",
+				"problemActions": "Problem in der Zeile beheben, erklären oder überspringen",
 				"replace": "Suchen und ersetzen",
 				"save": "Speichern",
 				"selectNext": "Auch den nächsten Treffer auswählen",

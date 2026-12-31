@@ -5412,7 +5412,7 @@
 			"finalImage": "Image finale",
 			"foldOthers": "Bouton enfoncé, l'éditeur replie les autres étapes.",
 			"from": "depuis {{base}}",
-			"index": "étape {{index}}",
+			"index": "Étape {{index}}",
 			"label": "Étapes de build"
 		}
 	},
@@ -5802,8 +5802,13 @@
 	"dockerfileEditor": {
 		"action": {
 			"explain": "Expliquer",
+			"explainNamed": "Expliquer : {{title}}",
 			"fix": "Corriger",
-			"skipCheck": "Ignorer cette vérification"
+			"skipCheck": "Ignorer cette vérification",
+			"skipCheckNamed": "Ignorer cette vérification : {{title}}"
+		},
+		"card": {
+			"label": "Constats sur cette ligne"
 		},
 		"close": {
 			"body": "Les modifications non enregistrées sont perdues à la fermeture de Quayside.",
@@ -5812,6 +5817,17 @@
 				"one": "Fermer Quayside avec un Dockerfile non enregistré ?",
 				"other": "Fermer Quayside avec {{count}} Dockerfiles non enregistrés ?"
 			}
+		},
+		"findings": {
+			"fixNamed": "Corriger : {{title}}",
+			"goToLine": "Aller à la ligne",
+			"label": "Constats",
+			"lineShort": "L. {{line}}",
+			"linesShort": "L. {{from}}–{{to}}",
+			"none": "Aucun problème ni avertissement",
+			"noneBody": "Quayside vérifie le texte pendant la saisie. Apprendre explique ce que fait chaque instruction et où l'on se trompe souvent.",
+			"row": "{{severity}}, {{line}} : {{title}}",
+			"stale": "D'après la dernière vérification réussie"
 		},
 		"format": {
 			"already": "Le Dockerfile est déjà mis en forme.",
@@ -5858,6 +5874,10 @@
 		"skipCheck": {
 			"done": "{{check}} figure désormais parmi les vérifications que ce Dockerfile ignore."
 		},
+		"splitter": {
+			"label": "Hauteur du panneau",
+			"value": "Le panneau occupe {{percent}} % de la hauteur"
+		},
 		"status": {
 			"position": "Ligne {{line}}, colonne {{column}}",
 			"selections": "{{count}} sélections"
@@ -5871,6 +5891,10 @@
 		},
 		"build": {
 			"allCached": "Toutes les étapes provenaient du cache de build.",
+			"cached": {
+				"one": "Étapes issues du cache : {{cached}} sur {{count}}",
+				"other": "Étapes issues du cache : {{cached}} sur {{count}}"
+			},
 			"changed": "Modifiée",
 			"changedTitle": "L'éditeur ne contient plus cette ligne telle qu'elle était lors du build.",
 			"failed": "Échec",
@@ -5880,7 +5904,8 @@
 			"slowest": "Étapes les plus lentes",
 			"stopped": "Arrêté",
 			"succeeded": "Réussi",
-			"title": "Dernier build"
+			"title": "Dernier build",
+			"when": "{{when}} sur {{engine}}"
 		},
 		"category": {
 			"cache": "Cache de build",
@@ -5920,8 +5945,8 @@
 		},
 		"optimize": {
 			"none": {
-				"body": "Les vérifications de Quayside n'ont rien trouvé qui ralentisse les builds ou rende l'image plus volumineuse que nécessaire.",
-				"title": "Rien à optimiser"
+				"body": "Les vérifications de Quayside n'ont rien trouvé dans les étapes de build qui ralentisse les builds ou alourdisse l'image.",
+				"title": "Aucun constat sur le cache ou la taille"
 			},
 			"smaller": "Images de base plus petites"
 		},
@@ -5979,6 +6004,10 @@
 			"noneAgree": "Les vérifications de Quayside portent sur d'autres points.",
 			"run": "Valider",
 			"running": "BuildKit vérifie le texte. Il recherche chaque image de base dans son registre.",
+			"someAgree": {
+				"one": "Les vérifications de Quayside en ont aussi trouvé {{count}}.",
+				"other": "Les vérifications de Quayside en ont aussi trouvé {{count}}."
+			},
 			"stale": "Le texte a changé depuis cette vérification.",
 			"stop": "BuildKit ne peut pas lire ce Dockerfile",
 			"unsupported": "{{engine}} ne peut pas exécuter les vérifications de BuildKit",
@@ -6026,11 +6055,24 @@
 		},
 		"learn": "Apprendre",
 		"noProblemsWarnings": "Aucun problème ni avertissement",
+		"notes": {
+			"one": "{{count}} remarque",
+			"other": "{{count}} remarques"
+		},
 		"openDockerfileBuildsPage": "Ouvrez un Dockerfile depuis la page Builds pour le vérifier.",
 		"openVsCode": "Ouvrir dans VS Code",
 		"optimize": "Optimiser",
 		"optimizeCount": "Optimiser ({{count}})",
 		"overwrite": "Écraser",
+		"panel": {
+			"hide": "Masquer le panneau",
+			"hideTip": "Masquer le panneau ({{keys}})",
+			"loading": "Chargement de l'onglet",
+			"maximize": "Agrandir le panneau",
+			"restore": "Restaurer le panneau",
+			"show": "Afficher le panneau",
+			"showTip": "Afficher le panneau ({{keys}})"
+		},
 		"problems": {
 			"one": "{{count}} problème",
 			"other": "{{count}} problèmes"
@@ -6058,6 +6100,9 @@
 		"status": {
 			"checkFailed": "Impossible de vérifier le texte",
 			"checking": "Vérification du texte…",
+			"fixed": "Corrigé",
+			"saved": "Enregistré",
+			"undo": "Annuler",
 			"unsaved": "Modifications non enregistrées"
 		},
 		"tryAgain": "Réessayer",
@@ -9092,7 +9137,7 @@
 			"mssql": "SQL Server sur Linux",
 			"mysql": "MySQL",
 			"nanoserver": "Nano Server, la plus petite base Windows",
-			"nginx": "nginx, pour servir des fichiers ou relayer des requêtes",
+			"nginx": "nginx, un serveur web et proxy inverse",
 			"node": "Node.js, sur Debian ou Alpine",
 			"perl": "Perl, avec cpanm",
 			"php": "PHP, avec des variantes FPM et Apache",
@@ -13853,7 +13898,7 @@
 			"kept": "Le {{file}} du dossier reste tel quel.",
 			"write": "Ajouter aussi un {{file}}, pour que le build exclue ce dont l'image n'a pas besoin"
 		},
-		"lede": "Partez de ce que Quayside trouve dans le dossier, d'un langage ou d'un fichier vide. Créer l'écrit et l'ouvre dans l'atelier.",
+		"lede": "Partez de ce que Quayside trouve dans le dossier, d'un langage ou d'un fichier vide. Créer l'écrit et l'ouvre dans l'éditeur.",
 		"name": {
 			"characters": "Utilisez des lettres, des chiffres, des points, des tirets et des traits de soulignement.",
 			"device": "Windows réserve {{name}} à un périphérique. Choisissez un autre nom.",
@@ -19025,7 +19070,9 @@
 				"leave": "Quitter l'éditeur",
 				"moveLines": "Déplacer des lignes vers le haut ou le bas",
 				"nextProblem": "Problème suivant",
+				"panel": "Afficher ou masquer le panneau sous l'éditeur",
 				"previousProblem": "Problème précédent",
+				"problemActions": "Corriger, expliquer ou ignorer le problème de la ligne",
 				"replace": "Rechercher et remplacer",
 				"save": "Enregistrer",
 				"selectNext": "Sélectionner aussi la correspondance suivante",
