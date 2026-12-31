@@ -5409,7 +5409,6 @@
 		},
 		"stages": {
 			"copiesFrom": "copia desde {{stages}}",
-			"final": "final",
 			"finalImage": "Imagen final",
 			"foldOthers": "Cuando está presionado, el editor pliega las demás fases.",
 			"from": "desde {{base}}",

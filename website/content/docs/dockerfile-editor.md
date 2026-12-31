@@ -4,7 +4,7 @@ description: Create a Dockerfile from a starter that fits your project, write it
 share: Write Dockerfiles with completion from your registries and checks as you type
 ---
 
-The Dockerfile editor is where you write and change Dockerfiles in Quayside. Open a Dockerfile from the Builds page, or create one there with **+**. The editor takes most of the page, with a multi-stage Dockerfile's stages above it and the **Findings**, **Optimize**, **Security**, **Validate** and **Learn** tabs beside it. In a window narrower than 1,180 pixels the tabs move below the editor, which keeps at least 12 lines.
+The Dockerfile editor is where you write and change Dockerfiles in Quayside. Open a Dockerfile from the Builds page, or create one there with **+**. The editor takes most of the page, with a multi-stage Dockerfile's stages above it and a panel under it with the **Findings**, **Optimize**, **Security**, **Validate** and **Learn** tabs.
 
 ::shot dockerfile-editor | The editor with the card for two warnings on a RUN instruction, each with Fix and Explain
 
@@ -44,7 +44,7 @@ Create never replaces a file, and when the `.dockerignore` can't be written, it 
 
 The editor colors instructions, flags, base images with their tags and digests, stage names, variables, strings, comments, heredocs and parser directives such as `# syntax=`. The status row under the text shows the cursor's line and column and whether the file ends its lines with LF or CRLF. Saving keeps the file's line endings and byte order mark.
 
-Rest the pointer on an instruction's keyword, or press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> with the cursor on it, to read what the instruction does, its forms and what catches people out, with a link to Docker's reference. <kbd>Esc</kbd> closes it.
+Rest the pointer on an instruction's keyword, or press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> with the cursor on it, to read what the instruction does, its forms and what catches people out, with a link to Docker's reference. <kbd>Esc</kbd> closes it. On a keyword with a finding, the pointer opens the finding's card instead, and <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> still shows the help.
 
 ::shot dockerfile-editor-help | FROM's help in the editor: what it does, its forms and what catches people out
 
@@ -53,6 +53,14 @@ Each stage folds from its `FROM` line, a heredoc from the line that opens it, an
 <kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>F</kbd> formats the Dockerfile: instruction keywords in upper case, no trailing spaces, the lines that continue an instruction indented alike, and one line break at the end. Heredoc bodies stay as they are, and <kbd>Ctrl</kbd> <kbd>Z</kbd> takes the formatting back.
 
 When you leave the page with unsaved changes, Quayside keeps the text and its undo history until it closes, for up to 20 Dockerfiles, and Recent Dockerfiles marks those files **Unsaved**.
+
+### The panel under the editor
+
+The tabs share a panel under the editor. Drag the bar between them to give either one more room, or focus the bar and use the arrow keys, <kbd>Page Up</kbd> and <kbd>Page Down</kbd>, <kbd>Home</kbd> for the tallest panel and <kbd>End</kbd> for the shortest. The editor always keeps at least 12 lines. **Maximize the Panel** at the end of the tabs makes the panel as tall as those 12 lines allow, and **Restore the Panel** puts it back.
+
+**Hide the Panel** folds the panel down to its tabs, as do <kbd>Enter</kbd> on the bar and <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>M</kbd>. Choosing a tab, **Show the Panel** or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>M</kbd> opens it again. Quayside remembers the panel's height and whether it was folded for the next Dockerfile you open. A window too short for the panel and 12 lines, such as 960 by 640 pixels, starts with the panel folded, and opening it scrolls the page to show it.
+
+**Findings** lists one finding a line, with its severity, line, title, category and a fix when Quayside has one. The chosen finding is explained beside the list, or under it in a narrow window, with **Fix This**, **Go to Line** and, for Docker's own checks, **Skip This Check**. **Optimize** and **Security** list their findings the same way, and each line opens to say what Quayside found and how to fix it.
 
 ### Keyboard shortcuts
 
@@ -63,7 +71,9 @@ When you leave the page with unsaved changes, Quayside keeps the text and its un
 | <kbd>Ctrl</kbd> <kbd>S</kbd> | Save |
 | <kbd>Ctrl</kbd> <kbd>Space</kbd> | Show suggestions |
 | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> | Show what the instruction at the cursor does |
-| <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> | Go to the next or previous problem |
+| <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> | Go to the next or previous problem and open its card |
+| <kbd>Ctrl</kbd> <kbd>.</kbd> | Move to the buttons of the card for the problems on the cursor's line |
+| <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>M</kbd> | Show or hide the panel under the editor |
 | <kbd>Ctrl</kbd> <kbd>F</kbd> | Find |
 | <kbd>Ctrl</kbd> <kbd>H</kbd> | Find and replace |
 | <kbd>Ctrl</kbd> <kbd>G</kbd> | Go to a line |
@@ -122,11 +132,11 @@ Hover an image on a FROM line for when its tag was pushed, its size and platform
 
 ## Checks as you type
 
-When you stop typing, Quayside checks the editor's text with the same checks as [Check a Dockerfile](/docs/builds#check-a-dockerfile), on this computer and without AI. Each problem and warning underlines what it's about, wavy in its lamp's color, and puts its lamp's shape in the gutter: a circle for a problem, a triangle for a warning and a square for a note. The status row counts them, and the **Findings** tab lists them.
+When you stop typing, Quayside checks the editor's text with the same checks as [Check a Dockerfile](/docs/builds#check-a-dockerfile), on this computer and without AI. Each finding puts its lamp in the gutter: a crossed circle for a problem, a triangle for a warning and an info circle for a note. A problem also underlines its instruction's keyword with a wavy line and a warning with a dotted one, while a note leaves the code as it is. The status row counts problems, warnings and notes, and the **Findings** tab lists every finding.
 
-Rest the pointer on an underline to open its card. The card says what Quayside found. **Fix** makes the fix when Quayside can, and **Explain** opens the finding in the **Findings** tab. For checks that come from Docker's build checks, **Skip This Check** adds the check to the file's `# check=skip=` line. From the keyboard, <kbd>F8</kbd> moves the cursor to the next problem and <kbd>Shift</kbd> <kbd>F8</kbd> to the one before, and a screen reader says which problem it is. **Fix This** in the **Findings** tab makes the same fixes as **Fix**.
+Rest the pointer on an underlined keyword or a lamp in the gutter to open the finding's card. The card says what Quayside found. **Fix** makes the fix when Quayside can, and **Explain** opens the finding in the **Findings** tab. For checks that come from Docker's build checks, **Skip This Check** adds the check to the file's `# check=skip=` line. From the keyboard, <kbd>F8</kbd> moves the cursor to the next problem and <kbd>Shift</kbd> <kbd>F8</kbd> to the one before, opening its card, and a screen reader says which problem it is. <kbd>Ctrl</kbd> <kbd>.</kbd> moves focus to the card's buttons, and <kbd>Esc</kbd> closes the card. **Fix This** in the **Findings** tab makes the same fixes as **Fix**.
 
-A fix changes the editor's text as one edit, so <kbd>Ctrl</kbd> <kbd>Z</kbd> takes it back, and **Save** writes it. **Review Fixes…** in the **Findings** tab shows several fixes as a diff before it makes them. A new `.dockerignore` is a file of its own, so Quayside writes it when you make the fix rather than when you save.
+A fix changes the editor's text as one edit, and **Save** writes it. For a few seconds the status row says **Fixed**, and its **Undo** takes the fix back, as does <kbd>Ctrl</kbd> <kbd>Z</kbd> in the editor or in the panel. **Review Fixes…** beside the tabs shows several fixes as a diff before it makes them. A new `.dockerignore` is a file of its own, so Quayside writes it when you make the fix rather than when you save.
 
 Checks that look at the build folder, such as what `.dockerignore` leaves out, read the folder at most every 15 seconds while you type, and again after you save.
 
@@ -135,7 +145,7 @@ Checks that look at the build folder, such as what `.dockerignore` leaves out, r
 
 The Optimize tab collects advice that makes builds faster and images smaller.
 
-The findings about the build cache and the image's size come first, each with why it matters and a snippet to copy. **Fix** on a finding makes the change in the editor, where Undo takes it back, and a fix that also writes `.dockerignore` shows the diff first. When Quayside can make more than one, a button such as **Review 3 Fixes…** shows them all as one diff before anything changes.
+The findings about the build cache and the image's size come first, each with why it matters and a snippet to copy. **Fix This**, the wand on a finding, makes the change in the editor, where <kbd>Ctrl</kbd> <kbd>Z</kbd> takes it back, and a fix that also writes `.dockerignore` shows the diff first. When Quayside can make more than one, a button beside the tabs such as **Review 3 Fixes…** shows them all as one diff before anything changes.
 
 **Last build** reads the build history for the most recent build of this Dockerfile: whether it succeeded, how long it took, how many steps came from the build cache, and its slowest steps as bars, each with a button that moves the cursor to its line. The editor shows the same times at the end of each line that ran, with `cached` for steps the cache answered. A step that took at least 2 seconds and a quarter of the time the steps ran is marked in amber. A line you've changed since that build shows no time, and the times come back after the next build of the file finishes.
 
@@ -166,7 +176,7 @@ Below the findings, **Base image** looks at the image the final stage starts fro
 
 The Validate tab runs BuildKit's own checks on the text in the editor, as `docker build --check` does, without building anything. Choose **Validate**. The check shows in Activity too, **Cancel** stops it, and it gives up after 2 minutes. BuildKit looks up each base image in its registry, so the first check of a file can take a few seconds.
 
-Each warning shows its rule, what BuildKit says about the line, a link to Docker's page about the rule and a button that moves the cursor to the line. **Quayside agrees** marks the warnings one of Quayside's own checks found as well. A Dockerfile BuildKit can't read shows the error and its line instead.
+Each warning shows what BuildKit says about the line, then its rule and a button with the line's number that moves the cursor there. A warning opens to a link to Docker's page about the rule. **Quayside agrees** marks the warnings one of Quayside's own checks found as well. A Dockerfile BuildKit can't read shows the error and its line instead.
 
 ::shot dockerfile-insights-validate | BuildKit's warnings, each marked Quayside agrees
 

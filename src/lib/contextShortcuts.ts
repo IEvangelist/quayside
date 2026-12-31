@@ -99,6 +99,8 @@ export function contextShortcuts(pathname: string, search: string, singleKeys = 
         { label: t("shortcuts.context.dockerfileEditor.help", "What the instruction does"), keys: ["Ctrl", "Shift", "Space"] },
         { label: t("shortcuts.context.dockerfileEditor.nextProblem", "Next problem"), keys: ["F8"] },
         { label: t("shortcuts.context.dockerfileEditor.previousProblem", "Previous problem"), keys: ["Shift", "F8"] },
+        { label: t("shortcuts.context.dockerfileEditor.problemActions", "Fix, explain or skip the problem on the line"), keys: ["Ctrl", "."] },
+        { label: t("shortcuts.context.dockerfileEditor.panel", "Show or hide the panel under the editor"), keys: ["Ctrl", "Shift", "M"] },
         { label: t("shortcuts.context.dockerfileEditor.find", "Find"), keys: ["Ctrl", "F"] },
         { label: t("shortcuts.context.dockerfileEditor.replace", "Find and replace"), keys: isMac ? ["Ctrl", "Alt", "F"] : ["Ctrl", "H"] },
         { label: t("shortcuts.context.dockerfileEditor.goToLine", "Go to a line"), keys: isMac ? ["⌃", "G"] : ["Ctrl", "G"] },

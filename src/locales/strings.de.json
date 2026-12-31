@@ -5409,7 +5409,6 @@
 		},
 		"stages": {
 			"copiesFrom": "kopiert aus {{stages}}",
-			"final": "letzte Stufe",
 			"finalImage": "Endgültiges Image",
 			"foldOthers": "Wenn gedrückt, klappt der Editor die anderen Stufen ein.",
 			"from": "aus {{base}}",

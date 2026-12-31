@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Ban, CircleCheck, CircleX, CornerDownRight, Download, ExternalLink, Hammer, Info, Lightbulb, Pin, RefreshCw, ScanSearch, ShieldCheck, Square, Timer, TriangleExclamationPoint, Wand } from "lucide-react";
-import { useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { Link } from "react-aria-components";
+import { Ban, ChevronRight, CircleCheck, CircleX, CornerDownRight, Download, ExternalLink, Info, Lightbulb, ListChecks, Pin, RefreshCw, ScanSearch, ShieldCheck, Square, Timer, TriangleExclamationPoint, Wand } from "lucide-react";
+import { useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Link, Button as RowButton } from "react-aria-components";
 import { api, engineNames, supportOf, type EngineErrorPayload, type EngineKind, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { baseFixId, type DockerfileCheck, type DockerfileFinding } from "../lib/craft";
@@ -10,15 +10,17 @@ import { agreeing, formatStepTime, insightsApi, mapSteps, slowSteps, useLastBuil
 import { useEngine } from "../lib/engine";
 import { formatDate, formatRelative } from "../lib/format";
 import { T, useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
+import { Collapsible } from "./DetailFocus";
 import { CopyButton } from "./DetailLayout";
 import { BaseAdvicePanel, severityLamps } from "./DockerfileChecks";
 import { SCANNERS, SeverityCounts, scanRuns, scannedWith, useScanners, useSecurityActions } from "./Security";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, SkeletonRows } from "./ui";
+import { Banner, Button, IconButton, SkeletonRows } from "./ui";
 
 /**
  * The Dockerfile editor's Optimize, Security and Validate panels (docs/specs/dockerfile-editor.md,
- * "Validate, optimize, secure"). The workbench shows each as a tab beside the editor.
+ * "Validate, optimize, secure"). The workbench shows each as a tab in the panel under the editor.
  */
 export interface InsightProps {
   /** The latest check of the editor's text. */
@@ -32,16 +34,8 @@ export interface InsightProps {
   onFix: (fixes: string[]) => void;
 }
 
-/** The counts the tabs show. */
-export function insightCounts(check: DockerfileCheck): { optimize: number; security: number } {
-  let optimize = 0;
-  let security = 0;
-  for (const f of check.findings) {
-    if (f.category === "security") security++;
-    else if (f.category === "cache" || f.category === "size") optimize++;
-  }
-  return { optimize, security };
-}
+// The tabs' counts and Review Fixes… live apart, so the workbench shows them before these panels load.
+export { insightCounts, insightFixes } from "../lib/dockerfileInsightCounts";
 
 const RANK = { problem: 0, warning: 1, note: 2 } as const;
 
@@ -64,77 +58,82 @@ function JumpButton({ line, label, onJump }: { line: number; label: string; onJu
   );
 }
 
-function InsightFinding({ finding, onJump, onFix }: { finding: DockerfileFinding; onJump: (line: number) => void; onFix: (fixes: string[]) => void }) {
+/**
+ * One line a finding or a warning takes in the short panel: its lamp and title, which open what it is
+ * and how to fix it, then where it is and its fix at the end of the line.
+ */
+function InsightRow({ severity, title, mono, meta, tag, jump, fix, children }: { severity: keyof ReturnType<typeof severityLamps>; title: string; mono?: boolean; meta?: ReactNode; tag?: ReactNode; jump: ReactNode; fix?: ReactNode; children: ReactNode }) {
   const t = useT();
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
   return (
-    <li className="dfi-card" data-severity={finding.severity}>
-      <div className="dfi-card-head">
-        <Lamp spec={severityLamps(t)[finding.severity]} hideLabel />
-        <span className="dfi-card-title">{finding.title}</span>
-      </div>
-      <div className="dfi-card-body">
-        <p>{finding.detail}</p>
-        <p>
-          <strong>{`${t("dockerfileInsights.finding.fixLabel", "Fix:")} `}</strong>
-          {finding.fix}
-        </p>
-        {finding.snippet && (
-          <div className="df-snippet">
-            <pre className="mono" translate="no">
-              {finding.snippet}
-            </pre>
-            <CopyButton value={finding.snippet} label={t("dockerfileInsights.finding.copySnippet", "Copy the snippet")} copied={t("dockerfileInsights.finding.copiedSnippet", "Copied the snippet")} />
-          </div>
-        )}
-      </div>
-      <div className="dfi-card-foot">
-        <span className="subtle mono truncate" translate="no">
-          {finding.rule}
+    <li className="dfi-row" data-severity={severity} data-open={open || undefined}>
+      <RowButton className="dfi-row-toggle" aria-expanded={open} aria-controls={bodyId} onPress={() => setOpen((was) => !was)}>
+        <ChevronRight className="dfi-row-chevron" size={14} aria-hidden="true" />
+        <Lamp spec={severityLamps(t)[severity]} hideLabel />
+        <span className={mono ? "dfi-row-title mono" : "dfi-row-title"} title={title} translate={mono ? "no" : undefined}>
+          {title}
         </span>
-        <span className="dfi-actions">
-          <JumpButton line={finding.line} label={finding.title} onJump={onJump} />
-          {finding.fixable && (
-            <Button size="sm" icon={Wand} aria-label={t("dockerfileInsights.finding.fixThat", "Fix: {{title}}", { title: finding.title })} onPress={() => onFix([finding.id])}>
-              {t("dockerfileInsights.finding.fix", "Fix")}
-            </Button>
-          )}
-        </span>
+        {meta}
+        {tag}
+      </RowButton>
+      <span className="dfi-row-jump">{jump}</span>
+      {fix && <span className="dfi-row-fix">{fix}</span>}
+      <div id={bodyId} className="dfi-row-body">
+        <Collapsible collapsed={!open}>
+          <div className="dfi-row-text">{children}</div>
+        </Collapsible>
       </div>
     </li>
   );
 }
 
-function FindingGroup({ title, findings, onJump, onFix }: { title: string; findings: DockerfileFinding[]; onJump: (line: number) => void; onFix: (fixes: string[]) => void }) {
+function InsightFinding({ finding, onJump, onFix }: { finding: DockerfileFinding; onJump: (line: number) => void; onFix: (fixes: string[]) => void }) {
+  const t = useT();
+  return (
+    <InsightRow
+      severity={finding.severity}
+      title={finding.title}
+      jump={<JumpButton line={finding.line} label={finding.title} onJump={onJump} />}
+      fix={
+        finding.fixable && (
+          <IconButton size="sm" icon={Wand} label={t("dockerfileInsights.finding.fixThat", "Fix: {{title}}", { title: finding.title })} tooltip={t("dockerfileChecks.finding.fixThis", "Fix This")} onPress={() => onFix([finding.id])} />
+        )
+      }
+    >
+      <p>{finding.detail}</p>
+      <p>
+        <strong>{`${t("dockerfileInsights.finding.fixLabel", "Fix:")} `}</strong>
+        {finding.fix}
+      </p>
+      {finding.snippet && (
+        <div className="df-snippet">
+          <pre className="mono" translate="no">
+            {finding.snippet}
+          </pre>
+          <CopyButton value={finding.snippet} label={t("dockerfileInsights.finding.copySnippet", "Copy the snippet")} copied={t("dockerfileInsights.finding.copiedSnippet", "Copied the snippet")} />
+        </div>
+      )}
+      <span className="dfi-row-rule subtle mono" translate="no">
+        {finding.rule}
+      </span>
+    </InsightRow>
+  );
+}
+
+/** A group of findings under a small heading, or under none where the tab's own name says it. Each count is on the tab already. */
+function FindingGroup({ title, heading = true, findings, onJump, onFix }: { title: string; heading?: boolean; findings: DockerfileFinding[]; onJump: (line: number) => void; onFix: (fixes: string[]) => void }) {
   if (findings.length === 0) return null;
   const sorted = [...findings].sort((a, b) => RANK[a.severity] - RANK[b.severity] || a.line - b.line);
   return (
     <section className="dfi-group" aria-label={title}>
-      <h3 className="df-category-title">
-        {title} <span className="subtle num">{findings.length}</span>
-      </h3>
-      <ul className="dfi-cards">
+      {heading && <h2 className="df-category-title">{title}</h2>}
+      <ul className="dfi-rows">
         {sorted.map((f) => (
           <InsightFinding key={f.id} finding={f} onJump={onJump} onFix={onFix} />
         ))}
       </ul>
     </section>
-  );
-}
-
-/** A line saying what a group of findings comes to, with a button to review the fixes Quayside can make when there are several. */
-function FixAllBar({ summary, fixable, onFix }: { summary: string; fixable: DockerfileFinding[]; onFix: (fixes: string[]) => void }) {
-  const t = useT();
-  return (
-    <div className="dfi-bar">
-      <span className="dfi-summary" role="status">
-        {summary}
-      </span>
-      {fixable.length > 1 && (
-        <Button size="sm" variant="primary" icon={Wand} onPress={() => onFix(fixable.map((f) => f.id))}>
-          {t("dockerfileInsights.reviewFixes", { one: "Review {{count}} Fix…", other: "Review {{count}} Fixes…" }, { count: fixable.length })}
-        </Button>
-      )}
-    </div>
   );
 }
 
@@ -144,37 +143,34 @@ export function OptimizePanel({ check, text, onJump, onFix }: InsightProps) {
   const t = useT();
   const cache = check.findings.filter((f) => f.category === "cache");
   const size = check.findings.filter((f) => f.category === "size");
-  const fixable = [...cache, ...size].filter((f) => f.fixable);
   const base = finalBase(check);
-  const total = cache.length + size.length;
   return (
-    <div className="dfi">
-      {total === 0 ? (
-        <Banner tone="ok" icon={Lightbulb} title={t("dockerfileInsights.optimize.none.title", "Nothing to optimize")}>
-          {t("dockerfileInsights.optimize.none.body", "Quayside's checks found nothing that slows builds down or makes the image bigger than it needs to be.")}
-        </Banner>
-      ) : (
-        <>
-          <FixAllBar
-            summary={t("dockerfileInsights.optimize.summary", { one: "{{count}} way to build faster or ship a smaller image", other: "{{count}} ways to build faster or ship a smaller image" }, { count: total })}
-            fixable={fixable}
-            onFix={onFix}
-          />
-          <FindingGroup title={t("dockerfileInsights.category.cache", "Build cache")} findings={cache} onJump={onJump} onFix={onFix} />
-          <FindingGroup title={t("dockerfileInsights.category.size", "Image size")} findings={size} onJump={onJump} onFix={onFix} />
-        </>
-      )}
-      <LastBuild path={check.path} text={text} onJump={onJump} />
-      <section className="dfi-group" aria-labelledby="dfi-smaller">
-        <h3 id="dfi-smaller" className="df-category-title">
-          {t("dockerfileInsights.optimize.smaller", "Smaller base images")}
-        </h3>
-        {base ? (
-          <BaseAdvicePanel image={base.image} line={base.line} onUse={(id) => onFix([id])} />
+    <div className="dfi dfi-split">
+      <div className="dfi-main">
+        {cache.length + size.length === 0 ? (
+          <Banner tone="ok" icon={Lightbulb} title={t("dockerfileInsights.optimize.none.title", "No cache or size findings")}>
+            {t("dockerfileInsights.optimize.none.body", "Quayside's checks found nothing in the build steps that slows builds down or makes the image bigger.")}
+          </Banner>
         ) : (
-          <p className="subtle">{t("dockerfileInsights.base.none", "The final image doesn't start from a registry image Quayside can look up: it's scratch, a variable or another stage.")}</p>
+          <>
+            <FindingGroup title={t("dockerfileInsights.category.cache", "Build cache")} findings={cache} onJump={onJump} onFix={onFix} />
+            <FindingGroup title={t("dockerfileInsights.category.size", "Image size")} findings={size} onJump={onJump} onFix={onFix} />
+          </>
         )}
-      </section>
+      </div>
+      <div className="dfi-aside">
+        <LastBuild path={check.path} text={text} onJump={onJump} />
+        <section className="dfi-group" aria-labelledby="dfi-smaller">
+          <h2 id="dfi-smaller" className="df-category-title">
+            {t("dockerfileInsights.optimize.smaller", "Smaller base images")}
+          </h2>
+          {base ? (
+            <BaseAdvicePanel image={base.image} line={base.line} onUse={(id) => onFix([id])} />
+          ) : (
+            <p className="subtle">{t("dockerfileInsights.base.none", "The final image doesn't start from a registry image Quayside can look up: it's scratch, a variable or another stage.")}</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
@@ -186,9 +182,9 @@ function LastBuild({ path, text, onJump }: { path: string; text: string; onJump:
   const mapped = useMemo(() => (build ? mapSteps(text, build) : []), [build, text]);
   const slow = useMemo(() => slowSteps(mapped), [mapped]);
   const heading = (
-    <h3 id="dfi-last-build" className="df-category-title">
+    <h2 id="dfi-last-build" className="df-category-title">
       {t("dockerfileInsights.build.title", "Last build")}
-    </h3>
+    </h2>
   );
   if (isPending) {
     return (
@@ -222,13 +218,14 @@ function LastBuild({ path, text, onJump }: { path: string; text: string; onJump:
       <div className="dfi-build-head">
         <Lamp spec={lamp} />
         <span className="subtle" title={formatDate((build.finishedMs ?? build.startedMs) / 1000)}>
-          {t("dockerfileInsights.build.facts", "{{when}} on {{engine}}, {{time}}, {{cached}} of {{steps}} steps from the cache", {
-            when: formatRelative((build.finishedMs ?? build.startedMs) / 1000),
-            engine: engineNames[build.engine],
-            time: formatStepTime(elapsed),
-            cached,
-            steps: mapped.length,
-          })}
+          {formatList(
+            [
+              t("dockerfileInsights.build.when", "{{when}} on {{engine}}", { when: formatRelative((build.finishedMs ?? build.startedMs) / 1000), engine: engineNames[build.engine] }),
+              formatStepTime(elapsed),
+              t("dockerfileInsights.build.cached", { one: "{{cached}} of {{count}} step from the cache", other: "{{cached}} of {{count}} steps from the cache" }, { cached, count: mapped.length }),
+            ],
+            "unit",
+          )}
         </span>
         <Link className="link dfi-link" href={`/builds/${build.id}`}>
           {t("dockerfileInsights.build.open", "Open Build")}
@@ -267,39 +264,30 @@ function LastBuild({ path, text, onJump }: { path: string; text: string; onJump:
 export function SecurityPanel({ check, engine, onJump, onFix }: InsightProps) {
   const t = useT();
   const findings = check.findings.filter((f) => f.category === "security");
-  const fixable = findings.filter((f) => f.fixable);
   const base = finalBase(check);
-  const problems = findings.filter((f) => f.severity === "problem").length;
   return (
-    <div className="dfi">
-      {findings.length === 0 ? (
-        <Banner tone="ok" icon={ShieldCheck} title={t("dockerfileInsights.security.none.title", "No security findings")}>
-          {t("dockerfileInsights.security.none.body", "Quayside's checks found no secrets, keys, unchecked downloads or risky steps in this Dockerfile.")}
-        </Banner>
-      ) : (
-        <>
-          <FixAllBar
-            summary={
-              problems
-                ? t("dockerfileInsights.security.summaryProblems", { one: "{{count}} finding, {{problems}} of them problems", other: "{{count}} findings, {{problems}} of them problems" }, { count: findings.length, problems })
-                : t("dockerfileInsights.security.summary", { one: "{{count}} finding", other: "{{count}} findings" }, { count: findings.length })
-            }
-            fixable={fixable}
-            onFix={onFix}
-          />
-          <FindingGroup title={t("dockerfileInsights.category.security", "Security")} findings={findings} onJump={onJump} onFix={onFix} />
-        </>
-      )}
-      <section className="dfi-group" aria-labelledby="dfi-base">
-        <h3 id="dfi-base" className="df-category-title">
-          {t("dockerfileInsights.base.title", "Base image")}
-        </h3>
-        {base ? (
-          <BaseSecurity image={base.image} line={base.line} check={check} engine={engine} onFix={onFix} />
+    <div className="dfi dfi-split">
+      <div className="dfi-main">
+        {findings.length === 0 ? (
+          <Banner tone="ok" icon={ShieldCheck} title={t("dockerfileInsights.security.none.title", "No security findings")}>
+            {t("dockerfileInsights.security.none.body", "Quayside's checks found no secrets, keys, unchecked downloads or risky steps in this Dockerfile.")}
+          </Banner>
         ) : (
-          <p className="subtle">{t("dockerfileInsights.base.none", "The final image doesn't start from a registry image Quayside can look up: it's scratch, a variable or another stage.")}</p>
+          <FindingGroup title={t("dockerfileInsights.category.security", "Security")} heading={false} findings={findings} onJump={onJump} onFix={onFix} />
         )}
-      </section>
+      </div>
+      <div className="dfi-aside">
+        <section className="dfi-group" aria-labelledby="dfi-base">
+          <h2 id="dfi-base" className="df-category-title">
+            {t("dockerfileInsights.base.title", "Base image")}
+          </h2>
+          {base ? (
+            <BaseSecurity image={base.image} line={base.line} check={check} engine={engine} onFix={onFix} />
+          ) : (
+            <p className="subtle">{t("dockerfileInsights.base.none", "The final image doesn't start from a registry image Quayside can look up: it's scratch, a variable or another stage.")}</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
@@ -307,14 +295,21 @@ export function SecurityPanel({ check, engine, onJump, onFix }: InsightProps) {
 /** Today as endoflife.date writes days, to tell a Debian release in LTS from one still in regular support. */
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** A day as endoflife.date writes it ("2026-08-31"), in the reader's date format. Noon keeps it the same day in every time zone. */
+function calendarDay(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return year && month && date ? formatDate(new Date(year, month - 1, date, 12).getTime() / 1000) : day;
+}
+
 function lifecycleLamp(t: Translate, part: Lifecycle): { spec: LampSpec; text: string } {
+  const until = part.until ? calendarDay(part.until) : "";
   if (part.ended)
-    return { spec: { tone: "danger", label: t("dockerfileInsights.eol.ended", "Ended"), icon: CircleX }, text: t("dockerfileInsights.eol.endedText", "{{release}}: security fixes ended on {{until}}", { release: part.release, until: part.until ?? "" }) };
+    return { spec: { tone: "danger", label: t("dockerfileInsights.eol.ended", "Ended"), icon: CircleX }, text: t("dockerfileInsights.eol.endedText", "{{release}}: security fixes ended on {{until}}", { release: part.release, until }) };
   if (part.regularUntil && part.regularUntil < today())
-    return { spec: { tone: "warn", label: t("dockerfileInsights.eol.lts", "LTS only"), icon: TriangleExclamationPoint }, text: t("dockerfileInsights.eol.ltsText", "{{release}}: only Debian LTS fixes it, until {{until}}", { release: part.release, until: part.until ?? "" }) };
+    return { spec: { tone: "warn", label: t("dockerfileInsights.eol.lts", "LTS only"), icon: TriangleExclamationPoint }, text: t("dockerfileInsights.eol.ltsText", "{{release}}: only Debian LTS fixes it, until {{until}}", { release: part.release, until }) };
   return {
     spec: { tone: "ok", label: t("dockerfileInsights.eol.supported", "Supported"), icon: CircleCheck },
-    text: part.until ? t("dockerfileInsights.eol.supportedText", "{{release}}: security fixes until {{until}}", { release: part.release, until: part.until }) : t("dockerfileInsights.eol.supportedOpen", "{{release}}: supported, with no end announced yet", { release: part.release }),
+    text: part.until ? t("dockerfileInsights.eol.supportedText", "{{release}}: security fixes until {{until}}", { release: part.release, until }) : t("dockerfileInsights.eol.supportedOpen", "{{release}}: supported, with no end announced yet", { release: part.release }),
   };
 }
 
@@ -383,7 +378,7 @@ function BaseSecurity({ image, line, check, engine, onFix }: { image: string; li
           )}
         </div>
       )}
-      {lifecycle.data && <p className="dfi-source subtle">{t("dockerfileInsights.eol.source", "End-of-life dates from endoflife.date, as of {{date}}.", { date: lifecycle.data.taken })}</p>}
+      {lifecycle.data && <p className="dfi-source subtle">{t("dockerfileInsights.eol.source", "End-of-life dates from endoflife.date, as of {{date}}.", { date: calendarDay(lifecycle.data.taken) })}</p>}
       {engine ? (
         <BaseVulnerabilities image={image} engine={engine} />
       ) : (
@@ -495,13 +490,22 @@ export function ValidatePanel({ check, text, engine, onJump }: InsightProps) {
   const info = engine == null ? undefined : activeInfo?.kind === engine ? activeInfo : engines.find((e) => e.kind === engine);
   const support = supportOf(info, "builds.check");
 
-  if (!engine) return <p className="subtle">{t("dockerfileInsights.validate.noEngine", "Choose an engine to run BuildKit's checks.")}</p>;
+  if (!engine)
+    return (
+      <div className="dfi">
+        <div className="dfi-main">
+          <p className="subtle">{t("dockerfileInsights.validate.noEngine", "Choose an engine to run BuildKit's checks.")}</p>
+        </div>
+      </div>
+    );
   if (support?.support === "unsupported") {
     return (
       <div className="dfi">
-        <Banner tone="info" icon={Ban} title={t("dockerfileInsights.validate.unsupported", "{{engine}} can't run BuildKit's checks", { engine: engineNames[engine] })}>
-          {support.reason}
-        </Banner>
+        <div className="dfi-main">
+          <Banner tone="info" icon={Ban} title={t("dockerfileInsights.validate.unsupported", "{{engine}} can't run BuildKit's checks", { engine: engineNames[engine] })}>
+            {support.reason}
+          </Banner>
+        </div>
       </div>
     );
   }
@@ -532,43 +536,45 @@ export function ValidatePanel({ check, text, engine, onJump }: InsightProps) {
   const stale = !!run && !running && run.text !== text;
   return (
     <div className="dfi">
-      <div className="dfi-bar">
-        <span className="dfi-summary">
-          <T
-            id="dockerfileInsights.validate.intro"
-            message="Runs BuildKit's own checks on the text in the editor without building anything, as {{command}} does."
-            values={{
-              // i18n-ignore: a command
-              command: <code className="mono dfi-command">docker build --check</code>,
-            }}
-          />
-        </span>
-        <span className="dfi-actions">
-          {running && run?.jobId && (
-            <Button size="sm" icon={Square} onPress={() => cancel(run.jobId as string)}>
-              {t("dockerfileInsights.validate.cancel", "Cancel")}
+      <div className="dfi-main">
+        <div className="dfi-bar">
+          <span className="dfi-summary">
+            <T
+              id="dockerfileInsights.validate.intro"
+              message="Runs BuildKit's own checks on the text in the editor without building anything, as {{command}} does."
+              values={{
+                // i18n-ignore: a command
+                command: <code className="mono dfi-command">docker build --check</code>,
+              }}
+            />
+          </span>
+          <span className="dfi-actions">
+            {running && run?.jobId && (
+              <Button size="sm" icon={Square} onPress={() => cancel(run.jobId as string)}>
+                {t("dockerfileInsights.validate.cancel", "Cancel")}
+              </Button>
+            )}
+            <Button size="sm" icon={ListChecks} isPending={running} onPress={start}>
+              {result || run?.error ? t("dockerfileInsights.validate.again", "Validate Again") : t("dockerfileInsights.validate.run", "Validate")}
             </Button>
-          )}
-          <Button size="sm" variant="primary" icon={Hammer} isPending={running} onPress={start}>
-            {result || run?.error ? t("dockerfileInsights.validate.again", "Validate Again") : t("dockerfileInsights.validate.run", "Validate")}
-          </Button>
-        </span>
+          </span>
+        </div>
+        <p className="dfi-status" role="status">
+          {running
+            ? t("dockerfileInsights.validate.running", "BuildKit is checking the text. It looks up each base image in its registry.")
+            : run?.status === "cancelled"
+              ? t("dockerfileInsights.validate.cancelled", "The check was cancelled.")
+              : stale
+                ? t("dockerfileInsights.validate.stale", "The text changed since this check.")
+                : ""}
+        </p>
+        {run?.error && (
+          <Banner tone={run.error.code === "unsupported" ? "info" : "danger"} icon={run.error.code === "unsupported" ? Info : CircleX} title={t("dockerfileInsights.validate.failed", "BuildKit couldn't check the Dockerfile")} quiet>
+            {run.error.message}
+          </Banner>
+        )}
+        {result && <ValidationResult result={result} findings={check.findings} onJump={onJump} />}
       </div>
-      <p className="dfi-status" role="status">
-        {running
-          ? t("dockerfileInsights.validate.running", "BuildKit is checking the text. It looks up each base image in its registry.")
-          : run?.status === "cancelled"
-            ? t("dockerfileInsights.validate.cancelled", "The check was cancelled.")
-            : stale
-              ? t("dockerfileInsights.validate.stale", "The text changed since this check.")
-              : ""}
-      </p>
-      {run?.error && (
-        <Banner tone={run.error.code === "unsupported" ? "info" : "danger"} icon={run.error.code === "unsupported" ? Info : CircleX} title={t("dockerfileInsights.validate.failed", "BuildKit couldn't check the Dockerfile")} quiet>
-          {run.error.message}
-        </Banner>
-      )}
-      {result && <ValidationResult result={result} findings={check.findings} onJump={onJump} />}
     </div>
   );
 }
@@ -603,7 +609,7 @@ function ValidationResult({ result, findings, onJump }: { result: Validation; fi
         {agreed === result.warnings.length
           ? t("dockerfileInsights.validate.allAgree", "Quayside's checks found each one too.")
           : agreed > 0
-            ? t("dockerfileInsights.validate.someAgree", { one: "Quayside's checks found {{agreed}} of them too.", other: "Quayside's checks found {{agreed}} of them too." }, { agreed, count: result.warnings.length })
+            ? t("dockerfileInsights.validate.someAgree", { one: "Quayside's checks found {{count}} of them too.", other: "Quayside's checks found {{count}} of them too." }, { count: agreed })
             : t("dockerfileInsights.validate.noneAgree", "Quayside's checks look for other things.")}
       </p>
     );
@@ -612,7 +618,7 @@ function ValidationResult({ result, findings, onJump }: { result: Validation; fi
     <>
       {summary}
       {result.warnings.length > 0 && (
-        <ul className="dfi-cards" aria-label={t("dockerfileInsights.validate.list", "BuildKit's warnings")}>
+        <ul className="dfi-rows" aria-label={t("dockerfileInsights.validate.list", "BuildKit's warnings")}>
           {result.warnings.map((w, i) => (
             <BuildKitWarning key={`${w.rule}-${w.line ?? "file"}-${i}`} warning={w} agrees={agreeing(w, findings)} onJump={onJump} />
           ))}
@@ -625,40 +631,42 @@ function ValidationResult({ result, findings, onJump }: { result: Validation; fi
 function BuildKitWarning({ warning, agrees, onJump }: { warning: BuildCheck; agrees: DockerfileFinding | null; onJump: (line: number) => void }) {
   const t = useT();
   return (
-    <li className="dfi-card" data-severity="warning">
-      <div className="dfi-card-head">
-        <Lamp spec={severityLamps(t).warning} hideLabel />
-        <span className="dfi-card-title mono" translate="no">
-          {warning.rule}
-        </span>
-        {agrees && (
+    <InsightRow
+      severity="warning"
+      title={warning.detail || warning.rule}
+      meta={
+        warning.detail ? (
+          <span className="dfi-row-meta subtle mono" translate="no">
+            {warning.rule}
+          </span>
+        ) : undefined
+      }
+      mono={!warning.detail}
+      tag={
+        agrees && (
           <span className="tag dfi-agree" title={t("dockerfileInsights.validate.agreesTitle", "Quayside's {{rule}} check found this too.", { rule: agrees.rule })}>
             <ShieldCheck size={12} aria-hidden="true" /> {t("dockerfileInsights.validate.agrees", "Quayside agrees")}
           </span>
-        )}
-      </div>
-      <div className="dfi-card-body">
-        <p>{warning.detail}</p>
-        {warning.description && warning.description !== warning.detail && <p className="subtle">{warning.description}</p>}
-      </div>
-      <div className="dfi-card-foot">
-        {warning.url ? (
+        )
+      }
+      jump={
+        warning.line != null ? (
+          <JumpButton line={warning.line} label={warning.rule} onJump={onJump} />
+        ) : (
+          <span className="subtle dfi-whole">
+            <Timer size={12} aria-hidden="true" /> {t("dockerfileInsights.validate.wholeBuild", "The whole build")}
+          </span>
+        )
+      }
+    >
+      {warning.description && warning.description !== warning.detail && <p className="subtle">{warning.description}</p>}
+      {warning.url && (
+        <span>
           <Button size="sm" variant="quiet" icon={ExternalLink} aria-label={t("dockerfileInsights.validate.docsFor", "Docker's page on {{rule}}", { rule: warning.rule })} onPress={() => void openUrl(warning.url as string)}>
             {t("dockerfileInsights.validate.docs", "Docker's Page")}
           </Button>
-        ) : (
-          <span />
-        )}
-        <span className="dfi-actions">
-          {warning.line != null ? (
-            <JumpButton line={warning.line} label={warning.rule} onJump={onJump} />
-          ) : (
-            <span className="subtle">
-              <Timer size={12} aria-hidden="true" /> {t("dockerfileInsights.validate.wholeBuild", "The whole build")}
-            </span>
-          )}
         </span>
-      </div>
-    </li>
+      )}
+    </InsightRow>
   );
 }

@@ -43,7 +43,7 @@ function card(title: string, text: string | null, rows: [string, string][], note
   }
   if (note) {
     const p = document.createElement("p");
-    p.className = "cm-df-note";
+    p.className = "cm-df-info-note";
     p.textContent = note;
     dom.append(p);
   }

@@ -59,8 +59,11 @@ function findings(text: string, ignoreExists: boolean): DockerfileFinding[] {
   }
   const cmd = lineOf("CMD npm start");
   if (cmd) out.push(f({ rule: "shell-form-cmd", category: "correctness", severity: "warning", line: cmd, title: "CMD uses shell form", detail: "In shell form Docker runs the command through /bin/sh -c, so the shell is process 1, not your program. The shell doesn't pass on SIGTERM, so docker stop waits 10 seconds and then kills the container without letting your program shut down cleanly.", fix: "Use the JSON (exec) form.", snippet: 'CMD ["npm","start"]', dockerCheck: "JSONArgsRecommended", fixable: true }));
-  if (from && !text.includes("@sha256:"))
-    out.push(f({ rule: "base-not-pinned", category: "security", severity: "note", line: from, title: `${text.split("\n")[from - 1].slice(5)} can change under the same tag`, detail: "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.", fix: "Pin the digest after the tag when you need repeatable builds." }));
+  if (from && !text.includes("@sha256:")) {
+    // The image alone, as the Rust check names it: not a --platform flag before it or a stage name after it.
+    const image = text.split("\n")[from - 1].slice(5).trim().split(/\s+/).find((word) => !word.startsWith("--")) ?? "";
+    out.push(f({ rule: "base-not-pinned", category: "security", severity: "note", line: from, title: `${image} can change under the same tag`, detail: "Publishers rebuild tags for security fixes, so the same tag can give you a different image later. Pinning the digest makes builds repeatable; a tool such as Dependabot or Renovate keeps it current.", fix: "Pin the digest after the tag when you need repeatable builds." }));
+  }
   const rank = { problem: 0, warning: 1, note: 2 };
   return out.sort((a, b) => rank[a.severity] - rank[b.severity] || a.line - b.line);
 }

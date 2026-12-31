@@ -230,7 +230,7 @@ describe("what shows beside an option and on hover", () => {
 
   it("says what turning registry suggestions on would add when it's off", async () => {
     const card = await imageCard("redis:8", { engine: () => "docker", enabled: () => false });
-    expect(card.querySelector(".cm-df-note")?.textContent).toMatch(/Settings > Builds/);
+    expect(card.querySelector(".cm-df-info-note")?.textContent).toMatch(/Settings > Builds/);
     expect(invoke).not.toHaveBeenCalledWith("image_tags", expect.anything());
   });
 });

@@ -5409,7 +5409,6 @@
 		},
 		"stages": {
 			"copiesFrom": "{{stages}} からコピー",
-			"final": "最終",
 			"finalImage": "最終イメージ",
 			"foldOthers": "押されている間は、エディターでほかのステージが折りたたまれます。",
 			"from": "{{base}} から",

@@ -50,7 +50,7 @@ export function info(parts: InfoParts): HTMLElement {
   }
   if (parts.note) {
     const p = document.createElement("p");
-    p.className = "cm-df-note";
+    p.className = "cm-df-info-note";
     p.textContent = parts.note;
     dom.append(p);
   }
@@ -279,7 +279,7 @@ const theme = EditorView.theme({
   },
   ".cm-df-info dt, .cm-df-hover dt": { color: "var(--ink-3)" },
   ".cm-df-info dd, .cm-df-hover dd": { margin: "0", color: "var(--ink)", overflowWrap: "anywhere" },
-  ".cm-df-note": { color: "var(--warn)" },
+  ".cm-df-info-note": { color: "var(--warn)" },
   ".cm-df-notice": {
     borderTop: "var(--hairline) solid var(--line)",
     marginTop: "var(--s1)",

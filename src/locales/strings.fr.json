@@ -5409,7 +5409,6 @@
 		},
 		"stages": {
 			"copiesFrom": "copie depuis {{stages}}",
-			"final": "finale",
 			"finalImage": "Image finale",
 			"foldOthers": "Bouton enfoncé, l'éditeur replie les autres étapes.",
 			"from": "depuis {{base}}",

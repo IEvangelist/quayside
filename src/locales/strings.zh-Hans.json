@@ -5409,7 +5409,6 @@
 		},
 		"stages": {
 			"copiesFrom": "从 {{stages}} 复制",
-			"final": "最终",
 			"finalImage": "最终镜像",
 			"foldOthers": "按下时，编辑器会折叠其他阶段。",
 			"from": "基于 {{base}}",

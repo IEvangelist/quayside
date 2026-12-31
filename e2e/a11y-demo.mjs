@@ -101,7 +101,7 @@ const ROUTES = [
   { id: "build-log", route: `#/builds/${BUILD_LOG}?tab=log` },
   ...["findings", "base", "learn"].map((tab) => ({ id: `dockerfile-${tab}`, route: `${DOCKERFILE}&tab=${tab}` })),
   { id: "build-dialog", route: "#/builds", steps: [{ click: { role: "button", name: /^Build…/ } }, { wait: 300 }, { type: "C:\\src\\storefront\\api" }, { wait: 900 }] },
-  { id: "dockerfile-fixes", route: DOCKERFILE, steps: [{ click: { role: "button", name: /^Review .* Fix/ } }, { wait: 700 }] },
+  { id: "dockerfile-fixes", route: `${DOCKERFILE}&tab=findings`, steps: [{ click: { role: "button", name: /^Review .* Fix/ } }, { wait: 700 }] },
   { id: "volumes", route: "#/volumes" },
   ...["files", "users", "inspect"].map((tab) => ({ id: `volume-${tab}`, route: `#/volumes/shop_pgdata?tab=${tab}` })),
   { id: "networks", route: "#/networks" },

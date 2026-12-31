@@ -4,6 +4,9 @@ import { useT } from "./i18n";
 import { usePreference } from "./preferences";
 import { useUi } from "./ui";
 
+// A type only, so it costs startup nothing; fixtures and panels written against this module import it here.
+export type { TextFix } from "./dockerfileEditorCalls";
+
 /**
  * The Dockerfile editor's text while it isn't saved, kept for the session (docs/specs/dockerfile-editor.md,
  * "Save"). Recent Dockerfiles reads it to mark files Unsaved, and closing the window asks first while

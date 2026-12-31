@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lineDiff } from "../components/dockerfileEditor/diff";
 import { dockerfile } from "../components/dockerfileEditor/language";
 import { foldsOf, formatDockerfile, scanDockerfile, skipCheck } from "../components/dockerfileEditor/structure";
+import { clampPanel, PANEL_LAYOUT_KEY, readPanelLayout, rememberPanelLayout } from "../components/dockerfileEditor/panelLayout";
 import { dropBuffer, keepBuffer, MAX_BUFFERS, readBuffer, unsavedDockerfiles, type DockerfileBuffer } from "../lib/dockerfileEditor";
 import { fromFile, textChecker, toFile } from "../lib/dockerfileEditorCalls";
+import savedPanel from "./fixtures/v0.14.1/dockerfile-editor-panel.json";
 
 /** Each token of a Dockerfile as [kind, text], blanks left out. */
 function tokens(doc: string): [string, string][] {
@@ -245,5 +247,44 @@ describe("checks as you type", () => {
     checker.changed();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(run).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the bottom panel's layout", () => {
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads the layout 0.14.1 saved, and keeps what it's given", () => {
+    store.set(PANEL_LAYOUT_KEY, JSON.stringify(savedPanel));
+    expect(readPanelLayout()).toEqual({ open: false, height: 312 });
+    rememberPanelLayout({ open: true, height: 240.6 });
+    expect(readPanelLayout()).toEqual({ open: true, height: 241 });
+  });
+
+  it("keeps a folded or opened panel the page sizes itself without a height", () => {
+    rememberPanelLayout({ open: false });
+    expect(store.get(PANEL_LAYOUT_KEY)).toBe('{"open":false}');
+    expect(readPanelLayout()).toEqual({ open: false });
+    // A height that doesn't read leaves the page to size the panel, and keeps whether it was open.
+    store.set(PANEL_LAYOUT_KEY, '{"open":true,"height":-4}');
+    expect(readPanelLayout()).toEqual({ open: true });
+  });
+
+  it("opens by default when nothing was saved or what was saved doesn't read", () => {
+    expect(readPanelLayout()).toBeNull();
+    for (const bad of ["{", "null", '{"open":"yes","height":200}', '{"height":200}']) {
+      store.set(PANEL_LAYOUT_KEY, bad);
+      expect(readPanelLayout(), bad).toBeNull();
+    }
+  });
+
+  it("keeps the panel between its shortest and the room the editor leaves", () => {
+    expect(clampPanel(500, 120, 300)).toBe(300);
+    expect(clampPanel(40, 120, 300)).toBe(120);
+    expect(clampPanel(200, 120, 80)).toBe(120);
   });
 });
