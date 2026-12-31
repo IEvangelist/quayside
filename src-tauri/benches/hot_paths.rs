@@ -278,10 +278,20 @@ fn layers(c: &mut Criterion) {
 fn dockerfiles(c: &mut Criterion) {
     let source = dockerfile(1_000);
     assert!(bench::dockerfile_findings(&source) > 0);
+    // The editor checks its text in the Dockerfile's build folder, which it reads once and keeps.
+    let folder = std::env::temp_dir().join(format!("quayside-bench-dockerfile-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a build folder");
+    let path = folder.join("Dockerfile");
+    assert!(bench::dockerfile_check_text(&source, &path) > 0);
+    let walks = bench::dockerfile_folder_walks();
     let mut group = c.benchmark_group("dockerfile");
     group.sample_size(30).throughput(Throughput::Elements(source.lines().count() as u64));
     group.bench_function("check_1000_lines", |b| b.iter(|| bench::dockerfile_findings(black_box(&source))));
+    group.bench_function("check_text_1000_lines", |b| b.iter(|| bench::dockerfile_check_text(black_box(&source), &path)));
     group.finish();
+    // The cache keeps a folder's facts for 15 seconds, so a long run reads it again now and then.
+    println!("dockerfile/check_text_1000_lines read the build folder {} more times", bench::dockerfile_folder_walks() - walks);
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A Node.js project of 10,000 files: 6,000 installed packages and 500 build outputs that

@@ -34,6 +34,18 @@ pub fn dockerfile_findings(source: &str) -> usize {
     rules::check(&dockerfile::parse(source), &ContextFacts::default()).len()
 }
 
+/// Checks the editor's text as it does while someone types (`craft_dockerfile_check_text`) for a
+/// Dockerfile at `path`: the build folder's facts come from the first check, then from the cache.
+/// Returns how many findings there are.
+pub fn dockerfile_check_text(text: &str, path: &Path) -> usize {
+    crate::craft::editor::check_text(text, path, None).map_or(0, |c| c.findings.len())
+}
+
+/// How many times the editor's checks have walked a build folder.
+pub fn dockerfile_folder_walks() -> usize {
+    crate::craft::editor::FACTS.walks()
+}
+
 /// Reads a project folder as Containerize a Folder does, and returns the stack it found.
 pub fn containerize_detect(folder: &std::path::Path) -> Option<&'static str> {
     let tree = scaffold::walk::walk(folder);
