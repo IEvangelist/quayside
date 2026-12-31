@@ -5599,6 +5599,11 @@ a.page-menu-item:hover {
   cursor: pointer;
 }
 
+.downloads-store:hover {
+  outline: var(--hairline) solid var(--line-strong);
+  outline-offset: 2px;
+}
+
 .downloads-store img {
   display: block;
   height: 2.5rem;
