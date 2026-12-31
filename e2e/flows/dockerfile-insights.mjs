@@ -111,7 +111,8 @@ export const flows = [
     scenario: `${SCENARIO}-no-scanner`,
     steps: [
       { expect: { text: "Scanning for vulnerabilities needs Trivy or Grype" } },
-      { expect: { role: "button", name: /^Get Trivy/ } },
+      // Quayside installs Trivy itself on Windows; elsewhere it links to Trivy's install steps.
+      { expect: { role: "button", name: /^(Get|How to Install) Trivy/ } },
       { expect: button("Scan Base Image"), count: 0 },
     ],
   },
