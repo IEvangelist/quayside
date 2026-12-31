@@ -123,6 +123,18 @@ describe("the Templates page's render budget", () => {
     const user = userEvent.setup({ delay: null });
     await user.click(screen.getByRole("searchbox", { name: "Filter templates" }));
     await settle(100);
+    /**
+     * Waits until the page stops committing. A change's last commit can come a beat after a fixed
+     * wait on a busy runner, and counted in the next change, it made that one look over budget
+     * while the two together stayed within theirs.
+     */
+    const quiet = async (ms = 200) => {
+      for (let i = 0; i < 20; i++) {
+        const seen = commits;
+        await settle(ms);
+        if (commits === seen) return;
+      }
+    };
 
     // Each keystroke: the field and React Aria's state for it, with one to spare. Narrowing takes
     // rows away and renders none of the rest. The keys come one after another without handing the
@@ -142,7 +154,7 @@ describe("the Templates page's render budget", () => {
       const from = commits;
       rows.rendered = 0;
       await waitFor(() => expect(search).toBe("?q=postgres"), { timeout: 5_000 });
-      await settle(50);
+      await quiet();
       expect(commits - from, "commits for the address catching up").toBeLessThanOrEqual(3);
       expect(rows.rendered, "rows rendered as the address catches up").toBe(0);
     }
@@ -153,7 +165,7 @@ describe("the Templates page's render budget", () => {
       const [from, before] = [commits, shown()];
       rows.rendered = 0;
       await change();
-      await settle(50);
+      await quiet();
       const after = shown();
       expect(commits - from, `commits for ${label}`).toBeLessThanOrEqual(most);
       expect(commits - from, `the page should show ${label}`).toBeGreaterThanOrEqual(1);
@@ -168,6 +180,8 @@ describe("the Templates page's render budget", () => {
       async () => {
         await user.clear(screen.getByRole("searchbox", { name: "Filter templates" }));
         await waitFor(() => expect(search).toBe("?kind=container"), { timeout: 5_000 });
+        // The longest wait: the commit that ends this change was the one that came late.
+        await quiet(600);
       },
       "clearing the text and the address catching up",
       "added",
