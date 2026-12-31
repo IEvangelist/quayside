@@ -292,7 +292,7 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
 | Launch to the MCP server answering, on GitHub's runners | 30 s | 0.5 to 13.6 s, the high end a fresh Windows runner's first start; checked for every installer by `install.yml` ([Installing and starting](#installing-and-starting)) |
-| Startup JavaScript | 900 KB | 885 KB at 0.12.1, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull, Build and Sign In dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before). React Aria's strings for languages other than English are left out at build time (`@react-aria/optimize-locales-plugin`, 52 KB), and the Preview languages' load as chunks of their own ([Languages](#languages)). Splitting vendor code into its own chunks made startup larger, not smaller: with any manual chunk group, Rolldown preloads 70-odd shared files (868 to 940 KB), and a desktop app reading from disk gains nothing from caching them separately. In December 2026, with startup at 900 KB, Sign In (which brought all of `Registries.tsx` along), the update dialog and Engine Resources (which App took one hook from) left startup: 922,199 bytes to 877,259. On 29 December 2026, with startup at 907 KB once the localization sweep's last shards were in, the Activity panel with React Aria's tabs (20 KB), the no-results illustration and quips (6 KB) and the MCP confirmation dialog (4 KB) left it too ([startup-diet](specs/startup-diet.md)). Each loads once Quayside is idle or the moment it's needed (`src/components/afterStartup.ts`), and the lists of chunks the lazy pages preload grew by 1 KB. Measured on d03033f0 with `scripts/check-bundle.mjs`, and each part with `vite build --sourcemap` and `source-map-explorer`: 928,498 bytes to 899,925 |
+| Startup JavaScript | 900 KB | 838 KB (857,666 bytes) after the 0.12 retrospective's fixes, from 888 KB: the entry carries no preload lists, the welcome page loads when a launch shows it, and code only lazy pages call left the modules startup imports ([Startup JavaScript](#startup-javascript)). Checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull, Build and Sign In dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before). React Aria's strings for languages other than English are left out at build time (`@react-aria/optimize-locales-plugin`, 52 KB), and the Preview languages' load as chunks of their own ([Languages](#languages)). Splitting vendor code into its own chunks made startup larger, not smaller: with any manual chunk group, Rolldown preloads 70-odd shared files (868 to 940 KB), and a desktop app reading from disk gains nothing from caching them separately. In December 2026, with startup at 900 KB, Sign In (which brought all of `Registries.tsx` along), the update dialog and Engine Resources (which App took one hook from) left startup: 922,199 bytes to 877,259. On 29 December 2026, with startup at 907 KB once the localization sweep's last shards were in, the Activity panel with React Aria's tabs (20 KB), the no-results illustration and quips (6 KB) and the MCP confirmation dialog (4 KB) left it too ([startup-diet](specs/startup-diet.md)). Each loads once Quayside is idle or the moment it's needed (`src/components/afterStartup.ts`). Measured on d03033f0 with `scripts/check-bundle.mjs`, and each part with `vite build --sourcemap` and `source-map-explorer`: 928,498 bytes to 899,925 |
 | Containers page with 200 containers, rows React Aria builds per stats sample | 0: only the CPU and memory cells render | 0, checked in CI by the render budget test (200 before, [Long tables](#long-tables)) |
 | A page rendering again for something its rows don't show: rows built again | 0 | 0 for a selection on Volumes, checked in CI by the render budget test |
 | Volumes with 501 volumes: opening it, and its JavaScript heap after a collection | 500 ms, 60 MB | 0.32 s at 1280x800 and 0.46 to 0.53 s at 1600x1000 on a busy test PC, 37.5 MB ([Long tables](#long-tables)); the `tables-volumes-long` flow fails past 2 s and 60 MB |
@@ -567,6 +567,28 @@ Background readers that listed or parsed more than they needed:
 | Docker API endpoint | Starts its `docker system dial-stdio` connections once the first client connects rather than when it opens, keeps none ready while the engine rests, and starts them outside its pool's lock |
 | `apps_list` | Keeps each parsed compose file while every file it read has the same modification time and size, and the Labs flags, the app's chosen profiles, the stacks Quayside records and a stack's branch are the same too. Apps are found in `spawn_blocking`. A file written in the last 2 seconds isn't kept |
 | `security_reports` | Reads only each scan's totals, keeps them until the file's time or size changes, skips other engines' files by their names, and runs in `spawn_blocking` |
+
+## Startup JavaScript
+
+`scripts/check-bundle.mjs` adds up the page's module script and every file it imports statically: what loads before the window's first paint. The 0.12 retrospective found 885 KB of the 900 KB budget in use (W8 and W9), and its fixes took it to 838 KB, measured with `scripts/check-bundle.mjs` on the production build:
+
+| Change | Startup bytes |
+|---|---|
+| The retrospective's other fixes, merged | 909,040 (888 KB) |
+| `build.modulePreload` off, so the entry no longer lists each lazy chunk's files (`__vite__mapDeps`, mostly `App.tsx`'s pages) | 892,664 (872 KB) |
+| The welcome page loads only when a launch shows it | 887,708 (867 KB) |
+| Code only lazy pages call moves out of the modules startup imports | 857,666 (838 KB) |
+
+Rolldown puts a module the entry shares with a lazy chunk into the entry whole, so a helper only one page calls loads at startup when it sits beside code the first paint runs. `check-bundle.mjs` tree-shakes the entry again without its export list, and reports what drops out as the code only lazy pages use. Before the split that was 37.5 KB in 193 declarations, and now it's 10.9 KB in 68. 7 KB of what's left is React Aria's autocomplete, which shares a module with the search fields startup draws, and most of the rest shares state with code startup runs, such as the stats readers in `queries.ts`. CI's summary shows the figure under the startup size. To see which modules it comes from, build with a source map the build doesn't link to:
+
+```powershell
+pnpm exec vite build --sourcemap hidden
+node scripts/check-bundle.mjs
+```
+
+A page's helper goes in a file of its own that the page imports, such as `src/lib/gpuDetails.ts` beside `gpus.ts` or `src/lib/detailQueries.ts` beside `queries.ts`.
+
+Without the preload lists, a page fetches the chunks it shares with other pages once its own chunk arrives. They come from disk, and `usePreloadPages` in `App.tsx` loads every page once Quayside is idle, so moving between pages doesn't wait.
 
 ## The Ports page
 

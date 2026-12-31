@@ -240,3 +240,5 @@ Starts once the other items have landed, because it moves code they edit.
 - W9: split the modules W9 lists into a startup file and a page file, lazy-load the welcome page, and have `check-bundle.mjs` report the bytes the entry carries only for lazy pages.
 
 Budget: startup at or under 840 KB (885 KB now). Tests: the bundle check, and a test for the welcome page's lazy load. Docs: performance.md's startup row.
+
+As built: 909,040 bytes (888 KB) on the batch's base to 857,666 (838 KB). `check-bundle.mjs` counts the page's module script and every file it imports statically, and reports what only lazy pages use by tree-shaking the entry again without its export list; with a hidden source map it names the modules. Code that shares state with what startup runs stayed put: `queries.ts`'s stats readers, `insights.ts`'s dismissals and `setInsights`, and the assists `ai.ts` registers for the palette. So did React Aria's autocomplete (4 KB), whose module the search fields at startup share. The demo builds without preload lists too, so flows load pages the way the app does.

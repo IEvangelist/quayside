@@ -267,7 +267,7 @@ Settings is counted in section hooks, since each section builds itself in a comp
 
 ### Startup and bundle
 
-Startup JavaScript stays under 900 KB: `scripts/check-bundle.mjs` fails the `web` job past it, and the summary shows what a change adds against main. New pages are lazy routes.
+Startup JavaScript stays under 900 KB: `scripts/check-bundle.mjs` fails the `web` job past it, and the summary shows what a change adds against main. It counts the page's module script and every file that script imports statically, and says how much of the entry only lazy pages use ([performance.md](performance.md#startup-javascript)). New pages are lazy routes, and a helper only pages call goes in a file of its own rather than beside code startup runs.
 
 Each install check fails when Quayside takes more than 30 seconds from starting to its MCP server answering, on every runner it checks. The times it measures are in [performance.md](performance.md#installing-and-starting).
 
