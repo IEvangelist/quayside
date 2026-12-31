@@ -5506,7 +5506,6 @@
 	},
 	"dockerfileWorkbench": {
 		"backBuilds": "返回构建",
-		"baseImage": "基础镜像",
 		"build": "构建…",
 		"buildFolderLarge": "构建文件夹很大",
 		"builds": "构建",
@@ -5518,7 +5517,6 @@
 		"couldntOpenVsCode": "无法打开 VS Code",
 		"couldntShowFile": "无法显示该文件",
 		"dockerfileViews": "Dockerfile 视图",
-		"finalImageDoesntStart": "最终镜像并非基于 Quayside 可查找的注册表镜像（它是 scratch、变量或其他阶段）。",
 		"findings": "检查结果",
 		"findingsCount": "检查结果（{{count}}）",
 		"learn": "学习",

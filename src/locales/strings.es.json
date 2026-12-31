@@ -5506,7 +5506,6 @@
 	},
 	"dockerfileWorkbench": {
 		"backBuilds": "Volver a Compilaciones",
-		"baseImage": "Imagen base",
 		"build": "Compilar…",
 		"buildFolderLarge": "La carpeta de compilación es grande",
 		"builds": "Compilaciones",
@@ -5518,7 +5517,6 @@
 		"couldntOpenVsCode": "No se pudo abrir VS Code",
 		"couldntShowFile": "No se pudo mostrar el archivo",
 		"dockerfileViews": "Vistas del Dockerfile",
-		"finalImageDoesntStart": "La imagen final no parte de una imagen de registro que Quayside pueda buscar (es scratch, una variable u otra fase).",
 		"findings": "Hallazgos",
 		"findingsCount": "Hallazgos ({{count}})",
 		"learn": "Aprender",

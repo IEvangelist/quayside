@@ -5360,7 +5360,10 @@
 		},
 		"fixes": {
 			"creates": "Creates {{path}}.",
+			"editor": "These changes go into the editor, where Undo takes them back. Save writes them to the Dockerfile.",
+			"editorAndIgnore": "The Dockerfile's changes go into the editor, and Save writes them. Quayside writes the {{file}} change when you make the fixes.",
 			"failed": "Couldn't make the fixes",
+			"inEditor": "They're in the editor. Save writes them to the Dockerfile.",
 			"left": {
 				"one": "{{count}} finding left.",
 				"other": "{{count}} findings left."
@@ -5404,6 +5407,7 @@
 			"copiesFrom": "copies from {{stages}}",
 			"final": "final",
 			"finalImage": "Final image",
+			"foldOthers": "Pressed, the editor folds the other stages.",
 			"from": "from {{base}}",
 			"index": "stage {{index}}",
 			"label": "Build stages"
@@ -5774,38 +5778,147 @@
 			}
 		}
 	},
+	"dockerfileEditor": {
+		"action": {
+			"explain": "Explain",
+			"fix": "Fix",
+			"skipCheck": "Skip This Check"
+		},
+		"close": {
+			"body": "Changes you haven't saved are lost when Quayside closes.",
+			"confirm": "Close Without Saving",
+			"title": {
+				"one": "Close Quayside with an unsaved Dockerfile?",
+				"other": "Close Quayside with {{count}} unsaved Dockerfiles?"
+			}
+		},
+		"format": {
+			"already": "The Dockerfile is already formatted.",
+			"done": "Formatted the Dockerfile."
+		},
+		"help": {
+			"none": "The cursor isn't on an instruction.",
+			"reference": "Docker's reference for {{keyword}}"
+		},
+		"phrase": {
+			"all": "all",
+			"byWord": "by word",
+			"close": "close",
+			"completions": "Completions",
+			"controlCharacter": "Control character",
+			"currentMatch": "current match",
+			"diagnostics": "Diagnostics",
+			"find": "Find",
+			"foldLine": "Fold line",
+			"foldedCode": "folded code",
+			"foldedLines": "Folded lines",
+			"go": "go",
+			"goToLine": "Go to line",
+			"matchCase": "match case",
+			"next": "next",
+			"noDiagnostics": "No diagnostics",
+			"onLine": "on line",
+			"previous": "previous",
+			"regexp": "regexp",
+			"replace": "replace",
+			"replaceAll": "replace all",
+			"replaceField": "Replace",
+			"replacedMatch": "replaced match on line $",
+			"replacedMatches": "replaced $ matches",
+			"selectionDeleted": "Selection deleted",
+			"to": "to",
+			"unfold": "unfold",
+			"unfoldLine": "Unfold line"
+		},
+		"problems": {
+			"at": "{{severity}} on line {{line}}, {{number}} of {{count}}: {{title}}",
+			"none": "No problems or warnings in this Dockerfile."
+		},
+		"skipCheck": {
+			"done": "Added {{check}} to the checks this Dockerfile skips."
+		},
+		"status": {
+			"position": "Ln {{line}}, Col {{column}}",
+			"selections": "{{count}} selections"
+		}
+	},
 	"dockerfileWorkbench": {
 		"backBuilds": "Back to Builds",
-		"baseImage": "Base Image",
 		"build": "Build…",
 		"buildFolderLarge": "The build folder is large",
 		"builds": "Builds",
+		"changed": {
+			"saved": "Reload shows the file as it is now. The editor has no changes of its own to lose.",
+			"title": "{{name}} changed on disk",
+			"unsaved": "The editor has changes of its own, so Save asks before writing over the file."
+		},
 		"checkAgain": "Check again",
+		"checkFailed": "Couldn't check the editor's text",
 		"checkingDockerfile": "Checking the Dockerfile",
 		"chooseDockerfile": "Choose a Dockerfile",
+		"compare": {
+			"button": "Compare",
+			"close": "Close",
+			"gone": "The file isn't on disk any more. Overwrite saves the editor's text there again.",
+			"lede": "Removed lines are what's on disk now. Added lines are what the editor has.",
+			"same": "The file on disk and the editor have the same text.",
+			"title": "Compare {{name}}"
+		},
+		"conflict": {
+			"body": "Quayside didn't save, so nothing on disk changed. Overwrite replaces the file with the editor's text; Reload From Disk replaces the editor's text with the file's.",
+			"goneTitle": "{{name}} isn't on disk any more",
+			"said": "{{name}} changed on disk, so Quayside didn't save. Compare, reload it or overwrite it.",
+			"title": "{{name}} changed on disk since the editor read it"
+		},
 		"copyDockerfilePath": "Copy Dockerfile path",
 		"couldntCheckDockerfile": "Couldn't check this Dockerfile",
 		"couldntOpenVsCode": "Couldn't open VS Code",
 		"couldntShowFile": "Couldn't show the file",
 		"dockerfileViews": "Dockerfile views",
-		"finalImageDoesntStart": "The final image doesn't start from a registry image Quayside can look up (it's scratch, a variable or another stage).",
 		"findings": "Findings",
 		"findingsCount": "Findings ({{count}})",
+		"fix": {
+			"made": "Made the fix. Undo takes it back.",
+			"none": "That fix doesn't apply any more"
+		},
 		"learn": "Learn",
 		"noProblemsWarnings": "No problems or warnings",
 		"openDockerfileBuildsPage": "Open a Dockerfile from the Builds page to check it.",
 		"openVsCode": "Open in VS Code",
+		"optimize": "Optimize",
+		"optimizeCount": "Optimize ({{count}})",
+		"overwrite": "Overwrite",
 		"problems": {
 			"one": "{{count}} problem",
 			"other": "{{count}} problems"
 		},
 		"quaysideLookedFirstFew": "Quayside looked at the first few thousand files in {{context}} for what belongs in .dockerignore.",
+		"readFailed": "Couldn't read {{name}}",
+		"readFailedBody": "The editor still has your unsaved text. {{error}}",
+		"reload": "Reload",
+		"reloadFromDisk": "Reload From Disk",
+		"reloaded": "Reloaded {{name}} from disk. Undo brings back what the editor had.",
+		"save": {
+			"button": "Save",
+			"loading": "The Dockerfile is still loading",
+			"none": "No changes to save"
+		},
+		"saveFailed": "Couldn't save {{name}}",
+		"saved": "Saved {{name}}.",
+		"security": "Security",
+		"securityCount": "Security ({{count}})",
 		"showFolder": "Show in folder",
 		"stages": {
 			"one": "{{count}} stage",
 			"other": "{{count}} stages"
 		},
+		"status": {
+			"checkFailed": "Couldn't check the text",
+			"checking": "Checking the text…",
+			"unsaved": "Unsaved changes"
+		},
 		"tryAgain": "Try Again",
+		"validate": "Validate",
 		"warnings": {
 			"one": "{{count}} warning",
 			"other": "{{count}} warnings"
