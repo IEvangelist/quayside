@@ -100,7 +100,6 @@ const ROUTES = [
   ...["steps", "dockerfile"].map((tab) => ({ id: `build-${tab}`, route: `#/builds/${BUILD}?tab=${tab}` })),
   { id: "build-log", route: `#/builds/${BUILD_LOG}?tab=log` },
   ...["findings", "base", "learn"].map((tab) => ({ id: `dockerfile-${tab}`, route: `${DOCKERFILE}&tab=${tab}` })),
-  { id: "dockerfile-help", route: DOCKERFILE, steps: [{ click: { role: "button", name: "What CMD does" } }] },
   { id: "build-dialog", route: "#/builds", steps: [{ click: { role: "button", name: /^Build…/ } }, { wait: 300 }, { type: "C:\\src\\storefront\\api" }, { wait: 900 }] },
   { id: "dockerfile-fixes", route: DOCKERFILE, steps: [{ click: { role: "button", name: /^Review .* Fix/ } }, { wait: 700 }] },
   { id: "volumes", route: "#/volumes" },
@@ -592,6 +591,8 @@ function inPageFocus(forced) {
   };
   // Terminals and editors capture Tab; the check moves on.
   if (el.closest(".xterm")) return { skip: true, trap: true };
+  // A code editor takes Tab for indenting; Escape, then Tab, leaves it, as it does for people.
+  const editor = !!el.closest(".cm-editor");
   const shows = (e) => {
     const s = css(e);
     if (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) return true;
@@ -622,7 +623,7 @@ function inPageFocus(forced) {
     const hit = document.elementFromPoint(x, y);
     return !!hit && (probe.contains(hit) || hit.contains(probe) || el.contains(hit) || hit === el);
   });
-  return { skip: false, target: path(el), label, visible, unobscured };
+  return { skip: false, target: path(el), label, visible, unobscured, editor };
 }
 
 // ───────────── Run ─────────────
@@ -870,6 +871,7 @@ async function auditPage(page, r, modeName, mode, report) {
       seen.add(key);
       if (!f.visible) report("focus-visible", f.target, `no focus indicator on "${f.label}"`);
       if (!f.unobscured) report("focus-obscured", f.target, `"${f.label}" is hidden or covered when focused`);
+      if (f.editor) await page.keyboard.press("Escape");
     }
   }
 

@@ -23022,12 +23022,13 @@ button.flight-row-head[data-focus-visible] {
 /* ───────────── Dockerfile editor ───────────── */
 
 /* The editor beside its panels: as tall as the window leaves room for, and never under 12 lines.
-   Under 1180px the panels go below it. */
+   The panels take 44% of the width, enough for their five tabs with counts at 1280px, and no more
+   than 28rem, so a wide window's room goes to the code. Under 1180px the panels go below it. */
 .df-editing {
   --df-line: calc(var(--text-sm) * var(--leading-code));
   --df-editor-height: max(calc(12 * var(--df-line) + 5rem), calc(100vh - 18rem));
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(22rem, 2fr);
+  grid-template-columns: minmax(0, 1fr) clamp(22rem, 44%, 28rem);
   gap: var(--s4);
   height: var(--df-editor-height);
 }
@@ -23068,7 +23069,7 @@ button.flight-row-head[data-focus-visible] {
   min-height: 0;
   border: var(--hairline) solid var(--line);
   border-radius: var(--r3);
-  background: var(--surface-1);
+  background: var(--surface-2);
   overflow: clip;
 }
 
@@ -23082,12 +23083,17 @@ button.flight-row-head[data-focus-visible] {
   flex: 1;
   min-width: 0;
   height: 100%;
-  background: var(--surface-1);
+  background: var(--surface-2);
   color: var(--ink);
   font-size: var(--text-sm);
 }
 
 .df-editor .df-editor-host .cm-editor.cm-focused {
+  outline: none;
+}
+
+/* The editor's own ring stands in for the content's. */
+.df-editor .df-editor-host .cm-editor .cm-content:focus-visible {
   outline: none;
 }
 
@@ -23100,7 +23106,7 @@ button.flight-row-head[data-focus-visible] {
 .df-editor .df-editor-host .cm-editor .cm-scroller {
   font-family: var(--font-mono);
   line-height: var(--leading-code);
-  --scroll-bg: var(--surface-1);
+  --scroll-bg: var(--surface-2);
 }
 
 .df-editor .df-editor-host .cm-editor .cm-content {
@@ -23124,8 +23130,9 @@ button.flight-row-head[data-focus-visible] {
   background: color-mix(in oklab, var(--accent), transparent 68%);
 }
 
+/* Light enough that every token keeps 4.5:1 on the line the cursor is on. */
 .df-editor .df-editor-host .cm-editor .cm-activeLine {
-  background: color-mix(in oklab, var(--ink), transparent 95%);
+  background: color-mix(in oklab, var(--ink), transparent 96%);
 }
 
 .df-editor .df-editor-host .cm-editor .cm-gutters {
@@ -23135,7 +23142,7 @@ button.flight-row-head[data-focus-visible] {
 }
 
 .df-editor .df-editor-host .cm-editor .cm-activeLineGutter {
-  background: color-mix(in oklab, var(--ink), transparent 95%);
+  background: color-mix(in oklab, var(--ink), transparent 94%);
   color: var(--ink);
 }
 
@@ -23180,7 +23187,8 @@ button.flight-row-head[data-focus-visible] {
 }
 
 .df-editor .df-editor-host .cm-editor .cm-searchMatch-selected {
-  background: color-mix(in oklab, var(--warn), transparent 55%);
+  outline: var(--stroke) solid var(--warn);
+  background: none;
 }
 
 .df-editor .df-editor-host .cm-editor .cm-selectionMatch {
@@ -23189,6 +23197,14 @@ button.flight-row-head[data-focus-visible] {
 
 .df-editor .df-editor-host .cm-editor .cm-specialChar {
   color: var(--danger);
+}
+
+/* Text in the selection or a highlight takes the text color, so whatever its token it keeps 4.5:1 on
+   the fill, and the fills can stay easy to see. The current search match is always selected too,
+   so it keeps the selection's fill and adds a ring rather than stacking a second fill. */
+.df-editor .df-editor-host .cm-editor :is(.cm-df-selected, .cm-searchMatch, .cm-selectionMatch, .cm-matchingBracket, .cm-lintRange-active),
+.df-editor .df-editor-host .cm-editor :is(.cm-df-selected, .cm-searchMatch, .cm-selectionMatch, .cm-matchingBracket, .cm-lintRange-active) * {
+  color: var(--ink);
 }
 
 /* Tokens, colored as the read-only views color them (.df-tok). */
@@ -23237,11 +23253,13 @@ button.flight-row-head[data-focus-visible] {
   color: var(--ink-3);
 }
 
-/* A note at the end of a line, such as how long its step took in the last build. */
+/* A note at the end of a line, such as how long its step took in the last build. It sits on the
+   editor's own surface, so its ink keeps 4.5:1 when the line is selected. */
 .cm-df-note {
   margin-inline-start: var(--s4);
   padding-inline: var(--s1);
   border-radius: var(--r1);
+  background: var(--surface-2);
   color: var(--ink-3);
   font-family: var(--font-ui);
   font-size: var(--text-xs);
@@ -23274,6 +23292,49 @@ button.flight-row-head[data-focus-visible] {
 
 .df-editor .df-editor-host .cm-editor :is(.cm-lintRange-info, .cm-lintRange-hint) {
   text-decoration-color: var(--info);
+  text-decoration-style: dotted;
+}
+
+.df-editor .df-editor-host .cm-editor .cm-lintRange-active {
+  background-color: color-mix(in oklab, var(--warn), transparent 82%);
+}
+
+.df-editor .df-editor-host .cm-editor .cm-lintPoint-error::after {
+  border-bottom-color: var(--danger);
+}
+
+.df-editor .df-editor-host .cm-editor .cm-lintPoint-warning::after {
+  border-bottom-color: var(--warn);
+}
+
+.df-editor .df-editor-host .cm-editor :is(.cm-lintPoint-info, .cm-lintPoint-hint)::after {
+  border-bottom-color: var(--info);
+}
+
+/* The gutter's marks follow the Lamp Rule's shapes: a circle for a problem, a triangle for a
+   warning, a square for a note. */
+.df-editor .df-editor-host .cm-editor .cm-lint-marker {
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  content: normal;
+  vertical-align: middle;
+}
+
+.df-editor .df-editor-host .cm-editor .cm-lint-marker-error {
+  border-radius: var(--r-round);
+  background: var(--danger);
+}
+
+.df-editor .df-editor-host .cm-editor .cm-lint-marker-warning {
+  background: var(--warn);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.df-editor .df-editor-host .cm-editor .cm-lint-marker-info {
+  border-radius: var(--r0);
+  background: var(--info);
+  scale: 0.8;
 }
 
 .df-editor .df-editor-host .cm-editor .cm-gutter-lint {
@@ -23307,6 +23368,9 @@ button.flight-row-head[data-focus-visible] {
 }
 
 .df-editor .df-editor-host .cm-editor .cm-panel input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0 var(--s2);
   cursor: pointer;
 }
 
@@ -23364,8 +23428,9 @@ button.flight-row-head[data-focus-visible] {
   cursor: pointer;
 }
 
-/* Tooltips go in the body, so a scroller can't cut them off: hover help, problems, completion. */
-.cm-tooltip {
+/* Tooltips go in the body, so a scroller can't cut them off: hover help, problems, completion.
+   CodeMirror's own light and dark tooltip colors use three classes, so these use four. */
+.cm-tooltip.cm-tooltip.cm-tooltip.cm-tooltip {
   border: var(--hairline) solid var(--line);
   border-radius: var(--r2);
   background: var(--surface-2);
@@ -23375,25 +23440,29 @@ button.flight-row-head[data-focus-visible] {
   box-shadow: var(--shadow-pop);
 }
 
+.cm-tooltip.cm-tooltip.cm-tooltip .cm-tooltip-section:not(:first-child) {
+  border-top: var(--hairline) solid var(--line);
+}
+
 .cm-tooltip.cm-tooltip-hover,
 .cm-tooltip.cm-tooltip-lint {
   max-width: 32rem;
 }
 
-.cm-tooltip .cm-diagnostic {
+.cm-tooltip.cm-tooltip.cm-tooltip .cm-diagnostic {
   padding: var(--s2) var(--s3);
   border-inline-start: var(--stroke) solid var(--line-strong);
 }
 
-.cm-tooltip .cm-diagnostic-error {
+.cm-tooltip.cm-tooltip.cm-tooltip .cm-diagnostic-error {
   border-inline-start-color: var(--danger);
 }
 
-.cm-tooltip .cm-diagnostic-warning {
+.cm-tooltip.cm-tooltip.cm-tooltip .cm-diagnostic-warning {
   border-inline-start-color: var(--warn);
 }
 
-.cm-tooltip :is(.cm-diagnostic-info, .cm-diagnostic-hint) {
+.cm-tooltip.cm-tooltip.cm-tooltip :is(.cm-diagnostic-info, .cm-diagnostic-hint) {
   border-inline-start-color: var(--info);
 }
 
@@ -23410,15 +23479,22 @@ button.flight-row-head[data-focus-visible] {
   color: var(--ink-2);
 }
 
-.cm-tooltip .cm-diagnosticSource {
+.cm-df-diagnostic-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+
+.cm-tooltip.cm-tooltip.cm-tooltip .cm-diagnosticSource {
   color: var(--ink-3);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   opacity: 1;
 }
 
-.cm-tooltip .cm-diagnosticAction {
-  margin: var(--s2) var(--s2) 0 0;
+.cm-tooltip.cm-tooltip.cm-tooltip .cm-diagnosticAction {
+  margin: 0;
   padding: var(--s0) var(--s2);
   border: var(--hairline) solid var(--line-strong);
   border-radius: var(--r2);
@@ -23429,11 +23505,11 @@ button.flight-row-head[data-focus-visible] {
   cursor: pointer;
 }
 
-.cm-tooltip .cm-diagnosticAction:hover {
+.cm-tooltip.cm-tooltip.cm-tooltip .cm-diagnosticAction:hover {
   background: var(--surface-hover);
 }
 
-.cm-tooltip .cm-diagnosticAction:focus-visible {
+.cm-tooltip.cm-tooltip.cm-tooltip .cm-diagnosticAction:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -23442,8 +23518,11 @@ button.flight-row-head[data-focus-visible] {
   display: grid;
   gap: var(--s2);
   max-width: 30rem;
+  max-height: 60vh;
   padding: var(--s3) var(--s4);
   color: var(--ink-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .cm-df-help-title {
@@ -23540,13 +23619,28 @@ button.flight-row-head[data-focus-visible] {
   background: var(--surface-hover);
 }
 
+/* Inside the scrolling row the ring is drawn within the stage, so the row can't cut it off. */
 .df-stage-toggle[data-focus-visible] {
-  box-shadow: var(--focus-ring);
+  box-shadow: var(--focus-ring-inset);
 }
 
 .df-stage[data-selected] {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+/* On the editor's page the stages stay one row that scrolls sideways, so a file with many
+   stages doesn't push the editor down. The padding keeps a focus ring inside the scroller. */
+.df-page .df-stages {
+  flex-wrap: nowrap;
+  margin: calc(-1 * var(--s1));
+  padding: var(--s1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.df-page .df-stage {
+  flex: none;
 }
 
 @media (forced-colors: active) {
@@ -23571,6 +23665,11 @@ button.flight-row-head[data-focus-visible] {
 
   .df-editor .df-editor-host .cm-editor .cm-lintRange {
     text-decoration-color: CanvasText;
+  }
+
+  .df-editor .df-editor-host .cm-editor .cm-lint-marker {
+    background: CanvasText;
+    forced-color-adjust: none;
   }
 
   .df-status-unsaved::before {

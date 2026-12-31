@@ -1,9 +1,9 @@
 /**
  * The Dockerfile editor (docs/specs/dockerfile-editor.md, "The editor"): checks of the editor's
  * text, fixes made to it, and Save, which writes into the demo's Dockerfile store so the
- * workbench's check reads the saved text back. A scenario changes api/Dockerfile on disk after the
- * workbench opens it, and C:\src\monolith\Dockerfile is a 1,000-line Dockerfile for the editor's
- * performance budgets.
+ * workbench's check reads the saved text back. Scenarios change api/Dockerfile on disk after the
+ * workbench opens it, make checking and saving fail, and make checking slow. C:\src\monolith\Dockerfile
+ * is a 1,000-line Dockerfile for the editor's performance budgets.
  */
 import { lineDiff } from "../../../src/components/dockerfileEditor/diff";
 import type { EngineErrorPayload } from "../../../src/lib/api";
@@ -18,6 +18,7 @@ import { scenario } from "../world";
 export const scenarios = {
   "dockerfile-editor-changed": "Someone changes C:\\src\\storefront\\api\\Dockerfile on disk after the workbench reads it: coming back to the window offers Reload, and saving finds the change.",
   "dockerfile-editor-error": "Checking the editor's text and saving it fail: the drive the Dockerfile is on went away.",
+  "dockerfile-editor-slow-check": "Checking the editor's text takes a second and a half, as it can on a slow drive, so a card opened while you type is still open when the check arrives.",
 };
 
 const is = (name: string) => scenario === `dockerfile-editor-${name}`;
@@ -74,6 +75,18 @@ const folderOf = (path: string) => path.replace(/\\[^\\]+$/, "");
 const onDisk = (path: string) => demoCheck(path, dockerfileAt(path));
 const ignoreExists = (path: string) => ignoreWritten || onDisk(path).ignoreExists;
 
+/** BuildKit checks the file's `# check=skip=` directive turns off, lower case, as the real rules read them. */
+function skippedChecks(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    const m = /^\s*#\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (!m) break;
+    if (m[1].toLowerCase() !== "check") continue;
+    for (const part of m[2].split(";")) if (/^\s*skip=/i.test(part)) out.push(...part.trim().slice(5).split(",").map((s) => s.trim().toLowerCase()));
+  }
+  return out;
+}
+
 /** A check of the editor's text: the demo's rules, with the .dockerignore as it is on disk. */
 function checkText(text: string, path: string): DockerfileCheck {
   const check = demoCheck(path, text);
@@ -87,6 +100,8 @@ function checkText(text: string, path: string): DockerfileCheck {
     }
     check.ignoreExists = false;
   }
+  const skipped = skippedChecks(text);
+  check.findings = check.findings.filter((f) => !f.dockerCheck || !(skipped.includes("all") || skipped.includes(f.dockerCheck.toLowerCase())));
   return check;
 }
 
@@ -109,7 +124,8 @@ function edit(text: string, id: string): string | null {
 export const handlers: Record<string, Handler> = {
   craft_dockerfile_check_text: (a) => {
     if (is("error")) fail("Quayside couldn't read C:\\src\\storefront\\api: the drive it's on isn't there.");
-    return checkText(String(a.text ?? ""), String(a.path ?? DEMO_DOCKERFILE_PATH));
+    const check = checkText(String(a.text ?? ""), String(a.path ?? DEMO_DOCKERFILE_PATH));
+    return is("slow-check") ? new Promise((resolve) => setTimeout(() => resolve(check), 1500)) : check;
   },
   craft_dockerfile_fix_text: (a) => {
     if (is("error")) fail("Quayside couldn't read C:\\src\\storefront\\api: the drive it's on isn't there.");

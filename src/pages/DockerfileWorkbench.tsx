@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { BookOpen, CircleCheck, CircleX, ClipboardCheck, Code, FileCode, FileDiff, FolderOpen, Gauge, Hammer, ListChecks, LoaderCircle, RefreshCw, RotateCcw, Save, ShieldCheck, TriangleExclamationPoint } from "lucide-react";
+import { CircleCheck, CircleX, Code, FileCode, FileDiff, FolderOpen, Hammer, LoaderCircle, RefreshCw, RotateCcw, Save, TriangleExclamationPoint } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Breadcrumb, Breadcrumbs, Dialog, Heading, Link, Modal, ModalOverlay, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
@@ -44,15 +44,20 @@ function checkSummary(findings: DockerfileCheck["findings"], tag: string, t: Tra
   );
 }
 
-/** A polite live region for what the editor says after a check, a fix or a save. */
+/** A polite live region for what the editor says after a check, a fix or a save. Messages close together are said together. */
 function useAnnouncer(): [ReactNode, (message: string) => void] {
   const [message, setMessage] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pending = useRef<string[]>([]);
   const announce = useCallback((next: string) => {
     // Cleared first, so the same words said twice are heard twice.
+    pending.current.push(next);
     setMessage("");
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMessage(next), 60);
+    timer.current = setTimeout(() => {
+      setMessage(pending.current.join(" "));
+      pending.current = [];
+    }, 150);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   return [
@@ -549,20 +554,19 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
             <Tabs className="tabs df-editing-side" selectedKey={tab} onSelectionChange={setTab}>
               <TabList className="tab-list" aria-label={t("dockerfileWorkbench.dockerfileViews", "Dockerfile views")}>
                 <Tab id="findings" className="tab">
-                  <ListChecks size={14} aria-hidden="true" />{" "}
                   {data?.findings.length ? t("dockerfileWorkbench.findingsCount", "Findings ({{count}})", { count: data.findings.length }) : t("dockerfileWorkbench.findings", "Findings")}
                 </Tab>
                 <Tab id="optimize" className="tab">
-                  <Gauge size={14} aria-hidden="true" /> {insights?.optimize ? t("dockerfileWorkbench.optimizeCount", "Optimize ({{count}})", { count: insights.optimize }) : t("dockerfileWorkbench.optimize", "Optimize")}
+                  {insights?.optimize ? t("dockerfileWorkbench.optimizeCount", "Optimize ({{count}})", { count: insights.optimize }) : t("dockerfileWorkbench.optimize", "Optimize")}
                 </Tab>
                 <Tab id="security" className="tab">
-                  <ShieldCheck size={14} aria-hidden="true" /> {insights?.security ? t("dockerfileWorkbench.securityCount", "Security ({{count}})", { count: insights.security }) : t("dockerfileWorkbench.security", "Security")}
+                  {insights?.security ? t("dockerfileWorkbench.securityCount", "Security ({{count}})", { count: insights.security }) : t("dockerfileWorkbench.security", "Security")}
                 </Tab>
                 <Tab id="validate" className="tab">
-                  <ClipboardCheck size={14} aria-hidden="true" /> {t("dockerfileWorkbench.validate", "Validate")}
+                  {t("dockerfileWorkbench.validate", "Validate")}
                 </Tab>
                 <Tab id="learn" className="tab">
-                  <BookOpen size={14} aria-hidden="true" /> {t("dockerfileWorkbench.learn", "Learn")}
+                  {t("dockerfileWorkbench.learn", "Learn")}
                 </Tab>
               </TabList>
               <TabPanel id="findings" className="tab-panel">

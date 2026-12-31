@@ -8,6 +8,7 @@ export function allContextGroups(): ShortcutGroup[] {
     ["/containers/x", "?tab=logs"],
     ["/containers/x", "?tab=terminal"],
     ["/containers/x", "?tab=files"],
+    ["/builds/dockerfile", ""],
     ["/settings", ""],
   ];
   const seen = new Map<string, ShortcutGroup>();
