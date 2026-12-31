@@ -294,7 +294,7 @@ export const LEARN: LearnTopic[] = [
         t("dockerfileDocs.learn.argEnv.scope", "An ARG before the first FROM is visible only to FROM lines. Declare it again in a stage to use it there. Neither is a place for secrets: use RUN --mount=type=secret."),
       ];
     },
-    example: "ARG NODE_VERSION=22\nFROM node:${NODE_VERSION}-slim\nARG NODE_VERSION\nRUN echo building on $NODE_VERSION",
+    example: "ARG NODE_VERSION=26\nFROM node:${NODE_VERSION}-slim\nARG NODE_VERSION\nRUN echo building on $NODE_VERSION",
   },
   {
     id: "copy-add",
@@ -329,7 +329,7 @@ export const LEARN: LearnTopic[] = [
         t("dockerfileDocs.learn.multiStage.how", "Build in a stage that has compilers and SDKs, then start a new stage from a small runtime image and COPY --from only what runs. The final image is the last stage."),
       ];
     },
-    example: 'FROM golang:1.23 AS build\nWORKDIR /src\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/app .\n\nFROM gcr.io/distroless/static-debian12:nonroot\nCOPY --from=build /out/app /app\nENTRYPOINT ["/app"]',
+    example: 'FROM golang:1.27 AS build\nWORKDIR /src\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/app .\n\nFROM gcr.io/distroless/static-debian13:nonroot\nCOPY --from=build /out/app /app\nENTRYPOINT ["/app"]',
   },
   {
     id: "expose-volume",
