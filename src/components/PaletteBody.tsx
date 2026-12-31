@@ -8,7 +8,7 @@ import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } fr
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
 import { useLocation, useNavigate } from "react-router";
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, supportOf, type AppModel, type Container, type EngineErrorPayload, type Image, type WatchStatus } from "../lib/api";
 import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity, useJobs } from "../lib/activity";
@@ -30,7 +30,7 @@ import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
 import { osName, shortcutText } from "../lib/platform";
 import { catalogKey, templatesApi } from "../lib/templates";
-import { refreshKubeCluster, useKnownKubeCluster } from "../lib/kube";
+import { useKubeClusterOnce } from "../lib/kube";
 import { canStart, useStartCluster } from "../lib/kubeRecovery";
 import { useAskBeforeSwitch } from "../lib/portability";
 import { commandsOf, pagesOf, runExtensionCommand, useQuaysideExtensions } from "../lib/quaysideExtensions";
@@ -76,15 +76,6 @@ function withContainerOps(sections: Section[], ops: Command[], onScreen: string 
   return sections.map((s) => (s.id === "containers" ? { ...s, items: [...s.items, ...ops] } : s));
 }
 
-/**
- * Reads what the palette's commands depend on once, as the palette loads after startup, so opening it
- * reads nothing: Quayside's cluster's status, for Start Quayside's Cluster. Pages that show the cluster
- * and Quayside's own start, stop and recovery keep it current.
- */
-export function warmPalette(client: QueryClient) {
-  refreshKubeCluster(client);
-}
-
 /** Mounted only while the palette is open, so app activity never re-renders it in the background. Loaded after startup (see CommandPalette). */
 export function PaletteBody({ close }: { close: () => void }) {
   const [typed, setTyped] = useState("");
@@ -126,8 +117,9 @@ export function PaletteBody({ close }: { close: () => void }) {
   const templates = useQuery({ queryKey: catalogKey(active?.kind ?? "docker"), queryFn: () => templatesApi.catalog(active!.kind), enabled: !!active, staleTime: Infinity }).data;
   // Pages and commands Quayside extensions add, while they're on.
   const extensions = useQuaysideExtensions().data;
-  // Quayside's cluster as last read elsewhere; opening the palette reads nothing for it.
-  const cluster = useKnownKubeCluster();
+  // Quayside's cluster as a page or Quayside's own changes left it, for Start Quayside's Cluster. Only
+  // when nothing has read it this session does opening the palette read it, once.
+  const cluster = useKubeClusterOnce();
   const startCluster = useStartCluster();
   const liveUpdatesPaused = useLiveUpdatesPaused();
 

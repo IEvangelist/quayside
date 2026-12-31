@@ -65,7 +65,7 @@ A sandbox's flight recorder can now go back to any moment of a run, while the sa
 
 ### Other changes
 
-- Images, an image's page and Settings no longer ask for Quayside's cluster's status every 30 seconds. On Windows each ask started `wsl.exe`, which took about a second on a busy PC. The status now comes from WSL's registry entries, and only once a cluster in a WSL distro is set up. An image's menu reads it as the menu opens, and opening the command palette reads nothing.
+- Images, an image's page and Settings no longer ask for Quayside's cluster's status every 30 seconds. On Windows each ask started `wsl.exe`, which took about a second on a busy PC. The status now comes from WSL's registry entries, and only once a cluster in a WSL distro is set up. An image's menu reads it as the menu opens, and the command palette only when nothing has read it yet.
 - A Kubernetes app's page and the Apps page follow the namespace's pods with one `kubectl get pods --watch`, and read the app again when a pod changes. An app's page left open starts 2 kubectl processes a minute instead of 24, and Apps 2 instead of 12.
 - A stopped cluster in containers no longer holds one of Quayside's workers while its status checks the API server, and its status reads the engine's volumes and networks at most once a minute.
 

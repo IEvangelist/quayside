@@ -15,7 +15,7 @@ vi.mock("../lib/engine", () => ({ useActiveKind: () => "docker" }));
 vi.mock("../lib/ui", () => ({ useUi: () => ({ setActivityOpen: () => {}, confirm: async () => true }) }));
 vi.mock("../lib/activity", () => ({ useActivity: () => ({ push: vi.fn(), runTask: vi.fn(), notify: vi.fn() }), useStillShown: () => () => true }));
 
-const { APP_READS, useKubeApps, useKubeCluster, useKnownKubeCluster } = await import("../lib/kube");
+const { APP_READS, useKubeApps, useKubeCluster, useKubeClusterOnce } = await import("../lib/kube");
 const { ActionMenu } = await import("../components/ui");
 const { useImageActions } = await import("../components/ImageActions");
 const { pauseLiveUpdates, resumeLiveUpdates } = await import("../lib/liveUpdates");
@@ -121,7 +121,7 @@ function Settings() {
 }
 
 function Palette() {
-  return <p>{useKnownKubeCluster()?.state ?? "unknown"}</p>;
+  return <p>{useKubeClusterOnce()?.state ?? "unknown"}</p>;
 }
 
 describe("Quayside's cluster's status", () => {
@@ -162,13 +162,25 @@ describe("Quayside's cluster's status", () => {
     expect(status, "running, it isn't read again").toHaveBeenCalledTimes(settled);
   });
 
-  it("is never read by the palette, which shows what a page read", async () => {
+  it("is read by the palette only when nothing has read it this session", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     const status = answer("kube_cluster_status", () => running);
     const client = new QueryClient();
+    const page = render(withClient(<Settings />, client));
+    await advance(100);
+    expect(status).toHaveBeenCalledTimes(1);
+    page.unmount();
+    // Longer than a query nothing uses is kept by default.
+    await advance(10 * 60_000);
     render(withClient(<Palette />, client));
-    expect(await screen.findByText("unknown")).toBeTruthy();
-    act(() => client.setQueryData(["kube", "cluster"], running));
-    expect(await screen.findByText("running")).toBeTruthy();
-    expect(status).not.toHaveBeenCalled();
+    await advance(100);
+    expect(screen.getByText("running")).toBeTruthy();
+    expect(status, "kept from the page's read").toHaveBeenCalledTimes(1);
+    cleanup();
+
+    render(withClient(<Palette />));
+    await advance(100);
+    expect(screen.getByText("running")).toBeTruthy();
+    expect(status, "read once, with nothing read before").toHaveBeenCalledTimes(2);
   });
 });
