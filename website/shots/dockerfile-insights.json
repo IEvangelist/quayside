@@ -13,7 +13,7 @@
   },
   {
     "id": "dockerfile-insights-base-image",
-    "alt": "The Security tab scrolled to Base image, for node:16-bullseye-slim. Two red lines say Ended: Node.js 16, security fixes ended on 2023-09-11, and Debian 11 (bullseye), security fixes ended on 2026-08-31. Not pinned says the tag can move to a different image between builds, above Pin to Digest. A box offers Move to node:26-slim: Node.js 26, with the same variant, with a Fix button. Under the end-of-life dates' source, the last scan counts 2 critical, 3 high, 2 medium and 1 low vulnerabilities, scanned with Trivy 0.67.2, with Open Report and Scan Again.",
+    "alt": "The Security tab scrolled to Base image, for node:16-bullseye-slim. Two red lines say Ended: Node.js 16, security fixes ended on 2023-09-11, and Debian 11 (bullseye), security fixes ended on 2026-08-31. Not pinned says the tag can move to a different image between builds, with Pin to Digest beside it. A box offers Move to node:26-slim: Node.js 26, with the same variant, with a Fix button. Under the end-of-life dates' source, the last scan counts 2 critical, 3 high, 2 medium and 1 low vulnerabilities, scanned with Trivy 0.67.2, with Open Report and Scan Again.",
     "route": "?scenario=dockerfile-insights-scanned#/builds/dockerfile?path=C%3A%5Csrc%5Clegacy%5Capi%5CDockerfile&tab=security",
     "steps": [{ "wait": 1200 }, { "scroll": { "selector": "#main", "top": 100000 } }, { "scroll": { "selector": ".df-editing-side > .tab-panel", "top": 100000 } }, { "wait": 300 }]
   },
