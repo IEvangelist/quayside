@@ -25,7 +25,6 @@ Today the workbench shows a Dockerfile read-only with Quayside's checks on its l
 
 | Session | Builds | Owns |
 |---|---|---|
-
 | `df-editor` | The editor, checks as you type, fixes in the editor, save, the workbench page | `src/components/dockerfileEditor/` (new), `src/pages/DockerfileWorkbench.tsx`, `src/lib/dockerfileEditor.ts` (new), `src/lib/dockerfileEditorCalls.ts` (new, kept out of startup), `src-tauri/src/craft/editor.rs` (new), the editor's CSS, `demo/fixtures/features/dockerfile-editor.ts`, `e2e/flows/dockerfile-editor.mjs`, `website/shots/dockerfile-editor.json`, `DESIGN.md` |
 | `df-completion` | Completion and image hovers, the registry suggestions setting | `src/lib/dockerfileCompletion.ts` and `src/lib/dockerfileCompletion/`, `src/lib/imageSuggest.ts` (new), `src-tauri/src/craft/complete.rs` (new), `src/settings/sections/builds.tsx` (new), `demo/fixtures/features/dockerfile-completion.ts`, `e2e/flows/dockerfile-completion.mjs`, `website/shots/dockerfile-completion.json`, the privacy page |
 | `df-insights` | New checks, Optimize, Security and Validate panels, build times on lines | `src/components/DockerfileInsights.tsx`, `src/lib/dockerfileInsights.ts`, `src-tauri/src/craft/validate.rs` (new), `src-tauri/src/craft/rules.rs`, `src-tauri/src/craft/eol.rs` (new), `src/lib/dockerfileDocs.ts`, `demo/fixtures/features/dockerfile-insights.ts`, `e2e/flows/dockerfile-insights.mjs`, `website/shots/dockerfile-insights.json`, the checks table in `website/content/docs/builds.md` |
