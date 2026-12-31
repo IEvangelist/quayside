@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
  * What the first paint leaves out (docs/specs/startup-diet.md): the Activity panel, the MCP
- * confirmation dialog and the no-results art load after startup, and nobody waits on them. Each of
- * their chunks is held back here until the test lets it go, so the tests see the moment before it
- * arrives.
+ * confirmation dialog, the no-results art and the command palette's commands load after startup, and
+ * nobody waits on them or loses what they typed. Each of their chunks is held back here until the
+ * test lets it go, so the tests see the moment before it arrives.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -19,7 +19,7 @@ const chunks = vi.hoisted(() => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     return { asked: false, gate, release: () => release() };
   };
-  return { panel: held(), dialog: held(), art: held() };
+  return { panel: held(), dialog: held(), art: held(), palette: held() };
 });
 vi.mock("../components/ActivityPanel", async (original) => {
   chunks.panel.asked = true;
@@ -34,6 +34,11 @@ vi.mock("../components/McpConfirmDialog", async (original) => {
 vi.mock("../components/NoResultsArt", async (original) => {
   chunks.art.asked = true;
   await chunks.art.gate;
+  return original();
+});
+vi.mock("../components/PaletteBody", async (original) => {
+  chunks.palette.asked = true;
+  await chunks.palette.gate;
   return original();
 });
 
@@ -160,6 +165,28 @@ describe("an empty list", () => {
     expect(again.container.querySelector("svg.no-results-art")).not.toBeNull();
     expect(again.container.querySelector(".no-results-fact")?.textContent).toBe("No images match “redis”.");
   });
+});
+
+describe("the command palette", () => {
+  it("keeps what's typed before its commands have loaded, and searches for it once they have", async () => {
+    const { CommandPalette } = await import("../components/CommandPalette");
+    const { useUi } = await import("../lib/ui");
+    function Open() {
+      const { setPaletteOpen } = useUi();
+      return <button onClick={() => setPaletteOpen(true)}>Open the palette</button>;
+    }
+    render(await providers(<><Open /><CommandPalette /></>));
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole("button", { name: "Open the palette" }, LOADING));
+    await waitFor(() => expect(chunks.palette.asked).toBe(true), LOADING);
+    await screen.findByRole("dialog", { name: "Command palette" }, LOADING);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+
+    await user.keyboard("Turm{Backspace}n");
+    act(() => chunks.palette.release());
+    const search = await screen.findByRole("searchbox", { name: "Search commands" }, LOADING);
+    expect((search as HTMLInputElement).value).toBe("Turn");
+  }, 60_000);
 });
 
 describe("a part loaded after startup", () => {

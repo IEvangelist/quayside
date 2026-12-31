@@ -80,9 +80,12 @@ function withContainerOps(sections: Section[], ops: Command[], onScreen: string 
   return sections.map((s) => (s.id === "containers" ? { ...s, items: [...s.items, ...ops] } : s));
 }
 
-/** Mounted only while the palette is open, so app activity never re-renders it in the background. Loaded after startup (see CommandPalette). */
-export function PaletteBody({ close }: { close: () => void }) {
-  const [typed, setTyped] = useState("");
+/**
+ * Mounted only while the palette is open, so app activity never re-renders it in the background.
+ * Loaded after startup (see CommandPalette); `typedEarly` is what someone typed while it loaded.
+ */
+export function PaletteBody({ close, typedEarly = "" }: { close: () => void; typedEarly?: string }) {
+  const [typed, setTyped] = useState(typedEarly);
   // Typing paints first; filtering the list can wait a frame when the machine is busy.
   const query = useDeferredValue(typed);
   const { openPull, openRun, setActivityOpen, toggleSidebar, openSignIn, openBuild, confirm } = useUi();
