@@ -5842,7 +5842,9 @@ a.page-menu-item:hover {
 
 @media (max-width: 75rem) {
   .search-button {
-    width: auto;
+    flex: none;
+    width: 10.5rem;
+    white-space: nowrap;
   }
 
   .search-button-keys {
@@ -5850,7 +5852,14 @@ a.page-menu-item:hover {
   }
 }
 
-@media (max-width: 40rem) {
+/* Icon only on phones, and where the header's links take the room (52rem to 62rem). */
+@media (min-width: 52.0625rem) and (max-width: 62rem) {
+  .site-header-inner {
+    gap: var(--s4);
+  }
+}
+
+@media (max-width: 40rem), (min-width: 52.0625rem) and (max-width: 62rem) {
   .search-button {
     width: 2.25rem;
     padding: 0;
@@ -5867,7 +5876,9 @@ a.page-menu-item:hover {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
 
+@media (max-width: 40rem) {
   .search-foot {
     display: none;
   }

@@ -79,7 +79,7 @@ export function Search() {
 
   return (
     <>
-      <button type="button" className="search-button" onClick={() => setOpen(true)} onPointerEnter={() => void loadIndex()} onFocus={() => void loadIndex()} aria-keyshortcuts="Control+K /">
+      <button type="button" className="search-button" title={`Search docs (${mac ? "⌘" : "Ctrl"}+K)`} onClick={() => setOpen(true)} onPointerEnter={() => void loadIndex()} onFocus={() => void loadIndex()} aria-keyshortcuts="Control+K /">
         <SearchIcon size={16} aria-hidden="true" />
         <span className="search-button-label">Search docs</span>
         <span className="search-button-keys" aria-hidden="true">
