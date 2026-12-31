@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -15,7 +15,9 @@ const changedLines = (before, after) => {
 
 /** A folder laid out like the repository, with copies of the files the script writes. */
 function copyOfTheRepo() {
-  const dir = mkdtempSync(join(tmpdir(), "quayside-version-"));
+  // By its real path: macOS's temp folder is behind a symlink (/var -> /private/var), and Node runs
+  // a script by its real path, so the script wouldn't take itself for the one being run.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "quayside-version-")));
   for (const file of [...FILES, "scripts/version.mjs"]) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     copyFileSync(new URL(file, root), join(dir, file));
