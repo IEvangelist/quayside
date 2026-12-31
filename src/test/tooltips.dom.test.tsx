@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SHOW_DELAY, Tip, TooltipLayer } from "../components/Tooltips";
+import { pageNudge, SHOW_DELAY, Tip, TooltipLayer } from "../components/Tooltips";
 import { ActionMenu, Button } from "../components/ui";
 
 const hover = (el: Element) => fireEvent.pointerOver(el, { pointerType: "mouse" });
@@ -119,6 +119,21 @@ describe("tooltip layer", () => {
     wait(200);
     expect(screen.queryByRole("tooltip")).toBeNull();
     expect(vi.getTimerCount(), "and nothing once it's gone").toBe(0);
+  });
+});
+
+describe("a tooltip on something in the page stays inside the page", () => {
+  // The page column of a 960 by 640 window: the sidebar ends at 240.
+  const page = { left: 240, right: 960 };
+
+  it("shifts right a tooltip that would cover the sidebar, as a log line's chevron's did", () => {
+    // A 16px chevron at 272 with a 127px tooltip, as the pseudo-locale draws it: centered, it starts at 216.
+    expect(pageNudge(page, { left: 272, width: 16 }, 127)).toBe(32);
+  });
+
+  it("shifts left one that would run past the page's right edge, and leaves one that fits", () => {
+    expect(pageNudge(page, { left: 930, width: 16 }, 100)).toBe(-36);
+    expect(pageNudge(page, { left: 500, width: 16 }, 100)).toBe(0);
   });
 });
 

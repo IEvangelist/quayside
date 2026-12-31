@@ -7,6 +7,18 @@ export const SHOW_DELAY = 500;
 const WARM_FOR = 600;
 /** Grace for the pointer to cross the gap onto the tooltip, which stays open while hovered. */
 const HIDE_DELAY = 120;
+/** How close a tooltip on something in the page comes to the page's edge. */
+const PAGE_GAP = 8;
+
+/**
+ * How far to shift a tooltip of `width` that React Aria centers over `trigger` ("top") so it stays
+ * inside `page`, PAGE_GAP from its edges: positive moves it right, 0 when it already fits. Centered
+ * over a control near the page's left edge, such as a log line's chevron, it would cover the sidebar.
+ */
+export function pageNudge(page: { left: number; right: number }, trigger: { left: number; width: number }, width: number) {
+  const left = trigger.left + trigger.width / 2 - width / 2;
+  return Math.round(Math.max(0, page.left + PAGE_GAP - left) - Math.max(0, left + width - (page.right - PAGE_GAP)));
+}
 
 // Markup for <Tip>, by the id it puts in data-tip.
 const tips = new Map<string, ReactNode>();
@@ -286,6 +298,17 @@ export function TooltipLayer() {
   }, [id]);
 
   const body = shown?.tip ? markup : shown?.text;
+
+  // A tooltip on something in the page stays inside the page (pageNudge).
+  const [nudge, setNudge] = useState<{ for: Shown | null; px: number }>({ for: null, px: 0 });
+  useLayoutEffect(() => {
+    const tip = tooltipRef.current;
+    const page = shown?.el.closest("main");
+    if (!shown || !tip || !page) return;
+    const px = pageNudge(page.getBoundingClientRect(), shown.el.getBoundingClientRect(), tip.offsetWidth);
+    setNudge((was) => (was.for === shown && was.px === px ? was : { for: shown, px }));
+  }, [shown, body]);
+
   if (!shown || body == null) return null;
   // Standalone, React Aria's Tooltip still reads the trigger's state from context for positioning. It
   // asks to close when the pointer leaves the tooltip and when the control's container scrolls; the
@@ -294,7 +317,7 @@ export function TooltipLayer() {
   return (
     <TooltipTriggerStateContext.Provider value={state}>
       {/* A new key places it again after its control moved. */}
-      <Tooltip key={shown.moves} ref={tooltipRef} className={shown.tip ? "tooltip" : "tooltip tooltip-text"} triggerRef={triggerRef} isOpen offset={6} placement="top">
+      <Tooltip key={shown.moves} ref={tooltipRef} className={shown.tip ? "tooltip" : "tooltip tooltip-text"} triggerRef={triggerRef} isOpen offset={6} crossOffset={nudge.for === shown ? nudge.px : 0} placement="top">
         <div id={id}>{body}</div>
       </Tooltip>
     </TooltipTriggerStateContext.Provider>
