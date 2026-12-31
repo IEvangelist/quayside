@@ -143,13 +143,16 @@ const base = `http://127.0.0.1:${server.address().port}/`;
 
 // ───────────── Browser ─────────────
 
+// Headless Chromium hides scrollbars by default. The app draws its own, and without them a dialog
+// whose body scrolls looks cut off with nothing to say there's more.
+const SHOW_SCROLLBARS = { headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] };
 async function launch() {
-  if (process.env.CHROME_PATH) return chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
+  if (process.env.CHROME_PATH) return chromium.launch({ executablePath: process.env.CHROME_PATH, ...SHOW_SCROLLBARS });
   try {
-    return await chromium.launch({ channel: "chrome", headless: true });
+    return await chromium.launch({ channel: "chrome", ...SHOW_SCROLLBARS });
   } catch (error) {
     // Windows machines without Chrome still have Edge, which renders the same.
-    return chromium.launch({ channel: "msedge", headless: true }).catch(() => Promise.reject(error));
+    return chromium.launch({ channel: "msedge", ...SHOW_SCROLLBARS }).catch(() => Promise.reject(error));
   }
 }
 const browser = await launch();
@@ -276,6 +279,13 @@ async function capture(shot, theme) {
     await page.waitForTimeout(shot.settle ?? 700);
     await page.evaluate(() => document.fonts.ready);
     if (await page.locator(".crash-details").count()) problems.push("the view crashed");
+    // A dialog whose body scrolls shows only part of itself; listed at the end, so the shot can
+    // be made taller or scrolled to what it's about.
+    const hidden = await page.evaluate(() => {
+      const body = document.querySelector(".modal .dialog-body");
+      return body ? Math.max(0, body.scrollHeight - body.clientHeight) : 0;
+    });
+    if (hidden > 24) clipped.push(`${shot.id}-${theme}: ${hidden}px of the dialog's body is out of view`);
     const png = await page.screenshot({ type: "png" });
     writeFileSync(join(outDir, `${shot.id}-${theme}.webp`), await toWebp(png));
     if (keepPng) {
@@ -293,6 +303,7 @@ async function capture(shot, theme) {
 }
 
 const failures = [];
+const clipped = [];
 const unhandled = new Set();
 const started = Date.now();
 // Each capture has its own browser context, so several run at once (SHOTS_CONCURRENCY, default 4).
@@ -305,7 +316,8 @@ async function worker() {
     // Dropped first, so a failed capture never keeps an old fingerprint beside a half-written file.
     delete recorded[key];
     try {
-      await capture(shot, theme);
+      // One retry: late in a long run a page can be slow enough to time out once.
+      await capture(shot, theme).catch(() => capture(shot, theme));
       recorded[key] = print;
       console.log(`  ✓ ${key} (${Date.now() - t} ms)`);
     } catch (error) {
@@ -322,6 +334,7 @@ writeFileSync(fingerprintsPath, `${JSON.stringify(recorded, null, 2)}\n`);
 await browser.close();
 server.close();
 if (unhandled.size) console.warn(`\nCommands with no demo fixture (answered null): ${[...unhandled].join(", ")}`);
+if (clipped.length) console.warn(`\nDialogs that scroll in their screenshot:\n${clipped.sort().map((c) => `  - ${c}`).join("\n")}`);
 console.log(`\n${pending.length} captures in ${((Date.now() - started) / 1000).toFixed(0)} s → ${outDir}`);
 if (failures.length) {
   console.error(`\n${failures.length} capture${failures.length === 1 ? "" : "s"} failed:\n${failures.map((f) => `  - ${f.id}: ${f.error}`).join("\n")}`);
