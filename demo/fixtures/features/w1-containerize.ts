@@ -105,7 +105,7 @@ function propose(folder: string, choices: Choices | null): Proposal {
     const go = placed(API, dir);
     const base = choices?.base ?? "distroless";
     if (!go.bases.some((b) => b.id === base)) fail("Go images can start from Distroless or Alpine.", "invalidInput");
-    const swapped = base === "alpine" ? mapText({ files: go.files, review: go.review }, (t) => t.replaceAll("gcr.io/distroless/static-debian12:nonroot", "alpine:3.25")) : go;
+    const swapped = base === "alpine" ? mapText({ files: go.files, review: go.review }, (t) => t.replaceAll("gcr.io/distroless/static-debian13:nonroot", "alpine:3.25")) : go;
     return { ...go, base, files: swapped.files.map((f) => inFolder(f, false, 8080)), review: swapped.review };
   }
   const draft = placed(CATALOG, dir);

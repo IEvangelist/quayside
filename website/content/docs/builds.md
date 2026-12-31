@@ -6,7 +6,7 @@ share: Every build, with its steps, cache hits and log
 
 The Builds page is where you work on Dockerfiles and build images from them. It checks a Dockerfile before you build, and keeps a history of the images you build in Quayside, with each build's steps, cache hits, duration and output. Open it from **Builds** in the sidebar or with **Go to Builds** in the command palette.
 
-No Dockerfile yet? **Containerize a Folder…** reads a project folder and drafts a Dockerfile, a `.dockerignore` and a `compose.yaml` for it (see [Containerize a folder](/docs/containerize)).
+No Dockerfile yet? **+** creates one in a folder you choose, from a starter that fits the project Quayside finds there (see [Create a Dockerfile](/docs/dockerfile-editor#create-a-dockerfile)). **Containerize a Folder…** reads a project folder and drafts a Dockerfile, a `.dockerignore` and a `compose.yaml` for it (see [Containerize a folder](/docs/containerize)).
 
 ::shot builds | Recent builds of shop-api and shop-worker
 

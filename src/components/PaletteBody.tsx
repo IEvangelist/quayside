@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { convertHref } from "../lib/convert";
-import { Info, RefreshCw, Bell, Blocks, Box, Boxes, BrainCircuit, Bug, Container as ContainerIcon, Database, Download, Eraser, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Gauge, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Pause, Play, Puzzle, RotateCw, Route, ScanSearch, ScrollText, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Trash, Truck, Usb } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Box, Boxes, BrainCircuit, Bug, Container as ContainerIcon, Database, Download, Eraser, EthernetPort, Eye, EyeOff, FileCode, FilePlus, FlaskConical, Gauge, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Pause, Play, Puzzle, RotateCw, Route, ScanSearch, ScrollText, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, TestTubeDiagonal, Trash, Truck, Usb } from "lucide-react";
 import { openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { jobFacts } from "../lib/aiAssist";
 import { useDeferredValue, useMemo, useState } from "react";
@@ -66,6 +66,7 @@ const CLI = {
   rm: "rm",
   rmi: "rmi",
   cache: ["builder", "BuildKit"],
+  newDockerfile: ["Dockerfile", "Containerfile"],
 };
 // i18n-ignore-end
 
@@ -210,6 +211,13 @@ export function PaletteBody({ close, typedEarly = "" }: { close: () => void; typ
           }),
       },
       { id: "containerize", label: t("palette.actions.containerize", "Containerize a Folder…"), icon: PackageOpen, run: () => void chooseFolderToContainerize().then((picked) => picked && navigate(containerizeHref(picked))) },
+      {
+        id: "new-dockerfile",
+        label: t("palette.actions.newDockerfile", "New Dockerfile…"),
+        icon: FilePlus,
+        keywords: words(t("palette.keywords.newDockerfile", "create, add, write, starter, template"), ...CLI.newDockerfile),
+        run: () => navigate("/builds?new=1"),
+      },
       ...(active ? [{ id: "sign-in", label: t("palette.actions.signIn", "Sign In to a Registry…"), icon: KeyRound, keywords: [CLI.login], run: () => openSignIn() }] : []),
       ...(active ? [{ id: "trace", label: t("palette.actions.trace", "Trace a Request…"), icon: Route, run: () => navigate("/networks?trace=1") }] : []),
       ...(active ? [{ id: "network-doctor", label: t("palette.actions.networkDoctor", "Run Network Doctor…"), icon: Stethoscope, run: () => navigate("/diagnostics?tab=network") }] : []),

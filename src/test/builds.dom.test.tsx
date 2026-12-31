@@ -44,6 +44,16 @@ beforeAll(async () => {
   const { PreferencesProvider } = await import("../lib/preferences");
   const { UiProvider } = await import("../lib/ui");
   await import("../pages/Builds");
+  // UiProvider loads its dialogs once it mounts. Loaded here, before the clock is faked, none of
+  // them is still loading when the test ends and its environment goes away, which Vitest counts as
+  // a failure on a busy machine.
+  await Promise.all([
+    import("../components/PullDialog"),
+    import("../components/BuildDialog"),
+    import("../components/Registries"),
+    import("../components/ShortcutsSheet"),
+    import("../components/RunDialog"),
+  ]);
 
   function Connected({ children }: { children: ReactNode }) {
     const { phase, active } = useEngine();

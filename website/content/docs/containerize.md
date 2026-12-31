@@ -16,7 +16,7 @@ Open it with **Containerize a Folder…** on the [Builds](/docs/builds) page, in
 |---|---|---|
 | Node.js | `package.json` and its lockfile (npm, pnpm, Yarn or Bun); Express, NestJS, Fastify, Koa, Hono, Next.js, Vite and Create React App | Production dependencies in their own stage, or a build stage and only what the app needs to run. A Vite or Create React App front end is built, then served by unprivileged nginx on port 8080 |
 | Python | `pyproject.toml`, `requirements.txt`, `Pipfile`, `uv.lock` or `poetry.lock`; FastAPI, Django and Flask | A virtual environment built in its own stage with pip, uv or Poetry, copied into a slim image. FastAPI runs under Uvicorn, and Django and Flask under Gunicorn when it's in your dependencies (the page says when it isn't) |
-| Go | `go.mod` and the `main` package it finds, like `cmd/api` | A static binary on distroless, or on Alpine when you want a shell |
+| Go | `go.mod` and the `main` package it finds, like `cmd/api` | A static binary built with the newest Go release, since `go.mod`'s `go` line is the oldest Go that builds the module, on distroless, or on Alpine when you want a shell |
 | .NET | A `.csproj`, a `.sln` or `.slnx` and the projects it lists, or a C# file that runs on its own (`dotnet run app.cs`); ASP.NET Core or a worker | `dotnet publish` on the SDK, with every project the app references restored first (a single C# file publishes without native AOT), run on the ASP.NET or .NET runtime image as its app user |
 | Java | `pom.xml`, `build.gradle` or `build.gradle.kts`; Spring Boot | The jar built with Maven or Gradle, run on a JRE |
 | Rust | `Cargo.toml` and `Cargo.lock` | A release build, run on Debian slim or distroless |

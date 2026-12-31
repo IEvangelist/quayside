@@ -1009,7 +1009,7 @@ fn go(root: &Path, tree: &Tree) -> Option<Project> {
     };
     let version = match newest {
         Some((major, minor, _)) => fact(format!("{major}.{minor}"), Some("go.mod")),
-        None => fact("1.27", None),
+        None => fact(super::generate::GO, None),
     };
     let mains: Vec<&str> = tree.files.iter().map(String::as_str).filter(|f| f.ends_with("main.go")).collect();
     let is_main = |f: &str| read(root, f).is_some_and(|t| t.lines().any(|l| l.trim() == "package main"));
@@ -1029,6 +1029,10 @@ fn go(root: &Path, tree: &Tree) -> Option<Project> {
     project.says("go.mod", format!("module {module}"));
     if let Some(from) = project.version.from.clone() {
         project.says(&from, format!("needs Go {}", project.version.value));
+        let builds = super::generate::newer(&project.version.value, super::generate::GO);
+        if builds != project.version.value {
+            project.notes.push(format!("go.mod asks for Go {} or newer, so the image builds with Go {builds}, the newest release.", project.version.value));
+        }
     }
     match &package {
         Some(p) => {
