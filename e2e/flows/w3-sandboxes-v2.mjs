@@ -35,10 +35,16 @@ const overLanes = (fraction) => ({
   title: `Point at the lanes ${Math.round(fraction * 100)}% of the way across`,
 });
 
-/** Presses and lets go on the middle of the first element a selector finds, as a click on the lanes. */
+/**
+ * Presses and lets go on the middle of the first element a selector finds, as a click on the lanes.
+ * It goes to the middle of the window first, as a person would bring it into view: a press on a
+ * point lands on whatever is on top there, such as the engine update toast in the bottom corner.
+ */
 const pressOn = (selector, title) => ({
   run: async ({ page }) => {
-    const box = await page.locator(selector).first().boundingBox();
+    const target = page.locator(selector).first();
+    await target.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const box = await target.boundingBox();
     if (!box) throw new Error(`${selector} isn't on screen`);
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   },
