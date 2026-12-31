@@ -2,8 +2,8 @@
   {
     "id": "settings-mirrors",
     "alt": "Registries settings, Mirrors. Docker Hub has two mirrors in the order Quayside tries them: https://mirror.gcr.io, Reachable, answers in 38 ms and served 214 reads for Quayside; then https://harbor.contoso.com/dockerhub-proxy, Reachable, with a note that Docker Engine takes a mirror only at a registry's root, so it skips this one. Each has Test, Move up, Move down and Remove. GitHub Container Registry has one mirror, https://harbor.contoso.com/ghcr-proxy. Below, Mirrors in engines: WSL Containers is Not supported, since its settings.yaml has no mirror setting; Docker Engine in Ubuntu-24.04 is Applied and pulls Docker Hub images through mirror.gcr.io; Podman is Not running.",
-    "route": "?scenario=w1-registry-mirrors-set#/settings",
-    "steps": [{ "wait": 600 }, { "scroll": { "selector": "#main", "top": 1284 } }],
+    "route": "?scenario=w1-registry-mirrors-set#/settings?section=registries",
+    "steps": [{ "wait": 600 }, { "scroll": { "selector": "#main", "top": 420 } }],
     "height": 1185,
     "settle": 900,
     "mac": {
@@ -26,12 +26,12 @@
   {
     "id": "settings-mirrors-test",
     "alt": "A test of https://harbor.contoso.com/dockerhub-proxy as a Docker Hub mirror, opened under its row. The verdict reads Works: harbor.contoso.com works as a mirror of Docker Hub, 38 ms away. Three steps passed: Connect to harbor.contoso.com, over HTTPS with a certificate that checks out; Answer the registry API at /v2/; and Serve Docker Hub's images, since it has library/alpine:latest. The buttons are Test Again and Close Test.",
-    "route": "?scenario=w1-registry-mirrors-set#/settings",
+    "route": "?scenario=w1-registry-mirrors-set#/settings?section=registries",
     "steps": [
       { "wait": 600 },
       { "click": { "role": "button", "name": "Test harbor.contoso.com/dockerhub-proxy" } },
       { "wait": 1400 },
-      { "scroll": { "selector": "#main", "top": 1284 } }
+      { "scroll": { "selector": "#main", "top": 420 } }
     ],
     "height": 830,
     "settle": 700
