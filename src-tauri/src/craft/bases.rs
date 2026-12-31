@@ -93,7 +93,7 @@ pub fn proposals(image: &str) -> Vec<Proposal> {
                 out.push(p(named(&format!("{v}-alpine")), "alpine", vec![MUSL], true));
             }
             out.push(p(
-                format!("gcr.io/distroless/nodejs{}-debian12", major(v)),
+                format!("gcr.io/distroless/nodejs{}-debian13", major(v)),
                 "distroless",
                 vec![NO_SHELL, NEEDS_STAGE, "Its entrypoint is node, so CMD names only your script: CMD [\"server.js\"]."],
                 false,
@@ -142,16 +142,24 @@ pub fn proposals(image: &str) -> Vec<Proposal> {
                 false,
             ));
             out.push(p(
-                "gcr.io/distroless/static-debian12:nonroot".into(),
+                "gcr.io/distroless/static-debian13:nonroot".into(),
                 "distroless",
                 vec![NO_SHELL, NEEDS_STAGE, "Needs a static binary (CGO_ENABLED=0). Includes CA certificates and time zone data, and runs as a non-root user."],
                 false,
             ));
         }
         (true, "rust") => {
-            out.push(p("gcr.io/distroless/cc-debian12:nonroot".into(), "distroless", vec![NO_SHELL, NEEDS_STAGE], false));
+            // A binary runs on the Debian release it was built on or a newer one; distroless is the newest.
+            let release = if tag.contains("bullseye") {
+                "11"
+            } else if tag.contains("bookworm") {
+                "12"
+            } else {
+                "13"
+            };
+            out.push(p("gcr.io/distroless/cc-debian13:nonroot".into(), "distroless", vec![NO_SHELL, NEEDS_STAGE], false));
             out.push(p(
-                "debian:12-slim".into(),
+                format!("debian:{release}-slim"),
                 "slim",
                 vec![NEEDS_STAGE, "Build on the same Debian release so the binary finds the libraries it was linked against."],
                 false,
@@ -260,7 +268,7 @@ mod tests {
 
     #[test]
     fn keeps_the_version() {
-        assert_eq!(refs("node:22.11"), vec!["node:22.11-slim", "node:22.11-alpine", "gcr.io/distroless/nodejs22-debian12"]);
+        assert_eq!(refs("node:22.11"), vec!["node:22.11-slim", "node:22.11-alpine", "gcr.io/distroless/nodejs22-debian13"]);
         assert_eq!(refs("python:3.12-slim"), vec!["python:3.12-alpine"]);
         assert_eq!(refs("docker.io/library/nginx:1.27"), vec!["docker.io/library/nginx:1.27-alpine"]);
         assert_eq!(refs("debian:12"), vec!["debian:12-slim"]);
@@ -283,6 +291,15 @@ mod tests {
         let go = proposals("golang:1.23");
         assert!(go.iter().all(|p| !p.swap), "a Go image needs a build stage before it can be replaced");
         assert_eq!(go[0].reference, "scratch");
+        assert_eq!(go[1].reference, "gcr.io/distroless/static-debian13:nonroot");
+    }
+
+    #[test]
+    fn rust_runs_on_the_debian_it_was_built_on_or_newer() {
+        assert_eq!(refs("rust:1.92"), vec!["gcr.io/distroless/cc-debian13:nonroot", "debian:13-slim"]);
+        assert_eq!(refs("rust:1.92-trixie"), vec!["gcr.io/distroless/cc-debian13:nonroot", "debian:13-slim"]);
+        assert_eq!(refs("rust:1.85-bookworm"), vec!["gcr.io/distroless/cc-debian13:nonroot", "debian:12-slim"]);
+        assert_eq!(refs("rust:1.70-bullseye"), vec!["gcr.io/distroless/cc-debian13:nonroot", "debian:11-slim"]);
     }
 
     #[test]

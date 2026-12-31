@@ -91,14 +91,16 @@ export function demoCheck(path = DEMO_DOCKERFILE_PATH, other: string | null = nu
   }
   for (const i of instructions) i.stage = Math.max(0, froms.filter((f) => f.line <= i.line).length - 1);
   const context = path.replace(/\\[^\\]+$/, "");
+  // An empty file is still a file of its own: "" isn't the sample.
+  const own = other !== null;
   return {
     path,
-    context: other ? context : CONTEXT,
+    context: own ? context : CONTEXT,
     text: t,
     fingerprint: String(t.length) + String(ignoreExists),
-    ignoreFile: `${other ? context : CONTEXT}\\.dockerignore`,
-    ignoreExists: other ? true : ignoreExists,
-    findings: findings(t, other ? true : ignoreExists),
+    ignoreFile: `${own ? context : CONTEXT}\\.dockerignore`,
+    ignoreExists: own ? true : ignoreExists,
+    findings: findings(t, own ? true : ignoreExists),
     instructions,
     stages,
     info: { stages: stages.flatMap((s) => (s.name ? [s.name] : [])), args: [], from_count: stages.length },

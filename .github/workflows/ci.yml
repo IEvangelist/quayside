@@ -97,6 +97,8 @@ jobs:
               - "src-tauri/tests/fixtures/quayside-extensions/**"
               # src/test/dockerClients.test.ts holds Copy for to what each Docker client read.
               - "src-tauri/tests/golden/docker-clients.json"
+              # src/test/dockerfileStarters.test.ts shares the backend's Dockerfile name cases.
+              - "src-tauri/tests/fixtures/dockerfile-names/**"
             # The DOM tests, again on macOS: timing there has caught races Linux didn't, such as the
             # Ask dock's. They render the app over the demo's fixtures.
             web_macos:

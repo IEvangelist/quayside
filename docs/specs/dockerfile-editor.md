@@ -232,7 +232,7 @@ Security findings first; then the final stage's base image: its end-of-life stat
 | Budget | Measured by |
 |---|---|
 | Startup JavaScript doesn't grow; CodeMirror loads only with the workbench | `scripts/check-bundle.mjs`, before and after |
-| The workbench's lazy chunks with CodeMirror stay under 450 KB minified | `pnpm build` output, reported |
+| The workbench's chunk with CodeMirror, which the editor waits for, stays under 450 KB minified; completion loads after it in a chunk of its own under 100 KB | `pnpm build` output, reported |
 | `check_text` on the 1,000-line bench file: median under 5 ms, and no folder walk after the first | A bench next to `dockerfile/check_1000_lines`, and the walk count test |
 | Local completion answers in under 5 ms median on the 1,000-line file | A Vitest perf test |
 | A keystroke on line 900 of the 1,000-line file paints in under 50 ms, and the editor is ready under 500 ms after the check arrives | The `dockerfile-editor` flow, which reports both |
