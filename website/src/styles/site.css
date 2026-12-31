@@ -5593,21 +5593,38 @@ a.page-menu-item:hover {
 }
 
 .downloads-store {
+  position: relative;
   flex: none;
   display: block;
+  height: 2.25rem;
+  overflow: hidden;
+  border: var(--hairline) solid var(--line-strong);
   border-radius: var(--r2);
+  box-shadow: var(--shadow-button);
+  color: var(--ink);
   cursor: pointer;
 }
 
-.downloads-store:hover {
-  outline: var(--hairline) solid var(--line-strong);
-  outline-offset: 2px;
+/* The buttons' hover: a light wash over the badge, in the page's ink. */
+.downloads-store::after {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  content: "";
+  transition: opacity var(--dur-1) var(--ease-out);
 }
 
+.downloads-store:hover::after {
+  opacity: 0.08;
+}
+
+/* Cropped past the badge's own thin edge, so the frame above is its only border. */
 .downloads-store img {
   display: block;
-  height: 2.5rem;
+  height: calc(100% + 4px);
   width: auto;
+  margin: -2px;
 }
 
 .downloads-store-dark {
