@@ -2344,6 +2344,7 @@
 			}
 		},
 		"moreActions": "{{name}} のその他の操作",
+		"newDockerfile": "新しい Dockerfile",
 		"noBuildsYet": "ビルドはまだありません",
 		"openBake": "Bake で開く",
 		"problems": {
@@ -2354,11 +2355,14 @@
 		"recentDockerfiles": {
 			"checkDockerfileProblemsLearn": "ビルドの前に、Dockerfile の問題をチェックし、各命令の働きを確認して修正できます。",
 			"dockerfiles": "Dockerfile 一覧",
+			"empty": "開いたり作成したりした Dockerfile は、Quayside のチェック結果と共にここに一覧表示されます。",
+			"newDockerfile": "新しい Dockerfile…",
 			"noWarnings": "警告なし",
 			"openDockerfile": "Dockerfile を開く…",
 			"openFolder": "フォルダーを開く…",
 			"removeFromList": "{{name}} をこの一覧から削除",
-			"removeListTooltip": "一覧から削除"
+			"removeListTooltip": "一覧から削除",
+			"unsaved": "未保存"
 		},
 		"status": {
 			"cancelled": "キャンセル済み",
@@ -3386,6 +3390,43 @@
 			"label": "送信",
 			"tooltip": "{{label}} (Enter)"
 		}
+	},
+	"connections": {
+		"closed": "切断済み",
+		"closing": "切断中",
+		"failed": "接続を読み取れませんでした",
+		"graphNoIncoming": "まだありません",
+		"graphNoOutgoing": "まだありません",
+		"helperNote": "Quayside は、{{name}} のネットワークに参加する小さなヘルパー コンテナーから接続を読み取るため、どのイメージでも機能します。最初に {{image}} (約 2 MB) が必要で、このタブを離れるとヘルパーを削除します。",
+		"host": "エンジン ホスト",
+		"hostNetwork": "{{name}} はエンジン ホストのネットワークを使用しているため、その接続はホストの接続となり、ここには表示されません。",
+		"incoming": "接続元",
+		"intro": "このタブが開いている間、Quayside は {{seconds}} 秒ごとに確認しており、{{since}} から確認を続けています。確認の合間に開いて閉じた接続は、見逃されることがあります。",
+		"lastSeen": "最終確認",
+		"listening": "{{ports}} でリッスンしています。",
+		"loading": "{{name}} の接続を読み取り中",
+		"more": {
+			"one": "ほか {{count}} 件",
+			"other": "ほか {{count}} 件"
+		},
+		"networkOff": "{{name}} のネットワークはオフになっているため、接続はありません。",
+		"noIncoming": "このコンテナーにはまだ何も接続していません。",
+		"noOutgoing": "まだどこにも接続していません。",
+		"none": "Quayside が確認を始めてから、{{name}} に接続したものはなく、このコンテナーからの接続もありません。",
+		"now": "現在",
+		"open": {
+			"one": "{{count}} 件接続中",
+			"other": "{{count}} 件接続中"
+		},
+		"opening": "接続確立中",
+		"outgoing": "接続先",
+		"peer": "接続相手",
+		"port": "ポート",
+		"pullAndWatch": "ヘルパーをプルして監視",
+		"rightNow": "現在",
+		"startContainer": "{{name}} を開始すると、接続元と接続先を確認できます。",
+		"title": "接続",
+		"unsupported": "このエンジンでは、コンテナーの接続を表示できません。"
 	},
 	"container": {
 		"tabs": {
@@ -5323,7 +5364,10 @@
 		},
 		"fixes": {
 			"creates": "{{path}} を作成します。",
+			"editor": "これらの変更はエディターに反映され、元に戻す操作で取り消せます。保存すると Dockerfile に書き込まれます。",
+			"editorAndIgnore": "Dockerfile の変更はエディターに反映され、保存すると書き込まれます。{{file}} の変更は、修正を適用したときに Quayside が書き込みます。",
 			"failed": "修正を適用できませんでした",
+			"inEditor": "変更はエディターに反映されました。保存すると Dockerfile に書き込まれます。",
 			"left": {
 				"one": "検出結果が {{count}} 件残っています。",
 				"other": "検出結果が {{count}} 件残っています。"
@@ -5367,9 +5411,240 @@
 			"copiesFrom": "{{stages}} からコピー",
 			"final": "最終",
 			"finalImage": "最終イメージ",
+			"foldOthers": "押されている間は、エディターでほかのステージが折りたたまれます。",
 			"from": "{{base}} から",
 			"index": "ステージ {{index}}",
 			"label": "ビルド ステージ"
+		}
+	},
+	"dockerfileCompletion": {
+		"arg": {
+			"buildArch": "ビルドするコンピューターのアーキテクチャ",
+			"buildOs": "ビルドするコンピューターの OS",
+			"buildPlatform": "ビルドするコンピューターのプラットフォーム (linux/amd64 など)",
+			"buildVariant": "ビルドするコンピューターのアーキテクチャのバリアント",
+			"proxy": "ARG を宣言しなくても、ビルドが RUN に渡すプロキシ設定",
+			"targetArch": "ビルド対象のアーキテクチャ (arm64 など)",
+			"targetOs": "ビルド対象の OS (linux など)",
+			"targetPlatform": "ビルド対象のプラットフォーム (linux/arm64 など)",
+			"targetVariant": "ビルド対象のアーキテクチャのバリアント (v7 など)"
+		},
+		"cacheTarget": "{{tool}} のキャッシュ",
+		"check": {
+			"all": "すべてのチェック",
+			"consistentInstructionCasing": "大文字と小文字が混在した命令",
+			"copyIgnoredFile": ".dockerignore で除外されるファイルの COPY または ADD",
+			"duplicateStageName": "同じ名前を持つ 2 つのステージ",
+			"exposeInvalidFormat": "IP アドレスやホスト ポートを含む EXPOSE",
+			"exposeProtoCasing": "プロトコルを大文字で書いた EXPOSE",
+			"fromAsCasing": "大文字と小文字が一致しない FROM と AS",
+			"fromPlatformFlagConstDisallowed": "固定のプラットフォームを指定した FROM --platform",
+			"invalidBaseImagePlatform": "ビルド対象のプラットフォームに対応していないベース イメージ",
+			"invalidDefaultArgInFrom": "FROM のイメージが空になる ARG の既定値",
+			"invalidDefinitionDescription": "ステージや ARG の上にある、その名前で始まらないコメント",
+			"jsonArgsRecommended": "シェル形式の CMD または ENTRYPOINT",
+			"legacyKeyValueFormat": "key=value ではなく key value の形式で書いた ENV または LABEL",
+			"maintainerDeprecated": "LABEL に置き換えられた MAINTAINER",
+			"multipleInstructionsDisallowed": "1 つのステージに複数ある CMD、ENTRYPOINT、HEALTHCHECK",
+			"noEmptyContinuation": "複数行にわたる命令の途中にある空行",
+			"redundantTargetPlatform": "FROM の既定の動作と同じ FROM --platform=$TARGETPLATFORM",
+			"reservedStageName": "scratch または context という名前のステージ",
+			"secretsUsedInArgOrEnv": "イメージに残ってしまう、ARG または ENV 内のシークレット",
+			"stageNameCasing": "大文字を含むステージ名",
+			"undefinedArgInFrom": "それより上で宣言されていない ARG を使う FROM",
+			"undefinedVar": "宣言されていない変数",
+			"workdirRelativePath": "それより前に WORKDIR がない、相対パスの WORKDIR"
+		},
+		"checkOption": {
+			"error": "チェックの警告でビルドを失敗させます",
+			"skip": "スキップするチェック (コンマ区切り)、または all"
+		},
+		"checksum": {
+			"sha256": "16 進数の SHA-256 チェックサム"
+		},
+		"chmod": {
+			"everyoneReads": "全員に読み取り、所有者に書き込みを許可",
+			"everyoneRuns": "全員に読み取りと実行、所有者に書き込みを許可",
+			"ownerOnly": "所有者のみに読み取りと書き込みを許可"
+		},
+		"detail": {
+			"arg": "ARG、{{line}} 行目",
+			"buildkit": "BuildKit",
+			"declareFirst": "BuildKit、ARG {{name}} の宣言後",
+			"digest": "{{tag}}、全プラットフォーム",
+			"env": "ENV、{{line}} 行目",
+			"globalArg": "FROM より前の ARG、{{line}} 行目",
+			"ignored": ".dockerignore で除外",
+			"local": "このエンジン上",
+			"official": "公式イメージ",
+			"platformDigest": "{{tag}}、{{platform}} のみ",
+			"registry": "レジストリ",
+			"signedIn": "サインイン済み",
+			"stage": "ステージ、{{line}} 行目",
+			"tag": "{{when}} · {{size}}"
+		},
+		"directive": {
+			"check": "スキップするビルド チェックと、警告でビルドを失敗させるかどうか",
+			"escape": "エスケープ文字: Windows のパスにはバッククォートが適しています",
+			"syntax": "ビルダーがファイルを読み取るときに使う Dockerfile 構文"
+		},
+		"escape": {
+			"backslash": "通常のエスケープ文字",
+			"backtick": "Windows のパスでバックスラッシュをそのまま使えます"
+		},
+		"flag": {
+			"checksum": "ダウンロードしたファイルと一致する必要があるチェックサム (sha256:… など)",
+			"chmod": "コピーしたファイルのアクセス許可 (755 など)",
+			"chown": "コピーしたファイルを所有するユーザーとグループ (node:node など)",
+			"exclude": "パターンに一致するファイルを除外します",
+			"from": "ビルド コンテキストではなく、前のステージまたはイメージからコピーします",
+			"fromPlatform": "元にするイメージのプラットフォーム (linux/arm64 など)",
+			"interval": "チェックの間隔。指定しない場合は 30s",
+			"keepGitDir": "Git リポジトリを追加するときに .git フォルダーを保持します",
+			"link": "専用のレイヤーにコピーするため、前のレイヤーが変更されても再ビルドされません",
+			"mount": "コマンドの実行中に、キャッシュ、シークレット、SSH エージェント、ビルド コンテキストまたは別のステージのファイル、tmpfs のいずれかをマウントします",
+			"network": "コマンドが使用するネットワーク: default、none、host",
+			"parents": "コピー元の親フォルダーをコピー先の下に保持します",
+			"retries": "コンテナーが異常と判断されるまでの連続失敗回数。指定しない場合は 3",
+			"security": "insecure を指定すると、ビルダーが許可する場合に、昇格した特権でコマンドを実行します",
+			"startInterval": "開始期間中のチェックの間隔。指定しない場合は 5s",
+			"startPeriod": "開始中のコンテナーで、失敗がカウントされるまでの猶予時間。指定しない場合は 0s",
+			"timeout": "チェックが失敗と見なされるまでの時間。指定しない場合は 30s"
+		},
+		"footer": {
+			"failed": {
+				"one": "{{registries}} に接続できないか拒否されたため、ここには何も追加されません。",
+				"other": "{{registries}} に接続できないか拒否されたため、ここには何も追加されません。"
+			},
+			"pending": "{{registries}} に問い合わせ中…"
+		},
+		"healthcheck": {
+			"cmd": "コマンドを実行してコンテナーをチェックします。終了コード 0 は正常を意味します",
+			"none": "ベース イメージの正常性チェックをオフにします"
+		},
+		"hover": {
+			"argDeclared": "{{line}} 行目の ARG",
+			"critical": {
+				"one": "緊急 {{count}} 件",
+				"other": "緊急 {{count}} 件"
+			},
+			"declareFirst": "BuildKit が設定しますが、このステージで使用するには、先に ARG {{name}} が必要です。",
+			"default": "既定値",
+			"envDeclared": "{{line}} 行目の ENV",
+			"high": {
+				"one": "高 {{count}} 件",
+				"other": "高 {{count}} 件"
+			},
+			"lastScan": "前回のスキャン",
+			"low": {
+				"one": "低 {{count}} 件",
+				"other": "低 {{count}} 件"
+			},
+			"medium": {
+				"one": "中 {{count}} 件",
+				"other": "中 {{count}} 件"
+			},
+			"noDefault": "既定値なし: ビルドで --build-arg {{name}}=… を渡さない限り空です",
+			"notPulled": "まだプルされていません",
+			"offline": "プッシュ日時と対応プラットフォームを確認するには、設定 > ビルドでレジストリからの候補表示をオンにしてください。",
+			"onEngine": "このエンジン上",
+			"pinned": "固定先",
+			"scan": "{{counts}}、{{when}} にスキャン",
+			"scanClean": "既知の脆弱性なし、{{when}} にスキャン",
+			"stage": "{{line}} 行目で名前を付けたステージ",
+			"undeclared": "この行より上で宣言されていません。ベース イメージで設定されている可能性があり、設定されていなければ空です。",
+			"value": "値"
+		},
+		"info": {
+			"as": "ステージに名前を付け、後のステージで FROM や COPY --from に指定できるようにします",
+			"built": "ビルド日時",
+			"digest": "{{tag}} を現在の状態に固定します。後でこのタグにプッシュされても、このビルドの元になるイメージは変わりません。",
+			"otherPlatform": "このコンピューターのプラットフォーム向けにはビルドされていません",
+			"platformDigest": "1 つのプラットフォームのイメージに固定するため、ほかのプラットフォームではビルドを実行できません。",
+			"platforms": "プラットフォーム",
+			"pulls": "プル数",
+			"pushed": "プッシュ日時",
+			"redeclare": "最初の FROM より前で宣言した ARG は、FROM 行でのみ使用できます。ここで再度宣言すると、このステージで使用できます。",
+			"size": "サイズ",
+			"value": "設定値:"
+		},
+		"mount": {
+			"env": "シークレットをファイルではなく環境変数に格納します",
+			"from": "バインド マウントまたはキャッシュ マウントの元になるステージまたはイメージ",
+			"gid": "マウントを所有するグループ ID",
+			"id": "キャッシュの名前、またはシークレットや SSH エージェントの ID",
+			"mode": "マウントのアクセス許可 (0755 など)",
+			"required": "シークレットまたは SSH エージェントが渡されない場合に、ビルドを失敗させます",
+			"rw": "コマンドがマウントに書き込めるようにします。書き込んだ内容は保持されません",
+			"sharing": "ビルド間でのキャッシュの共有方法: shared、private、locked",
+			"size": "tmpfs の最大容量 (バイト単位)",
+			"source": "ビルド コンテキスト、ステージ、またはイメージからマウントするパス",
+			"target": "コマンドの実行中にマウントされる場所",
+			"type": "bind、cache、tmpfs、secret、ssh。指定しない場合は bind",
+			"uid": "マウントを所有するユーザー ID"
+		},
+		"mountType": {
+			"bind": "ビルド コンテキスト、ステージ、またはイメージのファイルを、コピーせずに使用",
+			"cache": "ビルド間で保持されるキャッシュ (パッケージ マネージャー向け)",
+			"secret": "トークンなど、ビルドに渡すシークレット。イメージには残りません",
+			"ssh": "プライベート リポジトリをクローンするための SSH エージェント",
+			"tmpfs": "メモリ上のフォルダー"
+		},
+		"network": {
+			"default": "ビルドの通常のネットワーク",
+			"host": "ホストのネットワーク (ビルダーが許可する場合)",
+			"none": "ネットワークなし"
+		},
+		"platform": {
+			"build": "ビルドするコンピューターのプラットフォーム。ステージがネイティブに実行されます",
+			"target": "ビルド対象のプラットフォーム"
+		},
+		"protocol": {
+			"tcp": "TCP (プロトコルを省略した EXPOSE の既定値)",
+			"udp": "UDP"
+		},
+		"security": {
+			"insecure": "昇格した特権 (ビルダーが許可する場合)",
+			"sandbox": "通常のサンドボックス"
+		},
+		"sharing": {
+			"locked": "ビルドが順番にキャッシュを使用します",
+			"private": "ほかのビルドが使用中の場合は、専用のキャッシュを使用します",
+			"shared": "複数のビルドが同時にキャッシュを使用します。通常はこちらを選択します"
+		},
+		"shell": {
+			"bash": "Bash。パイプ内のいずれかのコマンドが失敗すると、パイプ全体が失敗します",
+			"cmd": "Windows の通常のシェル",
+			"powershell": "Windows PowerShell。最初のエラーで停止します",
+			"pwsh": "PowerShell 7",
+			"sh": "Linux の通常のシェル"
+		},
+		"signal": {
+			"hup": "多くのサーバーが構成を再読み込みします",
+			"int": "Ctrl+C で送信されるシグナル",
+			"kill": "クリーンアップの機会を与えず、プロセスを直ちに停止します",
+			"quit": "nginx は処理中のリクエストを完了してから停止します",
+			"term": "プロセスに停止を求めます。指定しない場合に docker stop が送信するシグナル",
+			"usr": "意味はプログラムによって定義されます",
+			"winch": "Apache httpd が正常に停止します"
+		},
+		"snippet": {
+			"cacheRun": "{{tool}} のダウンロードをビルド間で保持します",
+			"exec": "exec 形式: シェルを使わず、シグナルがアプリに届きます",
+			"healthcheck": "アプリが応答するかどうかをチェックします",
+			"multiStage": "マルチステージ ビルド",
+			"user": "root 以外のユーザーで実行します"
+		},
+		"syntax": {
+			"labs": "labs 機能を含む最新の 1.x 構文",
+			"stable": "最新の安定版 1.x 構文"
+		},
+		"user": {
+			"app": ".NET 8 以降のイメージに含まれるユーザー",
+			"appUid": ".NET 8 以降のイメージに含まれる app ユーザーの ID",
+			"node": "Node.js イメージに含まれるユーザー (ID 1000)",
+			"nonroot": "指定すると、このイメージの実行に使われるユーザー (ID 65532)",
+			"numeric": "/etc/passwd にエントリが不要なユーザー ID (distroless イメージで使用)"
 		}
 	},
 	"dockerfileDocs": {
@@ -5504,14 +5779,98 @@
 			}
 		}
 	},
+	"dockerfileEditor": {
+		"action": {
+			"explain": "説明",
+			"fix": "修正",
+			"skipCheck": "このチェックをスキップ"
+		},
+		"close": {
+			"body": "Quayside を閉じると、保存していない変更は失われます。",
+			"confirm": "保存せずに閉じる",
+			"title": {
+				"one": "未保存の Dockerfile があります。Quayside を閉じますか?",
+				"other": "未保存の Dockerfile が {{count}} 個あります。Quayside を閉じますか?"
+			}
+		},
+		"format": {
+			"already": "Dockerfile は既に整形されています。",
+			"done": "Dockerfile を整形しました。"
+		},
+		"help": {
+			"none": "カーソルが命令の上にありません。",
+			"reference": "{{keyword}} の Docker リファレンス"
+		},
+		"phrase": {
+			"all": "すべて",
+			"byWord": "単語単位",
+			"close": "閉じる",
+			"completions": "入力候補",
+			"controlCharacter": "制御文字",
+			"currentMatch": "現在の一致項目",
+			"diagnostics": "診断",
+			"find": "検索",
+			"foldLine": "行の折りたたみ",
+			"foldedCode": "折りたたまれたコード",
+			"foldedLines": "折りたたんだ行",
+			"go": "移動",
+			"goToLine": "行へ移動",
+			"matchCase": "大文字と小文字を区別",
+			"next": "次へ",
+			"noDiagnostics": "診断はありません",
+			"onLine": "行",
+			"previous": "前へ",
+			"regexp": "正規表現",
+			"replace": "置換",
+			"replaceAll": "すべて置換",
+			"replaceField": "置換",
+			"replacedMatch": "$ 行目の一致項目を置換しました",
+			"replacedMatches": "$ 件の一致項目を置換しました",
+			"selectionDeleted": "選択範囲を削除しました",
+			"to": "～",
+			"unfold": "展開",
+			"unfoldLine": "行の展開"
+		},
+		"problems": {
+			"at": "{{line}} 行目の{{severity}}、{{count}} 件中 {{number}} 件目: {{title}}",
+			"none": "この Dockerfile に問題や警告はありません。"
+		},
+		"skipCheck": {
+			"done": "この Dockerfile でスキップするチェックに {{check}} を追加しました。"
+		},
+		"status": {
+			"position": "行 {{line}}、列 {{column}}",
+			"selections": "{{count}} 個の選択範囲"
+		}
+	},
 	"dockerfileWorkbench": {
 		"backBuilds": "ビルドに戻る",
 		"build": "ビルド…",
 		"buildFolderLarge": "ビルド フォルダーのサイズが大きくなっています",
 		"builds": "ビルド",
+		"changed": {
+			"saved": "再読み込みすると、現在のファイルが表示されます。エディター側に失われる変更はありません。",
+			"title": "ディスク上の {{name}} が変更されました",
+			"unsaved": "エディター側にも変更があるため、保存時はファイルを上書きする前に確認します。"
+		},
 		"checkAgain": "再確認",
+		"checkFailed": "エディターのテキストを確認できませんでした",
 		"checkingDockerfile": "Dockerfile を確認中",
 		"chooseDockerfile": "Dockerfile を選択",
+		"compare": {
+			"button": "比較",
+			"close": "閉じる",
+			"gone": "ファイルはもうディスク上にありません。上書きすると、エディターのテキストが同じ場所に再度保存されます。",
+			"lede": "削除された行は現在ディスク上にある内容です。追加された行はエディターにある内容です。",
+			"same": "ディスク上のファイルとエディターのテキストは同じです。",
+			"title": "{{name}} を比較"
+		},
+		"conflict": {
+			"body": "Quayside は保存しなかったため、ディスク上は何も変更されていません。上書きするとファイルがエディターのテキストで置き換えられ、ディスクから再読み込みするとエディターのテキストがファイルの内容で置き換えられます。",
+			"goneTitle": "{{name}} はもうディスク上にありません",
+			"said": "ディスク上の {{name}} が変更されたため、Quayside は保存しませんでした。比較、再読み込み、上書きのいずれかを行ってください。",
+			"title": "エディターで読み込んだ後に、ディスク上の {{name}} が変更されました"
+		},
 		"copyDockerfilePath": "Dockerfile のパスをコピー",
 		"couldntCheckDockerfile": "この Dockerfile を確認できませんでした",
 		"couldntOpenVsCode": "VS Code を開けませんでした",
@@ -5519,21 +5878,48 @@
 		"dockerfileViews": "Dockerfile のビュー",
 		"findings": "検出結果",
 		"findingsCount": "検出結果 ({{count}})",
+		"fix": {
+			"made": "修正を適用しました。元に戻す操作で取り消せます。",
+			"none": "その修正はもう適用できません"
+		},
 		"learn": "学習",
 		"noProblemsWarnings": "問題や警告はありません",
 		"openDockerfileBuildsPage": "確認するには、ビルド ページから Dockerfile を開いてください。",
 		"openVsCode": "VS Code で開く",
+		"optimize": "最適化",
+		"optimizeCount": "最適化 ({{count}})",
+		"overwrite": "上書き",
 		"problems": {
 			"one": "{{count}} 件の問題",
 			"other": "{{count}} 件の問題"
 		},
 		"quaysideLookedFirstFew": "Quayside は、.dockerignore に含めるべきものを探すため、{{context}} 内の最初の数千個のファイルを確認しました。",
+		"readFailed": "{{name}} を読み取れませんでした",
+		"readFailedBody": "未保存のテキストはエディターに残っています。{{error}}",
+		"reload": "再読み込み",
+		"reloadFromDisk": "ディスクから再読み込み",
+		"reloaded": "{{name}} をディスクから再読み込みしました。元に戻す操作で、エディターの以前の内容に戻せます。",
+		"save": {
+			"button": "保存",
+			"loading": "Dockerfile はまだ読み込み中です",
+			"none": "保存する変更はありません"
+		},
+		"saveFailed": "{{name}} を保存できませんでした",
+		"saved": "{{name}} を保存しました。",
+		"security": "セキュリティ",
+		"securityCount": "セキュリティ ({{count}})",
 		"showFolder": "フォルダーに表示",
 		"stages": {
 			"one": "{{count}} 個のステージ",
 			"other": "{{count}} 個のステージ"
 		},
+		"status": {
+			"checkFailed": "テキストを確認できませんでした",
+			"checking": "テキストを確認中…",
+			"unsaved": "未保存の変更"
+		},
 		"tryAgain": "再試行",
+		"validate": "検証",
 		"warnings": {
 			"one": "{{count}} 件の警告",
 			"other": "{{count}} 件の警告"
@@ -8510,6 +8896,72 @@
 		},
 		"table": {
 			"label": "{{image}} の脆弱性"
+		}
+	},
+	"imageSuggest": {
+		"builtin": {
+			"almalinux": "Red Hat Enterprise Linux のソースからビルドされた AlmaLinux",
+			"alpine": "apk を含む約 5 MB の Alpine Linux",
+			"amazonlinux": "AWS で実行されているものと同じ Amazon Linux",
+			"azurelinux": "Microsoft の Linux ディストリビューションである Azure Linux",
+			"bash": "Alpine 上の Bash",
+			"buildpackDeps": "一般的なビルド ツールを含む Debian",
+			"busybox": "数 MB に収まる BusyBox の Unix ツール",
+			"caddy": "証明書を自動で取得する Web サーバーである Caddy",
+			"chainguardGo": "Chainguard の最小構成の Go ツールチェーン",
+			"chainguardNode": "Chainguard の最小構成の Node.js",
+			"chainguardPython": "Chainguard の最小構成の Python",
+			"chainguardStatic": "Chainguard の静的バイナリ向け最小構成ベース",
+			"composer": "PHP のパッケージ マネージャーである Composer",
+			"corretto": "Amazon Corretto による Java",
+			"debian": "apt を含む Debian Linux",
+			"devcontainers": "一般的なツールを含む開発コンテナーのベース",
+			"distrolessBase": "glibc と OpenSSL を含む Distroless",
+			"distrolessCc": "C++ ランタイムを含む Distroless (Rust と C++ 向け)",
+			"distrolessJava": "Java 21 を含む Distroless",
+			"distrolessNode": "Node.js 22 を含む Distroless",
+			"distrolessPython": "Python 3 を含む Distroless",
+			"distrolessStatic": "静的バイナリに必要なものだけを含む Distroless",
+			"docker": "コンテナー内でイメージをビルドするための Docker in Docker",
+			"dotnetAspnet": "Web アプリを実行するための ASP.NET Core ランタイム",
+			"dotnetRuntime": "コンソール アプリを実行するための .NET ランタイム",
+			"dotnetRuntimeDeps": "自己完結型の .NET アプリに必要なもの (.NET は含まない)",
+			"dotnetSdk": ".NET アプリをビルドするための .NET SDK",
+			"elixir": "Erlang/OTP 上の Elixir",
+			"erlang": "Erlang/OTP",
+			"fedora": "dnf を含む Fedora Linux",
+			"gcc": "GNU の C および C++ コンパイラ",
+			"golang": "Go のコンパイラとツール",
+			"gradle": "JDK を含む Gradle",
+			"haproxy": "ロード バランサーである HAProxy",
+			"httpd": "Apache HTTP サーバー",
+			"mariadb": "MariaDB",
+			"maven": "JDK を含む Apache Maven",
+			"memcached": "Memcached",
+			"mongo": "MongoDB",
+			"msOpenjdk": "Microsoft Build of OpenJDK",
+			"mssql": "Linux 上の SQL Server",
+			"mysql": "MySQL",
+			"nanoserver": "最小の Windows ベースである Nano Server",
+			"nginx": "ファイルの配信やリクエストの転送に使う nginx",
+			"node": "Debian または Alpine 上の Node.js",
+			"perl": "cpanm を含む Perl",
+			"php": "FPM と Apache のバリアントがある PHP",
+			"postgres": "PostgreSQL",
+			"powershell": "Linux または Windows 上の PowerShell",
+			"python": "Debian または Alpine 上の Python",
+			"rabbitmq": "メッセージ ブローカーである RabbitMQ",
+			"redis": "インメモリ データ ストアである Redis",
+			"ruby": "Bundler を含む Ruby",
+			"rust": "Rust のコンパイラと Cargo",
+			"scratch": "静的バイナリだけを入れるための空のイメージ",
+			"servercore": "Windows コンテナー用の Windows Server Core",
+			"swift": "Swift のコンパイラとツール",
+			"temurin": "Eclipse Temurin による Java (JDK または JRE)",
+			"tomcat": "Java Web アプリ用の Apache Tomcat",
+			"traefik": "リバース プロキシである Traefik",
+			"ubuntu": "apt を含む Ubuntu Linux",
+			"wolfi": "apk を含む、Chainguard の最小構成の Linux である Wolfi"
 		}
 	},
 	"imageUpdates": {
@@ -13208,6 +13660,99 @@
 			}
 		}
 	},
+	"newDockerfile": {
+		"cancel": "キャンセル",
+		"check": {
+			"alone": "単独でチェックしました。フォルダーの内容と合わせてチェックするには、フォルダーを選択してください。",
+			"clean": "問題や警告はありません",
+			"inFolder": "{{folder}} の内容と合わせてチェックしました。",
+			"line": "{{line}} 行目",
+			"notes": {
+				"one": "{{count}} 件の注記",
+				"other": "{{count}} 件の注記"
+			},
+			"problems": {
+				"one": "{{count}} 件の問題",
+				"other": "{{count}} 件の問題"
+			},
+			"warnings": {
+				"one": "{{count}} 件の警告",
+				"other": "{{count}} 件の警告"
+			}
+		},
+		"create": "作成",
+		"created": {
+			"title": "{{folder}} に {{name}} を作成しました",
+			"withIgnore": "{{folder}} に {{name}} と .dockerignore を作成しました"
+		},
+		"failed": "Dockerfile を作成できませんでした",
+		"folder": {
+			"choose": "フォルダーを選択…",
+			"fullPath": "フォルダーの完全パスを入力するか、[フォルダーを選択…] で選択してください。",
+			"label": "フォルダー",
+			"picker": "新しい Dockerfile 用のフォルダーを選択",
+			"reading": "{{folder}} を読み取り中…",
+			"recent": "最近使ったフォルダー",
+			"use": "{{name}}、{{path}}"
+		},
+		"found": {
+			"none": "{{folder}} に、Quayside が認識できるプロジェクトは見つかりませんでした。下のスターターを選択してください。",
+			"subfolder": "{{folder}} ({{stack}})",
+			"subfolders": "Quayside は {{folder}} 自体にはプロジェクトを見つけられませんでしたが、サブフォルダーに次のプロジェクトが見つかりました:"
+		},
+		"ignore": {
+			"kept": "フォルダーの {{file}} はそのまま残ります。",
+			"write": "{{file}} も追加して、イメージに不要なものをビルドから除外する"
+		},
+		"lede": "Quayside がフォルダー内で見つけたもの、言語、または空のファイルから始めます。作成すると、ファイルが書き込まれ、ワークベンチで開きます。",
+		"name": {
+			"characters": "英字、数字、ドット、ダッシュ、アンダースコアを使用してください。",
+			"device": "{{name}} は Windows でデバイス用に予約されています。別の名前を選択してください。",
+			"empty": "ファイルに名前を付けてください。",
+			"exists": "{{folder}} には {{name}} という名前のファイルが既にあります。",
+			"form": "Dockerfile または Containerfile という名前にするか、Dockerfile.dev や api.Dockerfile のように、その名前に付け加えてください。",
+			"hintTaken": "このフォルダーには既に {{names}} があります。",
+			"label": "ファイル名",
+			"open": "開く",
+			"runnable": ".{{ending}} で終わるファイルはプログラムとして実行できます。別の拡張子にしてください。"
+		},
+		"preview": {
+			"choose": "スターターを選択すると、作成される Dockerfile が表示されます。",
+			"empty": "ファイルは空の状態で始まります。FROM 行を追加すると、入力に合わせて Quayside がチェックします。",
+			"none": "プレビュー",
+			"title": "{{starter}} のプレビュー"
+		},
+		"starter": {
+			"detected": "{{stack}} 上の {{framework}}",
+			"empty": "空のファイル",
+			"emptyDetail": "自分で記述",
+			"evidence": "{{files}} より",
+			"found": "{{folder}} で検出",
+			"multistage": "マルチステージ ビルド",
+			"port": "ポート {{port}}",
+			"static": "静的サイト"
+		},
+		"starters": {
+			"failed": "スターターを読み込めませんでした",
+			"label": "スターター",
+			"loading": "スターターを読み込み中…",
+			"or": "または次から開始",
+			"title": "次から開始"
+		},
+		"status": {
+			"file": "{{folder}} に {{name}} を作成します。",
+			"withIgnore": "{{folder}} に {{name}} と .dockerignore を作成します。"
+		},
+		"title": "新しい Dockerfile",
+		"why": {
+			"fullPath": "フォルダーの完全パスを入力してください",
+			"name": "先にファイル名を変更してください",
+			"noFolder": "先にフォルダーを選択してください",
+			"noStarter": "スターターを選択してください",
+			"reading": "フォルダーを読み取り中…",
+			"unreadable": "Quayside が読み取れるフォルダーを選択してください"
+		}
+	},
 	"noResults": {
 		"clear": "フィルターをクリア",
 		"quip": {
@@ -13640,6 +14185,7 @@
 			"expandSidebar": "サイドバーを展開",
 			"kubernetes": "{{app}} を Kubernetes 向けにプレビュー…",
 			"networkDoctor": "ネットワーク ドクターを実行…",
+			"newDockerfile": "新しい Dockerfile…",
 			"newMachine": "新しい Linux マシン…",
 			"newSecret": "新しいシークレット…",
 			"newUnit": "コンテナーを systemd サービスとして実行…",
@@ -13730,6 +14276,7 @@
 		"keywords": {
 			"cleanup": "整理、クリーンアップ、削除、空き領域を増やす、ディスク",
 			"labs": "試験的、プレビュー、機能、フラグ",
+			"newDockerfile": "作成、追加、書き込み、スターター、テンプレート",
 			"pull": "ダウンロード、フェッチ、取得",
 			"run": "開始、新規、起動、作成",
 			"settings": "環境設定、オプション",
@@ -17396,6 +17943,14 @@
 			},
 			"title": "バックアップ"
 		},
+		"builds": {
+			"imageSuggestions": {
+				"hint": "Dockerfile エディターは、入力中の名前に一致するイメージ、タグ、ダイジェストをレジストリに問い合わせます。対象は Docker Hub、Quay、Microsoft Artifact Registry、GitHub、およびサインインしたレジストリです。各レジストリには、名前がそのレジストリ上にある場合にのみ、名前だけが送信されます。オフの場合、エディターはエンジンのイメージ、Quayside 独自の公式イメージの一覧、ファイル内のステージを候補として表示します。",
+				"keywords": "dockerfile エディター 補完 オートコンプリート 候補 intellisense イメージ タグ ダイジェスト レジストリ docker hub quay mcr ghcr プライバシー ネットワーク",
+				"label": "入力中にレジストリからイメージの候補を表示する"
+			},
+			"title": "ビルド"
+		},
 		"commandLine": {
 			"completion": {
 				"copy": "{{shell}} 用の行をコピー",
@@ -18308,6 +18863,27 @@
 				"tabs": "タブを切り替え (タブにフォーカスがあるとき)",
 				"title": "詳細"
 			},
+			"dockerfileEditor": {
+				"comment": "行のコメント化/コメント解除",
+				"cursorBelow": "下の行にカーソルを追加",
+				"find": "検索",
+				"fold": "折りたたみ",
+				"format": "Dockerfile を整形",
+				"goToLine": "行へ移動",
+				"help": "命令の働き",
+				"indent": "インデント",
+				"leave": "エディターからフォーカスを外す",
+				"moveLines": "行を上下に移動",
+				"nextProblem": "次の問題",
+				"previousProblem": "前の問題",
+				"replace": "検索と置換",
+				"save": "保存",
+				"selectNext": "次の一致項目も選択",
+				"suggest": "入力候補を表示",
+				"tabMode": "Tab をフォーカス移動に切り替え、またはインデントに戻す",
+				"title": "Dockerfile エディター",
+				"unfold": "展開"
+			},
 			"files": {
 				"back": "戻る",
 				"close": "ファイルを閉じる",
@@ -18397,6 +18973,7 @@
 			"container": "コンテナーの詳細",
 			"containers": "コンテナー ページ",
 			"diagnostics": "診断ページ",
+			"dockerfile": "Dockerfile エディター",
 			"image": "イメージの詳細",
 			"images": "イメージ ページ",
 			"network": "ネットワークの詳細",

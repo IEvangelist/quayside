@@ -2344,6 +2344,7 @@
 			}
 		},
 		"moreActions": "Plus d'actions pour {{name}}",
+		"newDockerfile": "Nouveau Dockerfile",
 		"noBuildsYet": "Aucun build pour l'instant",
 		"openBake": "Ouvrir dans Bake",
 		"problems": {
@@ -2354,11 +2355,14 @@
 		"recentDockerfiles": {
 			"checkDockerfileProblemsLearn": "Recherchez les problèmes d'un Dockerfile, découvrez le rôle de chaque instruction et corrigez-le avant de construire.",
 			"dockerfiles": "Dockerfiles",
+			"empty": "Les Dockerfiles que vous ouvrez ou créez s'affichent ici, avec ce que les vérifications de Quayside y ont trouvé.",
+			"newDockerfile": "Nouveau Dockerfile…",
 			"noWarnings": "Aucun avertissement",
 			"openDockerfile": "Ouvrir un Dockerfile…",
 			"openFolder": "Ouvrir un dossier…",
 			"removeFromList": "Supprimer {{name}} de cette liste",
-			"removeListTooltip": "Supprimer de la liste"
+			"removeListTooltip": "Supprimer de la liste",
+			"unsaved": "Non enregistré"
 		},
 		"status": {
 			"cancelled": "Annulé",
@@ -3386,6 +3390,43 @@
 			"label": "Envoyer",
 			"tooltip": "{{label}} (Enter)"
 		}
+	},
+	"connections": {
+		"closed": "Fermée",
+		"closing": "Fermeture",
+		"failed": "Impossible de lire ses connexions",
+		"graphNoIncoming": "Rien pour l'instant",
+		"graphNoOutgoing": "Rien pour l'instant",
+		"helperNote": "Quayside lit les connexions depuis un petit conteneur auxiliaire qui rejoint le réseau de {{name}}, cela fonctionne donc avec n'importe quelle image. Il lui faut d'abord {{image}} (environ 2 MB), et il supprime l'auxiliaire quand vous quittez cet onglet.",
+		"host": "Hôte du moteur",
+		"hostNetwork": "{{name}} utilise le réseau de l'hôte du moteur : ses connexions sont donc celles de l'hôte et n'apparaissent pas ici.",
+		"incoming": "Se connectent à lui",
+		"intro": "Quayside observe toutes les {{seconds}} secondes tant que cet onglet est ouvert, et ce depuis le {{since}}. Une connexion qui s'ouvre et se ferme entre deux observations peut passer inaperçue.",
+		"lastSeen": "Vu en dernier",
+		"listening": "Il écoute sur {{ports}}.",
+		"loading": "Lecture des connexions de {{name}}",
+		"more": {
+			"one": "et {{count}} autre",
+			"other": "et {{count}} autres"
+		},
+		"networkOff": "Le réseau est désactivé pour {{name}}, il n'a donc aucune connexion.",
+		"noIncoming": "Rien ne s'y est encore connecté.",
+		"noOutgoing": "Il ne s'est encore connecté nulle part.",
+		"none": "Rien ne s'est connecté à {{name}}, et il ne s'est connecté nulle part, depuis que Quayside a commencé à observer.",
+		"now": "Actuellement",
+		"open": {
+			"one": "{{count}} ouverte",
+			"other": "{{count}} ouvertes"
+		},
+		"opening": "Ouverture",
+		"outgoing": "Il se connecte à",
+		"peer": "Pair",
+		"port": "Port",
+		"pullAndWatch": "Tirer l'auxiliaire et surveiller",
+		"rightNow": "Maintenant",
+		"startContainer": "Démarrez {{name}} pour voir ce qui s'y connecte et ce à quoi il se connecte.",
+		"title": "Connexions",
+		"unsupported": "Ce moteur ne peut pas afficher les connexions d'un conteneur."
 	},
 	"container": {
 		"tabs": {
@@ -5323,7 +5364,10 @@
 		},
 		"fixes": {
 			"creates": "Crée {{path}}.",
+			"editor": "Ces modifications vont dans l'éditeur, où vous pouvez les annuler. Enregistrez pour les écrire dans le Dockerfile.",
+			"editorAndIgnore": "Les modifications du Dockerfile vont dans l'éditeur ; enregistrez pour les écrire. Quayside écrit la modification de {{file}} quand vous appliquez les correctifs.",
 			"failed": "Impossible d'appliquer les correctifs",
+			"inEditor": "Elles sont dans l'éditeur. Enregistrez pour les écrire dans le Dockerfile.",
 			"left": {
 				"one": "{{count}} constat restant.",
 				"other": "{{count}} constats restants."
@@ -5367,9 +5411,240 @@
 			"copiesFrom": "copie depuis {{stages}}",
 			"final": "finale",
 			"finalImage": "Image finale",
+			"foldOthers": "Bouton enfoncé, l'éditeur replie les autres étapes.",
 			"from": "depuis {{base}}",
 			"index": "étape {{index}}",
 			"label": "Étapes de build"
+		}
+	},
+	"dockerfileCompletion": {
+		"arg": {
+			"buildArch": "L'architecture de l'ordinateur qui effectue le build",
+			"buildOs": "L'OS de l'ordinateur qui effectue le build",
+			"buildPlatform": "La plateforme de l'ordinateur qui effectue le build, par exemple linux/amd64",
+			"buildVariant": "La variante d'architecture de l'ordinateur qui effectue le build",
+			"proxy": "Un paramètre de proxy que le build transmet à RUN sans ARG",
+			"targetArch": "L'architecture ciblée par le build, par exemple arm64",
+			"targetOs": "L'OS ciblé par le build, par exemple linux",
+			"targetPlatform": "La plateforme ciblée par le build, par exemple linux/arm64",
+			"targetVariant": "La variante d'architecture ciblée par le build, par exemple v7"
+		},
+		"cacheTarget": "Cache de {{tool}}",
+		"check": {
+			"all": "Toutes les vérifications",
+			"consistentInstructionCasing": "Instructions écrites en casse mixte",
+			"copyIgnoredFile": "COPY ou ADD d'un fichier exclu par .dockerignore",
+			"duplicateStageName": "Deux étapes portant le même nom",
+			"exposeInvalidFormat": "EXPOSE avec une adresse IP ou un port de l'hôte",
+			"exposeProtoCasing": "EXPOSE avec un protocole en majuscules",
+			"fromAsCasing": "FROM et AS avec des casses différentes",
+			"fromPlatformFlagConstDisallowed": "FROM --platform défini sur une plateforme fixe",
+			"invalidBaseImagePlatform": "Une image de base sans la plateforme ciblée par le build",
+			"invalidDefaultArgInFrom": "Une valeur par défaut d'ARG qui laisse FROM sans image",
+			"invalidDefinitionDescription": "Un commentaire au-dessus d'une étape ou d'un ARG qui ne commence pas par son nom",
+			"jsonArgsRecommended": "CMD ou ENTRYPOINT en forme shell",
+			"legacyKeyValueFormat": "ENV ou LABEL écrit en clé valeur au lieu de clé=valeur",
+			"maintainerDeprecated": "MAINTAINER, remplacé par LABEL",
+			"multipleInstructionsDisallowed": "Plus d'un CMD, ENTRYPOINT ou HEALTHCHECK dans une étape",
+			"noEmptyContinuation": "Une ligne vide dans une instruction sur plusieurs lignes",
+			"redundantTargetPlatform": "FROM --platform=$TARGETPLATFORM, ce que FROM fait déjà",
+			"reservedStageName": "Une étape nommée scratch ou context",
+			"secretsUsedInArgOrEnv": "Un secret dans un ARG ou un ENV, où l'image le conserve",
+			"stageNameCasing": "Un nom d'étape avec des majuscules",
+			"undefinedArgInFrom": "FROM qui utilise un ARG non déclaré au-dessus",
+			"undefinedVar": "Une variable non déclarée",
+			"workdirRelativePath": "WORKDIR avec un chemin relatif et aucun WORKDIR avant"
+		},
+		"checkOption": {
+			"error": "L'avertissement d'une vérification fait échouer le build",
+			"skip": "Vérifications à ignorer, séparées par des virgules, ou all"
+		},
+		"checksum": {
+			"sha256": "Une somme de contrôle SHA-256, en hexadécimal"
+		},
+		"chmod": {
+			"everyoneReads": "Tout le monde lit, le propriétaire écrit",
+			"everyoneRuns": "Tout le monde lit et exécute, le propriétaire écrit",
+			"ownerOnly": "Seul le propriétaire lit et écrit"
+		},
+		"detail": {
+			"arg": "ARG, ligne {{line}}",
+			"buildkit": "BuildKit",
+			"declareFirst": "BuildKit, après ARG {{name}}",
+			"digest": "{{tag}}, toutes les plateformes",
+			"env": "ENV, ligne {{line}}",
+			"globalArg": "ARG avant FROM, ligne {{line}}",
+			"ignored": "Exclu par .dockerignore",
+			"local": "Sur ce moteur",
+			"official": "Image officielle",
+			"platformDigest": "{{tag}}, {{platform}} uniquement",
+			"registry": "Registre",
+			"signedIn": "Connecté",
+			"stage": "Étape, ligne {{line}}",
+			"tag": "{{when}} · {{size}}"
+		},
+		"directive": {
+			"check": "Les vérifications de build à ignorer, et si un avertissement fait échouer le build",
+			"escape": "Le caractère d'échappement : un accent grave convient aux chemins Windows",
+			"syntax": "La syntaxe Dockerfile avec laquelle le générateur lit le fichier"
+		},
+		"escape": {
+			"backslash": "Le caractère d'échappement habituel",
+			"backtick": "Permet aux chemins Windows de garder leurs barres obliques inverses"
+		},
+		"flag": {
+			"checksum": "La somme de contrôle à laquelle un fichier téléchargé doit correspondre, par exemple sha256:…",
+			"chmod": "Les autorisations des fichiers copiés, par exemple 755",
+			"chown": "L'utilisateur et le groupe propriétaires des fichiers copiés, par exemple node:node",
+			"exclude": "Exclut les fichiers qui correspondent à un motif",
+			"from": "Copie depuis une étape précédente ou une image au lieu du contexte de build",
+			"fromPlatform": "La plateforme de l'image de départ, par exemple linux/arm64",
+			"interval": "Délai entre deux contrôles. 30s par défaut",
+			"keepGitDir": "Conserve le dossier .git lors de l'ajout d'un référentiel Git",
+			"link": "Copie dans sa propre couche, pour qu'une modification d'une couche précédente ne la reconstruise pas",
+			"mount": "Monte un cache, un secret, un agent SSH, des fichiers du contexte de build ou d'une autre étape, ou un tmpfs pendant l'exécution de la commande",
+			"network": "Le réseau dont dispose la commande : default, none ou host",
+			"parents": "Conserve les dossiers parents des sources sous la destination",
+			"retries": "Nombre d'échecs consécutifs qui rendent le conteneur défaillant. 3 par défaut",
+			"security": "insecure exécute la commande avec des privilèges élevés, si le générateur l'autorise",
+			"startInterval": "Délai entre deux contrôles pendant la période de démarrage. 5s par défaut",
+			"startPeriod": "Délai accordé à un conteneur qui démarre avant que les échecs ne comptent. 0s par défaut",
+			"timeout": "Durée maximale d'un contrôle avant qu'il ne compte comme un échec. 30s par défaut"
+		},
+		"footer": {
+			"failed": {
+				"one": "{{registries}} n'a pas pu être joint ou a refusé, il n'ajoute donc rien ici.",
+				"other": "{{registries}} n'ont pas pu être joints ou ont refusé, ils n'ajoutent donc rien ici."
+			},
+			"pending": "Interrogation de {{registries}}…"
+		},
+		"healthcheck": {
+			"cmd": "Exécute une commande pour contrôler le conteneur : exit 0 signifie qu'il est sain",
+			"none": "Désactive le contrôle d'intégrité de l'image de base"
+		},
+		"hover": {
+			"argDeclared": "ARG à la ligne {{line}}",
+			"critical": {
+				"one": "{{count}} critique",
+				"other": "{{count}} critiques"
+			},
+			"declareFirst": "BuildKit la définit, mais cette étape a besoin d'ARG {{name}} avant de pouvoir l'utiliser.",
+			"default": "Par défaut",
+			"envDeclared": "ENV à la ligne {{line}}",
+			"high": {
+				"one": "{{count}} élevée",
+				"other": "{{count}} élevées"
+			},
+			"lastScan": "Dernière analyse",
+			"low": {
+				"one": "{{count}} faible",
+				"other": "{{count}} faibles"
+			},
+			"medium": {
+				"one": "{{count}} moyenne",
+				"other": "{{count}} moyennes"
+			},
+			"noDefault": "Aucune valeur par défaut : elle est vide sauf si le build transmet --build-arg {{name}}=…",
+			"notPulled": "Pas encore tirée",
+			"offline": "Activez les suggestions des registres dans Paramètres > Builds pour voir quand elle a été envoyée et sur quoi elle s'exécute.",
+			"onEngine": "Sur ce moteur",
+			"pinned": "Épinglée sur",
+			"scan": "{{counts}}, analysée {{when}}",
+			"scanClean": "Rien de connu, analysée {{when}}",
+			"stage": "L'étape nommée à la ligne {{line}}",
+			"undeclared": "Non déclarée au-dessus de cette ligne. L'image de base la définit peut-être ; sinon, elle est vide.",
+			"value": "Valeur"
+		},
+		"info": {
+			"as": "Nomme l'étape, pour que les étapes suivantes puissent l'utiliser dans FROM ou COPY --from",
+			"built": "Construite",
+			"digest": "Épingle {{tag}} dans son état actuel : un envoi ultérieur sur l'étiquette ne changera pas l'image de départ de ce build.",
+			"otherPlatform": "Non construite pour la plateforme de cet ordinateur",
+			"platformDigest": "Épingle l'image d'une seule plateforme : le build ne peut donc pas s'exécuter sur une autre.",
+			"platforms": "Plateformes",
+			"pulls": "Tirages",
+			"pushed": "Envoyée",
+			"redeclare": "Un ARG déclaré avant le premier FROM n'atteint que les lignes FROM. Le déclarer à nouveau ici permet à cette étape de l'utiliser.",
+			"size": "Taille",
+			"value": "Valeur :"
+		},
+		"mount": {
+			"env": "Place le secret dans une variable d'environnement au lieu d'un fichier",
+			"from": "L'étape ou l'image d'où provient un montage bind ou cache",
+			"gid": "L'ID du groupe propriétaire du montage",
+			"id": "Le nom du cache, ou l'ID du secret ou de l'agent SSH",
+			"mode": "Les autorisations du montage, par exemple 0755",
+			"required": "Fait échouer le build si le secret ou l'agent SSH n'est pas fourni",
+			"rw": "Permet à la commande d'écrire dans le montage ; ce qu'elle écrit n'est pas conservé",
+			"sharing": "Comment les builds partagent le cache : shared, private ou locked",
+			"size": "La taille maximale du tmpfs, en octets",
+			"source": "Le chemin à monter depuis le contexte de build, l'étape ou l'image",
+			"target": "Où il est monté pendant l'exécution de la commande",
+			"type": "bind, cache, tmpfs, secret ou ssh. bind par défaut",
+			"uid": "L'ID de l'utilisateur propriétaire du montage"
+		},
+		"mountType": {
+			"bind": "Des fichiers du contexte de build, d'une étape ou d'une image, sans les copier",
+			"cache": "Un cache conservé entre les builds, pour les gestionnaires de paquets",
+			"secret": "Un secret fourni au build, comme un jeton, tenu à l'écart de l'image",
+			"ssh": "L'agent SSH, pour cloner des référentiels privés",
+			"tmpfs": "Un dossier en mémoire"
+		},
+		"network": {
+			"default": "Le réseau habituel du build",
+			"host": "Le réseau de l'hôte, si le générateur l'autorise",
+			"none": "Aucun réseau"
+		},
+		"platform": {
+			"build": "La plateforme de l'ordinateur qui effectue le build, pour que l'étape s'exécute en natif",
+			"target": "La plateforme ciblée par le build"
+		},
+		"protocol": {
+			"tcp": "TCP, ce qu'EXPOSE signifie sans protocole",
+			"udp": "UDP"
+		},
+		"security": {
+			"insecure": "Privilèges élevés, si le générateur les autorise",
+			"sandbox": "Le bac à sable habituel"
+		},
+		"sharing": {
+			"locked": "Les builds utilisent le cache à tour de rôle",
+			"private": "Un build obtient son propre cache pendant qu'un autre l'utilise",
+			"shared": "Les builds utilisent le cache en même temps. Le choix habituel"
+		},
+		"shell": {
+			"bash": "Bash, qui fait échouer un pipeline dès qu'une de ses commandes échoue",
+			"cmd": "Le shell habituel sous Windows",
+			"powershell": "Windows PowerShell, qui s'arrête à la première erreur",
+			"pwsh": "PowerShell 7",
+			"sh": "Le shell habituel sous Linux"
+		},
+		"signal": {
+			"hup": "Beaucoup de serveurs relisent leur configuration",
+			"int": "Ce qu'envoie Ctrl+C",
+			"kill": "Arrête le processus immédiatement, sans possibilité de nettoyer",
+			"quit": "nginx termine les requêtes en cours avant de s'arrêter",
+			"term": "Demande au processus de s'arrêter. Ce qu'envoie docker stop par défaut",
+			"usr": "Sa signification dépend du programme",
+			"winch": "Apache httpd s'arrête proprement"
+		},
+		"snippet": {
+			"cacheRun": "Conserve les téléchargements de {{tool}} entre les builds",
+			"exec": "Forme exec : pas de shell, et les signaux atteignent l'application",
+			"healthcheck": "Vérifie que l'application répond",
+			"multiStage": "Un build multi-étapes",
+			"user": "S'exécute en tant qu'utilisateur autre que root"
+		},
+		"syntax": {
+			"labs": "La syntaxe 1.x la plus récente avec les fonctionnalités labs",
+			"stable": "La syntaxe 1.x stable la plus récente"
+		},
+		"user": {
+			"app": "L'utilisateur inclus dans les images .NET 8 et ultérieures",
+			"appUid": "L'ID de l'utilisateur app inclus dans les images .NET 8 et ultérieures",
+			"node": "L'utilisateur inclus dans les images Node.js, ID 1000",
+			"nonroot": "L'utilisateur sous lequel cette image s'exécute si vous le précisez, ID 65532",
+			"numeric": "Un ID d'utilisateur qui ne nécessite aucune entrée dans /etc/passwd, comme dans les images distroless"
 		}
 	},
 	"dockerfileDocs": {
@@ -5504,14 +5779,98 @@
 			}
 		}
 	},
+	"dockerfileEditor": {
+		"action": {
+			"explain": "Expliquer",
+			"fix": "Corriger",
+			"skipCheck": "Ignorer cette vérification"
+		},
+		"close": {
+			"body": "Les modifications non enregistrées sont perdues à la fermeture de Quayside.",
+			"confirm": "Fermer sans enregistrer",
+			"title": {
+				"one": "Fermer Quayside avec un Dockerfile non enregistré ?",
+				"other": "Fermer Quayside avec {{count}} Dockerfiles non enregistrés ?"
+			}
+		},
+		"format": {
+			"already": "Le Dockerfile est déjà mis en forme.",
+			"done": "Le Dockerfile a été mis en forme."
+		},
+		"help": {
+			"none": "Le curseur n'est pas sur une instruction.",
+			"reference": "Référence Docker pour {{keyword}}"
+		},
+		"phrase": {
+			"all": "tout",
+			"byWord": "mot entier",
+			"close": "fermer",
+			"completions": "Suggestions",
+			"controlCharacter": "Caractère de contrôle",
+			"currentMatch": "correspondance actuelle",
+			"diagnostics": "Diagnostics",
+			"find": "Rechercher",
+			"foldLine": "Replier la ligne",
+			"foldedCode": "code replié",
+			"foldedLines": "Lignes repliées",
+			"go": "OK",
+			"goToLine": "Aller à la ligne",
+			"matchCase": "respecter la casse",
+			"next": "suivant",
+			"noDiagnostics": "Aucun diagnostic",
+			"onLine": "à la ligne",
+			"previous": "précédent",
+			"regexp": "expression régulière",
+			"replace": "remplacer",
+			"replaceAll": "tout remplacer",
+			"replaceField": "Remplacer",
+			"replacedMatch": "correspondance remplacée à la ligne $",
+			"replacedMatches": "$ correspondances remplacées",
+			"selectionDeleted": "Sélection supprimée",
+			"to": "à",
+			"unfold": "déplier",
+			"unfoldLine": "Déplier la ligne"
+		},
+		"problems": {
+			"at": "{{severity}} à la ligne {{line}}, {{number}} sur {{count}} : {{title}}",
+			"none": "Aucun problème ni avertissement dans ce Dockerfile."
+		},
+		"skipCheck": {
+			"done": "{{check}} figure désormais parmi les vérifications que ce Dockerfile ignore."
+		},
+		"status": {
+			"position": "Ligne {{line}}, colonne {{column}}",
+			"selections": "{{count}} sélections"
+		}
+	},
 	"dockerfileWorkbench": {
 		"backBuilds": "Retour aux builds",
 		"build": "Construire…",
 		"buildFolderLarge": "Le dossier de build est volumineux",
 		"builds": "Builds",
+		"changed": {
+			"saved": "Recharger affiche le fichier tel qu'il est maintenant. L'éditeur n'a, de son côté, aucune modification à perdre.",
+			"title": "{{name}} a changé sur le disque",
+			"unsaved": "L'éditeur a ses propres modifications, donc Enregistrer demande confirmation avant d'écraser le fichier."
+		},
 		"checkAgain": "Vérifier à nouveau",
+		"checkFailed": "Impossible de vérifier le texte de l'éditeur",
 		"checkingDockerfile": "Vérification du Dockerfile",
 		"chooseDockerfile": "Choisir un Dockerfile",
+		"compare": {
+			"button": "Comparer",
+			"close": "Fermer",
+			"gone": "Le fichier n'est plus sur le disque. Écraser y enregistre de nouveau le texte de l'éditeur.",
+			"lede": "Les lignes supprimées sont celles qui sont actuellement sur le disque. Les lignes ajoutées sont celles que contient l'éditeur.",
+			"same": "Le fichier sur le disque et l'éditeur ont le même texte.",
+			"title": "Comparer {{name}}"
+		},
+		"conflict": {
+			"body": "Quayside n'a pas enregistré, donc rien n'a changé sur le disque. Écraser remplace le fichier par le texte de l'éditeur ; Recharger depuis le disque remplace le texte de l'éditeur par celui du fichier.",
+			"goneTitle": "{{name}} n'est plus sur le disque",
+			"said": "{{name}} a changé sur le disque, donc Quayside n'a pas enregistré. Comparez, rechargez-le ou écrasez-le.",
+			"title": "{{name}} a changé sur le disque depuis que l'éditeur l'a lu"
+		},
 		"copyDockerfilePath": "Copier le chemin du Dockerfile",
 		"couldntCheckDockerfile": "Impossible de vérifier ce Dockerfile",
 		"couldntOpenVsCode": "Impossible d'ouvrir VS Code",
@@ -5519,21 +5878,48 @@
 		"dockerfileViews": "Vues du Dockerfile",
 		"findings": "Constats",
 		"findingsCount": "Constats ({{count}})",
+		"fix": {
+			"made": "Correctif appliqué. Annuler le retire.",
+			"none": "Ce correctif ne s'applique plus"
+		},
 		"learn": "Apprendre",
 		"noProblemsWarnings": "Aucun problème ni avertissement",
 		"openDockerfileBuildsPage": "Ouvrez un Dockerfile depuis la page Builds pour le vérifier.",
 		"openVsCode": "Ouvrir dans VS Code",
+		"optimize": "Optimiser",
+		"optimizeCount": "Optimiser ({{count}})",
+		"overwrite": "Écraser",
 		"problems": {
 			"one": "{{count}} problème",
 			"other": "{{count}} problèmes"
 		},
 		"quaysideLookedFirstFew": "Quayside a examiné les quelques milliers de premiers fichiers de {{context}} pour savoir ce qui doit figurer dans .dockerignore.",
+		"readFailed": "Impossible de lire {{name}}",
+		"readFailedBody": "L'éditeur contient toujours votre texte non enregistré. {{error}}",
+		"reload": "Recharger",
+		"reloadFromDisk": "Recharger depuis le disque",
+		"reloaded": "{{name}} rechargé depuis le disque. Annuler rétablit ce que contenait l'éditeur.",
+		"save": {
+			"button": "Enregistrer",
+			"loading": "Le Dockerfile se charge encore",
+			"none": "Aucune modification à enregistrer"
+		},
+		"saveFailed": "Impossible d'enregistrer {{name}}",
+		"saved": "{{name}} enregistré.",
+		"security": "Sécurité",
+		"securityCount": "Sécurité ({{count}})",
 		"showFolder": "Afficher dans le dossier",
 		"stages": {
 			"one": "{{count}} étape",
 			"other": "{{count}} étapes"
 		},
+		"status": {
+			"checkFailed": "Impossible de vérifier le texte",
+			"checking": "Vérification du texte…",
+			"unsaved": "Modifications non enregistrées"
+		},
 		"tryAgain": "Réessayer",
+		"validate": "Valider",
 		"warnings": {
 			"one": "{{count}} avertissement",
 			"other": "{{count}} avertissements"
@@ -8517,6 +8903,72 @@
 		},
 		"table": {
 			"label": "Vulnérabilités de {{image}}"
+		}
+	},
+	"imageSuggest": {
+		"builtin": {
+			"almalinux": "AlmaLinux, compilé à partir des sources de Red Hat Enterprise Linux",
+			"alpine": "Alpine Linux, environ 5 MB, avec apk",
+			"amazonlinux": "Amazon Linux, tel qu'AWS l'exécute",
+			"azurelinux": "Azure Linux, la distribution Linux de Microsoft",
+			"bash": "Bash sur Alpine",
+			"buildpackDeps": "Debian avec les outils de compilation habituels",
+			"busybox": "Les outils Unix de BusyBox en quelques MB",
+			"caddy": "Caddy, un serveur web qui obtient lui-même ses certificats",
+			"chainguardGo": "La chaîne d'outils Go minimale de Chainguard",
+			"chainguardNode": "Node.js minimal de Chainguard",
+			"chainguardPython": "Python minimal de Chainguard",
+			"chainguardStatic": "La base minimale de Chainguard pour les binaires statiques",
+			"composer": "Composer, le gestionnaire de paquets de PHP",
+			"corretto": "Java d'Amazon Corretto",
+			"debian": "Debian Linux, avec apt",
+			"devcontainers": "Bases pour conteneurs de développement, avec les outils courants",
+			"distrolessBase": "Distroless avec glibc et OpenSSL",
+			"distrolessCc": "Distroless avec le runtime C++, pour Rust et C++",
+			"distrolessJava": "Distroless avec Java 21",
+			"distrolessNode": "Distroless avec Node.js 22",
+			"distrolessPython": "Distroless avec Python 3",
+			"distrolessStatic": "Distroless : uniquement ce dont un binaire statique a besoin",
+			"docker": "Docker dans Docker, pour construire des images dans un conteneur",
+			"dotnetAspnet": "Le runtime ASP.NET Core, pour exécuter des applications web",
+			"dotnetRuntime": "Le runtime .NET, pour exécuter des applications console",
+			"dotnetRuntimeDeps": "Ce dont une application .NET autonome a besoin, sans .NET",
+			"dotnetSdk": "Le SDK .NET, pour créer des applications .NET",
+			"elixir": "Elixir sur Erlang/OTP",
+			"erlang": "Erlang/OTP",
+			"fedora": "Fedora Linux, avec dnf",
+			"gcc": "Les compilateurs C et C++ de GNU",
+			"golang": "Le compilateur et les outils de Go",
+			"gradle": "Gradle avec un JDK",
+			"haproxy": "HAProxy, un équilibreur de charge",
+			"httpd": "Serveur HTTP Apache",
+			"mariadb": "MariaDB",
+			"maven": "Apache Maven avec un JDK",
+			"memcached": "Memcached",
+			"mongo": "MongoDB",
+			"msOpenjdk": "Le build Microsoft d'OpenJDK",
+			"mssql": "SQL Server sur Linux",
+			"mysql": "MySQL",
+			"nanoserver": "Nano Server, la plus petite base Windows",
+			"nginx": "nginx, pour servir des fichiers ou relayer des requêtes",
+			"node": "Node.js, sur Debian ou Alpine",
+			"perl": "Perl, avec cpanm",
+			"php": "PHP, avec des variantes FPM et Apache",
+			"postgres": "PostgreSQL",
+			"powershell": "PowerShell, sur Linux ou Windows",
+			"python": "Python, sur Debian ou Alpine",
+			"rabbitmq": "RabbitMQ, un répartiteur de messages",
+			"redis": "Redis, un magasin de données en mémoire",
+			"ruby": "Ruby, avec Bundler",
+			"rust": "Le compilateur de Rust et Cargo",
+			"scratch": "Une image vide, pour un binaire statique et rien d'autre",
+			"servercore": "Windows Server Core, pour les conteneurs Windows",
+			"swift": "Le compilateur et les outils de Swift",
+			"temurin": "Java d'Eclipse Temurin, en JDK ou en JRE",
+			"tomcat": "Apache Tomcat, pour les applications web Java",
+			"traefik": "Traefik, un proxy inverse",
+			"ubuntu": "Ubuntu Linux, avec apt",
+			"wolfi": "Wolfi, le Linux minimal de Chainguard, avec apk"
 		}
 	},
 	"imageUpdates": {
@@ -13215,6 +13667,99 @@
 			}
 		}
 	},
+	"newDockerfile": {
+		"cancel": "Annuler",
+		"check": {
+			"alone": "Vérifié seul. Choisissez un dossier pour le vérifier avec son contenu.",
+			"clean": "Aucun problème ni avertissement",
+			"inFolder": "Vérifié avec le contenu de {{folder}}.",
+			"line": "Ligne {{line}}",
+			"notes": {
+				"one": "{{count}} remarque",
+				"other": "{{count}} remarques"
+			},
+			"problems": {
+				"one": "{{count}} problème",
+				"other": "{{count}} problèmes"
+			},
+			"warnings": {
+				"one": "{{count}} avertissement",
+				"other": "{{count}} avertissements"
+			}
+		},
+		"create": "Créer",
+		"created": {
+			"title": "{{name}} créé dans {{folder}}",
+			"withIgnore": "{{name}} et .dockerignore créés dans {{folder}}"
+		},
+		"failed": "Impossible de créer le Dockerfile",
+		"folder": {
+			"choose": "Choisir un dossier…",
+			"fullPath": "Saisissez le chemin complet du dossier, ou choisissez-le avec Choisir un dossier….",
+			"label": "Dossier",
+			"picker": "Choisir un dossier pour le nouveau Dockerfile",
+			"reading": "Lecture de {{folder}}…",
+			"recent": "Dossiers récents",
+			"use": "{{name}}, {{path}}"
+		},
+		"found": {
+			"none": "Quayside n'a trouvé aucun projet qu'il reconnaisse dans {{folder}}. Choisissez un modèle de départ ci-dessous.",
+			"subfolder": "{{folder}} ({{stack}})",
+			"subfolders": "Quayside n'a trouvé aucun projet dans {{folder}} lui-même, mais a trouvé ceux-ci dans ses sous-dossiers :"
+		},
+		"ignore": {
+			"kept": "Le {{file}} du dossier reste tel quel.",
+			"write": "Ajouter aussi un {{file}}, pour que le build exclue ce dont l'image n'a pas besoin"
+		},
+		"lede": "Partez de ce que Quayside trouve dans le dossier, d'un langage ou d'un fichier vide. Créer l'écrit et l'ouvre dans l'atelier.",
+		"name": {
+			"characters": "Utilisez des lettres, des chiffres, des points, des tirets et des traits de soulignement.",
+			"device": "Windows réserve {{name}} à un périphérique. Choisissez un autre nom.",
+			"empty": "Nommez le fichier.",
+			"exists": "{{folder}} contient déjà un fichier nommé {{name}}.",
+			"form": "Nommez-le Dockerfile ou Containerfile, ou complétez ce nom, comme dans Dockerfile.dev ou api.Dockerfile.",
+			"hintTaken": "Le dossier contient déjà {{names}}.",
+			"label": "Nom du fichier",
+			"open": "L'ouvrir",
+			"runnable": "Un fichier se terminant par .{{ending}} peut s'exécuter comme un programme. Choisissez une autre extension."
+		},
+		"preview": {
+			"choose": "Choisissez un modèle de départ pour voir le Dockerfile qu'il écrit.",
+			"empty": "Le fichier est vide au départ. Quayside le vérifie pendant que vous l'écrivez, dès qu'il contient une ligne FROM.",
+			"none": "Aperçu",
+			"title": "Aperçu de {{starter}}"
+		},
+		"starter": {
+			"detected": "{{framework}} sur {{stack}}",
+			"empty": "Fichier vide",
+			"emptyDetail": "Écrivez-le vous-même",
+			"evidence": "D'après {{files}}",
+			"found": "Trouvé dans {{folder}}",
+			"multistage": "Build multi-étapes",
+			"port": "port {{port}}",
+			"static": "Site statique"
+		},
+		"starters": {
+			"failed": "Impossible de charger les modèles de départ",
+			"label": "Modèle de départ",
+			"loading": "Chargement des modèles de départ…",
+			"or": "Ou commencer par",
+			"title": "Commencer par"
+		},
+		"status": {
+			"file": "Crée {{name}} dans {{folder}}.",
+			"withIgnore": "Crée {{name}} et .dockerignore dans {{folder}}."
+		},
+		"title": "Nouveau Dockerfile",
+		"why": {
+			"fullPath": "Saisissez le chemin complet du dossier",
+			"name": "Modifiez d'abord le nom du fichier",
+			"noFolder": "Choisissez d'abord un dossier",
+			"noStarter": "Choisissez un modèle de départ",
+			"reading": "Lecture du dossier…",
+			"unreadable": "Choisissez un dossier que Quayside peut lire"
+		}
+	},
 	"noResults": {
 		"clear": "Effacer le filtre",
 		"quip": {
@@ -13647,6 +14192,7 @@
 			"expandSidebar": "Développer la barre latérale",
 			"kubernetes": "Aperçu de {{app}} pour Kubernetes…",
 			"networkDoctor": "Lancer le Diagnostic réseau…",
+			"newDockerfile": "Nouveau Dockerfile…",
 			"newMachine": "Nouvelle machine Linux…",
 			"newSecret": "Nouveau secret…",
 			"newUnit": "Exécuter un conteneur en tant que service systemd…",
@@ -13737,6 +14283,7 @@
 		"keywords": {
 			"cleanup": "nettoyer, nettoyage, supprimer, libérer de l'espace, disque",
 			"labs": "expérimental, préversion, fonctionnalités, indicateurs",
+			"newDockerfile": "créer, ajouter, écrire, modèle de départ, modèle",
 			"pull": "télécharger, récupérer, obtenir",
 			"run": "démarrer, nouveau, lancer, créer",
 			"settings": "préférences, options",
@@ -17404,6 +17951,14 @@
 			},
 			"title": "Sauvegarde"
 		},
+		"builds": {
+			"imageSuggestions": {
+				"hint": "L'éditeur de Dockerfile demande aux registres les images, étiquettes et empreintes qui correspondent au nom que vous saisissez : Docker Hub, Quay, Microsoft Artifact Registry, GitHub et les registres auxquels vous êtes connecté. Chaque registre ne reçoit que le nom, et seulement si le nom s'y trouve. Désactivé : l'éditeur suggère les images du moteur, la propre liste d'images officielles de Quayside et les étapes du fichier.",
+				"keywords": "dockerfile éditeur complétion saisie semi-automatique suggestions intellisense image étiquette empreinte registre docker hub quay mcr ghcr confidentialité réseau",
+				"label": "Suggérer des images issues des registres pendant la saisie"
+			},
+			"title": "Builds"
+		},
 		"commandLine": {
 			"completion": {
 				"copy": "Copier la ligne pour {{shell}}",
@@ -18316,6 +18871,27 @@
 				"tabs": "Changer d'onglet (quand un onglet a le focus)",
 				"title": "Détails"
 			},
+			"dockerfileEditor": {
+				"comment": "Commenter ou décommenter des lignes",
+				"cursorBelow": "Ajouter un curseur sur la ligne en dessous",
+				"find": "Rechercher",
+				"fold": "Replier",
+				"format": "Mettre en forme le Dockerfile",
+				"goToLine": "Aller à une ligne",
+				"help": "Ce que fait l'instruction",
+				"indent": "Indenter",
+				"leave": "Quitter l'éditeur",
+				"moveLines": "Déplacer des lignes vers le haut ou le bas",
+				"nextProblem": "Problème suivant",
+				"previousProblem": "Problème précédent",
+				"replace": "Rechercher et remplacer",
+				"save": "Enregistrer",
+				"selectNext": "Sélectionner aussi la correspondance suivante",
+				"suggest": "Afficher les suggestions",
+				"tabMode": "Faire que Tab déplace le focus, ou qu'il indente de nouveau",
+				"title": "Éditeur de Dockerfile",
+				"unfold": "Déplier"
+			},
 			"files": {
 				"back": "Retour",
 				"close": "Fermer le fichier",
@@ -18405,6 +18981,7 @@
 			"container": "sur un conteneur",
 			"containers": "dans Conteneurs",
 			"diagnostics": "dans Diagnostics",
+			"dockerfile": "dans l'éditeur de Dockerfile",
 			"image": "sur une image",
 			"images": "dans Images",
 			"network": "sur un réseau",
