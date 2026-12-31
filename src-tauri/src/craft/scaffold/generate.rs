@@ -12,6 +12,15 @@ pub const NGINX: &str = "1.30";
 pub const ALPINE: &str = "3.25";
 /// The uv release whose binary is copied into Python images.
 pub const UV: &str = "0.9";
+/// The newest Go release. go.mod's `go` line is the oldest Go that builds the module, so the build
+/// uses this one unless go.mod asks for a newer one.
+pub const GO: &str = "1.27";
+
+/// The newer of two dotted versions, such as `1.24` and `1.27`.
+pub fn newer<'a>(a: &'a str, b: &'a str) -> &'a str {
+    let parts = |v: &str| v.split('.').map(|n| n.parse::<u32>().unwrap_or(0)).collect::<Vec<u32>>();
+    if parts(a) >= parts(b) { a } else { b }
+}
 
 /// A base the final image can start from.
 #[derive(serde::Serialize, Clone, Debug, PartialEq)]
@@ -497,7 +506,7 @@ fn with_port(run: &[String], port: Option<u16>) -> Vec<String> {
 fn go(df: &mut Df, p: &Project, base: &Base, port: Option<u16>) {
     let App::Go(app) = &p.app else { return };
     df.line("# Compile a static binary; the module download is cached between builds.");
-    df.line(format!("FROM golang:{} AS build", p.version.value));
+    df.line(format!("FROM golang:{} AS build", newer(&p.version.value, GO)));
     df.line("WORKDIR /src");
     df.line(if app.sum { "COPY go.mod go.sum ./" } else { "COPY go.mod ./" });
     df.run(&["/go/pkg/mod"], &["go mod download".into()]);
