@@ -8,7 +8,8 @@ import type { HubTag, Image, ScanReport } from "../lib/api";
 const invoke = vi.fn(async (_cmd: string, _args?: Record<string, unknown>): Promise<unknown> => null);
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (cmd: string, args?: Record<string, unknown>) => invoke(cmd, args) }));
 
-const { dockerfileCompletion } = await import("../lib/dockerfileCompletion");
+const { dockerfileCompletion, loadCompletion } = await import("../lib/dockerfileCompletion");
+await loadCompletion();
 const { imageCard } = await import("../lib/dockerfileCompletion/hover");
 const { info } = await import("../lib/dockerfileCompletion/ui");
 const { clearSuggestCache } = await import("../lib/imageSuggest");
@@ -179,6 +180,29 @@ describe("completion in an editor", () => {
     expect(acceptCompletion(v)).toBe(true);
     expect(v.state.doc.toString()).toBe("FROM node\nCOPY src/");
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("craft_context_paths", { context: "/src/shop", dir: "src" }), { timeout: 3_000 });
+  });
+
+  it("turns on in an editor opened before its code loaded, and leaves one closed by then alone", async () => {
+    // Fresh modules, so completion's chunk hasn't loaded yet; CodeMirror comes along so it's one copy.
+    vi.resetModules();
+    const fresh = await import("../lib/dockerfileCompletion");
+    const { EditorState: State } = await import("@codemirror/state");
+    const { EditorView: View } = await import("@codemirror/view");
+    const { startCompletion: start } = await import("@codemirror/autocomplete");
+    const open = (doc: string) => new View({ parent: document.body, state: State.create({ doc, extensions: [fresh.dockerfileCompletion({ engine: () => "docker", context: () => null })] }) });
+    const early = open("FR");
+    const closed = open("FR");
+    const dispatch = vi.spyOn(closed, "dispatch");
+    closed.destroy();
+    expect(start(early)).toBe(false);
+    await fresh.loadCompletion();
+    await vi.waitFor(() => expect(start(early)).toBe(true));
+    expect(dispatch).not.toHaveBeenCalled();
+    // Loaded, it's there from the start.
+    const later = open("FR");
+    expect(start(later)).toBe(true);
+    early.destroy();
+    later.destroy();
   });
 });
 

@@ -13,6 +13,9 @@ const lastLine = { css: ".cm-content .cm-line", nth: "last" };
 
 /** Puts the cursor at the end of the file, on the empty line after its last instruction. */
 const atEnd = [{ expect: editor, timeout: 15_000 }, { click: editor }, { press: "Control+End" }];
+/** Takes the selected suggestion. CodeMirror ignores Enter for 75 ms after a list opens, so an Enter
+  * meant to end the line isn't taken as a choice; a person's Enter comes later than that. */
+const take = [{ wait: 100 }, { press: "Enter" }];
 /** Closes the list, then starts a new line, so Enter doesn't take a suggestion. */
 const newLine = [{ press: "Escape" }, { press: "Enter" }];
 
@@ -30,7 +33,7 @@ export const flows = [
       { expect: option(/^nginxinc\/nginx-unprivileged\s*Docker Hub/) },
       { expectIpc: { cmd: "image_search", args: { source: "hub", query: "ngi" } } },
       { shot: "images" },
-      { press: "Enter" },
+      ...take,
       { expect: lastLine, text: /^FROM nginx$/ },
       { type: ":" },
       // The engine's own tag first, then Docker Hub's, newest first, each with when it was pushed and its size.
@@ -40,7 +43,7 @@ export const flows = [
       { shot: "tags" },
       { type: "1.29.3" },
       { expect: option(/^1\.29\.3\b/), state: "selected" },
-      { press: "Enter" },
+      ...take,
       { expect: lastLine, text: /^FROM nginx:1\.29\.3$/ },
       { type: "@" },
       { expect: option(/^sha256:/) },
@@ -57,11 +60,11 @@ export const flows = [
       ...atEnd,
       { type: "FROM contosoreg" },
       { expect: option(/^contosoregistry\.azurecr\.io\/\s*Signed in/), state: "selected" },
-      { press: "Enter" },
+      ...take,
       // Taking the host opens the list again with the registry's repositories.
       { expect: option(/^contosoregistry\.azurecr\.io\/contoso\/api\s*Signed in/), state: "selected" },
       { expectIpc: { cmd: "registry_catalog", args: { server: "contosoregistry.azurecr.io" } } },
-      { press: "Enter" },
+      ...take,
       { type: ":" },
       { expect: option(/^1\.4\.2\b/) },
       { expect: option(/^pr-482\b/) },
@@ -82,7 +85,7 @@ export const flows = [
       { type: "RUN echo $" },
       { expect: option(/^PORT\s*ENV, line 12/), state: "selected" },
       { expect: option(/^TARGETARCH\s*BuildKit, after ARG TARGETARCH/) },
-      { press: "Enter" },
+      ...take,
       { expect: lastLine, text: /^RUN echo \$PORT$/ },
       ...newLine,
       { type: "FROM alpine" },
@@ -91,15 +94,15 @@ export const flows = [
       { expect: option(/^--from=/) },
       { expect: option(/^--chown=/) },
       { type: "fr" },
-      { press: "Enter" },
+      ...take,
       // --from= takes a stage or an image, and the stages above come first.
       { expect: option(/^build\s*Stage, line 11/), state: "selected" },
-      { press: "Enter" },
+      ...take,
       { expect: lastLine, text: /^COPY --from=build$/ },
       ...newLine,
       { type: "RUN --mount=type=c" },
       { expect: option(/^cache\b/), state: "selected" },
-      { press: "Enter" },
+      ...take,
       { type: ",target=" },
       // This stage starts from alpine, so apk's cache folder comes first.
       { expect: option(/^\/etc\/apk\/cache\s*apk's cache/), state: "selected" },
@@ -121,7 +124,7 @@ export const flows = [
       { shot: "paths" },
       { type: "sr" },
       { expect: option(/^src\/$/), state: "selected" },
-      { press: "Enter" },
+      ...take,
       // A folder opens the list again with what's inside it.
       { expect: option(/^routes\/$/) },
       { expectIpc: { cmd: "craft_context_paths", args: { dir: "src" } } },
@@ -141,7 +144,7 @@ export const flows = [
       { expect: { css: ".cm-df-notice", text: "Docker Hub couldn't be reached or refused, so it adds nothing here." } },
       { expect: option(/^nginxinc/), count: 0 },
       { shot: "offline" },
-      { press: "Enter" },
+      ...take,
       { type: ":" },
       // The engine's own tag still comes; Docker Hub's don't.
       { expect: option(/^1\.29-alpine\s*On this engine/) },
@@ -163,7 +166,7 @@ export const flows = [
       { wait: 700 },
       { expect: option(/^nginxinc/), count: 0 },
       { expectIpc: { cmd: "image_search", count: 0 } },
-      { press: "Enter" },
+      ...take,
       { type: ":" },
       { expect: option(/^1\.29-alpine\s*On this engine/) },
       { wait: 500 },

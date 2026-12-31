@@ -175,6 +175,7 @@ Two sources feed CodeMirror: a synchronous one for everything local (`dockerfile
 
 ### Cost and privacy
 
+- Completion's code and CodeMirror's autocomplete, about 87 KB minified, load in a chunk of their own, so the workbench's chunk with CodeMirror stays under 450 KB and the editor shows the file without waiting for them. `dockerfileCompletion` starts the load the first time it's called and returns a stand-in until then, which turns completion on in the same editor when the chunk arrives.
 - Built-in sources answer synchronously; network sources wait 150 ms after the last keystroke, are cancelled by the next one, run one at a time per source, and are cached for 10 minutes by source and text. A result is capped at 50 items, after it's filtered by what's typed, so a capped list never hides a match.
 - What reaches a registry is the image name being typed, sent only to that registry (Docker Hub for names without one). Credentials stay in the backend, as they do for Explore.
 - **Settings** > **Builds** (`src/settings/sections/builds.tsx`, in the Images and storage group) gets "Suggest images from registries while you type", on by default. It's the `imageSuggestions` preference, so a policy can set or lock it, and the extension reads it with `preferenceNow` because it runs outside React. Off, completion uses the engine's images, the built-in list and stage names. The privacy page says what's sent and where.

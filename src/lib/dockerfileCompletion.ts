@@ -1,13 +1,6 @@
-import { autocompletion, type Completion } from "@codemirror/autocomplete";
-import type { Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { Compartment, type Extension } from "@codemirror/state";
+import { ViewPlugin } from "@codemirror/view";
 import type { EngineKind } from "./api";
-import { imageHover, variableHover } from "./dockerfileCompletion/hover";
-import { localSource } from "./dockerfileCompletion/local";
-import { pathSource } from "./dockerfileCompletion/paths";
-import { registrySource } from "./dockerfileCompletion/registry";
-import { completionUi, reopen } from "./dockerfileCompletion/ui";
-import { preferenceNow } from "./preferences";
 
 /**
  * Completion for the Dockerfile editor (docs/specs/dockerfile-editor.md, "Completion"). The editor
@@ -20,29 +13,48 @@ export interface CompletionDeps {
   context: () => string | null;
 }
 
-/** When each editor's document last changed, so registries are asked 150 ms after the last keystroke. */
-const edits = new WeakMap<EditorView, number>();
-const lastEdit = (view: EditorView | undefined) => (view && edits.get(view)) || 0;
+type Loaded = typeof import("./dockerfileCompletion/completion");
+let loaded: Loaded | undefined;
+let loading: Promise<Loaded> | undefined;
 
-/** Everything completion adds to the editor: autocompletion with its keymap, and hovers on images. */
+/**
+ * Loads completion's code, a chunk of its own with CodeMirror's autocomplete, so the editor can
+ * show the file without waiting for it. A failed load is tried again the next time.
+ */
+export function loadCompletion(): Promise<Loaded> {
+  loading ??= import("./dockerfileCompletion/completion").then(
+    (module) => (loaded = module),
+    (error: unknown) => {
+      loading = undefined;
+      throw error;
+    },
+  );
+  return loading;
+}
+
+/**
+ * Everything completion adds to the editor: autocompletion with its keymap, and hovers on images.
+ * Until its chunk has loaded, a stand-in loads it and then turns completion on in the same editor.
+ */
 export function dockerfileCompletion(deps: CompletionDeps): Extension {
-  const enabled = () => preferenceNow("imageSuggestions");
+  if (loaded) return loaded.completion(deps);
+  void loadCompletion().catch(() => {});
+  const slot = new Compartment();
   return [
-    autocompletion({
-      override: [localSource(deps), pathSource(deps), registrySource({ engine: deps.engine, enabled, lastEdit })],
-      activateOnCompletion: (completion: Completion) => reopen.has(completion),
-      // Sources answer in well under a millisecond; a registry waits its own 150 ms. Shorter than
-      // CodeMirror's 100 ms each, so the list is usable sooner while a registry is being asked.
-      activateOnTypingDelay: 40,
-      updateSyncTime: 40,
-      icons: false,
-      tooltipClass: () => "cm-df-completion",
+    slot.of([]),
+    ViewPlugin.define((view) => {
+      let open = true;
+      loadCompletion().then(
+        (module) => {
+          if (open) view.dispatch({ effects: slot.reconfigure(module.completion(deps)) });
+        },
+        () => {},
+      );
+      return {
+        destroy() {
+          open = false;
+        },
+      };
     }),
-    EditorView.updateListener.of((update) => {
-      if (update.docChanged) edits.set(update.view, Date.now());
-    }),
-    imageHover({ engine: deps.engine, enabled }),
-    variableHover,
-    completionUi(),
   ];
 }
