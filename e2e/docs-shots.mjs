@@ -228,6 +228,17 @@ async function runStep(page, step) {
   else throw new Error(`Unknown step ${JSON.stringify(step)}`);
 }
 
+// The app's route Suspense renders nothing while a page's chunk loads, and under several
+// concurrent captures that can outlast the settle time: wait for the view to show text, and
+// fail rather than save a blank screenshot.
+async function viewRendered(page) {
+  const ok = await page
+    .waitForFunction(() => (document.querySelector("main")?.innerText.trim().length ?? 0) > 0, null, { timeout: 20_000 })
+    .then(() => true, () => false);
+  if (!ok) throw new Error("the view never rendered (main stayed empty)");
+  await page.waitForFunction(() => !document.querySelector("main .skeleton"), null, { timeout: 5_000 }).catch(() => undefined);
+}
+
 async function capture(shot, theme) {
   const width = shot.width ?? 1280;
   const height = shot.height ?? 800;
@@ -258,9 +269,10 @@ async function capture(shot, theme) {
   try {
     await page.goto(new URL(shot.route.replace(/^\//, ""), base).href, { waitUntil: "load" });
     await page.waitForSelector(".splash", { state: "detached", timeout: 15_000 });
-    await page.waitForFunction(() => !document.querySelector("main .skeleton"), null, { timeout: 5_000 }).catch(() => undefined);
+    await viewRendered(page);
     await page.waitForTimeout(400);
     for (const step of shot.steps ?? []) await runStep(page, step);
+    await viewRendered(page);
     await page.waitForTimeout(shot.settle ?? 700);
     await page.evaluate(() => document.fonts.ready);
     if (await page.locator(".crash-details").count()) problems.push("the view crashed");

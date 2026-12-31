@@ -2347,7 +2347,7 @@ html:has(.lightbox[open]) {
 
 .docs-mobile-bar,
 .docs-scrim,
-.docs-drawer-close {
+.docs-drawer-head {
   display: none;
 }
 
@@ -2495,24 +2495,38 @@ html:has(.lightbox[open]) {
     display: contents;
   }
 
+  /* On a phone the drawer takes the whole width, its links at body size with 44px rows. */
   .docs-sidebar {
     position: fixed;
     top: var(--header-h);
     bottom: 0;
     left: 0;
     z-index: var(--z-drawer);
-    width: min(20rem, 85vw);
+    width: 100%;
     max-height: none;
     overscroll-behavior: contain;
-    scroll-padding-block: 0;
+    scroll-padding-block: var(--s16) 0;
     mask-image: none;
-    padding: var(--s5);
-    border-right: var(--hairline) solid var(--line);
+    padding: 0 var(--s5) var(--s8);
     background: var(--surface-1);
-    box-shadow: var(--shadow-pop);
     visibility: hidden;
     transform: translateX(-100%);
     transition: transform var(--dur-3) var(--ease-out), visibility 0s var(--dur-3);
+  }
+
+  .docs-sidebar .docs-nav-link {
+    min-height: 2.75rem;
+    font-size: var(--type-body);
+  }
+
+  .docs-sidebar .docs-nav-heading {
+    min-height: 2.75rem;
+  }
+
+  /* A flat gutter in the drawer's own color: the page's fading track read as the page showing
+     through beside the drawer's header. */
+  .docs-sidebar::-webkit-scrollbar-track:vertical {
+    background: var(--surface-1);
   }
 
   .docs-nav {
@@ -2536,12 +2550,34 @@ html:has(.lightbox[open]) {
     cursor: pointer;
   }
 
+  /* The drawer's title and close button stay at its top while the links scroll under them. */
+  .docs-drawer-head {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 calc(-1 * var(--s5)) var(--s2);
+    padding: var(--s3) var(--s3) var(--s3) var(--s5);
+    border-bottom: var(--hairline) solid var(--line);
+    background: var(--surface-1);
+  }
+
+  .docs-drawer-title {
+    font-size: var(--type-ui-lg);
+    font-weight: var(--weight-semibold);
+  }
+
   .docs-drawer-close {
-    display: inline-flex;
-    margin-bottom: var(--s4);
+    width: 2.75rem;
+    height: 2.75rem;
+    color: var(--ink);
+    cursor: pointer;
   }
 
   .docs-main {
+    position: relative;
     padding-top: var(--s4);
   }
 
@@ -2552,9 +2588,24 @@ html:has(.lightbox[open]) {
     margin-bottom: var(--s6);
   }
 
-  .docs-mobile-group {
-    color: var(--ink-3);
-    font-size: var(--type-small);
+  /* Copy page joins All docs on the bar's row, at its right end and at the same height. */
+  .doc-header .page-actions {
+    position: absolute;
+    top: var(--s4);
+    right: 0;
+    margin: 0;
+  }
+
+  .doc-header .page-actions .button {
+    height: 2.25rem;
+  }
+
+  .doc-header h1 {
+    grid-row: 1;
+  }
+
+  .docs-main .doc-header {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .doc-pager {
@@ -5495,15 +5546,6 @@ a.page-menu-item:hover {
 @media (max-width: 40rem) {
   .doc-header {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .page-actions {
-    grid-column: 1;
-    margin-bottom: var(--s4);
-  }
-
-  .doc-header h1 {
-    grid-row: 2;
   }
 }
 /* ───────────── Search ───────────── */
