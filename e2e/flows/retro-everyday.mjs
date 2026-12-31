@@ -244,7 +244,7 @@ export const flows = [
       { shot: "prune" },
       { click: { role: "menuitem", name: "Remove Unused Images…" } },
       { expectUrl: "#/storage" },
-      { expect: { role: "alertdialog", name: "Remove every unused image?" } },
+      { expect: { role: "alertdialog", name: /^Remove \d+ unused images?\?$/ } },
       { click: { role: "button", name: "Cancel" } },
       { expectIpc: { cmd: "prune", count: 0 } },
     ],

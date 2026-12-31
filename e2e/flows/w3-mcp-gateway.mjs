@@ -177,7 +177,8 @@ export const flows = [
       { expect: { role: "heading", name: "Brave Search", exact: true } },
       { expect: { text: "Needs BRAVE_API_KEY before it can start." } },
       { expect: { role: "button", name: "Start", exact: true }, state: "disabled" },
-      { click: { role: "button", name: "Open Settings" } },
+      // The engine update notice has an Open Settings of its own.
+      { click: { role: "button", name: "Open Settings", within: { css: "#main" } } },
       { expect: { role: "tab", name: "Settings" }, state: "selected" },
       { expect: { text: "Reaches only registry.npmjs.org, api.search.brave.com on ports 80 and 443" } },
       { fill: { label: /^BRAVE_API_KEY/ }, value: "BSA-demo-0f3a" },
