@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,7 +137,7 @@ describe("Ask Quayside's dock layout", () => {
     expect((await screen.findByRole("menuitem", { name: "Narrower" })).getAttribute("aria-disabled")).toBe("true");
     await user.click(screen.getByRole("menuitem", { name: "Default Width" }));
     expect(saved().width).toBe(26);
-    // Focus goes back to the menu's button.
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Dock width" }));
+    // Focus goes back to the menu's button, once the menu has closed.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Dock width" })));
   });
 });
