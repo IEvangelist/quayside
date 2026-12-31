@@ -120,7 +120,7 @@ export function useUseRemote(onDone?: () => void) {
 }
 
 /** One remote engine in the switcher: the whole card is its next step, like a local engine's. */
-function RemoteCard({ view, isCurrent, connected, pending, onUse }: { view: RemoteView; isCurrent: boolean; connected: boolean; pending: boolean; onUse: () => void }) {
+export function RemoteCard({ view, isCurrent, connected, pending, onUse }: { view: RemoteView; isCurrent: boolean; connected: boolean; pending: boolean; onUse: () => void }) {
   const t = useT();
   const lamp = remoteStateLamp(view, isCurrent, connected, t);
   const ready = view.info.state.kind === "ready";
@@ -201,26 +201,5 @@ export function AddRemoteButton({ onPress, variant = "quiet", size = "sm" }: { o
     >
       {t("remoteEngineParts.add", "Add Remote Engine…")}
     </Button>
-  );
-}
-
-/** The Welcome page's remote engines: with no engine here, one on another computer still works. */
-export function WelcomeRemotes() {
-  const t = useT();
-  const { remotes } = useEngine();
-  const { pending, use } = useUseRemote();
-  const checking = useRemoteCheck(remotes.length > 0);
-  if (!remotes.length) return null;
-  return (
-    <section className="welcome-remotes" aria-labelledby="welcome-remotes-title">
-      <h2 id="welcome-remotes-title" className="welcome-remotes-title">
-        {t("remoteEngineParts.title", "Remote engines")}
-      </h2>
-      <ul className="engine-cards-list" aria-busy={checking || undefined}>
-        {remotes.map((view) => (
-          <RemoteCard key={view.id} view={view} isCurrent={false} connected pending={pending === view.id} onUse={() => void use(view)} />
-        ))}
-      </ul>
-    </section>
   );
 }

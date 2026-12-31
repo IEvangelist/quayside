@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router";
-import { EngineAction, engineSentence } from "../../components/EngineSwitcher";
+import { EngineAction } from "../../components/EngineAction";
+import { engineSentence } from "../../components/EngineSwitcher";
 import { EngineReset } from "../../components/EngineReset";
 import { EngineUpdateButton, versionHint } from "../../components/EngineUpdateButton";
 import { useEngineVersions } from "../../components/EngineUpdates";

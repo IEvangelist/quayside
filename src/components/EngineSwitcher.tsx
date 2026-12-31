@@ -228,18 +228,6 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
   }
 }
 
-/** The engine's next step as a button, for Settings and the welcome page. */
-export function EngineAction({ info, isCurrent, onDone }: { info: EngineInfo; isCurrent: boolean; onDone?: () => void }) {
-  const t = useT();
-  const step = useEngineAction(info, isCurrent, onDone);
-  if (!step) return <span className="subtle">{t("engineSwitcher.inUse", "In use")}</span>;
-  return (
-    <Button size="sm" variant={step.primary ? "primary" : "default"} isPending={step.pending} onPress={step.run}>
-      {step.label}
-    </Button>
-  );
-}
-
 /** An engine's logo. A status badge appears only when something needs attention. */
 export function EngineMark({ kind, tone, size }: { kind: EngineInfo["kind"]; tone: string; size: number }) {
   return (

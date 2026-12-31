@@ -31,7 +31,6 @@ import { useShortcuts } from "./lib/shortcuts";
 import { refreshEngine } from "./lib/refresh";
 import { useUi, useUiFlags } from "./lib/ui";
 import { ContainersPage } from "./pages/Containers";
-import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./lib/restartEngine";
 import { RestingBanner } from "./components/ResourceSaver";
 import { useTrayBridge } from "./lib/tray";
@@ -139,6 +138,11 @@ const MachinesPage = page(pages.machines, (m) => m.MachinesPage);
 const MachineDetailPage = page(pages.machines, (m) => m.MachineDetailPage);
 const WindowsContainersPage = page(pages.windowsContainers, (m) => m.WindowsContainersPage);
 const EnginesPage = page(pages.engines, (m) => m.EnginesPage);
+/**
+ * Only a launch without an engine to use shows the welcome page, so it loads then, while the splash
+ * fades, and stays out of the idle preload.
+ */
+const WelcomePage = page(() => import("./pages/Welcome"), (m) => m.WelcomePage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
@@ -486,7 +490,13 @@ export function App() {
       <div className="window">
         <TitleBar />
         <div className="window-body">
-          {phase === "ready" && active ? <Workspace key={`${active.kind}:${active.remote?.id ?? ""}`} /> : phase === "loading" ? null : <WelcomePage />}
+          {phase === "ready" && active ? (
+            <Workspace key={`${active.kind}:${active.remote?.id ?? ""}`} />
+          ) : phase === "loading" ? null : (
+            <Suspense fallback={null}>
+              <WelcomePage />
+            </Suspense>
+          )}
           <Splash />
         </div>
       </div>

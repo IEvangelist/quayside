@@ -1,7 +1,8 @@
 import { RefreshCw, TriangleExclamationPoint } from "lucide-react";
 import { useState } from "react";
-import { EngineAction, engineSentence } from "../components/EngineSwitcher";
-import { AddRemoteButton, WelcomeRemotes } from "../components/RemoteEngines";
+import { EngineAction } from "../components/EngineAction";
+import { engineSentence } from "../components/EngineSwitcher";
+import { AddRemoteButton, RemoteCard, useRemoteCheck, useUseRemote } from "../components/RemoteEngines";
 import { elsewhereLamp, engineLamp, Lamp } from "../components/status";
 import { Banner, Button } from "../components/ui";
 import { enginesElsewhere, useEngine } from "../lib/engine";
@@ -59,6 +60,27 @@ export function engineLede(kinds: EngineKind[], t: Translate) {
   if (!kinds.includes("windows")) return t("welcome.lede.linux", "Quayside runs Linux containers on {{engines}}.", { engines: engineList(linux, t) });
   if (!linux.length) return t("welcome.lede.windows", "Quayside runs Windows containers on Windows Containers.");
   return t("welcome.lede.both", "Quayside runs Linux containers on {{engines}}, and Windows containers on Windows Containers.", { engines: engineList(linux, t) });
+}
+
+/** The Welcome page's remote engines: with no engine here, one on another computer still works. */
+export function WelcomeRemotes() {
+  const t = useT();
+  const { remotes } = useEngine();
+  const { pending, use } = useUseRemote();
+  const checking = useRemoteCheck(remotes.length > 0);
+  if (!remotes.length) return null;
+  return (
+    <section className="welcome-remotes" aria-labelledby="welcome-remotes-title">
+      <h2 id="welcome-remotes-title" className="welcome-remotes-title">
+        {t("remoteEngineParts.title", "Remote engines")}
+      </h2>
+      <ul className="engine-cards-list" aria-busy={checking || undefined}>
+        {remotes.map((view) => (
+          <RemoteCard key={view.id} view={view} isCurrent={false} connected pending={pending === view.id} onUse={() => void use(view)} />
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 export function WelcomePage() {
