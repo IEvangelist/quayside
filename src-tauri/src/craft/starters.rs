@@ -106,7 +106,7 @@ pub struct Starters {
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Created {
     /// The Dockerfile is in the folder, checked, with the `.dockerignore` when it was written too.
-    Created { check: Check, wrote_ignore: bool },
+    Created { check: Box<Check>, wrote_ignore: bool },
     /// The folder has something by that name already, so nothing was written.
     Exists { path: String },
 }
@@ -407,7 +407,7 @@ pub fn create(folder: &Path, name: &str, text: &str, dockerignore: Option<&str>)
         }
         wrote_ignore = true;
     }
-    Ok(Created::Created { check: check_file(&path, None)?, wrote_ignore })
+    Ok(Created::Created { check: Box::new(check_file(&path, None)?), wrote_ignore })
 }
 
 // ───────────── Commands ─────────────
