@@ -5695,6 +5695,7 @@
 			},
 			"from": {
 				"argScope": "ARGs declarados antes do primeiro FROM só podem ser usados em linhas FROM.",
+				"endOfLife": "Uma imagem base após o fim da vida útil não recebe mais correções de segurança. A guia Segurança informa quando o suporte da sua termina.",
 				"freshStage": "Cada FROM começa do zero: arquivos, ENV e ARG de estágios anteriores não são herdados, a menos que você os copie com COPY --from.",
 				"summary": "Inicia um estágio de build a partir de uma imagem, ou de um estágio anterior pelo nome. O último estágio é a imagem resultante.",
 				"untagged": "Sem uma marca, você recebe :latest, que muda quando o editor lança uma nova versão."
@@ -5750,6 +5751,11 @@
 				"scope": "Um ARG antes do primeiro FROM só é visível para as linhas FROM. Declare-o de novo em um estágio para usá-lo lá. Nenhum dos dois é lugar para segredos: use RUN --mount=type=secret.",
 				"title": "ARG e ENV"
 			},
+			"buildkitChecks": {
+				"skip": "Desative uma verificação só em um Dockerfile com # check=skip=<Name> no início, ou faça qualquer aviso interromper o build com # check=error=true.",
+				"title": "Verificações do BuildKit",
+				"what": "O construtor do Docker tem verificações próprias, que o docker build --check executa sem compilar. A guia Validar as executa no texto do editor e marca as que as verificações do Quayside também encontram."
+			},
 			"cmdEntrypoint": {
 				"override": "docker run image extra substitui o CMD por extra e mantém o ENTRYPOINT. Use ENTRYPOINT para um programa que sempre é executado, e CMD para o que as pessoas podem querer alterar.",
 				"roles": "ENTRYPOINT é o programa que um contêiner sempre executa. CMD é o padrão: um comando inteiro quando não há ENTRYPOINT, ou os argumentos padrão quando há.",
@@ -5758,6 +5764,16 @@
 			"copyAdd": {
 				"title": "COPY e ADD",
 				"which": "COPY copia arquivos e pastas. ADD também descompacta arquivos tar e baixa URLs. Use COPY, a menos que queira uma dessas coisas, e, para uma URL, informe --checksum."
+			},
+			"downloads": {
+				"check": "Um download que ignora a verificação do certificado (curl -k, wget --no-check-certificate) ou usa http:// simples pode ser trocado por qualquer pessoa no caminho da rede, e o build executa o que chegar. Baixe por https e confira scripts e arquivos compactados com um SHA-256 conhecido.",
+				"title": "Downloads durante um build"
+			},
+			"endOfLife": {
+				"debian": "O Debian continua corrigindo uma versão pelo Debian LTS por cerca de dois anos após o fim do suporte regular, e as imagens oficiais recebem essas correções. Nesse período, o Quayside mostra uma observação sobre uma base Debian e avisa quando o LTS também termina.",
+				"move": "Mude para uma versão com suporte, teste a imagem e depois fixe o resumo dela para que todo build parta do que você testou.",
+				"title": "Imagens base no fim da vida útil",
+				"what": "Cada versão de um runtime ou de uma distribuição Linux recebe correções de segurança até uma data publicada. Depois dessa data, os problemas encontrados nessa versão permanecem em todas as imagens compiladas a partir dela."
 			},
 			"execShell": {
 				"exec": "A forma exec ([\"program\", \"arg\"]) inicia seu programa diretamente, então ele é o processo 1 e recebe o SIGTERM quando o contêiner para.",
@@ -5776,6 +5792,11 @@
 			"multiStage": {
 				"how": "Compile em um estágio que tenha compiladores e SDKs, depois inicie um novo estágio a partir de uma imagem de runtime pequena e use COPY --from só para o que é executado. A imagem final é o último estágio.",
 				"title": "Builds de vários estágios"
+			},
+			"secrets": {
+				"mount": "RUN --mount=type=secret entrega um segredo só à etapa que precisa dele, e o BuildKit nunca o salva em uma camada. Para chaves SSH, RUN --mount=type=ssh encaminha o seu agente SSH em vez de copiar uma chave.",
+				"title": "Segredos em um build",
+				"where": "Os valores de ARG e ENV, e todo arquivo que o COPY adiciona, ficam na imagem, onde qualquer pessoa que consiga efetuar pull dela pode lê-los. Um token escrito no Dockerfile também fica no repositório dele, então revogue-o se ele já tiver sido compartilhado."
 			}
 		}
 	},
@@ -5841,6 +5862,149 @@
 		"status": {
 			"position": "Lin {{line}}, Col {{column}}",
 			"selections": "{{count}} seleções"
+		}
+	},
+	"dockerfileInsights": {
+		"base": {
+			"facts": "O que o Quayside sabe sobre {{image}}",
+			"none": "A imagem final não parte de uma imagem de registro que o Quayside possa consultar: é scratch, uma variável ou outro estágio.",
+			"title": "Imagem base"
+		},
+		"build": {
+			"allCached": "Todas as etapas vieram do cache de build.",
+			"changed": "Alterada",
+			"changedTitle": "Esta linha não está no editor como estava no build.",
+			"facts": "{{when}} em {{engine}}, {{time}}, {{cached}} de {{steps}} etapas do cache",
+			"failed": "Falhou",
+			"none": "Ainda não há build deste Dockerfile. Depois do primeiro, esta seção mostra quanto tempo cada etapa levou, e o editor mostra o tempo no fim da linha que a executou.",
+			"open": "Abrir build",
+			"reading": "Lendo o histórico de builds",
+			"slowest": "Etapas mais lentas",
+			"stopped": "Interrompido",
+			"succeeded": "Concluído com êxito",
+			"title": "Último build"
+		},
+		"category": {
+			"cache": "Cache de build",
+			"security": "Segurança",
+			"size": "Tamanho da imagem"
+		},
+		"eol": {
+			"ended": "Encerrado",
+			"endedText": "{{release}}: as correções de segurança terminaram em {{until}}",
+			"lts": "Apenas LTS",
+			"ltsText": "{{release}}: só o Debian LTS fornece correções, até {{until}}",
+			"notCovered": "A tabela de fim da vida útil do Quayside não abrange esta imagem.",
+			"reading": "Consultando quando o suporte termina…",
+			"source": "Datas de fim da vida útil do endoflife.date, atualizadas em {{date}}.",
+			"supported": "Com suporte",
+			"supportedOpen": "{{release}}: com suporte, ainda sem fim anunciado",
+			"supportedText": "{{release}}: correções de segurança até {{until}}",
+			"unknown": "Não monitorado"
+		},
+		"finding": {
+			"copiedSnippet": "Trecho copiado",
+			"copySnippet": "Copiar o trecho",
+			"fix": "Corrigir",
+			"fixLabel": "Correção:",
+			"fixThat": "Corrigir: {{title}}"
+		},
+		"jump": {
+			"label": "Linha {{line}}: {{what}}",
+			"line": "Linha {{line}}"
+		},
+		"note": {
+			"cached": "em cache",
+			"cachedTitle": "Esta etapa veio do cache de build no último build, {{when}}.",
+			"failed": "falhou",
+			"failedTitle": "Esta etapa falhou no último build, {{when}}.",
+			"tookTitle": "Esta etapa levou {{time}} no último build, {{when}}."
+		},
+		"optimize": {
+			"none": {
+				"body": "As verificações do Quayside não encontraram nada que deixe os builds mais lentos ou a imagem maior do que precisa ser.",
+				"title": "Nada a otimizar"
+			},
+			"smaller": "Imagens base menores",
+			"summary": {
+				"one": "{{count}} forma de compilar mais rápido ou entregar uma imagem menor",
+				"other": "{{count}} formas de compilar mais rápido ou entregar uma imagem menor"
+			}
+		},
+		"pin": {
+			"action": "Fixar no resumo",
+			"failed": "Não foi possível consultar o resumo: {{message}}",
+			"notPinned": "Não fixada",
+			"notPinnedText": "A marca pode passar a apontar para outra imagem entre builds",
+			"pinned": "Fixada",
+			"pinnedText": "Fixada em um resumo, então todo build recebe a mesma imagem"
+		},
+		"reviewFixes": {
+			"one": "Revisar {{count}} correção…",
+			"other": "Revisar {{count}} correções…"
+		},
+		"scan": {
+			"again": "Verificar novamente",
+			"get": "Obter o {{name}}",
+			"howToInstall": "Como instalar o {{name}}",
+			"needsScanner": "A verificação de vulnerabilidades precisa do Trivy ou do Grype, verificadores gratuitos executados neste computador.",
+			"noEngine": "Escolha um mecanismo para procurar vulnerabilidades na imagem base.",
+			"notScanned": "Ainda não verificada. A verificação efetua pull da imagem antes, se este mecanismo não a tiver.",
+			"open": "Abrir relatório",
+			"reading": "Lendo a última verificação",
+			"scan": "Verificar imagem base",
+			"scanned": "Verificada em {{date}} com {{scanners}}"
+		},
+		"security": {
+			"none": {
+				"body": "As verificações do Quayside não encontraram segredos, chaves, downloads não verificados nem etapas arriscadas neste Dockerfile.",
+				"title": "Nenhuma descoberta de segurança"
+			},
+			"summary": {
+				"one": "{{count}} descoberta",
+				"other": "{{count}} descobertas"
+			},
+			"summaryProblems": {
+				"one": "{{count}} descoberta; problemas: {{problems}}",
+				"other": "{{count}} descobertas; problemas: {{problems}}"
+			}
+		},
+		"time": {
+			"instant": "<0,1 s",
+			"minutes": "{{minutes}} min {{seconds}} s",
+			"seconds": "{{seconds}} s"
+		},
+		"validate": {
+			"again": "Validar novamente",
+			"agrees": "O Quayside concorda",
+			"agreesTitle": "A verificação {{rule}} do Quayside também encontrou isto.",
+			"allAgree": "As verificações do Quayside também encontraram cada um deles.",
+			"cancel": "Cancelar",
+			"cancelled": "A verificação foi cancelada.",
+			"clean": "O BuildKit não encontrou nada que mereça aviso",
+			"cleanBody": "Verificado em {{time}}.",
+			"docs": "Página do Docker",
+			"docsFor": "Página do Docker sobre {{rule}}",
+			"failed": "O BuildKit não conseguiu verificar o Dockerfile",
+			"found": {
+				"one": "O BuildKit encontrou {{count}} aviso em {{time}}.",
+				"other": "O BuildKit encontrou {{count}} avisos em {{time}}."
+			},
+			"intro": "Executa as próprias verificações do BuildKit no texto do editor sem compilar nada, como o {{command}} faz.",
+			"job": "Verificar {{name}} com o BuildKit",
+			"list": "Avisos do BuildKit",
+			"noEngine": "Escolha um mecanismo para executar as verificações do BuildKit.",
+			"noneAgree": "As verificações do Quayside procuram outras coisas.",
+			"run": "Validar",
+			"running": "O BuildKit está verificando o texto. Ele consulta cada imagem base no registro dela.",
+			"someAgree": {
+				"one": "As verificações do Quayside também encontraram {{agreed}} deles.",
+				"other": "As verificações do Quayside também encontraram {{agreed}} deles."
+			},
+			"stale": "O texto mudou desde esta verificação.",
+			"stop": "O BuildKit não consegue ler este Dockerfile",
+			"unsupported": "{{engine}} não consegue executar as verificações do BuildKit",
+			"wholeBuild": "O build inteiro"
 		}
 	},
 	"dockerfileWorkbench": {

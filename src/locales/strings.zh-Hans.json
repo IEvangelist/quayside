@@ -5695,6 +5695,7 @@
 			},
 			"from": {
 				"argScope": "在第一个 FROM 之前声明的 ARG 只能在 FROM 行中使用。",
+				"endOfLife": "超过生命周期的基础镜像不再获得安全修复。安全性选项卡会显示你的基础镜像何时结束支持。",
 				"freshStage": "每个 FROM 都会重新开始：之前阶段的文件、ENV 和 ARG 不会延续，除非你使用 COPY --from 复制它们。",
 				"summary": "从镜像或按名称从之前的阶段开始一个构建阶段。最后一个阶段就是最终得到的镜像。",
 				"untagged": "不指定标记时会得到 :latest，发布者发布新版本时它会改变。"
@@ -5750,6 +5751,11 @@
 				"scope": "第一个 FROM 之前的 ARG 仅对 FROM 行可见。要在某个阶段中使用它，请在该阶段中重新声明。两者都不适合存放机密：请使用 RUN --mount=type=secret。",
 				"title": "ARG 和 ENV"
 			},
+			"buildkitChecks": {
+				"skip": "在 Dockerfile 顶部添加 # check=skip=<Name> 可为该 Dockerfile 关闭某项检查，添加 # check=error=true 则会让每个警告都使构建失败。",
+				"title": "BuildKit 的检查",
+				"what": "Docker 的构建器自带检查，docker build --check 会在不构建的情况下运行这些检查。验证选项卡会对编辑器中的文本运行这些检查，并标记出 Quayside 的检查也发现的项。"
+			},
 			"cmdEntrypoint": {
 				"override": "docker run image extra 会用 extra 替换 CMD，并保留 ENTRYPOINT。对始终运行的程序使用 ENTRYPOINT，对用户可能想更改的内容使用 CMD。",
 				"roles": "ENTRYPOINT 是容器始终运行的程序。CMD 是默认值：没有 ENTRYPOINT 时是完整的命令，有 ENTRYPOINT 时是默认参数。",
@@ -5758,6 +5764,16 @@
 			"copyAdd": {
 				"title": "COPY 和 ADD",
 				"which": "COPY 复制文件和文件夹。ADD 还会解压 tar 存档并下载 URL。除非需要这些功能，否则请使用 COPY；下载 URL 时请指定 --checksum。"
+			},
+			"downloads": {
+				"check": "跳过证书检查（curl -k、wget --no-check-certificate）或使用普通 http:// 的下载可能会被网络路径上的任何人替换，而构建会运行收到的任何内容。请通过 https 下载，并根据已知的 SHA-256 校验脚本和存档。",
+				"title": "构建期间的下载"
+			},
+			"endOfLife": {
+				"debian": "常规支持结束后，Debian 会通过 Debian LTS 继续为该版本提供约两年的修复，官方镜像也会获得这些修复。在此期间，Quayside 会对 Debian 基础镜像给出提示，LTS 也结束后则会发出警告。",
+				"move": "请改用受支持的版本，测试镜像，然后固定其摘要，让每次构建都从你测试过的镜像开始。",
+				"title": "生命周期已结束的基础镜像",
+				"what": "运行时或 Linux 发行版的每个版本都会获得安全修复，直到公布的日期为止。此后，在该版本中发现的问题会留在基于它构建的每个镜像中。"
 			},
 			"execShell": {
 				"exec": "exec 格式（[\"program\", \"arg\"]）会直接启动你的程序，因此它是 1 号进程，并会在容器停止时收到 SIGTERM。",
@@ -5776,6 +5792,11 @@
 			"multiStage": {
 				"how": "先在包含编译器和 SDK 的阶段中构建，然后从小型运行时镜像开始新阶段，并使用 COPY --from 只复制运行所需的内容。最终镜像就是最后一个阶段。",
 				"title": "多阶段构建"
+			},
+			"secrets": {
+				"mount": "RUN --mount=type=secret 只把机密交给需要它的那一个步骤，BuildKit 绝不会将其保存到层中。对于 SSH 密钥，RUN --mount=type=ssh 会转发你的 SSH 代理，而不是复制密钥。",
+				"title": "构建中的机密",
+				"where": "ARG 和 ENV 的值以及 COPY 添加的每个文件都会留在镜像中，任何能拉取该镜像的人都能读取它们。写入 Dockerfile 的令牌也存在于其存储库中，因此一旦共享过，就应撤销该令牌。"
 			}
 		}
 	},
@@ -5841,6 +5862,149 @@
 		"status": {
 			"position": "行 {{line}}，列 {{column}}",
 			"selections": "{{count}} 个选区"
+		}
+	},
+	"dockerfileInsights": {
+		"base": {
+			"facts": "Quayside 了解的 {{image}} 信息",
+			"none": "最终镜像并非基于 Quayside 可查找的注册表镜像：它是 scratch、变量或其他阶段。",
+			"title": "基础镜像"
+		},
+		"build": {
+			"allCached": "每个步骤都来自构建缓存。",
+			"changed": "已更改",
+			"changedTitle": "编辑器中已没有构建时的这一行。",
+			"facts": "{{when}}，在 {{engine}} 上，用时 {{time}}，{{steps}} 个步骤中有 {{cached}} 个来自缓存",
+			"failed": "失败",
+			"none": "此 Dockerfile 尚未构建过。构建一次后，此处会显示每个步骤的用时，编辑器也会在运行该步骤的行末显示用时。",
+			"open": "打开构建",
+			"reading": "正在读取构建历史记录",
+			"slowest": "最慢的步骤",
+			"stopped": "已停止",
+			"succeeded": "成功",
+			"title": "上次构建"
+		},
+		"category": {
+			"cache": "构建缓存",
+			"security": "安全性",
+			"size": "镜像大小"
+		},
+		"eol": {
+			"ended": "已结束",
+			"endedText": "{{release}}：安全修复已于 {{until}} 结束",
+			"lts": "仅 LTS",
+			"ltsText": "{{release}}：仅由 Debian LTS 修复，直至 {{until}}",
+			"notCovered": "Quayside 的生命周期结束日期表未涵盖此镜像。",
+			"reading": "正在读取其支持结束日期…",
+			"source": "生命周期结束日期来自 endoflife.date，截至 {{date}}。",
+			"supported": "受支持",
+			"supportedOpen": "{{release}}：受支持，尚未公布结束日期",
+			"supportedText": "{{release}}：安全修复持续到 {{until}}",
+			"unknown": "未跟踪"
+		},
+		"finding": {
+			"copiedSnippet": "已复制代码片段",
+			"copySnippet": "复制代码片段",
+			"fix": "修复",
+			"fixLabel": "修复：",
+			"fixThat": "修复：{{title}}"
+		},
+		"jump": {
+			"label": "第 {{line}} 行：{{what}}",
+			"line": "第 {{line}} 行"
+		},
+		"note": {
+			"cached": "已缓存",
+			"cachedTitle": "在上次构建（{{when}}）中，此步骤来自构建缓存。",
+			"failed": "失败",
+			"failedTitle": "在上次构建（{{when}}）中，此步骤失败。",
+			"tookTitle": "在上次构建（{{when}}）中，此步骤用时 {{time}}。"
+		},
+		"optimize": {
+			"none": {
+				"body": "Quayside 的检查未发现任何会拖慢构建或使镜像超出所需大小的内容。",
+				"title": "无需优化"
+			},
+			"smaller": "更小的基础镜像",
+			"summary": {
+				"one": "{{count}} 种方法可加快构建或交付更小的镜像",
+				"other": "{{count}} 种方法可加快构建或交付更小的镜像"
+			}
+		},
+		"pin": {
+			"action": "固定到摘要",
+			"failed": "无法查找摘要：{{message}}",
+			"notPinned": "未固定",
+			"notPinnedText": "标记可能在两次构建之间指向不同的镜像",
+			"pinned": "已固定",
+			"pinnedText": "已固定到摘要，因此每次构建都会得到相同的镜像"
+		},
+		"reviewFixes": {
+			"one": "查看 {{count}} 项修复…",
+			"other": "查看 {{count}} 项修复…"
+		},
+		"scan": {
+			"again": "重新扫描",
+			"get": "获取 {{name}}",
+			"howToInstall": "如何安装 {{name}}",
+			"needsScanner": "扫描漏洞需要 Trivy 或 Grype，它们是在此电脑上运行的免费扫描程序。",
+			"noEngine": "请选择引擎以扫描基础镜像中的漏洞。",
+			"notScanned": "尚未扫描。如果此引擎上没有该镜像，扫描会先拉取它。",
+			"open": "打开报告",
+			"reading": "正在读取上次扫描结果",
+			"scan": "扫描基础镜像",
+			"scanned": "已于 {{date}} 使用 {{scanners}} 扫描"
+		},
+		"security": {
+			"none": {
+				"body": "Quayside 的检查未在此 Dockerfile 中发现机密、密钥、未经校验的下载或有风险的步骤。",
+				"title": "没有安全检查结果"
+			},
+			"summary": {
+				"one": "{{count}} 项检查结果",
+				"other": "{{count}} 项检查结果"
+			},
+			"summaryProblems": {
+				"one": "{{count}} 项检查结果，其中 {{problems}} 项是问题",
+				"other": "{{count}} 项检查结果，其中 {{problems}} 项是问题"
+			}
+		},
+		"time": {
+			"instant": "<0.1 s",
+			"minutes": "{{minutes}} min {{seconds}} s",
+			"seconds": "{{seconds}} s"
+		},
+		"validate": {
+			"again": "重新验证",
+			"agrees": "Quayside 认同",
+			"agreesTitle": "Quayside 的 {{rule}} 检查也发现了这一点。",
+			"allAgree": "Quayside 的检查也发现了其中每一项。",
+			"cancel": "取消",
+			"cancelled": "检查已取消。",
+			"clean": "BuildKit 未发现需要警告的内容",
+			"cleanBody": "检查用时 {{time}}。",
+			"docs": "Docker 页面",
+			"docsFor": "Docker 关于 {{rule}} 的页面",
+			"failed": "BuildKit 无法检查该 Dockerfile",
+			"found": {
+				"one": "BuildKit 在 {{time}} 内发现了 {{count}} 个警告。",
+				"other": "BuildKit 在 {{time}} 内发现了 {{count}} 个警告。"
+			},
+			"intro": "与 {{command}} 一样，对编辑器中的文本运行 BuildKit 自身的检查，而不构建任何内容。",
+			"job": "使用 BuildKit 检查 {{name}}",
+			"list": "BuildKit 的警告",
+			"noEngine": "请选择引擎以运行 BuildKit 的检查。",
+			"noneAgree": "Quayside 的检查查找的是其他内容。",
+			"run": "验证",
+			"running": "BuildKit 正在检查文本。它会在各自的注册表中查找每个基础镜像。",
+			"someAgree": {
+				"one": "Quayside 的检查也发现了其中 {{agreed}} 个。",
+				"other": "Quayside 的检查也发现了其中 {{agreed}} 个。"
+			},
+			"stale": "自此次检查以来，文本已更改。",
+			"stop": "BuildKit 无法读取此 Dockerfile",
+			"unsupported": "{{engine}} 无法运行 BuildKit 的检查",
+			"wholeBuild": "整个构建"
 		}
 	},
 	"dockerfileWorkbench": {

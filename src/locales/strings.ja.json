@@ -5695,6 +5695,7 @@
 			},
 			"from": {
 				"argScope": "最初の FROM より前で宣言した ARG は、FROM 行でのみ使用できます。",
+				"endOfLife": "サポート終了を過ぎたベース イメージには、セキュリティ修正が提供されなくなります。使用中のベース イメージのサポートがいつ終了するかは、セキュリティ タブに表示されます。",
 				"freshStage": "各 FROM は新しい状態から始まります。前のステージのファイル、ENV、ARG は、COPY --from で取り込まない限り引き継がれません。",
 				"summary": "イメージ、または名前で指定した前のステージからビルド ステージを開始します。最後のステージが最終的なイメージになります。",
 				"untagged": "タグを指定しないと :latest が使われ、発行元がリリースするたびに変わります。"
@@ -5750,6 +5751,11 @@
 				"scope": "最初の FROM より前の ARG は、FROM 行からのみ参照できます。ステージ内で使用するには、そのステージで再度宣言してください。どちらもシークレットには適していません。RUN --mount=type=secret を使用してください。",
 				"title": "ARG と ENV"
 			},
+			"buildkitChecks": {
+				"skip": "1 つの Dockerfile でチェックをオフにするには、先頭に # check=skip=<Name> を記述します。すべての警告でビルドが停止するようにするには、# check=error=true を記述します。",
+				"title": "BuildKit のチェック",
+				"what": "Docker のビルダーには独自のチェックがあり、docker build --check を使うと、ビルドせずにそれらを実行できます。検証タブでは、エディター内のテキストに対してこれらのチェックを実行し、Quayside のチェックでも見つかったものに印を付けます。"
+			},
 			"cmdEntrypoint": {
 				"override": "docker run image extra は CMD を extra に置き換え、ENTRYPOINT はそのまま維持します。常に実行するプログラムには ENTRYPOINT を、利用者が変更する可能性のあるものには CMD を使用してください。",
 				"roles": "ENTRYPOINT はコンテナーが常に実行するプログラムです。CMD は既定値で、ENTRYPOINT がない場合はコマンド全体、ある場合は既定の引数になります。",
@@ -5758,6 +5764,16 @@
 			"copyAdd": {
 				"title": "COPY と ADD",
 				"which": "COPY はファイルとフォルダーをコピーします。ADD は tar アーカイブの展開や URL のダウンロードも行います。これらが必要な場合を除き COPY を使用し、URL には --checksum を指定してください。"
+			},
+			"downloads": {
+				"check": "証明書の検証を省略するダウンロード (curl -k、wget --no-check-certificate) や、暗号化されていない http:// を使うダウンロードは、ネットワーク経路上の誰もが内容をすり替えることができ、ビルドは届いたものを何でも実行してしまいます。https でダウンロードし、スクリプトやアーカイブは既知の SHA-256 と照合してください。",
+				"title": "ビルド中のダウンロード"
+			},
+			"endOfLife": {
+				"debian": "Debian は、通常のサポートが終了した後も約 2 年間、Debian LTS を通じてリリースの修正を続けており、公式イメージにもその修正が適用されます。Quayside は、この期間中の Debian ベース イメージには注記を表示し、LTS も終了すると警告します。",
+				"move": "サポート対象のリリースに移行してイメージをテストしたら、そのダイジェストを固定して、すべてのビルドがテスト済みのものから始まるようにしてください。",
+				"title": "サポート終了を迎えたベース イメージ",
+				"what": "ランタイムや Linux ディストリビューションの各リリースには、公表された日付までセキュリティ修正が提供されます。その日以降、そのリリースで見つかった問題は、それをもとにビルドされたすべてのイメージに残ります。"
 			},
 			"execShell": {
 				"exec": "exec 形式 ([\"program\", \"arg\"]) はプログラムを直接開始するため、プログラムがプロセス 1 となり、コンテナーの停止時に SIGTERM を受け取ります。",
@@ -5776,6 +5792,11 @@
 			"multiStage": {
 				"how": "コンパイラーと SDK を含むステージでビルドしてから、小さなランタイム イメージで新しいステージを開始し、実行に必要なものだけを COPY --from でコピーします。最終イメージは最後のステージです。",
 				"title": "マルチステージ ビルド"
+			},
+			"secrets": {
+				"mount": "RUN --mount=type=secret は、シークレットを必要とする 1 つのステップにだけそれを渡し、BuildKit がシークレットをレイヤーに保存することはありません。SSH キーの場合は、RUN --mount=type=ssh がキーをコピーする代わりに SSH エージェントを転送します。",
+				"title": "ビルド時のシークレット",
+				"where": "ARG と ENV の値、および COPY で追加したすべてのファイルはイメージに残り、イメージをプルできる人なら誰でも読み取れます。Dockerfile に書き込んだトークンはそのリポジトリにも含まれるため、共有した後は取り消してください。"
 			}
 		}
 	},
@@ -5841,6 +5862,149 @@
 		"status": {
 			"position": "行 {{line}}、列 {{column}}",
 			"selections": "{{count}} 個の選択範囲"
+		}
+	},
+	"dockerfileInsights": {
+		"base": {
+			"facts": "{{image}} について Quayside が把握している情報",
+			"none": "最終イメージは、Quayside が検索できるレジストリ イメージを元にしていません。元になっているのは scratch、変数、または別のステージです。",
+			"title": "ベース イメージ"
+		},
+		"build": {
+			"allCached": "すべてのステップがビルド キャッシュから取得されました。",
+			"changed": "変更済み",
+			"changedTitle": "ビルド時のこの行は、エディターにはもうありません。",
+			"facts": "{{when}}、{{engine}} 上、{{time}}、{{steps}} ステップ中 {{cached}} ステップがキャッシュから取得",
+			"failed": "失敗",
+			"none": "この Dockerfile はまだビルドされていません。ビルドすると、各ステップの所要時間がここに表示され、エディターでもそのステップを実行した行の末尾に表示されます。",
+			"open": "ビルドを開く",
+			"reading": "ビルド履歴を読み取り中",
+			"slowest": "最も遅いステップ",
+			"stopped": "停止",
+			"succeeded": "成功",
+			"title": "前回のビルド"
+		},
+		"category": {
+			"cache": "ビルド キャッシュ",
+			"security": "セキュリティ",
+			"size": "イメージ サイズ"
+		},
+		"eol": {
+			"ended": "サポート終了",
+			"endedText": "{{release}}: セキュリティ修正は {{until}} に終了しました",
+			"lts": "LTS のみ",
+			"ltsText": "{{release}}: {{until}} まで、Debian LTS による修正のみ",
+			"notCovered": "このイメージは、Quayside のサポート終了日の一覧に含まれていません。",
+			"reading": "サポート終了日を読み取り中…",
+			"source": "サポート終了日は endoflife.date の {{date}} 時点の情報です。",
+			"supported": "サポート対象",
+			"supportedOpen": "{{release}}: サポート対象、終了日は未発表",
+			"supportedText": "{{release}}: セキュリティ修正は {{until}} まで",
+			"unknown": "追跡対象外"
+		},
+		"finding": {
+			"copiedSnippet": "スニペットをコピーしました",
+			"copySnippet": "スニペットをコピー",
+			"fix": "修正",
+			"fixLabel": "修正:",
+			"fixThat": "修正: {{title}}"
+		},
+		"jump": {
+			"label": "{{line}} 行目: {{what}}",
+			"line": "{{line}} 行目"
+		},
+		"note": {
+			"cached": "キャッシュ済み",
+			"cachedTitle": "前回のビルド ({{when}}) で、このステップはビルド キャッシュから取得されました。",
+			"failed": "失敗",
+			"failedTitle": "前回のビルド ({{when}}) で、このステップは失敗しました。",
+			"tookTitle": "前回のビルド ({{when}}) で、このステップには {{time}} かかりました。"
+		},
+		"optimize": {
+			"none": {
+				"body": "Quayside のチェックでは、ビルドを遅くしたり、イメージを必要以上に大きくしたりするものは見つかりませんでした。",
+				"title": "最適化する項目はありません"
+			},
+			"smaller": "より小さいベース イメージ",
+			"summary": {
+				"one": "ビルドを高速化するか、イメージを小さくする方法が {{count}} 件あります",
+				"other": "ビルドを高速化するか、イメージを小さくする方法が {{count}} 件あります"
+			}
+		},
+		"pin": {
+			"action": "ダイジェストに固定",
+			"failed": "ダイジェストを取得できませんでした: {{message}}",
+			"notPinned": "未固定",
+			"notPinnedText": "タグが指すイメージは、ビルドの合間に変わる可能性があります",
+			"pinned": "固定済み",
+			"pinnedText": "ダイジェストに固定されているため、どのビルドでも同じイメージが使われます"
+		},
+		"reviewFixes": {
+			"one": "{{count}} 件の修正を確認…",
+			"other": "{{count}} 件の修正を確認…"
+		},
+		"scan": {
+			"again": "再スキャン",
+			"get": "{{name}} を入手",
+			"howToInstall": "{{name}} のインストール方法",
+			"needsScanner": "脆弱性をスキャンするには、このコンピューター上で実行される無料のスキャナー、Trivy または Grype が必要です。",
+			"noEngine": "ベース イメージの脆弱性をスキャンするには、エンジンを選択してください。",
+			"notScanned": "まだスキャンされていません。このエンジンにイメージがない場合、スキャン時に先にプルされます。",
+			"open": "レポートを開く",
+			"reading": "前回のスキャンを読み取り中",
+			"scan": "ベース イメージをスキャン",
+			"scanned": "{{date}} に {{scanners}} でスキャン済み"
+		},
+		"security": {
+			"none": {
+				"body": "Quayside のチェックでは、この Dockerfile にシークレット、キー、未検証のダウンロード、危険なステップは見つかりませんでした。",
+				"title": "セキュリティの検出結果はありません"
+			},
+			"summary": {
+				"one": "検出結果 {{count}} 件",
+				"other": "検出結果 {{count}} 件"
+			},
+			"summaryProblems": {
+				"one": "検出結果 {{count}} 件 (うち問題 {{problems}} 件)",
+				"other": "検出結果 {{count}} 件 (うち問題 {{problems}} 件)"
+			}
+		},
+		"time": {
+			"instant": "0.1 s 未満",
+			"minutes": "{{minutes}} min {{seconds}} s",
+			"seconds": "{{seconds}} s"
+		},
+		"validate": {
+			"again": "再検証",
+			"agrees": "Quayside も検出",
+			"agreesTitle": "Quayside の {{rule}} チェックでもこれが検出されました。",
+			"allAgree": "これらはすべて Quayside のチェックでも検出されました。",
+			"cancel": "キャンセル",
+			"cancelled": "チェックはキャンセルされました。",
+			"clean": "BuildKit では警告すべき点は見つかりませんでした",
+			"cleanBody": "{{time}} でチェックしました。",
+			"docs": "Docker のページ",
+			"docsFor": "{{rule}} に関する Docker のページ",
+			"failed": "BuildKit で Dockerfile をチェックできませんでした",
+			"found": {
+				"one": "BuildKit は {{time}} で {{count}} 件の警告を検出しました。",
+				"other": "BuildKit は {{time}} で {{count}} 件の警告を検出しました。"
+			},
+			"intro": "{{command}} と同様に、何もビルドせずに、エディター内のテキストに対して BuildKit 独自のチェックを実行します。",
+			"job": "BuildKit で {{name}} をチェック",
+			"list": "BuildKit の警告",
+			"noEngine": "BuildKit のチェックを実行するには、エンジンを選択してください。",
+			"noneAgree": "Quayside のチェックは、これらとは別の項目を調べます。",
+			"run": "検証",
+			"running": "BuildKit がテキストをチェックしています。各ベース イメージをそれぞれのレジストリで検索します。",
+			"someAgree": {
+				"one": "そのうち {{agreed}} 件は Quayside のチェックでも検出されました。",
+				"other": "そのうち {{agreed}} 件は Quayside のチェックでも検出されました。"
+			},
+			"stale": "このチェックの後でテキストが変更されました。",
+			"stop": "BuildKit はこの Dockerfile を読み取れません",
+			"unsupported": "{{engine}} では BuildKit のチェックを実行できません",
+			"wholeBuild": "ビルド全体"
 		}
 	},
 	"dockerfileWorkbench": {
