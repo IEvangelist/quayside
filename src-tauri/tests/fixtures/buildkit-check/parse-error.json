@@ -1,0 +1,56 @@
+{
+  "warnings": null,
+  "sources": [
+    {
+      "filename": "Dockerfile",
+      "data": "RlJPTSBhbHBpbmU6My4yMQpSVU5OIGVjaG8gaGkK",
+      "definition": {
+        "def": [
+          "WgAaxQEKEmxvY2FsOi8vZG9ja2VyZmlsZRIUCgxsb2NhbC5kaWZmZXISBG5vbmUSSgoRbG9jYWwuZm9sbG93cGF0aHMSNVsiRG9ja2VyZmlsZSIsIkRvY2tlcmZpbGUuZG9ja2VyaWdub3JlIiwiZG9ja2VyZmlsZSJdEioKDWxvY2FsLnNlc3Npb24SGW0xdDE0aDVoY2oyaWQ0ZGs3a3doOWs2eW8SIQoTbG9jYWwuc2hhcmVka2V5aGludBIKZG9ja2VyZmlsZQ==",
+          "CkkKR3NoYTI1Njo2MTA2ZjUwY2JmNTY1Zjc5NTI1NjY3OGEwOWU5MjBlYmY2YjllZGU3YzRmZDllMTcxYzA2MDE5M2IyODUxOTJh"
+        ],
+        "metadata": {
+          "sha256:3d24fa36d8fd01f7ce8e0efcd3cd86a1b92e6fa93e0c5015743bfa08116df3b5": {
+            "caps": {
+              "constraints": true,
+              "meta.description": true,
+              "platform": true
+            }
+          },
+          "sha256:6106f50cbf565f795256678a09e920ebf6b9ede7c4fd9e171c060193b285192a": {
+            "description": {
+              "llb.customname": "[internal] load build definition from Dockerfile"
+            },
+            "caps": {
+              "source.local": true,
+              "source.local.followpaths": true,
+              "source.local.sessionid": true,
+              "source.local.sharedkeyhint": true
+            }
+          }
+        },
+        "Source": {
+          "locations": {
+            "sha256:6106f50cbf565f795256678a09e920ebf6b9ede7c4fd9e171c060193b285192a": {}
+          }
+        }
+      },
+      "language": "Dockerfile"
+    }
+  ],
+  "buildError": {
+    "message": "dockerfile parse error on line 2: unknown instruction: RUNN (did you mean RUN?)",
+    "location": {
+      "ranges": [
+        {
+          "start": {
+            "line": 2
+          },
+          "end": {
+            "line": 2
+          }
+        }
+      ]
+    }
+  }
+}

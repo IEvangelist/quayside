@@ -1,0 +1,41 @@
+{
+  "warnings": null,
+  "sources": [
+    {
+      "filename": "Dockerfile",
+      "data": "RlJPTSBhbHBpbmU6My4yMQpDTUQgWyJlY2hvIiwgImhpIl0K",
+      "definition": {
+        "def": [
+          "WgAaxQEKEmxvY2FsOi8vZG9ja2VyZmlsZRIUCgxsb2NhbC5kaWZmZXISBG5vbmUSSgoRbG9jYWwuZm9sbG93cGF0aHMSNVsiRG9ja2VyZmlsZSIsIkRvY2tlcmZpbGUuZG9ja2VyaWdub3JlIiwiZG9ja2VyZmlsZSJdEioKDWxvY2FsLnNlc3Npb24SGWtuejlmNjA2Ym9mNGNrM242aHkzYWFvczgSIQoTbG9jYWwuc2hhcmVka2V5aGludBIKZG9ja2VyZmlsZQ==",
+          "CkkKR3NoYTI1NjpiZWIzYzEyZGMwMmRiNWY4NDFmYmM3MjU5N2EyOWFkNTBhNDhkZDM2ODhkODU0Yjg2YzYwZjQxMThkYzY5ODM4"
+        ],
+        "metadata": {
+          "sha256:64171753e0008679e7c4118f949e7c63804fbec96b89f89a1c93b9088bb5daad": {
+            "caps": {
+              "constraints": true,
+              "meta.description": true,
+              "platform": true
+            }
+          },
+          "sha256:beb3c12dc02db5f841fbc72597a29ad50a48dd3688d854b86c60f4118dc69838": {
+            "description": {
+              "llb.customname": "[internal] load build definition from Dockerfile"
+            },
+            "caps": {
+              "source.local": true,
+              "source.local.followpaths": true,
+              "source.local.sessionid": true,
+              "source.local.sharedkeyhint": true
+            }
+          }
+        },
+        "Source": {
+          "locations": {
+            "sha256:beb3c12dc02db5f841fbc72597a29ad50a48dd3688d854b86c60f4118dc69838": {}
+          }
+        }
+      },
+      "language": "Dockerfile"
+    }
+  ]
+}

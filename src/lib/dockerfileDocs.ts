@@ -23,6 +23,7 @@ export const INSTRUCTIONS: Record<string, InstructionDoc> = {
         t("dockerfileDocs.instruction.from.untagged", "Without a tag you get :latest, which changes when the publisher releases."),
         t("dockerfileDocs.instruction.from.freshStage", "Each FROM starts fresh: files, ENV and ARG from earlier stages don't carry over unless you COPY --from them."),
         t("dockerfileDocs.instruction.from.argScope", "ARGs declared before the first FROM can only be used in FROM lines."),
+        t("dockerfileDocs.instruction.from.endOfLife", "A base past its end of life gets no more security fixes. The Security tab says when yours ends."),
       ];
     },
   },
@@ -293,7 +294,7 @@ export const LEARN: LearnTopic[] = [
         t("dockerfileDocs.learn.argEnv.scope", "An ARG before the first FROM is visible only to FROM lines. Declare it again in a stage to use it there. Neither is a place for secrets: use RUN --mount=type=secret."),
       ];
     },
-    example: "ARG NODE_VERSION=22\nFROM node:${NODE_VERSION}-slim\nARG NODE_VERSION\nRUN echo building on $NODE_VERSION",
+    example: "ARG NODE_VERSION=26\nFROM node:${NODE_VERSION}-slim\nARG NODE_VERSION\nRUN echo building on $NODE_VERSION",
   },
   {
     id: "copy-add",
@@ -328,7 +329,7 @@ export const LEARN: LearnTopic[] = [
         t("dockerfileDocs.learn.multiStage.how", "Build in a stage that has compilers and SDKs, then start a new stage from a small runtime image and COPY --from only what runs. The final image is the last stage."),
       ];
     },
-    example: 'FROM golang:1.23 AS build\nWORKDIR /src\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/app .\n\nFROM gcr.io/distroless/static-debian12:nonroot\nCOPY --from=build /out/app /app\nENTRYPOINT ["/app"]',
+    example: 'FROM golang:1.27 AS build\nWORKDIR /src\nCOPY . .\nRUN CGO_ENABLED=0 go build -o /out/app .\n\nFROM gcr.io/distroless/static-debian13:nonroot\nCOPY --from=build /out/app /app\nENTRYPOINT ["/app"]',
   },
   {
     id: "expose-volume",
@@ -340,5 +341,61 @@ export const LEARN: LearnTopic[] = [
         t("dockerfileDocs.learn.exposeVolume.what", "EXPOSE documents a port; it doesn't publish one. VOLUME makes the engine create an anonymous volume at that folder when nothing is mounted there, and throws away later build changes inside it."),
       ];
     },
+  },
+  {
+    id: "secrets",
+    get title() {
+      return t("dockerfileDocs.learn.secrets.title", "Secrets in a build");
+    },
+    get body() {
+      return [
+        t("dockerfileDocs.learn.secrets.where", "ARG and ENV values, and every file COPY adds, stay in the image, where anyone who can pull it can read them. A token written into the Dockerfile is in its repository as well, so revoke it once it's been shared."),
+        t("dockerfileDocs.learn.secrets.mount", "RUN --mount=type=secret hands a secret to the one step that needs it, and BuildKit never saves it in a layer. For SSH keys, RUN --mount=type=ssh forwards your agent instead of copying a key."),
+      ];
+    },
+    // i18n-ignore: a Dockerfile sample
+    example: "RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci\n\n# docker build --secret id=npmrc,src=$HOME/.npmrc .",
+  },
+  {
+    id: "end-of-life",
+    get title() {
+      return t("dockerfileDocs.learn.endOfLife.title", "Base images at their end of life");
+    },
+    get body() {
+      return [
+        t("dockerfileDocs.learn.endOfLife.what", "Each release of a runtime or a Linux distribution gets security fixes until a published date. After it, problems found in that release stay in every image built on it."),
+        t("dockerfileDocs.learn.endOfLife.debian", "Debian keeps fixing a release through Debian LTS for about two years after its regular support ends, and the official images get those fixes. Quayside notes a Debian base in that time and warns once LTS ends too."),
+        t("dockerfileDocs.learn.endOfLife.move", "Move to a supported release, test the image, then pin its digest so every build starts from what you tested."),
+      ];
+    },
+    // i18n-ignore: a Dockerfile sample
+    example: "FROM node:26-slim@sha256:<digest>",
+  },
+  {
+    id: "downloads",
+    get title() {
+      return t("dockerfileDocs.learn.downloads.title", "Downloads during a build");
+    },
+    get body() {
+      return [
+        t("dockerfileDocs.learn.downloads.check", "A download that skips its certificate check (curl -k, wget --no-check-certificate) or uses plain http:// can be swapped by anyone on the network path, and the build runs whatever arrives. Download over https, and check scripts and archives against a known SHA-256."),
+      ];
+    },
+    // i18n-ignore: a Dockerfile sample
+    example: 'ADD --checksum=sha256:<hash> https://example.com/tool.tar.gz /tmp/\n\nRUN curl -fsSLo /tmp/install.sh https://example.com/install.sh \\\n    && echo "<sha256>  /tmp/install.sh" | sha256sum -c - \\\n    && sh /tmp/install.sh',
+  },
+  {
+    id: "buildkit-checks",
+    get title() {
+      return t("dockerfileDocs.learn.buildkitChecks.title", "BuildKit's checks");
+    },
+    get body() {
+      return [
+        t("dockerfileDocs.learn.buildkitChecks.what", "Docker's builder has checks of its own, which docker build --check runs without building. The Validate tab runs them on the text in the editor and marks the ones Quayside's checks find too."),
+        t("dockerfileDocs.learn.buildkitChecks.skip", "Turn a check off for one Dockerfile with # check=skip=<Name> at the top, or make every warning stop the build with # check=error=true."),
+      ];
+    },
+    // i18n-ignore: a Dockerfile sample
+    example: "# syntax=docker/dockerfile:1\n# check=skip=JSONArgsRecommended;error=true",
   },
 ];
