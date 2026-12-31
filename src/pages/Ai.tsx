@@ -33,6 +33,7 @@ import { liveUpdatesPaused, windowAway } from "../lib/liveUpdates";
 import { mcpStateLine, useMcpStatus } from "../lib/mcp";
 import { useContainers } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { DocsButton } from "../components/DocsButton";
 
 const MarkdownView = lazy(() => import("../components/FilePreview").then((m) => ({ default: m.MarkdownView })));
 /** The MCP gateway's servers load only while its Labs flag is on. */
@@ -625,6 +626,9 @@ export function AiPage() {
         <div className="page-title">
           <PageHeading icon="ai">{t("ai.page.title", "AI")}</PageHeading>
           <StateMeta readiness={readiness} />
+        </div>
+        <div className="header-actions">
+          <DocsButton />
         </div>
       </header>
       {loading ? (

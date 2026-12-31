@@ -78,6 +78,7 @@ import {
   type ProviderView,
   type SnapshotList,
 } from "../lib/machines";
+import { DocsButton } from "../components/DocsButton";
 
 /** WSL on Windows and Lima elsewhere lead; Podman's machines, which Quayside only starts and stops, come last. */
 const ORDER: Provider[] = ["wsl", "lima", "apple", "podman"];
@@ -246,6 +247,9 @@ function MachinesOff({ feature }: { feature: Feature | undefined }) {
       <header className="page-header">
         <div className="page-title">
           <PageHeading icon="machines">{t("machines.page.title", "Machines")}</PageHeading>
+        </div>
+        <div className="header-actions">
+          <DocsButton />
         </div>
       </header>
       <EmptyState
@@ -571,7 +575,10 @@ function MachinesOn() {
             </span>
           )}
         </div>
-        <div className="header-actions">{data && newButton}</div>
+        <div className="header-actions">
+          <DocsButton />
+          {data && newButton}
+        </div>
       </header>
       {data && <FinishedRuns runs={runs} overview={data} />}
       {count > 0 && (

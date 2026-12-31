@@ -51,6 +51,7 @@ import { Section } from "../components/Section";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { BACKGROUND, callTime, failed, KIND, outcomeLabel, slow, SLOW_MS } from "../components/calls";
 import { PageHeading } from "../components/PageHeading";
+import { DocsButton } from "../components/DocsButton";
 
 const PERF_COLUMNS: ColumnSpec[] = [
   { id: "operation", min: 200, max: 520, grow: 1 },
@@ -138,6 +139,7 @@ export function DiagnosticsPage() {
           </span>
         </div>
         <div className="header-actions">
+          <DocsButton />
           <Button variant="quiet" icon={ListChecks} onPress={() => navigate("/compatibility")}>
             {t("diagnostics.engineCompatibility", "Engine Compatibility")}
           </Button>

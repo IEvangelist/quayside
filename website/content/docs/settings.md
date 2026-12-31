@@ -163,7 +163,7 @@ Quayside is written in English, and the Language list also has machine-translate
 
 ::shot settings-language | The Language list: System and English, then Deutsch, Español, Français, 日本語, Português (Brasil) and 中文（简体）, each with its English name and how much of Quayside it covers, and the pseudo-locale for checking layouts
 
-Picking a language changes the window at once, without a restart. Dates, numbers, lists and the labels built into controls (a popover's Dismiss button for screen readers, a table's sort announcements) follow it too. **System** picks the first of your OS's languages that Quayside has.
+Picking a language changes the window at once, without a restart. Dates, numbers, lists and the labels built into controls (a popover's Dismiss button for screen readers, a table's sort announcements) follow it too. **System** picks the first of your OS's languages that Quayside has. The language button in the title bar shows the current language's short code, such as EN or DE, and opens the same list from any page.
 
 ::shot settings-language-german | Settings in German, with Deutsch picked and a note on how much of it is machine-translated
 

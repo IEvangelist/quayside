@@ -3,14 +3,14 @@
  * languages, each with how much of Quayside its file covers, and the pseudo-locale for checking layouts.
  */
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ChevronDown, CircleAlert, LoaderCircle, RotateCw } from "lucide-react";
+import { ChevronDown, CircleAlert, Languages, LoaderCircle, RotateCw } from "lucide-react";
 import { useContext, useMemo } from "react";
-import { Button as AriaButton, Header, Label, Link, ListBox, ListBoxItem, ListBoxSection, Popover, Select, SelectValue } from "react-aria-components";
+import { Button as AriaButton, Header, Label, Link, ListBox, ListBoxItem, ListBoxSection, Popover, Select, SelectValue, Tooltip, TooltipTrigger } from "react-aria-components";
 import { messages, translated } from "virtual:quayside/i18n-meta";
 import { DOCS_URL } from "../lib/docs";
 import { LANGUAGES, languageInfo, languageName, resolveLanguage, useLanguage, useT, type LanguageChoice, type LanguageId, type UiLanguage } from "../lib/i18n";
 import { SettingLocked } from "../lib/policyView";
-import { useSetting } from "../lib/preferences";
+import { usePreferences, useSetting } from "../lib/preferences";
 import { showLanguage } from "./LanguageProvider";
 import { Button } from "./ui";
 
@@ -25,14 +25,12 @@ function useNameOf() {
   return (language: UiLanguage) => (language === "pseudo" ? t("settings.appearance.language.pseudo.label", "Pseudo-locale") : (languageInfo(language)?.name ?? language));
 }
 
-export function LanguagePicker() {
+/** The languages to choose from, in Settings and in the title bar's menu. `testing` adds the pseudo-locale, which only Settings offers. */
+function LanguageOptions({ testing = false }: { testing?: boolean }) {
   const t = useT();
   const nameOf = useNameOf();
-  const { value, set } = useSetting("language");
-  const locked = useContext(SettingLocked);
   const { tag, locale } = useLanguage();
   const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }), [locale]);
-  const label = t("settings.appearance.language.label", "Language");
   const system = t("settings.appearance.language.system", "System");
   const english = languageInfo("en")!.name;
 
@@ -43,6 +41,49 @@ export function LanguagePicker() {
   const detail = (id: LanguageId) => (id === tag ? coverage(id) : `${languageName(id, tag === "en-XA" ? "en" : tag)} · ${coverage(id)}`);
 
   return (
+    <ListBox className="menu language-menu">
+      <ListBoxSection>
+        <ListBoxItem id="system" className="menu-item language-option" textValue={system}>
+          <span className="menu-item-label">{system}</span>
+          <span className="language-option-detail">{nameOf(resolveLanguage("system"))}</span>
+        </ListBoxItem>
+        <ListBoxItem id="en" className="menu-item language-option" textValue={english}>
+          <span className="menu-item-label" lang="en">
+            {english}
+          </span>
+        </ListBoxItem>
+      </ListBoxSection>
+      <ListBoxSection>
+        <Header className="language-menu-heading">{t("settings.appearance.language.previewHeading", "Preview: machine-translated")}</Header>
+        {PREVIEW.map((l) => (
+          <ListBoxItem key={l.id} id={l.id} className="menu-item language-option" textValue={l.name}>
+            <span className="menu-item-label" lang={l.id}>
+              {l.name}
+            </span>
+            <span className="language-option-detail">{detail(l.id)}</span>
+          </ListBoxItem>
+        ))}
+      </ListBoxSection>
+      {testing && (
+        <ListBoxSection>
+          <Header className="language-menu-heading">{t("settings.appearance.language.testingHeading", "For checking layouts")}</Header>
+          <ListBoxItem id="pseudo" className="menu-item language-option" textValue={nameOf("pseudo")}>
+            <span className="menu-item-label">{nameOf("pseudo")}</span>
+            <span className="language-option-detail">{t("settings.appearance.language.pseudo.detail", "Accented and a third longer")}</span>
+          </ListBoxItem>
+        </ListBoxSection>
+      )}
+    </ListBox>
+  );
+}
+
+export function LanguagePicker() {
+  const t = useT();
+  const { value, set } = useSetting("language");
+  const locked = useContext(SettingLocked);
+  const label = t("settings.appearance.language.label", "Language");
+
+  return (
     <div className="language-picker">
       <Select className="field" aria-label={label} isDisabled={locked} selectedKey={value} onSelectionChange={(key) => key != null && set(String(key) as LanguageChoice)}>
         <Label className="visually-hidden">{label}</Label>
@@ -51,40 +92,43 @@ export function LanguagePicker() {
           <ChevronDown size={14} aria-hidden="true" className="subtle" />
         </AriaButton>
         <Popover className="popover" placement="bottom end">
-          <ListBox className="menu language-menu">
-            <ListBoxSection>
-              <ListBoxItem id="system" className="menu-item language-option" textValue={system}>
-                <span className="menu-item-label">{system}</span>
-                <span className="language-option-detail">{nameOf(resolveLanguage("system"))}</span>
-              </ListBoxItem>
-              <ListBoxItem id="en" className="menu-item language-option" textValue={english}>
-                <span className="menu-item-label" lang="en">
-                  {english}
-                </span>
-              </ListBoxItem>
-            </ListBoxSection>
-            <ListBoxSection>
-              <Header className="language-menu-heading">{t("settings.appearance.language.previewHeading", "Preview: machine-translated")}</Header>
-              {PREVIEW.map((l) => (
-                <ListBoxItem key={l.id} id={l.id} className="menu-item language-option" textValue={l.name}>
-                  <span className="menu-item-label" lang={l.id}>
-                    {l.name}
-                  </span>
-                  <span className="language-option-detail">{detail(l.id)}</span>
-                </ListBoxItem>
-              ))}
-            </ListBoxSection>
-            <ListBoxSection>
-              <Header className="language-menu-heading">{t("settings.appearance.language.testingHeading", "For checking layouts")}</Header>
-              <ListBoxItem id="pseudo" className="menu-item language-option" textValue={nameOf("pseudo")}>
-                <span className="menu-item-label">{nameOf("pseudo")}</span>
-                <span className="language-option-detail">{t("settings.appearance.language.pseudo.detail", "Accented and a third longer")}</span>
-              </ListBoxItem>
-            </ListBoxSection>
-          </ListBox>
+          <LanguageOptions testing />
         </Popover>
       </Select>
     </div>
+  );
+}
+
+/** The window's language as a short code: EN, DE, PT, and XA for the pseudo-locale. */
+const shortCode = (language: UiLanguage) => (language === "pseudo" ? "XA" : language.split("-")[0]!.toUpperCase());
+
+/** The title bar's language menu: the language shown, as a short code, and the same list Settings has. */
+export function TitleBarLanguage() {
+  const t = useT();
+  const nameOf = useNameOf();
+  const { value, set } = useSetting("language");
+  const { managed } = usePreferences();
+  const { language } = useLanguage();
+  const locked = "language" in managed.locked;
+  const code = shortCode(language);
+  const values = { code, language: nameOf(language) };
+  const label = locked ? t("titleBar.language.lockedLabel", "{{code}}, Language: {{language}}, set by your organization", values) : t("titleBar.language.label", "{{code}}, Language: {{language}}", values);
+
+  return (
+    <Select aria-label={label} isDisabled={locked} selectedKey={value} onSelectionChange={(key) => key != null && set(String(key) as LanguageChoice)}>
+      <TooltipTrigger delay={500}>
+        <AriaButton className="btn btn-quiet titlebar-language">
+          <Languages size={16} aria-hidden="true" />
+          <span translate="no">{code}</span>
+        </AriaButton>
+        <Tooltip className="tooltip" offset={6}>
+          {label}
+        </Tooltip>
+      </TooltipTrigger>
+      <Popover className="popover" placement="bottom end">
+        <LanguageOptions />
+      </Popover>
+    </Select>
   );
 }
 

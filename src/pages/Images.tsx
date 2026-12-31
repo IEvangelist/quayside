@@ -31,6 +31,7 @@ import { PageHeading } from "../components/PageHeading";
 import { checkFor, hasUpdate, updateLamp, useImageUpdates, useUpdateActions, useUpdateCheck, type UpdateCheck } from "../lib/imageUpdates";
 import { fitLamp, fitWord, useImagesOs, useWindowsHost } from "../lib/windowsContainers";
 import { T, useT, type Translate } from "../lib/i18n";
+import { DocsButton } from "../components/DocsButton";
 
 type ImageColumn = ColumnSpec & { id: string; label: string; className: string };
 
@@ -295,6 +296,7 @@ export function ImagesPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="images" />
+          <DocsButton />
           <ActionMenu
             label={t("images.cleanUp.label", "Clean up images")}
             actions={[

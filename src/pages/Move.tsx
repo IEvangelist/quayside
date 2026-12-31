@@ -17,6 +17,7 @@ import { blockersOn, namesList } from "../lib/portability";
 import { activeColumn, portabilityRemoteApi, remoteColumnId } from "../lib/portabilityRemote";
 import { useUi } from "../lib/ui";
 import { MoveReport, MoveVerdict, PortabilityBlockers, useMovePortability } from "../components/Portability";
+import { DocsButton } from "../components/DocsButton";
 
 const toggle = (set: Set<string>, key: string, on: boolean) => {
   const next = new Set(set);
@@ -361,11 +362,10 @@ export function MovePage() {
         <PageHeading icon={Truck}>{t("move.title", "Move to Another Engine")}</PageHeading>
         <span className="page-meta">{t("move.subtitle", "Bring apps, containers, volumes and images from one engine to another")}</span>
       </div>
-      {plan.data && !move.request && (
-        <div className="header-actions">
-          <RefreshButton watch={["move-plan", source?.id]} also={() => plan.refetch()} />
-        </div>
-      )}
+      <div className="header-actions">
+        {plan.data && !move.request && <RefreshButton watch={["move-plan", source?.id]} also={() => plan.refetch()} />}
+        <DocsButton />
+      </div>
     </header>
   );
 

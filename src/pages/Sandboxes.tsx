@@ -58,6 +58,7 @@ import {
   type SandboxPreset,
 } from "../lib/sandboxes";
 import { MAIN_LIST } from "../lib/queryDefaults";
+import { DocsButton } from "../components/DocsButton";
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
 
@@ -1049,6 +1050,7 @@ export function SandboxesPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="sandboxes" />
+          <DocsButton />
           <Button variant="primary" icon={Plus} isDisabled={!canCreate} onPress={() => setCreating(true)}>
             {t("sandboxes.page.new", "New Sandbox")}
           </Button>

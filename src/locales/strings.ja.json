@@ -14356,6 +14356,9 @@
 			"plugins": "{{name}} プラグイン"
 		}
 	},
+	"pageDocs": {
+		"label": "このページのドキュメント"
+	},
 	"palette": {
 		"actions": {
 			"activity": "アクティビティを表示",
@@ -20379,10 +20382,6 @@
 			"label": "Quayside に質問",
 			"setUp": "AI を設定して Quayside に質問",
 			"tooltip": "Quayside に質問 ({{keys}})"
-		},
-		"docs": {
-			"label": "ドキュメント",
-			"tooltip": "このページのドキュメント"
 		},
 		"github": "GitHub の Quayside",
 		"history": {

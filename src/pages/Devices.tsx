@@ -67,6 +67,7 @@ import {
   type UsbTool,
   type UsbView,
 } from "../lib/usbDevices";
+import { DocsButton } from "../components/DocsButton";
 
 const KIND_ICONS: Record<DeviceKind, LucideIcon> = {
   serial: Cable,
@@ -142,11 +143,10 @@ export function DevicesPage() {
             </span>
           )}
         </div>
-        {on && (
-          <div className="header-actions">
-            <IconButton icon={RotateCw} label={t("devices.readDevicesAgain", "Read Devices Again")} tooltip={t("devices.readDevicesAgain", "Read Devices Again")} onPress={() => void view.refetch()} isDisabled={view.isFetching} />
-          </div>
-        )}
+        <div className="header-actions">
+          <DocsButton />
+          {on && <IconButton icon={RotateCw} label={t("devices.readDevicesAgain", "Read Devices Again")} tooltip={t("devices.readDevicesAgain", "Read Devices Again")} onPress={() => void view.refetch()} isDisabled={view.isFetching} />}
+        </div>
       </header>
       {!features.data ? (
         <SkeletonRows label={t("devices.loadingDevices", "Loading devices")} />

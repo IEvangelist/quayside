@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installMocks } from "../../demo/fixtures/mock";
 import { ActivityProvider } from "../lib/activity";
 import { EngineProvider, useEngine } from "../lib/engine";
+import { switchLanguage } from "../lib/i18n";
 import { PreferencesProvider } from "../lib/preferences";
 import { UiProvider } from "../lib/ui";
 import { UpdatesProvider } from "../lib/updates";
@@ -207,6 +208,22 @@ describe("the Settings page", () => {
     } finally {
       rect.mockRestore();
       delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+    }
+  }, 60_000);
+
+  it("keeps the Language row a search found after it switches the language", async () => {
+    renderSettings();
+    await waitFor(() => expect(sectionEl("about")).not.toBeNull(), { timeout: 20_000 });
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
+    await user.paste("lang");
+    await waitFor(() => expect(document.querySelector(".language-picker")).not.toBeNull());
+    try {
+      // In the pseudo-locale "Language" and its keywords read "[Ļåñĝûåĝé…]", which "lang" doesn't match.
+      await act(() => switchLanguage("pseudo"));
+      expect(document.querySelector(".language-picker")).not.toBeNull();
+    } finally {
+      await act(() => switchLanguage("en"));
     }
   }, 60_000);
 });

@@ -60,6 +60,7 @@ import { checkRemotes } from "../lib/remoteEngines";
 import { useRemotePorts } from "../lib/remotePorts";
 import { restText, saverLamp, useResourceSaver, useSaverActive, wakeNow } from "../lib/resourceSaver";
 import { useUi } from "../lib/ui";
+import { DocsButton } from "../components/DocsButton";
 
 /** "WSL Containers and build-box", in the window's language. */
 function listOf(names: string[]): string {
@@ -754,6 +755,7 @@ export function EnginesPage() {
         </div>
         <div className="header-actions">
           <RefreshButton also={checkAgain} busy={checking || checkingRemotes} />
+          <DocsButton />
           <AddRemoteButton variant="default" size="md" />
         </div>
       </header>

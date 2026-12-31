@@ -62,6 +62,7 @@ import { chooseFolderToContainerize, containerizeHref } from "../lib/containeriz
 import { bakeHref, bakeRuns, baseName, buildDuration, buildkitApi, folderOf, isBakeFile, rebakeRequest, sourceKey, useStartBake } from "../lib/buildkit";
 import { BakeFiles } from "../components/BakeFiles";
 import { BuildkitHistory } from "../components/BuildkitHistory";
+import { DocsButton } from "../components/DocsButton";
 
 /** The efficiency card loads with the first finished build you open. */
 const BuildEfficiencyCard = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.BuildEfficiencyCard })));
@@ -325,6 +326,7 @@ export function BuildsPage() {
           {data && <span className="page-meta">{t("builds.count", { one: "{{count}} build", other: "{{count}} builds" }, { count: all.length })}</span>}
         </div>
         <div className="header-actions">
+          <DocsButton />
           <Button variant="quiet" icon={Eraser} isDisabled={!all.some((b) => b.status !== "running")} onPress={() => void clearHistory()}>
             {t("builds.clearHistory", "Clear History")}
           </Button>

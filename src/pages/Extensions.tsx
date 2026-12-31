@@ -40,6 +40,7 @@ import { useTitleSubject } from "../lib/titles";
 import { formatLocale } from "../lib/locale";
 import { FolderButton, QuaysideCard, useQuaysideActions, useQuaysideInstall } from "../components/extensions/Installed";
 import { useReviewDialog } from "../components/extensions/Review";
+import { DocsButton } from "../components/DocsButton";
 
 /** Extensions (docs/extensions.md): Docker Desktop extensions, installed from Docker Hub's catalog or any image, each shown in its own frame. With Quayside extensions on in Labs, Quayside's own (docs/extension-api.md) list beside them. */
 
@@ -408,11 +409,10 @@ export function ExtensionsPage() {
             {quayside.on ? t("extensions.subtitleQuayside", "Quayside and Docker Desktop extensions") : t("extensions.subtitle", "Docker Desktop extensions, on every engine")}
           </span>
         </div>
-        {quayside.on && count > 0 && (
-          <div className="header-actions">
-            <FolderButton onPress={() => void install.fromFolder()} />
-          </div>
-        )}
+        <div className="header-actions">
+          <DocsButton />
+          {quayside.on && count > 0 && <FolderButton onPress={() => void install.fromFolder()} />}
+        </div>
       </header>
       <ApiBanner />
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams({ tab: String(k) }, { replace: true })}>
@@ -905,6 +905,7 @@ export function ExtensionViewPage() {
           {ext?.ui && ext.ui.title !== ext.title && <span className="page-meta">{ext.ui.title}</span>}
         </div>
         <div className="header-actions">
+          <DocsButton />
           {ext?.backend && (
             <Button size="sm" icon={RotateCw} onPress={() => restart(ext)}>
               {t("extensions.view.restartBackend", "Restart Backend")}

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installMocks } from "../../demo/fixtures/mock";
-import { LanguagePicker, LanguageStatus } from "../components/LanguagePicker";
+import { LanguagePicker, LanguageStatus, TitleBarLanguage } from "../components/LanguagePicker";
 import { ariaLocale, LanguageProvider, prepareLanguage } from "../components/LanguageProvider";
 import { currentLanguage, flatten, switchLanguage, T, useT } from "../lib/i18n";
 import { SettingLocked } from "../lib/policyView";
@@ -80,6 +80,32 @@ describe("Settings > Appearance > Language", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try Again" }));
     await waitFor(() => expect(document.documentElement.lang).toBe("fr"));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("the title bar's language button", () => {
+  function renderButton(language?: string) {
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify(language ? { language } : {}));
+    render(
+      <PreferencesProvider>
+        <LanguageProvider>
+          <TitleBarLanguage />
+        </LanguageProvider>
+      </PreferencesProvider>,
+    );
+  }
+
+  it("shows the language's short code and switches it from the same list Settings has", async () => {
+    renderButton("en");
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: /^EN, Language: English/ });
+    expect(button.textContent).toBe("EN");
+    await user.click(button);
+    expect(screen.queryByRole("option", { name: /^Pseudo-locale/ })).toBeNull();
+    await user.click(screen.getByRole("option", { name: /^Deutsch/ }));
+    await waitFor(() => expect(document.documentElement.lang).toBe("de"));
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_KEY)!).language).toBe("de");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^DE, Language: Deutsch/ }).textContent).toBe("DE"));
   });
 });
 

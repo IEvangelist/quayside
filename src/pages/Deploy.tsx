@@ -34,6 +34,7 @@ import { isRecord, readJson, writeJson } from "../lib/storage";
 import { useAppActions } from "./Apps";
 import { PageHeading } from "../components/PageHeading";
 import { CloudNetworks } from "../components/CloudNetworks";
+import { DocsButton } from "../components/DocsButton";
 
 const DOCS = {
   home: "https://aspire.dev",
@@ -223,6 +224,7 @@ export function DeployPage() {
           <span className="page-meta">{t("deploy.withAspire", "with Aspire")}</span>
         </div>
         <div className="header-actions">
+          <DocsButton />
           <Button variant="quiet" icon={BookOpen} onPress={() => void openUrl(DOCS.howItWorks)}>
             {t("deploy.howDeploymentWorks", "How Deployment Works")}
           </Button>

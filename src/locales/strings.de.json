@@ -14356,6 +14356,9 @@
 			"plugins": "{{name}}-Plug-ins"
 		}
 	},
+	"pageDocs": {
+		"label": "Dokumentation zu dieser Seite"
+	},
 	"palette": {
 		"actions": {
 			"activity": "Aktivität anzeigen",
@@ -20380,10 +20383,6 @@
 			"label": "Quayside fragen",
 			"setUp": "KI einrichten, um Quayside zu fragen",
 			"tooltip": "Quayside fragen ({{keys}})"
-		},
-		"docs": {
-			"label": "Dokumentation",
-			"tooltip": "Dokumentation zu dieser Seite"
 		},
 		"github": "Quayside auf GitHub",
 		"history": {

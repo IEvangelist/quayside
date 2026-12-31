@@ -30,6 +30,7 @@ import { PageHeading } from "../components/PageHeading";
 import { NetworkCreateDialog } from "../components/NetworkCreateDialog";
 import { OriginSub, clusterWarning, originTarget } from "../components/ResourceOrigin";
 import { isAnonymous, leftoversApi, networkOrigin, shortVolumeName, unusedNetworks, unusedVolumes, useVolumesUsedBy, volumeOrigin } from "../lib/leftovers";
+import { DocsButton } from "../components/DocsButton";
 
 function volumeColumnSpecs(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
   return [
@@ -216,6 +217,7 @@ export function VolumesPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="volumes" />
+          <DocsButton />
           <Button
             variant="quiet"
             icon={Eraser}
@@ -579,6 +581,7 @@ export function NetworksPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="networks" />
+          <DocsButton />
           <Button
             variant="quiet"
             icon={Eraser}

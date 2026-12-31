@@ -8,6 +8,7 @@ import { useT } from "../lib/i18n";
 import { useTitleSubject } from "../lib/titles";
 import { forwardedPort, portHost, portsAreRemote, useForwardedPorts } from "../lib/remoteEngines";
 import { openPort, portUrl } from "./status";
+import { DocsButton } from "./DocsButton";
 import { IconButton } from "./ui";
 
 /**
@@ -22,7 +23,10 @@ export function DetailHeader({ title, status, actions, subject }: { title: React
         <h1 translate="no">{title}</h1>
         {status && <div className="detail-meta">{status}</div>}
       </div>
-      {actions && <div className="detail-actions">{actions}</div>}
+      <div className="detail-actions">
+        <DocsButton />
+        {actions}
+      </div>
     </header>
   );
 }

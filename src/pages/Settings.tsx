@@ -15,6 +15,7 @@ import { T, useT } from "../lib/i18n";
 import { groupOf, moduleOf, sectionModules } from "../settings/registry";
 import { GROUP_IDS, useSettingsGroups } from "../settings/groups";
 import type { SettingRow, SettingsGroupId, SettingsSection, SettingsSectionModule } from "../settings/types";
+import { DocsButton } from "../components/DocsButton";
 
 /** Marks each case-insensitive occurrence of the search in a label or hint. */
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -123,9 +124,19 @@ function useStable<A extends unknown[]>(fn: (...args: A) => void): (...args: A) 
   return useCallback((...args: A) => latest.current(...args), []);
 }
 
-/** A section's rows that match the search, or all of them without one. */
-const matching = (section: SettingsSection, query: string) =>
-  query ? section.rows.filter((r) => `${section.title} ${r.label} ${r.hint ?? ""} ${r.keywords ?? ""}`.toLowerCase().includes(query)) : section.rows;
+/**
+ * A section's rows that match the search, or all of them without one. A row in `found` stays: the
+ * search found it already, before its words changed, as they do when it switches the language.
+ */
+const matching = (section: SettingsSection, query: string, found?: Set<string>) =>
+  query
+    ? section.rows.filter((r) => {
+        if (found?.has(r.id)) return true;
+        const hit = `${section.title} ${r.label} ${r.hint ?? ""} ${r.keywords ?? ""}`.toLowerCase().includes(query);
+        if (hit) found?.add(r.id);
+        return hit;
+      })
+    : section.rows;
 
 /** One section's title, Reset button and rows. */
 function SectionView({ section, rows, query }: { section: SettingsSection; rows: SettingRow[]; query: string }) {
@@ -217,7 +228,8 @@ function SectionView({ section, rows, query }: { section: SettingsSection; rows:
  */
 const SectionHost = memo(function SectionHost({ module, query, place }: { module: SettingsSectionModule; query: string; place: Place }) {
   const section = module.useSection();
-  const rows = section ? matching(section, query) : [];
+  const found = useMemo(() => new Set<string>(), [query]);
+  const rows = section ? matching(section, query, found) : [];
   const shown = rows.length > 0;
   useLayoutEffect(() => {
     place.show(module.id, shown);
@@ -486,6 +498,9 @@ export function SettingsPage() {
           <PageHeading icon="settings">{t("settings.title", "Settings")}</PageHeading>
         </div>
         <SearchFilter label={t("settings.search.label", "Search settings")} value={query} onChange={setQuery} placeholder={t("settings.search.placeholder", "Search settings…")} />
+        <div className="header-actions">
+          <DocsButton />
+        </div>
       </header>
       <div className="settings">
         <SettingsNav group={group} searching={built.query !== ""} place={place} onOpenGroup={openGroup} onGoToSection={goToSection} onOpenSection={openSection} />

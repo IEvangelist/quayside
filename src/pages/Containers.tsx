@@ -29,6 +29,7 @@ import { topInsightFor, useInsights, type Insight } from "../lib/insights";
 import { useContainersGpus, type ContainerGpus } from "../lib/gpus";
 import { GpuChip } from "../components/GpuChip";
 import { checkForContainer, hasUpdate, useImageUpdates, type UpdateCheck } from "../lib/imageUpdateResults";
+import { DocsButton } from "../components/DocsButton";
 
 type ColumnId = "select" | "state" | "name" | "image" | "ports" | "cpu" | "memory" | "created" | "actions";
 
@@ -535,6 +536,7 @@ export function ContainersPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="containers" />
+          <DocsButton />
           <Button icon={Eraser} variant="quiet" unavailable={stopped === 0 && t("containers.noneStopped", "No stopped containers")} isPending={removeStopped.isPending} onPress={() => void removeStopped.start()}>
             {t("containers.removeStopped", "Remove Stopped")}
           </Button>

@@ -83,6 +83,7 @@ import { DevChip } from "../components/DevContainerParts";
 import { busyLamp, devHref, devLamp, isDevContainer, sourceSummary, useDevActions, useDevContainers, useDevRuns, type DevContainerApp } from "../lib/devcontainers";
 import { bayApps } from "../lib/stacks";
 import { CheckoutLine, StackBanners, StackLine, stackPortsFact, useStackActions, WorktreeChip, worktreeFact } from "../components/Stacks";
+import { DocsButton } from "../components/DocsButton";
 
 // Loaded on first open, so the startup bundle pays nothing for the change timeline.
 const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
@@ -759,6 +760,7 @@ export function AppsPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="apps" />
+          <DocsButton />
           <KubeControls />
           <Button variant="quiet" icon={Rocket} onPress={() => navigate("/deploy")}>
             {t("apps.publishAspire", "Publish from Aspire…")}

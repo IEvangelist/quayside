@@ -70,6 +70,7 @@ import {
 import { openPodmanDialog } from "../lib/podmanOpen";
 import { useContainers } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { DocsButton } from "../components/DocsButton";
 
 /**
  * Podman's pods, secrets and systemd units (docs/specs/w2-podman-extras.md). The sidebar shows the
@@ -227,6 +228,9 @@ function Unsupported({ reason }: { reason: string }) {
         <div className="page-title">
           <PageHeading icon="pods">{t("pods.page.title", "Pods")}</PageHeading>
         </div>
+        <div className="header-actions">
+          <DocsButton />
+        </div>
       </header>
       <EmptyState
         art={<ContainerArt />}
@@ -266,6 +270,7 @@ export function PodsPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="pods" />
+          <DocsButton />
           <Button variant="quiet" icon={FileCode} onPress={() => openPodmanDialog({ kind: "play" })}>
             {t("pods.page.playYaml", "Play Kubernetes YAML…")}
           </Button>

@@ -73,6 +73,7 @@ import {
   type TestsView,
 } from "../lib/tests";
 import { useUi } from "../lib/ui";
+import { DocsButton } from "../components/DocsButton";
 
 function sessionColumns(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
   return [
@@ -323,6 +324,7 @@ export function TestsPage() {
           )}
         </div>
         <div className="header-actions">
+          <DocsButton />
           <Button variant="quiet" icon={Eraser} isDisabled={!all.some((s) => s.ended != null)} onPress={() => void actions.clear()}>
             {t("tests.page.clear.label", "Clear History")}
           </Button>

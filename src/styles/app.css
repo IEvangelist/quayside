@@ -9409,6 +9409,27 @@ button.files-crumb[data-focus-visible] {
   color: var(--ink);
 }
 
+/* The language menu's trigger: the language's short code beside its glyph, as tall as the icons. */
+.titlebar-language {
+  gap: var(--s1);
+  height: 2rem;
+  min-height: 2rem;
+  padding-inline: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-wide);
+}
+
+.titlebar-language[data-hovered],
+.titlebar-language[data-pressed] {
+  color: var(--ink);
+}
+
+.titlebar[data-inactive] .titlebar-language {
+  color: var(--ink-3);
+}
+
 .titlebar[data-inactive] .titlebar-tools .btn-icon {
   color: var(--ink-3);
 }

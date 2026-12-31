@@ -23,6 +23,7 @@ import { formatCpu, formatMemory, useKubeMetrics, usageKey, usageSeries, useUsag
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { matches, SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
+import { DocsButton } from "../components/DocsButton";
 
 /** The cluster browser (docs/kubernetes.md#the-cluster-browser): every kind the API server serves, and each object's YAML, describe and events. */
 
@@ -548,6 +549,7 @@ export function KubeBrowserPage() {
           <PageHeading icon="kubernetes">Kubernetes</PageHeading>
         </div>
         <div className="header-actions">
+          <DocsButton />
           <KubeControls />
         </div>
       </header>

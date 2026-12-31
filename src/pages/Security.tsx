@@ -19,6 +19,7 @@ import { useImages } from "../lib/queries";
 import { imageReference } from "./ImageDetail";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
+import { DocsButton } from "../components/DocsButton";
 
 function securityColumns(t: Translate): (ColumnSpec & { id: string; label: string; className: string })[] {
   return [
@@ -122,6 +123,7 @@ export function SecurityPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="images" />
+          <DocsButton />
           <Button variant="primary" icon={ShieldCheck} isDisabled={!canScan || rows.length === 0} onPress={scanAll}>
             {t("security.page.scanAll", "Scan All")}
           </Button>

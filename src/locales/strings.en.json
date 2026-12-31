@@ -14357,6 +14357,9 @@
 			"plugins": "{{name}} plugins"
 		}
 	},
+	"pageDocs": {
+		"label": "Docs for this page"
+	},
 	"palette": {
 		"actions": {
 			"activity": "Show Activity",
@@ -20383,10 +20386,6 @@
 			"setUp": "Set up AI to ask Quayside",
 			"tooltip": "Ask Quayside ({{keys}})"
 		},
-		"docs": {
-			"label": "Documentation",
-			"tooltip": "Docs for this page"
-		},
 		"github": "Quayside on GitHub",
 		"history": {
 			"back": "Back",
@@ -20394,6 +20393,10 @@
 			"forward": "Forward",
 			"forwardTooltip": "Forward ({{keys}})",
 			"label": "History"
+		},
+		"language": {
+			"label": "{{code}}, Language: {{language}}",
+			"lockedLabel": "{{code}}, Language: {{language}}, set by your organization"
 		},
 		"reportBug": {
 			"label": "Report a bug",

@@ -32,6 +32,7 @@ import { PageHeading } from "../components/PageHeading";
 import { Lamp } from "../components/status";
 import { T, useT, type Translate } from "../lib/i18n";
 import { fitLamp, fitWord, tagFit, useWindowsHost, useWindowsOn, type HostFit } from "../lib/windowsContainers";
+import { DocsButton } from "../components/DocsButton";
 
 const TAG_COLUMNS: (ColumnSpec & { id: string; className: string })[] = [
   { id: "tag", className: "", min: 120, max: 360, grow: 1 },
@@ -288,6 +289,9 @@ export function ExplorePage() {
         <div className="page-title">
           <PageHeading icon="explore">{t("explore.title", "Explore")}</PageHeading>
           <span className="page-meta">{t("explore.imagesOnPublicRegistries", "Images on public registries and your own")}</span>
+        </div>
+        <div className="header-actions">
+          <DocsButton />
         </div>
       </header>
 

@@ -45,6 +45,7 @@ import {
   type TemplateSort,
   type Trait,
 } from "../lib/templates";
+import { DocsButton } from "../components/DocsButton";
 
 interface DialogState {
   template: string;
@@ -498,13 +499,14 @@ export function TemplatesPage() {
           <PageHeading icon="templates">{t("templates.page.title", "Templates")}</PageHeading>
           {catalog.data && <span className="page-meta">{t("templates.page.count", { one: "{{count}} template", other: "{{count}} templates" }, { count: total })}</span>}
         </div>
-        {catalog.data && (
-          <div className="header-actions">
+        <div className="header-actions">
+          <DocsButton />
+          {catalog.data && (
             <Button icon={CircleArrowUp} isPending={newer.checking} onPress={() => newer.check.mutate()}>
               {newer.checking ? t("templates.page.newer.checking", "Checking…") : t("templates.page.newer.check", "Check for Newer Versions")}
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </header>
       <p className="muted page-lede">
         {t(

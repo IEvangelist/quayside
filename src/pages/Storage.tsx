@@ -16,6 +16,7 @@ import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/useAssist";
 import { DataLocations } from "../components/DataLocations";
 import { DataDisks } from "../components/DataDisks";
+import { DocsButton } from "../components/DocsButton";
 
 const WslDoctor = lazy(() => import("../components/WslDoctor"));
 
@@ -147,6 +148,7 @@ export function StoragePage() {
         <div className="header-actions">
           {free.button}
           <RefreshButton list="disk" also={onWindows ? () => queryClient.invalidateQueries({ queryKey: BREAKDOWN_KEY }) : undefined} />
+          <DocsButton />
         </div>
       </header>
       {free.panel}

@@ -33,7 +33,7 @@ export const flows = [
       { expect: { css: "html" }, attr: { lang: "en-XA" } },
       // The title bar was there before the switch.
       { expect: { role: "button", name: pseudo("Report a bug") } },
-      { expect: { role: "button", name: pseudo("Documentation") } },
+      { expect: { role: "button", name: /XA, / } },
       { expect: { role: "group", name: pseudo("History") } },
       { expect: { text: pseudo("Search or run a command") } },
       { go: "#/containers" },

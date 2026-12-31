@@ -121,6 +121,8 @@ export const flows = [
       { expect: { role: "button", name: "Remove Unused", within: header }, attr: { "aria-disabled": "true", disabled: null } },
       { focus: { role: "button", name: "Refresh", exact: true, within: header } },
       { press: "Tab" },
+      { expect: { role: "button", name: "Docs for this page", within: header }, state: "focused" },
+      { press: "Tab" },
       { expect: { role: "button", name: "Remove Unused", within: header }, state: "focused" },
       { expect: { role: "tooltip" }, text: "No unused networks" },
       { shot: "tooltip" },

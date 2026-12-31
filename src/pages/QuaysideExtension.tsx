@@ -14,6 +14,7 @@ import { useT, type Translate } from "../lib/i18n";
 import { useTitleSubject } from "../lib/titles";
 import { pageHref, useQuaysideExtensions, type QuaysideExtension } from "../lib/quaysideExtensions";
 import { sourceText, stateOf } from "../lib/quaysideExtensionsHost";
+import { DocsButton } from "../components/DocsButton";
 
 /** One Quayside extension's page (docs/extension-api.md), in a frame on its own origin, with what's wrong with its folder and its calls to Quayside. */
 
@@ -186,6 +187,7 @@ export function QuaysideExtensionPage() {
         </div>
         {ext && (
           <div className="header-actions">
+            <DocsButton />
             {ext.source.kind === "folder" && (
               <Button size="sm" icon={RotateCw} onPress={() => void actions.reload(ext)}>
                 {t("quaysideExtension.reload", "Reload")}

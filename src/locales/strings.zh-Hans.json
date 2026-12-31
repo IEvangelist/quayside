@@ -14356,6 +14356,9 @@
 			"plugins": "{{name}} 插件"
 		}
 	},
+	"pageDocs": {
+		"label": "此页面的文档"
+	},
 	"palette": {
 		"actions": {
 			"activity": "显示活动",
@@ -20379,10 +20382,6 @@
 			"label": "询问 Quayside",
 			"setUp": "设置 AI 以询问 Quayside",
 			"tooltip": "询问 Quayside ({{keys}})"
-		},
-		"docs": {
-			"label": "文档",
-			"tooltip": "此页面的文档"
 		},
 		"github": "GitHub 上的 Quayside",
 		"history": {

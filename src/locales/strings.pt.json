@@ -14356,6 +14356,9 @@
 			"plugins": "Plug-ins {{name}}"
 		}
 	},
+	"pageDocs": {
+		"label": "Documentação desta página"
+	},
 	"palette": {
 		"actions": {
 			"activity": "Mostrar atividade",
@@ -20381,10 +20384,6 @@
 			"label": "Perguntar ao Quayside",
 			"setUp": "Configurar a IA para perguntar ao Quayside",
 			"tooltip": "Perguntar ao Quayside ({{keys}})"
-		},
-		"docs": {
-			"label": "Documentação",
-			"tooltip": "Documentação desta página"
 		},
 		"github": "Quayside no GitHub",
 		"history": {

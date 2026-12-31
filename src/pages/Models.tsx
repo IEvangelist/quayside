@@ -53,6 +53,7 @@ import {
   type Provider,
   type Server,
 } from "../lib/models";
+import { DocsButton } from "../components/DocsButton";
 
 type ColumnId = "model" | "size" | "context" | "gpu" | "loaded" | "actions";
 type ModelColumn = ColumnSpec & { id: ColumnId; label: string; className: string; sortable: boolean };
@@ -534,6 +535,7 @@ function ModelsOn() {
         </div>
         <div className="header-actions">
           <RefreshButton watch={MODELS_KEY} also={checkAgain} busy={checking} />
+          <DocsButton />
           <Button variant="primary" icon={Download} isDisabled={!view} onPress={() => openPull(null)}>
             {t("models.page.pull", "Pull a Model…")}
           </Button>
@@ -668,6 +670,9 @@ function ModelsOff({ feature }: { feature: Feature | undefined }) {
         <div className="page-title">
           <PageHeading icon={BrainCircuit}>{t("models.page.title", "Models")}</PageHeading>
         </div>
+        <div className="header-actions">
+          <DocsButton />
+        </div>
       </header>
       <EmptyState
         art={<BrainCircuit size={22} aria-hidden="true" />}
@@ -704,6 +709,9 @@ export function ModelsPage() {
         <header className="page-header">
           <div className="page-title">
             <PageHeading icon={BrainCircuit}>{t("models.page.title", "Models")}</PageHeading>
+          </div>
+          <div className="header-actions">
+            <DocsButton />
           </div>
         </header>
         <SkeletonRows rows={4} label={t("models.page.loading", "Loading")} />

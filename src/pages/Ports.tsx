@@ -81,6 +81,7 @@ import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../li
 import { formatCount, formatTime } from "../lib/format";
 import { T, t as translate, useT, type Translate } from "../lib/i18n";
 import { formatList } from "../lib/lists";
+import { DocsButton } from "../components/DocsButton";
 
 type ColumnId = "address" | "name" | "status" | "target" | "holder" | "engine" | "actions";
 type PortColumn = ColumnSpec & { id: ColumnId; label: string; className: string; sortable: boolean };
@@ -624,6 +625,7 @@ export function PortsPage() {
         </div>
         <div className="header-actions">
           <RefreshButton list="containers" also={checkPorts} busy={checking} />
+          <DocsButton />
           <Button variant="primary" icon={ScanSearch} onPress={() => setParams((p) => (p.set("check", "1"), p), { replace: true })}>
             {t("ports.check.open", "Check a Port…")}
           </Button>
