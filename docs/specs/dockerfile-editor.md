@@ -1,0 +1,241 @@
+# Write Dockerfiles in Quayside
+
+Backlog id `dockerfile-editor`. See [README.md](README.md) for the definition of done every item meets.
+
+| | |
+|---|---|
+| Flag | None. The editor is parity with an IDE and ships on. Suggestions from registries are a setting, on by default. |
+| Depends on | The Dockerfile workbench (`src/pages/DockerfileWorkbench.tsx`), its checks (`src-tauri/src/craft`), Explore's registry search and tags (`src-tauri/src/hub.rs`), registry sign-in, the security scanners |
+| Touches | See "Who owns what" below. Four sessions build it in parallel. |
+
+Why: the maintainer asked for it, verbatim: "For the building experience, I would like to have the ability for like a plus sign to create a new Docker file, and then I would like syntax highlighting and statement completion and the statement completion could be tied into the authenticated registries or any of them that are available for free uh, but I would like statement completion and a full kind of editor experience for Docker files when we're building those out then I would like like uh a validation step and optimization and recommendations and all of that stuff that we've already kind of have built around that maybe security as well, but please plan on building that out too."
+
+Today the workbench shows a Dockerfile read-only with Quayside's checks on its lines, and Open in VS Code is the way to change it. Docker Desktop has no Dockerfile editor either; Docker's own completion lives in the VS Code extension (Docker DX), which doesn't know which registries you signed in to or what's on your engine. Quayside knows both.
+
+## What people get
+
+- A **+** on the Builds page (and **New Dockerfile…** in the command palette and the Recent Dockerfiles card) that creates a Dockerfile in a folder you choose, from a starter that matches the project in that folder, a language starter, or an empty file, and opens it in the editor.
+- The workbench's source becomes an editor: Dockerfile highlighting (directives, instructions, flags, variables, heredocs, JSON exec form, image references), line numbers, folding by stage, search and replace, multiple cursors, undo, comment toggling, Format Document, and hover help for every instruction.
+- Completion for instructions and their flags, `--mount` keys and values, parser directives, build check names, stage names, ARG and ENV variables (and BuildKit's predefined ARGs), files in the build folder for COPY and ADD, and base images and tags: from the engine's own images, a built-in list of official images, Docker Hub, Quay and Microsoft Artifact Registry, GitHub Container Registry, and every registry you signed in to. Tags list newest first with their size and platforms; `@` offers the tag's digest.
+- Quayside's checks run as you type, on the text in the editor, with fixes that change the editor's text (undoable) rather than the file.
+- Optimize, Security and Validate panels beside the editor: cache and size advice with smaller base images and the last build's step times on the lines that took them; security findings, the base image's vulnerabilities from Trivy or Grype, end-of-life base images and Pin to Digest; and BuildKit's own checks (`docker build --check`) on the text in the editor.
+- Save (Ctrl+S) with a check that the file didn't change on disk meanwhile, and Build… that saves first.
+
+## Who owns what
+
+| Session | Builds | Owns |
+|---|---|---|
+| `df-editor` | The editor, checks as you type, fixes in the editor, save, the workbench page | `src/components/dockerfileEditor/` (new), `src/pages/DockerfileWorkbench.tsx`, `src/lib/dockerfileEditor.ts` (new), `src-tauri/src/craft/editor.rs` (new), the editor's CSS, `demo/fixtures/features/dockerfile-editor.ts`, `e2e/flows/dockerfile-editor.mjs`, `website/shots/dockerfile-editor.json`, `DESIGN.md` |
+| `df-completion` | Completion and image hovers, the registry suggestions setting | `src/lib/dockerfileCompletion.ts` (and `src/lib/dockerfileCompletion/` if it grows), `src/lib/imageSuggest.ts` (new), `src-tauri/src/craft/complete.rs` (new), its Settings row, `demo/fixtures/features/dockerfile-completion.ts`, `e2e/flows/dockerfile-completion.mjs`, `website/shots/dockerfile-completion.json`, the privacy page |
+| `df-insights` | New checks, Optimize, Security and Validate panels, build times on lines | `src/components/DockerfileInsights.tsx`, `src/lib/dockerfileInsights.ts`, `src-tauri/src/craft/validate.rs` (new), `src-tauri/src/craft/rules.rs`, `src-tauri/src/craft/eol.rs` (new), `src/lib/dockerfileDocs.ts`, `demo/fixtures/features/dockerfile-insights.ts`, `e2e/flows/dockerfile-insights.mjs`, `website/shots/dockerfile-insights.json`, the checks table in `website/content/docs/builds.md` |
+| `df-new` | The **+**, the New Dockerfile dialog and its starters | `src/components/NewDockerfileDialog.tsx` (new), `src/lib/dockerfileStarters.ts` (new), `src-tauri/src/craft/starters.rs` (new) and `src-tauri/src/craft/starters/`, the header and Recent Dockerfiles card in `src/pages/Builds.tsx`, the palette command, `demo/fixtures/features/dockerfile-new.ts`, `e2e/flows/dockerfile-new.mjs`, `website/shots/dockerfile-new.json` |
+
+Shared, with one section each: `website/content/docs/dockerfile-editor.md` (each session writes the sections marked with its id), `src-tauri/src/lib.rs` (each adds its commands after its marker comment), `src/locales/` (run `node scripts/i18n.mjs extract`; the coordinator translates), `changes/` (one fragment per session), `website/src/app-links.mjs`.
+
+## Contracts
+
+These exist as stubs on the base branch so each session builds against them. Change a contract only by messaging the coordinator, who tells the others.
+
+`src/lib/dockerfileCompletion.ts` (df-completion fills it in; df-editor adds it to the editor):
+
+```ts
+export interface CompletionDeps {
+  /** The engine whose images and sign-ins completion reads. */
+  engine: () => EngineKind | null;
+  /** The build folder, for COPY and ADD sources. Null for none. */
+  context: () => string | null;
+}
+/** Everything completion adds to the editor: autocompletion with its keymap, and hovers on images. */
+export function dockerfileCompletion(deps: CompletionDeps): Extension;
+```
+
+df-editor never adds `autocompletion()` itself; this extension carries it, so there's one completion configuration.
+
+`src/components/DockerfileInsights.tsx` (df-insights fills it in; df-editor shows the panels as tabs):
+
+```ts
+export interface InsightProps {
+  /** The latest check of the editor's text. */
+  check: DockerfileCheck;
+  /** The editor's text now. */
+  text: string;
+  engine: EngineKind | null;
+  /** Moves the editor's cursor to a line and focuses the editor. */
+  onJump: (line: number) => void;
+  /** Applies fixes (finding ids or `base:` ids) to the editor's text. */
+  onFix: (fixes: string[]) => void;
+}
+export function OptimizePanel(props: InsightProps): ReactNode;
+export function SecurityPanel(props: InsightProps): ReactNode;
+export function ValidatePanel(props: InsightProps): ReactNode;
+/** The counts the tabs show. */
+export function insightCounts(check: DockerfileCheck): { optimize: number; security: number };
+```
+
+`src/lib/dockerfileInsights.ts`:
+
+```ts
+export interface LineNote {
+  line: number;
+  /** A few words at the end of the line: "12.4 s", "cached". */
+  text: string;
+  tone: "neutral" | "good" | "warn";
+  /** The longer form, for the tooltip and screen readers. */
+  title: string;
+}
+/** Notes for the lines of a Dockerfile, from its last build. Empty while there's none. */
+export function useLineNotes(path: string | null, text: string): LineNote[];
+```
+
+df-editor's editor takes `lineNotes: LineNote[]` and shows them after the line's text, muted, with the title as the tooltip and accessible name.
+
+## The editor (`df-editor`)
+
+### Engine
+
+CodeMirror 6 (`@codemirror/view`, `state`, `language`, `commands`, `search`, `lint`, `autocomplete`, `@lezer/highlight`), loaded only with the workbench's lazy chunk. Monaco was the other candidate: it's several megabytes, ships its own accessibility model and theming, and wants web workers. CodeMirror's packages total about a tenth of that, render a real `contenteditable` that screen readers read, and theme through CSS variables, so light, dark, forced colors and the text size setting follow the app without code.
+
+### Language
+
+A `StreamLanguage` for Dockerfiles in `src/components/dockerfileEditor/language.ts`, matching the Rust parser (`craft/dockerfile.rs`): parser directives (`# syntax=`, `# escape=` and its effect on continuations, `# check=`) only before the first instruction, comments, instruction keywords in any case, flags and their values, `AS name`, image references on FROM (name, tag and digest as separate tokens), variables (`$NAME`, `${NAME:-default}`), strings, JSON exec form, line continuations, and heredocs (`<<EOF`, `<<-EOF`, quoted delimiters) with their bodies. Folding: each stage from its FROM to the line before the next FROM, and each heredoc. The colors come from DESIGN.md's tokens and the theme of the code views Shiki already colors, so a Dockerfile looks the same in the editor and in a build's Dockerfile tab.
+
+### Checks as you type
+
+- `craft_dockerfile_check_text(text, path, context)` in `craft/editor.rs` runs the same parser and rules on the editor's text and returns a `Check`, as `craft_dockerfile_check` does. `text` is capped at 1 MiB, as files are.
+- The build folder's facts (`context::gather`, which walks up to a few thousand files) are cached per folder and Dockerfile for 15 seconds, and saving or applying a fix drops the entry, so typing never walks the folder again. A unit test counts the walks.
+- The editor checks 300 ms after the last change, keeps one check in flight, and drops a result for text that has changed since.
+- Findings become CodeMirror diagnostics: problem is an error, warning a warning, note an info, across the finding's lines. Each has Fix (when fixable), Explain (selects it in the Findings tab) and, for findings that mirror a BuildKit check, Skip This Check (adds the check to the file's `# check=skip=` directive).
+- F8 and Shift+F8 move between problems. The status row under the editor says what the check found, in the same words the workbench header uses today.
+
+### Fixes in the editor
+
+`craft_dockerfile_fix_text(text, path, context, fixes)` runs `plan()` on the given text instead of reading the file, and returns the new text, what applied and what was skipped, and the `.dockerignore` change if a fix makes one. `plan()` is refactored to take the text so both paths share it. The editor applies the new text as one transaction, so one undo takes it back. A `.dockerignore` change is shown as a diff in the existing review dialog and written only when the person confirms it, as today.
+
+### Save
+
+- `craft_dockerfile_save(path, text, expected, overwrite)` writes atomically and returns the new `Check`. It refuses a path that isn't absolute, a parent folder that doesn't exist, text over 1 MiB, and a file that isn't named like a Dockerfile (`Dockerfile`, `Containerfile`, `*.Dockerfile`, `*.dockerfile`, `Dockerfile.*`, `Containerfile.*`) unless the file there already parses as one. When the file's fingerprint isn't `expected` and `overwrite` is false, it fails with a conflict the UI recognizes.
+- On a conflict the editor offers Compare (the diff between the file and the editor), Overwrite and Reload From Disk.
+- The file keeps its line endings and final newline: the editor reads them from the loaded text and writes them back.
+- Unsaved text survives leaving the page for the rest of the session (kept in memory, at most 20 files), and Recent Dockerfiles marks those files Unsaved. Leaving the workbench with unsaved changes doesn't ask; closing the window does, when any Dockerfile is unsaved.
+- When the window regains focus, the editor compares the file's fingerprint with what it loaded and offers Reload when it changed and the editor has no unsaved changes of its own.
+- Build… saves first when the text is unsaved, then opens the build dialog as today.
+
+### Everything else an editor has
+
+Search and replace (Ctrl+F, Ctrl+H), go to line (Ctrl+G), toggle comment (Ctrl+/), Format Document (Shift+Alt+F: keyword casing, trailing spaces, a final newline, and continuation lines indented the same), select next occurrence (Ctrl+D), multiple cursors, bracket matching, and the active line. Every phrase CodeMirror shows goes through `t()` with `EditorState.phrases`. Hover on an instruction keyword shows its entry from `src/lib/dockerfileDocs.ts` with a link to Docker's reference. Mac shortcuts use Cmd.
+
+### Accessibility
+
+- The editor's content is labeled with the file's name and described by the status row. Problem counts are announced politely after a check, never on each keystroke.
+- Tab inserts indentation, and Escape then Tab leaves the editor, using CodeMirror's tab focus mode (Ctrl+M toggles it, Shift+Alt+M on macOS). The keyboard shortcuts dialog lists both.
+- Selection, cursor, diagnostics and folded lines stay visible in forced colors and in every audit mode.
+- At 960x640 the panels move below the editor as tabs, and the editor keeps at least 12 lines.
+
+### The workbench page
+
+The editor replaces `DockerfileCode`. The side tabs become Findings, Optimize, Security, Validate and Learn: Base Image moves into Optimize. The header keeps Copy Path, Show in Folder, Open in VS Code and Build…, and gains Save. The stages strip stays above the editor; selecting a stage folds the others.
+
+## Completion (`df-completion`)
+
+### What completes
+
+| Where | Offers |
+|---|---|
+| Start of a line | Instructions, with their summary from `dockerfileDocs.ts`, and snippets: a multi-stage build when the file is empty, `RUN` with a cache mount for the package manager the file uses, a non-root `USER` for the base image, `HEALTHCHECK`, exec-form `CMD` and `ENTRYPOINT` |
+| First lines, after `#` | `syntax=docker/dockerfile:1`, `escape=`, `check=skip=` and `check=error=true`, and BuildKit's check names after `skip=` |
+| After `--` | The instruction's flags: FROM `--platform`; COPY `--from`, `--chown`, `--chmod`, `--link`, `--parents`, `--exclude`; ADD `--checksum`, `--keep-git-dir` and the COPY flags; RUN `--mount`, `--network`, `--security`; HEALTHCHECK's timings |
+| Flag values | `--platform=` platforms, with `$BUILDPLATFORM` and `$TARGETPLATFORM`; `--from=` stages and images; `--mount=` keys (`type`, `target`, `source`, `from`, `id`, `sharing`, `mode`, `uid`, `gid`, `required`) and their values; `--network=` and `--security=` values |
+| `$` and `${` | ARG and ENV names in scope at that line, then BuildKit's predefined ARGs (`TARGETPLATFORM`, `TARGETOS`, `TARGETARCH`, `TARGETVARIANT`, `BUILDPLATFORM`, `BUILDOS`, `BUILDARCH`, `BUILDVARIANT`, the proxy ARGs) |
+| FROM and `--from=` | Stage names defined above, then images (below) |
+| After `image:` | Tags for that repository |
+| After `image@` | The digest of the tag typed before it, or of `latest` |
+| COPY and ADD sources | Files and folders in the build folder, one level at a time, marking what `.dockerignore` leaves out |
+| EXPOSE, USER, SHELL, STOPSIGNAL | `/tcp` and `/udp`; the base image's usual non-root user (`node`, `nonroot`, `app`, `65532`); `["/bin/sh", "-c"]` and PowerShell's for Windows bases; signal names |
+
+### Images
+
+Image suggestions merge these sources, labeled, and ranked by how well the name matches, then local, official and signed in before the rest:
+
+1. The engine's images, from the images list the app already holds (`[engine, "images"]`), read once if it isn't loaded.
+2. A built-in list of official and widely used bases (Docker Hub's official images, `mcr.microsoft.com/dotnet/*`, `gcr.io/distroless/*`, `cgr.dev/chainguard/*`, `eclipse-temurin`, `scratch`), with a line each, so completion works offline.
+3. Docker Hub search (`image_search` with `hub`) for names without a registry; MCR or Quay search when the name starts with `mcr.microsoft.com/` or `quay.io/`.
+4. GitHub Container Registry packages (`ghcr_browse`) when the name starts with `ghcr.io/<owner>/`.
+5. Every registry signed in to on the engine (`registries_list`): its repositories (`registry_catalog`) when the name starts with its host, and its host as a suggestion when the name could start one.
+
+Tags come from `image_tags`, which already reads Docker Hub, Quay, MCR and any registry with the engine's credentials. They list newest first, version tags sorted as versions, with variant groups (`-alpine`, `-slim`) together, and show when each was pushed, its size and its platforms; tags for this computer's platform come first. Digests come from `registry_tag_details`.
+
+### Cost and privacy
+
+- Built-in sources answer synchronously; network sources wait 150 ms after the last keystroke, are cancelled by the next one, run one at a time per source, and are cached for 10 minutes by source and text. A result is capped at 50 items.
+- What reaches a registry is the image name being typed, sent only to that registry (Docker Hub for names without one). Credentials stay in the backend, as they do for Explore.
+- **Settings** > **Builds** gets "Suggest images from registries while you type", on by default. Off, completion uses the engine's images, the built-in list and stage names. The privacy page says what's sent and where.
+- A registry that can't be reached, or refuses, adds nothing and says so once in the completion list's footer, never in a toast.
+
+### Hovers
+
+Hovering an image on a FROM line shows its size, platforms and when the tag was pushed, from the same cache, and the latest scan's counts when Quayside scanned it. Hovering a variable shows where it's declared and its default.
+
+### The context paths command
+
+`craft_context_paths(context, dir)` lists one folder level inside the build folder: name, folder or file, and whether `.dockerignore` excludes it. `dir` is relative; `..`, absolute paths and links that lead outside the build folder are refused (canonicalize, then check the prefix). At most 500 entries, folders first.
+
+## Validate, optimize, secure (`df-insights`)
+
+### New checks in `craft/rules.rs`
+
+| Rule | Category | Finds |
+|---|---|---|
+| `secret-in-source` | security | Credentials written into the file: AWS access key IDs, GitHub, GitLab, Slack and npm tokens, private key blocks, passwords in URLs (`https://user:pass@`), and `--password` or `-p` with a value for login commands. The finding masks the value. |
+| `insecure-download` | security | `curl -k` or `--insecure`, `wget --no-check-certificate`, `pip --trusted-host`, `npm config set strict-ssl false`, `git -c http.sslVerify=false`, and downloads over `http://` piped or saved and run |
+| `insecure-build` | security | `RUN --security=insecure`, and `--network=host` as a note |
+| `key-in-image` | security | COPY or ADD of `id_rsa`, `id_ed25519`, `.ssh/`, `*.pem`, `*.key`, `.npmrc`, `.pypirc` or `.env` |
+| `base-end-of-life` | security | A base whose version is past its end of life: Node.js, Python, Go, .NET, Java (Temurin and OpenJDK), PHP, Ruby, Debian, Ubuntu and Alpine, from a table in `craft/eol.rs` with the date it was taken from endoflife.date. Fixable: the newest supported version of the same variant. |
+
+Each gets unit tests that hit and miss, an entry in the checks table on the Builds docs page, and Learn text where it teaches something. MCP's `check_dockerfile` returns them without changes.
+
+### Validate with BuildKit
+
+`craft_dockerfile_validate(engine, text, path, context, jobId)` in `craft/validate.rs` runs BuildKit's checks on the editor's text: `docker buildx build --call=check,format=json --file - <context>` with the text on stdin, as an Activity job with Cancel and a 2-minute timeout. It returns each warning with its rule, description, URL and lines, or the parse error with its line. Engines that can't run it (Podman, Apple containers, WSL Containers today) say why through `capabilities()` and `supportOf`, and the panel shows the reason. A live test on Docker checks one Dockerfile with a known warning. The Validate panel runs it on demand, lists results with Jump, and shows which BuildKit checks agree with Quayside's.
+
+### Optimize
+
+Cache and size findings with Fix and Fix All (the fixable ones, applied together through `onFix`); the base image advice that was the Base Image tab; and the last build of this Dockerfile, from the build history: its slowest steps with their times and whether each came from cache, with Jump. `useLineNotes` maps that build's steps to lines by their instruction text, and the editor shows the times at the end of those lines.
+
+### Security
+
+Security findings first; then the final stage's base image: its end-of-life status, whether it's pinned (Pin to Digest looks up the digest with `registry_tag_details` and applies a `base:` fix), and its vulnerabilities. With Trivy or Grype installed, the panel shows the latest scan of that image (`security_report`) or offers Scan, which pulls the image if the engine doesn't have it and runs the existing scan job; without a scanner it offers the existing install.
+
+## New Dockerfile (`df-new`)
+
+- The **+** sits in the Builds page header as an icon button named New Dockerfile, with a tooltip. Recent Dockerfiles gets New Dockerfile… too, as does its empty state, and the palette gets New Dockerfile….
+- The dialog asks for a folder (Choose Folder…, the last folder used, or folders from Recent Dockerfiles), a file name (`Dockerfile`, or `Dockerfile.<name>` when one exists), and a starter. With a folder chosen, Quayside reads it as Containerize does and puts the starter for the project it finds first, labeled with what it found. Below that: language starters (Node.js, Python, Go, .NET, Java, Rust, PHP, Ruby, a static site served by nginx), a multi-stage skeleton, and an empty file. Each starter shows a preview and its check result: every built-in starter passes Quayside's checks with no problems or warnings, and a test holds that.
+- Create writes the file with `craft_dockerfile_create(folder, name, text, dockerignore)`, which validates the name (a Dockerfile name, no path separators), refuses an existing file (the dialog offers Open It), writes atomically, writes the starter's `.dockerignore` when the folder has none and the box is checked, and returns the `Check`. The editor opens on it.
+- `craft_dockerfile_starters(folder)` returns the starters, generated through the scaffold module where it can (`scaffold::propose` for the detected project) and from files in `src-tauri/src/craft/starters/` for the rest.
+
+## Tests
+
+- Rust: text checks equal file checks for the same text; the context cache's walk count; `fix_text` equals `apply` for the same fixes; save's refusals (path, name, size, conflict) and line endings; context paths refuse escapes; every new rule hits and misses; the end-of-life table's dates parse and its fix names a supported version; validate parses BuildKit's JSON (a fixture captured from a real run) and its errors; every starter passes the checks; create refuses an existing file and bad names.
+- Vitest: the stream language on every token kind, folding, Format Document; completion for each row of the table against an `EditorState`, ranking, cancellation and the cache; tag sorting; the buffer store; `useLineNotes`' mapping.
+- DOM: the workbench edits, saves, shows a conflict, and fixes in the editor; the panels; the dialog.
+- Flows: `dockerfile-editor` (edit, see a finding appear, fix it, save, conflict, build), `dockerfile-completion` (FROM with Hub, a signed-in registry and offline; tags; stages; variables; paths; setting off), `dockerfile-insights` (each panel; validate on Docker and unsupported on Podman; scan with and without a scanner), `dockerfile-new` (detected starter, language starter, existing file, cancel). Each covers its empty and error states, and `a11y:demo` runs the workbench and dialog routes in every mode.
+- Live: validate on Docker; unsupported on Podman.
+
+## Performance
+
+| Budget | Measured by |
+|---|---|
+| Startup JavaScript doesn't grow; CodeMirror loads only with the workbench | `scripts/check-bundle.mjs`, before and after |
+| The workbench's lazy chunks with CodeMirror stay under 450 KB minified | `pnpm build` output, reported |
+| `check_text` on the 1,000-line bench file: median under 5 ms, and no folder walk after the first | A bench next to `dockerfile/check_1000_lines`, and the walk count test |
+| Local completion answers in under 5 ms median on the 1,000-line file | A Vitest perf test |
+| A keystroke on line 900 of the 1,000-line file paints in under 50 ms, and the editor is ready under 500 ms after the check arrives | The `dockerfile-editor` flow, which reports both |
+| No engine calls at rest on the workbench, visible or hidden | The polling budget test, with the route added |
+
+## Docs
+
+- A new page, `website/content/docs/dockerfile-editor.md`, under Builds in the nav (label "Editor"), with screenshots in light and dark: the editor with a finding and its fix, completion of images and of tags, each panel, the New Dockerfile dialog, and a conflict.
+- The Builds page's "Check a Dockerfile" section links to it; its checks table gains the new rules.
+- The privacy page: what completion sends, and where.
+- Keyboard shortcuts on the shortcuts page and in the app's shortcuts dialog.
+- `DESIGN.md`: the editor and its status row as a pattern.
+- One changelog fragment per session in `changes/`.

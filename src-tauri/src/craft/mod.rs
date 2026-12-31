@@ -4,11 +4,16 @@
 //! Containerize page use these commands; agents use the same checks through the MCP server.
 
 pub mod bases;
+pub mod complete;
 pub mod context;
 pub mod dockerfile;
+pub mod editor;
+pub mod eol;
 pub mod readiness;
 pub mod rules;
 pub mod scaffold;
+pub mod starters;
+pub mod validate;
 
 use std::{
     path::{Path, PathBuf},

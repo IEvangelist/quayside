@@ -586,10 +586,14 @@ pub fn run() {
             craft::craft_dockerfile_check,
             craft::craft_dockerfile_fix_preview,
             craft::craft_dockerfile_fix_apply,
+            // df-editor's commands (docs/specs/dockerfile-editor.md)
             craft::craft_base_advice,
+            // df-insights' commands
             craft::craft_image_readiness,
+            // df-completion's commands
             craft::scaffold::craft_containerize_propose,
             craft::scaffold::craft_containerize_write,
+            // df-new's commands
             commands::build_delete,
             commands::builds_clear,
             commands::image_tag,
