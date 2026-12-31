@@ -30,7 +30,8 @@
     "alt": "Switch to build-box? asked before switching to a remote engine: shop won't start on build-box as it's written, because web mounts ./web/nginx.conf and ./web/public from this computer, with the fix to use a named volume or a folder on build-box, and Cancel beside Switch Anyway.",
     "route": "?scenario=portability-remote-switch#/apps",
     "steps": [
-      { "wait": 900 },
+      { "waitFor": ".app-name-line" },
+      { "wait": 400 },
       { "click": { "role": "button", "name": "Change engine" } },
       { "click": { "role": "button", "name": "build-box" } },
       { "waitFor": "[role=alertdialog]" },
