@@ -5675,10 +5675,6 @@
 			"fixLabel": "Fix:",
 			"fixThat": "Fix: {{title}}"
 		},
-		"fixAll": {
-			"one": "Fix {{count}}",
-			"other": "Fix All {{count}}"
-		},
 		"jump": {
 			"label": "Line {{line}}: {{what}}",
 			"line": "Line {{line}}"
@@ -5708,6 +5704,10 @@
 			"notPinnedText": "The tag can move to a different image between builds",
 			"pinned": "Pinned",
 			"pinnedText": "Pinned to a digest, so every build gets the same image"
+		},
+		"reviewFixes": {
+			"one": "Review {{count}} Fix…",
+			"other": "Review {{count}} Fixes…"
 		},
 		"scan": {
 			"again": "Scan Again",
@@ -5756,7 +5756,7 @@
 				"one": "BuildKit found {{count}} warning in {{time}}.",
 				"other": "BuildKit found {{count}} warnings in {{time}}."
 			},
-			"intro": "Runs BuildKit's own checks on the text in the editor without building anything, as docker build --check does.",
+			"intro": "Runs BuildKit's own checks on the text in the editor without building anything, as {{command}} does.",
 			"job": "Check {{name}} with BuildKit",
 			"list": "BuildKit's warnings",
 			"noEngine": "Choose an engine to run BuildKit's checks.",

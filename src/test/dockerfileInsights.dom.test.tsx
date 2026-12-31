@@ -151,7 +151,7 @@ describe("Optimize", () => {
     show(<OptimizePanel {...p} />);
     expect(screen.getByRole("region", { name: "Build cache" })).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Image size" })).getAllByRole("listitem")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "Fix All 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review 2 Fixes…" }));
     expect(p.onFix).toHaveBeenCalledWith(["apt-install-recommends:5", "apt-lists-left:5"]);
     fireEvent.click(screen.getByRole("button", { name: "Line 2: npm downloads everything again on each rebuild" }));
     expect(p.onJump).toHaveBeenCalledWith(2);
@@ -259,7 +259,7 @@ describe("Validate", () => {
     const [workdir, casing] = within(list).getAllByRole("listitem");
     expect(within(workdir).getByText("Quayside agrees")).toBeTruthy();
     expect(within(casing).queryByText("Quayside agrees")).toBeNull();
-    expect(screen.getByText(/BuildKit found 2 warnings in 1\.0 s\. Quayside's checks found 1 of them too\./)).toBeTruthy();
+    expect(screen.getByText(/BuildKit found 2 warnings in 1 s\. Quayside's checks found 1 of them too\./)).toBeTruthy();
     fireEvent.click(within(workdir).getByRole("button", { name: "Line 4: WorkdirRelativePath" }));
     expect(p.onJump).toHaveBeenCalledWith(4);
     expect(screen.getByRole("button", { name: "Validate Again" })).toBeTruthy();

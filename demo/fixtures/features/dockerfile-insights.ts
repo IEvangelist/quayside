@@ -27,7 +27,7 @@ const is = (name: string) => scenario === `dockerfile-insights-${name}`;
 export const LEGACY_PATH = "C:\\src\\legacy\\api\\Dockerfile";
 export const BROKEN_PATH = "C:\\src\\legacy\\worker\\Dockerfile";
 // A GitHub token's shape, put together here so the repository holds no token-shaped string.
-const TOKEN = `ghp_${"Rk7Qe2Wm9Xa4Lc8Vb3Nd6Hs1Jt5Yp0Gz2Uf"}`;
+const TOKEN = `ghp_${"Rk7Qe2Wm9Xa4Lc8Vb3Nd6Hs1Jt5Yp0Gz2Uf8"}`;
 const LEGACY = [
   "# syntax=docker/dockerfile:1",
   "FROM node:16-bullseye AS build",

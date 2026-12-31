@@ -23602,6 +23602,10 @@ button.flight-row-head[data-focus-visible] {
   font-size: var(--text-sm);
 }
 
+.dfi-command {
+  white-space: nowrap;
+}
+
 .dfi-actions {
   display: inline-flex;
   flex-wrap: wrap;

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "dockerfile-insights-optimize",
+    "alt": "The shop's api/Dockerfile with the Optimize tab open. The editor shows each step's time from the last build at the end of its line: cached on most, 0.1 s on COPY src and 6.8 s in amber on RUN npm run build. The tab says Nothing to optimize, then Last build: Succeeded 3 hours ago on WSL Containers, 9.8 s, 8 of 12 steps from the cache, with Open Build, and the slowest steps as bars, RUN npm run build at 6.8 s first, each with a button to jump to its line.",
+    "route": "#/builds/dockerfile?path=C%3A%5CUsers%5Cdev%5Csrc%5Cshop%5Capi%5CDockerfile&tab=optimize",
+    "steps": [{ "wait": 1200 }]
+  },
+  {
+    "id": "dockerfile-insights-security",
+    "alt": "A legacy api/Dockerfile with the Security tab open: 8 findings, 3 of them problems, and a Review 3 Fixes button. The first card, COPY puts .npmrc in the image, says every file COPY adds stays in its layer, suggests mounting it only for the install with RUN --mount=type=secret, and shows that snippet with a copy button. The next card says A GitHub token is written in the Dockerfile. The editor marks the same lines: the .npmrc COPY, the token in ENV, COPY .env, curl -k and both FROM lines on Node.js 16.",
+    "route": "#/builds/dockerfile?path=C%3A%5Csrc%5Clegacy%5Capi%5CDockerfile&tab=security",
+    "steps": [{ "wait": 1200 }]
+  },
+  {
+    "id": "dockerfile-insights-base-image",
+    "alt": "The Security tab scrolled to Base image, for node:16-bullseye-slim. Two red lines say Ended: Node.js 16, security fixes ended on 2023-09-11, and Debian 11 (bullseye), security fixes ended on 2026-08-31. Not pinned says the tag can move to a different image between builds, above Pin to Digest. A box offers Move to node:26-slim: Node.js 26, with the same variant, with a Fix button. Under the end-of-life dates' source, the last scan counts 2 critical, 3 high, 2 medium and 1 low vulnerabilities, scanned with Trivy 0.67.2, with Open Report and Scan Again.",
+    "route": "?scenario=dockerfile-insights-scanned#/builds/dockerfile?path=C%3A%5Csrc%5Clegacy%5Capi%5CDockerfile&tab=security",
+    "steps": [{ "wait": 1200 }, { "scroll": { "selector": "#main", "top": 100000 } }, { "scroll": { "selector": ".df-editing-side > .tab-panel", "top": 100000 } }, { "wait": 300 }]
+  },
+  {
+    "id": "dockerfile-insights-validate",
+    "alt": "The storefront's api/Dockerfile on Docker Engine with the Validate tab open after a check: BuildKit found 3 warnings in 1 s, and Quayside's checks found each one too. The cards WorkdirRelativePath, for WORKDIR app on line 3, and SecretsUsedInArgOrEnv, for ENV API_TOKEN on line 8, each carry a Quayside agrees tag, BuildKit's description, a link to Docker's page and a button for the line.",
+    "route": "?engine=docker#/builds/dockerfile?path=C%3A%5Csrc%5Cstorefront%5Capi%5CDockerfile&tab=validate",
+    "steps": [{ "wait": 1200 }, { "click": { "role": "button", "name": "Validate", "exact": true } }, { "wait": 1500 }]
+  },
+  {
+    "id": "dockerfile-insights-validate-small",
+    "alt": "The Validate tab in a 960 by 640 window, where the tabs sit below the editor, after checking a worker Dockerfile whose line 4 reads RUNN pip install. A red box says BuildKit can't read this Dockerfile: dockerfile parse error on line 4: unknown instruction: RUNN, with a Line 4 button.",
+    "route": "?engine=docker#/builds/dockerfile?path=C%3A%5Csrc%5Clegacy%5Cworker%5CDockerfile&tab=validate",
+    "steps": [{ "wait": 1200 }, { "click": { "role": "button", "name": "Validate", "exact": true } }, { "wait": 1500 }],
+    "width": 960,
+    "height": 640
+  }
+]

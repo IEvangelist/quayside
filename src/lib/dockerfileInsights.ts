@@ -190,7 +190,7 @@ const stepMs = (s: BuildStep) => (s.startedMs != null && s.finishedMs != null ? 
 /** "12.4 s", "0.3 s", "1 min 5 s". */
 export function formatStepTime(ms: number): string {
   if (ms < 50) return t("dockerfileInsights.time.instant", "<0.1 s");
-  if (ms < 60_000) return t("dockerfileInsights.time.seconds", "{{seconds}} s", { seconds: (ms / 1000).toFixed(1) });
+  if (ms < 60_000) return t("dockerfileInsights.time.seconds", "{{seconds}} s", { seconds: Math.round(ms / 100) / 10 });
   const minutes = Math.floor(ms / 60_000);
   return t("dockerfileInsights.time.minutes", "{{minutes}} min {{seconds}} s", { minutes, seconds: Math.round((ms % 60_000) / 1000) });
 }

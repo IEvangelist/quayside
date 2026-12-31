@@ -9,7 +9,7 @@ import { baseFixId, type DockerfileCheck, type DockerfileFinding } from "../lib/
 import { agreeing, formatStepTime, insightsApi, mapSteps, slowSteps, useLastBuild, type BuildCheck, type Lifecycle, type Validation } from "../lib/dockerfileInsights";
 import { useEngine } from "../lib/engine";
 import { formatDate, formatRelative } from "../lib/format";
-import { useT, type Translate } from "../lib/i18n";
+import { T, useT, type Translate } from "../lib/i18n";
 import { CopyButton } from "./DetailLayout";
 import { BaseAdvicePanel, severityLamps } from "./DockerfileChecks";
 import { SCANNERS, SeverityCounts, scanRuns, scannedWith, useScanners, useSecurityActions } from "./Security";
@@ -121,7 +121,7 @@ function FindingGroup({ title, findings, onJump, onFix }: { title: string; findi
   );
 }
 
-/** A line saying what a group of findings comes to, with Fix All for the ones Quayside can make. */
+/** A line saying what a group of findings comes to, with a button to review the fixes Quayside can make when there are several. */
 function FixAllBar({ summary, fixable, onFix }: { summary: string; fixable: DockerfileFinding[]; onFix: (fixes: string[]) => void }) {
   const t = useT();
   return (
@@ -129,9 +129,9 @@ function FixAllBar({ summary, fixable, onFix }: { summary: string; fixable: Dock
       <span className="dfi-summary" role="status">
         {summary}
       </span>
-      {fixable.length > 0 && (
+      {fixable.length > 1 && (
         <Button size="sm" variant="primary" icon={Wand} onPress={() => onFix(fixable.map((f) => f.id))}>
-          {t("dockerfileInsights.fixAll", { one: "Fix {{count}}", other: "Fix All {{count}}" }, { count: fixable.length })}
+          {t("dockerfileInsights.reviewFixes", { one: "Review {{count}} Fix…", other: "Review {{count}} Fixes…" }, { count: fixable.length })}
         </Button>
       )}
     </div>
@@ -164,6 +164,7 @@ export function OptimizePanel({ check, text, onJump, onFix }: InsightProps) {
           <FindingGroup title={t("dockerfileInsights.category.size", "Image size")} findings={size} onJump={onJump} onFix={onFix} />
         </>
       )}
+      <LastBuild path={check.path} text={text} onJump={onJump} />
       <section className="dfi-group" aria-labelledby="dfi-smaller">
         <h3 id="dfi-smaller" className="df-category-title">
           {t("dockerfileInsights.optimize.smaller", "Smaller base images")}
@@ -174,7 +175,6 @@ export function OptimizePanel({ check, text, onJump, onFix }: InsightProps) {
           <p className="subtle">{t("dockerfileInsights.base.none", "The final image doesn't start from a registry image Quayside can look up: it's scratch, a variable or another stage.")}</p>
         )}
       </section>
-      <LastBuild path={check.path} text={text} onJump={onJump} />
     </div>
   );
 }
@@ -533,7 +533,16 @@ export function ValidatePanel({ check, text, engine, onJump }: InsightProps) {
   return (
     <div className="dfi">
       <div className="dfi-bar">
-        <span className="dfi-summary">{t("dockerfileInsights.validate.intro", "Runs BuildKit's own checks on the text in the editor without building anything, as docker build --check does.")}</span>
+        <span className="dfi-summary">
+          <T
+            id="dockerfileInsights.validate.intro"
+            message="Runs BuildKit's own checks on the text in the editor without building anything, as {{command}} does."
+            values={{
+              // i18n-ignore: a command
+              command: <code className="mono dfi-command">docker build --check</code>,
+            }}
+          />
+        </span>
         <span className="dfi-actions">
           {running && run?.jobId && (
             <Button size="sm" icon={Square} onPress={() => cancel(run.jobId as string)}>
