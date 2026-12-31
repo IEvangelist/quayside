@@ -1,9 +1,9 @@
-import { Download, ExternalLink } from "lucide-react";
+import { Download } from "lucide-react";
 import { useEffect, useState, type Key } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { formatSize, type Asset, type Release } from "../data";
 import { useRelease } from "../release";
-import { byOs, useOs, type Os } from "./ui";
+import { BASE, byOs, useOs, type Os } from "./ui";
 
 type Family = "windows" | "mac" | "linux";
 
@@ -16,8 +16,8 @@ interface File {
   note: string;
   /** The OS this file is the best pick for, when the visitor is on it. */
   bestFor?: Os;
-  /** A page to open instead of a file in the release. */
-  page?: { url: string; action: string; label: string };
+  /** A page to open instead of a file in the release, shown as Microsoft's own badge. */
+  page?: { url: string; label: string };
 }
 
 const families = (a: Release["assets"]): { id: Family; label: string; files: File[] }[] => [
@@ -29,7 +29,7 @@ const families = (a: Release["assets"]): { id: Family; label: string; files: Fil
         asset: null,
         label: "Microsoft Store",
         note: "The Store installs and updates it, with no SmartScreen prompt. x64, and Arm64 PCs through emulation",
-        page: { url: STORE_URL, action: "Open", label: "Get Quayside from the Microsoft Store" },
+        page: { url: STORE_URL, label: "Get Quayside from the Microsoft Store" },
       },
       { asset: a.x64, label: "Setup for x64", note: "Installs for your account only, no administrator prompt", bestFor: "windows" },
       { asset: a.arm64, label: "Setup for Arm64", note: "Installs for your account only, no administrator prompt", bestFor: "windows-arm" },
@@ -103,9 +103,10 @@ export function DownloadPicker() {
                       <small>{file.note}</small>
                     </span>
                     {file.page ? (
-                      <a className="button" data-size="sm" href={file.page.url} aria-label={file.page.label}>
-                        <ExternalLink size={15} aria-hidden="true" />
-                        {file.page.action}
+                      // Microsoft's Store badge as it ships (get.microsoft.com), black on the light theme and white on the dark.
+                      <a className="downloads-store" href={file.page.url} aria-label={file.page.label}>
+                        <img className="downloads-store-light" src={`${BASE}store/microsoft-store-badge-dark.svg`} alt="" width={161} height={44} />
+                        <img className="downloads-store-dark" src={`${BASE}store/microsoft-store-badge-light.svg`} alt="" width={161} height={44} />
                       </a>
                     ) : (
                       <a

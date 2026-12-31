@@ -5592,6 +5592,41 @@ a.page-menu-item:hover {
   flex: none;
 }
 
+.downloads-store {
+  flex: none;
+  display: block;
+  border-radius: var(--r2);
+  cursor: pointer;
+}
+
+.downloads-store img {
+  display: block;
+  height: 2.5rem;
+  width: auto;
+}
+
+.downloads-store-dark {
+  display: none !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .downloads-store-light {
+    display: none !important;
+  }
+
+  :root:not([data-theme="light"]) .downloads-store-dark {
+    display: block !important;
+  }
+}
+
+:root[data-theme="dark"] .downloads-store-light {
+  display: none !important;
+}
+
+:root[data-theme="dark"] .downloads-store-dark {
+  display: block !important;
+}
+
 @media (max-width: 40rem) {
   .doc-header {
     grid-template-columns: minmax(0, 1fr);
