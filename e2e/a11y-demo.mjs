@@ -710,6 +710,20 @@ function underStickyHeader(page, selector) {
   }, selector);
 }
 
+/** Whether a toast lies over part of a target outside it. A toast leaves on its own or by its close
+ * button, and the main pane keeps a focused control clear of it (docs/accessibility.md). */
+function underToast(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el || el.closest(".toast-region")) return false;
+    const r = el.getBoundingClientRect();
+    return [...document.querySelectorAll(".toast-region .toast")].some((t) => {
+      const o = t.getBoundingClientRect();
+      return r.top < o.bottom && r.bottom > o.top && r.left < o.right && r.right > o.left;
+    });
+  }, selector);
+}
+
 /**
  * Whether a scroller is the list a search field moves through by aria-activedescendant, as the
  * command palette's is (`aria-controls` and `aria-autocomplete="list"` on the field). The arrow keys,
@@ -822,8 +836,9 @@ async function auditPage(page, r, modeName, mode, report) {
     const { violations } = await axeFor(page).analyze();
     for (const v of violations) {
       for (const n of v.nodes.slice(0, 4)) {
-        // Scrolled content slides under the pinned page header; a target caught there isn't too small.
-        if (v.id === "target-size" && /obscured/.test(n.failureSummary ?? "") && (await underStickyHeader(page, n.target[0]))) continue;
+        // Scrolled content slides under the pinned page header, and a toast lies over the page while it
+        // shows; a target caught under either isn't too small.
+        if (v.id === "target-size" && /obscured/.test(n.failureSummary ?? "") && ((await underStickyHeader(page, n.target[0])) || (await underToast(page, n.target[0])))) continue;
         if (v.id === "scrollable-region-focusable" && (await listOfAField(page, n.target[0]))) continue;
         report(`axe:${v.id}`, n.target.join(" "), `${v.impact}: ${n.failureSummary?.split("\n").slice(1, 2).join(" ").trim() ?? v.help} ${n.html.slice(0, 120)}`);
       }
