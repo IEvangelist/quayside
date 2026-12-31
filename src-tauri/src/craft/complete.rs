@@ -153,7 +153,15 @@ mod tests {
         let top = list(&dir, "").unwrap();
         assert_eq!(
             names(&top),
-            [("docs", true, false), ("node_modules", true, true), ("src", true, false), (".dockerignore", false, false), (".env", false, true), ("package.json", false, false), ("README.md", false, true)]
+            [
+                ("docs", true, false),
+                ("node_modules", true, true),
+                ("src", true, false),
+                (".dockerignore", false, false),
+                (".env", false, true),
+                ("package.json", false, false),
+                ("README.md", false, true)
+            ]
         );
         assert!(!top.truncated);
         assert_eq!(names(&list(&dir, "./src").unwrap()), [("generated", true, true), ("index.ts", false, false)]);
@@ -183,10 +191,12 @@ mod tests {
         fs::create_dir_all(context.join("inside")).unwrap();
         fs::create_dir_all(dir.join("secrets")).unwrap();
         #[cfg(unix)]
-        let made = std::os::unix::fs::symlink(dir.join("secrets"), context.join("out")).is_ok() && std::os::unix::fs::symlink(context.join("inside"), context.join("in")).is_ok();
+        let made = std::os::unix::fs::symlink(dir.join("secrets"), context.join("out")).is_ok()
+            && std::os::unix::fs::symlink(context.join("inside"), context.join("in")).is_ok();
         // Windows needs Developer Mode or administrator rights for links; without them there's nothing to test.
         #[cfg(windows)]
-        let made = std::os::windows::fs::symlink_dir(dir.join("secrets"), context.join("out")).is_ok() && std::os::windows::fs::symlink_dir(context.join("inside"), context.join("in")).is_ok();
+        let made = std::os::windows::fs::symlink_dir(dir.join("secrets"), context.join("out")).is_ok()
+            && std::os::windows::fs::symlink_dir(context.join("inside"), context.join("in")).is_ok();
         if made {
             assert_eq!(names(&list(&context, "").unwrap()), [("in", true, false), ("inside", true, false)]);
             assert!(matches!(list(&context, "out"), Err(EngineError::InvalidInput(_))), "listing through a link that leads out is refused");
