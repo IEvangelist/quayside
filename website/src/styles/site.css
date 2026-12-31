@@ -3730,7 +3730,12 @@ html:has(.lightbox[open]) {
 }
 
 /* The matrix fits the column: evidence folds under each workflow, and the engine header stays in
-   view while the page scrolls (the wrap doesn't clip, so the header can stick to the page). */
+   view while the page scrolls (the wrap doesn't clip, so the header can stick to the page). When
+   the column is too narrow for six columns, rows stack into cards (the container query below). */
+.compat {
+  container: compat / inline-size;
+}
+
 .compat-wrap {
   overflow: visible;
 }
@@ -3739,6 +3744,7 @@ html:has(.lightbox[open]) {
   position: sticky;
   top: var(--header-h);
   z-index: 1;
+  white-space: normal;
 }
 
 .compat-wrap thead th:first-child {
@@ -3749,16 +3755,28 @@ html:has(.lightbox[open]) {
   border-top-right-radius: var(--r3);
 }
 
-.compat-table tbody th {
-  min-width: 11rem;
+/* A fixed layout holds the table to its column: the workflow column keeps its width, the engines
+   share the rest, and a long word or address wraps inside its cell instead of widening the table. */
+.compat-table {
+  table-layout: fixed;
 }
 
-.compat-table td {
-  min-width: 8rem;
+.compat-table thead th:first-child {
+  width: 10rem;
+}
+
+.table-wrap .compat-table :is(th, td) {
+  padding-inline: var(--s3);
 }
 
 .compat-table .lamp {
   align-items: flex-start;
+}
+
+.compat-table :is(.th-engine, .compat-open, .lamp > span),
+.prose .compat-table :not(pre) > code {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .compat-table .lamp-note {
@@ -4445,34 +4463,66 @@ html:has(.compat-drawer[open]) {
   .prose .stack-table :not(pre) > code {
     overflow-wrap: anywhere;
   }
+}
 
-  /* The matrix keeps its engines two by two in each card, so the workflows stay scannable. */
-  .compat-table.stack-table tr {
+/* The matrix stacks by its own width, not the window's: beside the docs sidebar and the page's
+   contents, a laptop window leaves too little room for six columns. Each card keeps its engines
+   two by two, so the workflows stay scannable. */
+@container compat (max-width: 50rem) {
+  .compat-table,
+  .compat-table tbody,
+  .compat-table :is(th, td) {
+    display: block;
+  }
+
+  .compat-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .compat-table tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s1) var(--s3);
+    padding: var(--s3) var(--s4);
+    border-bottom: var(--hairline) solid var(--line);
   }
 
-  .compat-table.stack-table .compat-empty {
+  .compat-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table-wrap .compat-table :is(th, td) {
+    min-width: 0;
+    padding: var(--s1) 0;
+    border-bottom: 0;
+    text-align: left !important;
+  }
+
+  .compat-table tbody th {
+    grid-column: 1 / -1;
+    font-weight: var(--weight-semibold);
+  }
+
+  .compat-table .compat-empty {
     display: block;
   }
 
-  .compat-table.stack-table .compat-empty td {
+  .compat-table .compat-empty td {
     text-align: center !important;
   }
 
-  .compat-table.stack-table tbody th {
-    grid-column: 1 / -1;
-  }
-
-  .compat-table.stack-table td[data-label]:not([data-label=""]) {
-    display: block;
-  }
-
-  .compat-table.stack-table td[data-label]:not([data-label=""])::before {
+  .compat-table td[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
     display: block;
     margin-bottom: var(--s0-5);
+    color: var(--ink-3);
     font-size: var(--type-xs);
+    font-weight: var(--weight-semibold);
   }
 }
 
