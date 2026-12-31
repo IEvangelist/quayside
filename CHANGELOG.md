@@ -75,8 +75,6 @@ Focus mode (Ctrl+Shift+F) is remembered for each tab: leave a container's Logs i
 
 Cleanups say what they remove before they do it, and what they freed after. Remove Unused and Remove Untagged on Images, Remove Stopped on Containers, and Remove Unused on Volumes and Networks, from their own pages and from Storage, list each item with its size and a total, then what stays and why: pinned, in use, part of Quayside's Kubernetes cluster, or kept so an update can be rolled back. Only the listed items go, and the notification gives the count and the space freed, such as *Removed 3 images, freed 387 MB*. Clear Cache says what it freed too. Remove Stopped now keeps the containers of Quayside's Kubernetes cluster, which it used to delete with the rest ([5d65b842](https://github.com/IEvangelist/quayside/commit/5d65b842)).
 
-### Extension details
-
 ### Scrub through a sandbox's flight record
 
 A sandbox's flight recorder can now go back to any moment of a run, while the sandbox is still running ([#103](https://github.com/IEvangelist/quayside/issues/103), [8a7d36a6](https://github.com/IEvangelist/quayside/commit/8a7d36a6)).
