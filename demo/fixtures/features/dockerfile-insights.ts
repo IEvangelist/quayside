@@ -332,6 +332,8 @@ function buildkitChecks(text: string): Validation {
 
 // ───────────── Scans of base images ─────────────
 
+/** The legacy Dockerfile's bases, before and after its end-of-life fix, which scan to this file's reports. */
+const LEGACY_BASE = /^node:(16|26)(-[a-z0-9.-]+)?(@sha256:[0-9a-f]+)?$/;
 const scanned = new Set<string>(is("scanned") ? ["node:16-bullseye-slim"] : []);
 const vuln = (id: string, severity: Vulnerability["severity"], pkg: string, installed: string, fixed: string | null, title: string): Vulnerability => ({ id, severity, package: pkg, installed, fixed, title, url: null });
 
@@ -412,7 +414,7 @@ export const wraps: Record<string, (base: Handler) => Handler> = {
   security_scan: (base) => (a) => {
     const image = String(a.image);
     const run = base(a) as Promise<ScanReport>;
-    if (!image.startsWith("node:")) return run;
+    if (!LEGACY_BASE.test(image)) return run;
     return run.then(() => {
       scanned.add(image);
       return baseReport(a.engine as EngineKind, image);
