@@ -587,6 +587,9 @@ pub fn run() {
             craft::craft_dockerfile_fix_preview,
             craft::craft_dockerfile_fix_apply,
             // df-editor's commands (docs/specs/dockerfile-editor.md)
+            craft::editor::craft_dockerfile_check_text,
+            craft::editor::craft_dockerfile_fix_text,
+            craft::editor::craft_dockerfile_save,
             craft::craft_base_advice,
             // df-insights' commands
             craft::validate::craft_dockerfile_validate,

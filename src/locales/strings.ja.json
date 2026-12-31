@@ -5506,7 +5506,6 @@
 	},
 	"dockerfileWorkbench": {
 		"backBuilds": "ビルドに戻る",
-		"baseImage": "ベース イメージ",
 		"build": "ビルド…",
 		"buildFolderLarge": "ビルド フォルダーのサイズが大きくなっています",
 		"builds": "ビルド",
@@ -5518,7 +5517,6 @@
 		"couldntOpenVsCode": "VS Code を開けませんでした",
 		"couldntShowFile": "ファイルを表示できませんでした",
 		"dockerfileViews": "Dockerfile のビュー",
-		"finalImageDoesntStart": "最終イメージは、Quayside が検索できるレジストリ イメージから始まっていません (scratch、変数、または別のステージです)。",
 		"findings": "検出結果",
 		"findingsCount": "検出結果 ({{count}})",
 		"learn": "学習",

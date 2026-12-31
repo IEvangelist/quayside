@@ -224,11 +224,12 @@ fn checked(path: &Path, context: &Path, text: String, parsed: &Parsed, ctx: &Con
     }
 }
 
-/// Checks the Dockerfile at `path`, built with `context` (its own folder when `None`).
+/// Checks the Dockerfile at `path`, built with `context` (its own folder when `None`). The folder's
+/// facts are read fresh and kept, so the editor's checks as you type don't read the folder again.
 pub fn check_file(path: &Path, context: Option<&str>) -> EngineResult<Check> {
     let (text, parsed) = read_dockerfile(path)?;
     let context = context_of(path, context)?;
-    let ctx = context::gather(&context, path);
+    let ctx = editor::FACTS.walk(&context, path);
     Ok(checked(path, &context, text, &parsed, &ctx))
 }
 
@@ -287,11 +288,35 @@ struct Planned {
     skipped: Vec<String>,
 }
 
+/// Whether the Dockerfile is inside its build folder. A Dockerfile the editor has open but that
+/// isn't on disk (yet, or any more) counts by its folder.
 fn inside(context: &Path, dockerfile: &Path) -> bool {
-    match (context.canonicalize(), dockerfile.canonicalize()) {
-        (Ok(c), Ok(d)) => d.starts_with(c),
+    let file = dockerfile.canonicalize().ok().or_else(|| Some(dockerfile.parent()?.canonicalize().ok()?.join(dockerfile.file_name()?)));
+    match (context.canonicalize(), file) {
+        (Ok(c), Some(d)) => d.starts_with(c),
         _ => false,
     }
+}
+
+/// What fixes start from: a Dockerfile's text, where it is, and its build folder's facts. Fixes to
+/// a file and fixes to the editor's text share `plan` through it.
+struct FixSource<'a> {
+    path: &'a Path,
+    context: PathBuf,
+    text: String,
+    parsed: Parsed,
+    ctx: ContextFacts,
+}
+
+/// The Dockerfile at `path` as fixes start from it, if it's still the one that was checked.
+fn file_source<'a>(path: &'a Path, context: Option<&str>, expected: &str) -> EngineResult<FixSource<'a>> {
+    let (text, parsed) = read_dockerfile(path)?;
+    if fingerprint(&text) != expected {
+        return Err(EngineError::InvalidInput("The Dockerfile changed since Quayside checked it. Check it again.".into()));
+    }
+    let context = context_of(path, context)?;
+    let ctx = context::gather(&context, path);
+    Ok(FixSource { path, context, text, parsed, ctx })
 }
 
 struct Pending {
@@ -306,16 +331,11 @@ struct Pending {
 
 /// Works out what the requested fixes change, without writing anything. Fixes apply from the
 /// bottom of the file up, and every edit moves the lines of the fixes still waiting below it.
-fn plan(path: &Path, context: Option<&str>, expected: &str, fixes: &[String]) -> EngineResult<Planned> {
+fn plan(source: FixSource<'_>, fixes: &[String]) -> EngineResult<Planned> {
     if fixes.is_empty() || fixes.len() > 200 {
         return Err(EngineError::InvalidInput("Choose which fixes to make.".into()));
     }
-    let (before, parsed) = read_dockerfile(path)?;
-    if fingerprint(&before) != expected {
-        return Err(EngineError::InvalidInput("The Dockerfile changed since Quayside checked it. Check it again.".into()));
-    }
-    let context = context_of(path, context)?;
-    let mut ctx = context::gather(&context, path);
+    let FixSource { path, context, text: before, parsed, mut ctx } = source;
     let ignore_at = ignore_path(&ctx, &context);
     let ignore_before = ctx.ignore_file.as_ref().map(|f| std::fs::read_to_string(f).unwrap_or_default());
     let may_write_ignore = inside(&context, path);
@@ -399,8 +419,8 @@ fn plan(path: &Path, context: Option<&str>, expected: &str, fixes: &[String]) ->
     Ok(Planned { before, after, ignore_path: ignore_at, ignore_before, ignore_after, applied, skipped })
 }
 
-pub fn preview(path: &Path, context: Option<&str>, expected: &str, fixes: &[String]) -> EngineResult<FixPreview> {
-    let p = plan(path, context, expected, fixes)?;
+/// What a plan changes, as diffs: the Dockerfile, then its .dockerignore when a fix changes that.
+fn changes(path: &Path, p: &Planned) -> Vec<FileChange> {
     let mut files = Vec::new();
     let after = p.after.text();
     if after != p.before {
@@ -413,11 +433,16 @@ pub fn preview(path: &Path, context: Option<&str>, expected: &str, fixes: &[Stri
             diff: diff(p.ignore_before.as_deref().unwrap_or(""), &ignore.text(), 3),
         });
     }
-    Ok(FixPreview { files, applied: p.applied, skipped: p.skipped })
+    files
+}
+
+pub fn preview(path: &Path, context: Option<&str>, expected: &str, fixes: &[String]) -> EngineResult<FixPreview> {
+    let p = plan(file_source(path, context, expected)?, fixes)?;
+    Ok(FixPreview { files: changes(path, &p), applied: p.applied, skipped: p.skipped })
 }
 
 pub fn apply(path: &Path, context: Option<&str>, expected: &str, fixes: &[String]) -> EngineResult<Check> {
-    let p = plan(path, context, expected, fixes)?;
+    let p = plan(file_source(path, context, expected)?, fixes)?;
     let after = p.after.text();
     if after != p.before {
         crate::persist::write_atomic(path, after.as_bytes()).map_err(|e| EngineError::Io(format!("Quayside couldn't save the Dockerfile: {e}")))?;

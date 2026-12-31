@@ -5506,7 +5506,6 @@
 	},
 	"dockerfileWorkbench": {
 		"backBuilds": "Retour aux builds",
-		"baseImage": "Image de base",
 		"build": "Construire…",
 		"buildFolderLarge": "Le dossier de build est volumineux",
 		"builds": "Builds",
@@ -5518,7 +5517,6 @@
 		"couldntOpenVsCode": "Impossible d'ouvrir VS Code",
 		"couldntShowFile": "Impossible d'afficher le fichier",
 		"dockerfileViews": "Vues du Dockerfile",
-		"finalImageDoesntStart": "L'image finale ne part pas d'une image de registre que Quayside peut rechercher (c'est scratch, une variable ou une autre étape).",
 		"findings": "Constats",
 		"findingsCount": "Constats ({{count}})",
 		"learn": "Apprendre",

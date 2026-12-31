@@ -23,6 +23,7 @@ import type {
 import type { Call, HealthCheck } from "../../src/lib/diagnostics";
 import type { NetEndpoint, NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
 import { findImage, images } from "./images";
+import { demoDockerfiles } from "./dockerfileStore";
 import { SHOP_DIR, SHOP_FILE, allDefs, containerId, defOf, engines, netDefs, onLinux, onMac, volumeSize, volumeUsers, volumes, writableOf } from "./world";
 import { DAY, HOUR, MIN, NOW, hex, isoAgo, msAgo, rng } from "./util";
 import pkg from "../../package.json";
@@ -179,6 +180,8 @@ export function buildDockerfile(id: string) {
 
 /** The Dockerfile a demo build used, by its path, so the workbench checks the same text. */
 export function dockerfileAt(path: string): string | null {
+  const written = demoDockerfiles.get(path);
+  if (written !== undefined) return written;
   const b = builds.find((x) => `${x.spec.context}\\Dockerfile` === path);
   return b ? buildDockerfile(b.id).text : null;
 }
