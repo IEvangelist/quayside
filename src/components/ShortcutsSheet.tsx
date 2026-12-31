@@ -18,6 +18,7 @@ const titles = (t: Translate): [RegExp, string][] => [
   [/^\/networks\/./, t("shortcutsSheet.where.network", "on a network")],
   [/^\/networks/, t("shortcutsSheet.where.networks", "on Networks")],
   [/^\/storage/, t("shortcutsSheet.where.storage", "on Storage")],
+  [/^\/builds\/dockerfile/, t("shortcutsSheet.where.dockerfile", "in the Dockerfile editor")],
   [/^\/diagnostics/, t("shortcutsSheet.where.diagnostics", "on Diagnostics")],
   [/^\/settings/, t("shortcutsSheet.where.settings", "on Settings")],
 ];
