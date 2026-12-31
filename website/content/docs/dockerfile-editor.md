@@ -132,11 +132,11 @@ Hover an image on a FROM line for when its tag was pushed, its size and platform
 
 ## Checks as you type
 
-When you stop typing, Quayside checks the editor's text with the same checks as [Check a Dockerfile](/docs/builds#check-a-dockerfile), on this computer and without AI. Each finding puts its lamp in the gutter: a crossed circle for a problem, a triangle for a warning and an info circle for a note. A problem also underlines its instruction's keyword with a wavy line and a warning with a dotted one, while a note leaves the code as it is. The status row counts problems and warnings, and the **Findings** tab lists every finding.
+When you stop typing, Quayside checks the editor's text with the same checks as [Check a Dockerfile](/docs/builds#check-a-dockerfile), on this computer and without AI. Each finding puts its lamp in the gutter: a crossed circle for a problem, a triangle for a warning and an info circle for a note. A problem also underlines its instruction's keyword with a wavy line and a warning with a dotted one, while a note leaves the code as it is. The status row counts problems, warnings and notes, and the **Findings** tab lists every finding.
 
 Rest the pointer on an underlined keyword or a lamp in the gutter to open the finding's card. The card says what Quayside found. **Fix** makes the fix when Quayside can, and **Explain** opens the finding in the **Findings** tab. For checks that come from Docker's build checks, **Skip This Check** adds the check to the file's `# check=skip=` line. From the keyboard, <kbd>F8</kbd> moves the cursor to the next problem and <kbd>Shift</kbd> <kbd>F8</kbd> to the one before, opening its card, and a screen reader says which problem it is. <kbd>Ctrl</kbd> <kbd>.</kbd> moves focus to the card's buttons, and <kbd>Esc</kbd> closes the card. **Fix This** in the **Findings** tab makes the same fixes as **Fix**.
 
-A fix changes the editor's text as one edit, so <kbd>Ctrl</kbd> <kbd>Z</kbd> takes it back, and **Save** writes it. **Review Fixes…** in the **Findings** tab shows several fixes as a diff before it makes them. A new `.dockerignore` is a file of its own, so Quayside writes it when you make the fix rather than when you save.
+A fix changes the editor's text as one edit, and **Save** writes it. For a few seconds the status row says **Fixed**, and its **Undo** takes the fix back, as does <kbd>Ctrl</kbd> <kbd>Z</kbd> in the editor or in the panel. **Review Fixes…** beside the tabs shows several fixes as a diff before it makes them. A new `.dockerignore` is a file of its own, so Quayside writes it when you make the fix rather than when you save.
 
 Checks that look at the build folder, such as what `.dockerignore` leaves out, read the folder at most every 15 seconds while you type, and again after you save.
 
@@ -145,7 +145,7 @@ Checks that look at the build folder, such as what `.dockerignore` leaves out, r
 
 The Optimize tab collects advice that makes builds faster and images smaller.
 
-The findings about the build cache and the image's size come first, each with why it matters and a snippet to copy. **Fix** on a finding makes the change in the editor, where Undo takes it back, and a fix that also writes `.dockerignore` shows the diff first. When Quayside can make more than one, a button such as **Review 3 Fixes…** shows them all as one diff before anything changes.
+The findings about the build cache and the image's size come first, each with why it matters and a snippet to copy. **Fix This**, the wand on a finding, makes the change in the editor, where <kbd>Ctrl</kbd> <kbd>Z</kbd> takes it back, and a fix that also writes `.dockerignore` shows the diff first. When Quayside can make more than one, a button beside the tabs such as **Review 3 Fixes…** shows them all as one diff before anything changes.
 
 **Last build** reads the build history for the most recent build of this Dockerfile: whether it succeeded, how long it took, how many steps came from the build cache, and its slowest steps as bars, each with a button that moves the cursor to its line. The editor shows the same times at the end of each line that ran, with `cached` for steps the cache answered. A step that took at least 2 seconds and a quarter of the time the steps ran is marked in amber. A line you've changed since that build shows no time, and the times come back after the next build of the file finishes.
 
@@ -176,7 +176,7 @@ Below the findings, **Base image** looks at the image the final stage starts fro
 
 The Validate tab runs BuildKit's own checks on the text in the editor, as `docker build --check` does, without building anything. Choose **Validate**. The check shows in Activity too, **Cancel** stops it, and it gives up after 2 minutes. BuildKit looks up each base image in its registry, so the first check of a file can take a few seconds.
 
-Each warning shows its rule, what BuildKit says about the line, a link to Docker's page about the rule and a button that moves the cursor to the line. **Quayside agrees** marks the warnings one of Quayside's own checks found as well. A Dockerfile BuildKit can't read shows the error and its line instead.
+Each warning shows what BuildKit says about the line, then its rule and a button with the line's number that moves the cursor there. A warning opens to a link to Docker's page about the rule. **Quayside agrees** marks the warnings one of Quayside's own checks found as well. A Dockerfile BuildKit can't read shows the error and its line instead.
 
 ::shot dockerfile-insights-validate | BuildKit's warnings, each marked Quayside agrees
 

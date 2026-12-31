@@ -22573,6 +22573,33 @@ button.flight-row-head[data-focus-visible] {
   container-type: inline-size;
 }
 
+@property --nd-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* While there's more below, the body's foot fades out, so a row the footer cuts off reads as more to
+   scroll to; at the end, and in a body that doesn't scroll, nothing fades. As the tab rows do it. */
+@supports (animation-timeline: scroll()) {
+  .nd-body {
+    mask-image: linear-gradient(to bottom, var(--mask-solid) calc(100% - var(--nd-fade-end)), transparent);
+    animation: nd-fade linear both;
+    animation-timeline: scroll(self block);
+  }
+}
+
+@keyframes nd-fade {
+  0%,
+  92% {
+    --nd-fade-end: var(--s10);
+  }
+
+  100% {
+    --nd-fade-end: 0px;
+  }
+}
+
 .nd-where {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem);
@@ -22653,7 +22680,7 @@ button.flight-row-head[data-focus-visible] {
 
 .nd-starter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(10.5rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 100%), 1fr));
   gap: var(--s2);
 }
 
@@ -22709,6 +22736,7 @@ button.flight-row-head[data-focus-visible] {
 
 .nd-starter-body {
   display: grid;
+  align-content: start;
   gap: var(--s0-5);
   min-width: 0;
   color: var(--ink-2);
@@ -22729,6 +22757,14 @@ button.flight-row-head[data-focus-visible] {
 
 .nd-starter-image {
   font-size: var(--text-xs);
+  overflow-wrap: break-word;
+}
+
+/* A hyphen inside an image's name or tag isn't the place to break it: each part between a slash or a
+   colon breaks only when it's wider than the card on its own. */
+.nd-image-part {
+  display: inline-block;
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 
@@ -23103,11 +23139,11 @@ button.flight-row-head[data-focus-visible] {
   gap: var(--s2);
 }
 
+/* Headings in sentence case, as the Stencil Rule keeps capitals for chips and labels. */
 .df-category-title {
-  color: var(--ink-2);
-  font-size: var(--text-xs);
+  color: var(--ink);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
 }
 
 .df-finding-list {
@@ -23278,6 +23314,7 @@ button.flight-row-head[data-focus-visible] {
 }
 
 .df-learn-topic > :not(summary) {
+  max-width: 72ch;
   margin-top: var(--s2);
 }
 
@@ -23317,6 +23354,26 @@ button.flight-row-head[data-focus-visible] {
 /* The header names the file; its check result is in the status row under the code. */
 .df-page .meta-item:first-child::before {
   display: none;
+}
+
+/* The title and path give way before the actions do: a long path truncates rather than pushing
+   Save and Build… onto a row of their own, or the stage count onto a line of its own. */
+.df-page .detail-hero-text {
+  flex: 1 1 18rem;
+}
+
+.df-page .detail-meta {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.df-page .detail-meta .meta-item {
+  flex: none;
+}
+
+.df-page .detail-meta .meta-item:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .df-workspace {
@@ -23521,7 +23578,7 @@ button.flight-row-head[data-focus-visible] {
   align-content: start;
   gap: var(--s2);
   min-width: 0;
-  padding: var(--s3) var(--s4) var(--s4);
+  padding: var(--s3) var(--s4) 0;
   border-top: var(--hairline) solid var(--line);
   color: var(--ink-2);
 }
@@ -23546,13 +23603,19 @@ button.flight-row-head[data-focus-visible] {
   font-weight: var(--weight-semibold);
 }
 
+/* The chosen finding's actions stay at the foot of its pane while the explanation above them scrolls.
+   The pane has no bottom padding, since a sticky box stops short of its scroller's padding. */
 .df-detail-foot {
+  position: sticky;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--s2) var(--s3);
-  margin-top: var(--s1);
+  margin: var(--s1) calc(-1 * var(--s4)) 0;
+  padding: var(--s2) var(--s4);
+  border-top: var(--hairline) solid var(--line);
+  background: var(--surface-2);
 }
 
 .df-detail-actions {
@@ -23563,6 +23626,13 @@ button.flight-row-head[data-focus-visible] {
 
 .df-detail-rule {
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+/* Whatever scrolls the explanation keeps a focused control clear of the pinned actions. */
+.df-detail,
+.df-panel-body:has(.df-detail-foot) {
+  scroll-padding-bottom: 3.5rem;
 }
 
 /* Wide enough, the explanation sits beside the list and each scrolls on its own. */
@@ -23839,8 +23909,10 @@ button.flight-row-head[data-focus-visible] {
   color: var(--ok);
 }
 
+/* A slow or failed step says so in weight as well as ink. */
 .cm-df-note[data-tone="warn"] {
   color: var(--warn);
+  font-weight: var(--weight-semibold);
 }
 
 /* A problem underlines its instruction's keyword with a wavy line in danger ink, a warning with a
@@ -24284,6 +24356,17 @@ button.flight-row-head[data-focus-visible] {
     forced-color-adjust: none;
   }
 
+  /* The chosen finding keeps a mark when its fill is gone, and the panel doesn't ring itself
+     whenever something inside it has focus; that something has its own ring. */
+  .df-finding-row[data-selected] {
+    outline: var(--hairline) solid Highlight;
+    outline-offset: calc(-1 * var(--hairline));
+  }
+
+  .df-workspace > .df-panel[data-focus-visible] {
+    outline: none;
+  }
+
   .df-status-unsaved::before {
     background: CanvasText;
   }
@@ -24459,6 +24542,16 @@ button.flight-row-head[data-focus-visible] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* An open row shows its whole title, so the explanation under it doesn't repeat it. */
+.dfi-row[data-open] .dfi-row-title {
+  white-space: normal;
+}
+
+.dfi-row-meta {
+  flex: none;
+  font-size: var(--text-xs);
 }
 
 .dfi-row-jump {

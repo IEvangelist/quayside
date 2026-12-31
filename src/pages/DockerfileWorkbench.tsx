@@ -45,14 +45,15 @@ const TABS = ["findings", "optimize", "security", "validate", "learn"] as const;
 /** The tab in the address; Base Image moved into Optimize, so old links to it land there. */
 const tabOf = (value: string | null) => (value === "base" ? "optimize" : TABS.find((tab) => tab === value) ?? "findings");
 
-/** What the checks found, in the words the header and the status row both use. */
+/** What the checks found, in the words the status row and screen readers use: every finding, so it adds up to the Findings tab's count. */
 function checkSummary(findings: DockerfileCheck["findings"], tag: string, t: Translate) {
   const counts = findingCounts(findings);
-  if (counts.problems + counts.warnings === 0) return t("dockerfileWorkbench.noProblemsWarnings", "No problems or warnings");
+  if (counts.problems + counts.warnings + counts.notes === 0) return t("dockerfileWorkbench.noProblemsWarnings", "No problems or warnings");
   return new Intl.ListFormat(tag, { style: "short", type: "unit" }).format(
     [
       counts.problems ? t("dockerfileWorkbench.problems", { one: "{{count}} problem", other: "{{count}} problems" }, { count: counts.problems }) : "",
       counts.warnings ? t("dockerfileWorkbench.warnings", { one: "{{count}} warning", other: "{{count}} warnings" }, { count: counts.warnings }) : "",
+      counts.notes ? t("dockerfileWorkbench.notes", { one: "{{count}} note", other: "{{count}} notes" }, { count: counts.notes }) : "",
     ].filter(Boolean),
   );
 }
@@ -262,7 +263,10 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
   // A click does what dragging the splitter does: the tallest the editor's 12 lines allow, and back to
   // the height before, which may be the page's own choice; with none, to 38% of the room.
   const restoreTo = useRef<number | undefined | null>(null);
-  const tallest = panelOpen && maxOpen > minOpen && panelHeight >= maxOpen - 1;
+  const filled = panelOpen && maxOpen > minOpen && panelHeight >= maxOpen - 1;
+  // Maximized is a height someone chose; when the page's own height already fills the room, there's nothing to offer.
+  const tallest = filled && layout?.height != null;
+  const canMaximize = panelOpen && maxOpen > minOpen && !(filled && layout?.height == null);
   const maximizePanel = useCallback(() => {
     if (!room) return;
     if (!tallest) restoreTo.current = layout?.height;
@@ -315,13 +319,24 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
   }, [room, panelOpen]);
 
   /** A word in the status row for a moment after a save or a fix, where the eye already is. */
-  const [flash, setFlash] = useState<{ text: string; tone: "ok" | "info" } | null>(null);
+  const [flash, setFlash] = useState<{ text: string; tone: "ok" | "info"; undo?: boolean } | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const showFlash = useCallback((text: string, tone: "ok" | "info" = "ok") => {
+  const flashShown = useRef(false);
+  const clearFlash = useCallback(() => {
     clearTimeout(flashTimer.current);
-    setFlash({ text, tone });
-    flashTimer.current = setTimeout(() => setFlash(null), 2400);
+    flashShown.current = false;
+    setFlash(null);
   }, []);
+  // A fix's note offers Undo for the pointer, so it stays long enough to reach.
+  const showFlash = useCallback(
+    (text: string, tone: "ok" | "info" = "ok", undo = false) => {
+      clearTimeout(flashTimer.current);
+      flashShown.current = true;
+      setFlash({ text, tone, undo });
+      flashTimer.current = setTimeout(clearFlash, undo ? 6000 : 2400);
+    },
+    [clearFlash],
+  );
   useEffect(() => () => clearTimeout(flashTimer.current), []);
 
   /** A check that runs long says so, rather than leaving the last one's counts as if they were current. */
@@ -410,9 +425,11 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
       latestText.current = next;
       const kept = readBuffer(path);
       if (kept) keepBuffer({ ...kept, text: next, at: Date.now() });
+      // What the note said is out of date once the text changes: its Undo would take back something else.
+      if (flashShown.current) clearFlash();
       checker.changed();
     },
-    [path, checker],
+    [path, checker, clearFlash],
   );
 
   const target = useMemo<FixTarget>(
@@ -441,7 +458,7 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
         }
         editor.current?.replace(fixed.text);
         announce(t("dockerfileWorkbench.fix.made", "Made the fix. Undo takes it back."));
-        showFlash(t("dockerfileWorkbench.status.fixed", "Fixed. {{keys}} takes it back.", { keys: shortcutText("Ctrl+Z") }), "info");
+        showFlash(t("dockerfileWorkbench.status.fixed", "Fixed"), "info", true);
         checker.now();
       } catch (e) {
         notify({ tone: "danger", title: t("dockerfileChecks.fixes.failed", "Couldn't make the fixes"), description: toEngineError(e).message }, "failure");
@@ -508,6 +525,17 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
       if (e.shiftKey && key === "m") {
         e.preventDefault();
         toggleRef.current();
+        return;
+      }
+      // Undo and Redo reach the editor's history from the rest of the page, so a fix made from the
+      // panel is taken back where the note said it would be. Text fields, the editor itself and
+      // dialogs keep their own.
+      if (key === "z" || key === "y") {
+        const at = e.target instanceof Element ? e.target : null;
+        if (e.defaultPrevented || at?.closest("input, textarea, [contenteditable='true'], .cm-editor, [role=dialog], [role=alertdialog]")) return;
+        e.preventDefault();
+        if (key === "y" || e.shiftKey) editor.current?.redo();
+        else editor.current?.undo();
         return;
       }
       if (e.shiftKey || key !== "s") return;
@@ -712,6 +740,11 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
                     {flash ? (
                       <span className="df-status-flash" data-tone={flash.tone}>
                         {flash.text}
+                        {flash.undo && (
+                          <Button size="sm" variant="quiet" className="df-status-undo" onPress={() => (editor.current?.undo(), editor.current?.focus())}>
+                            {t("dockerfileWorkbench.status.undo", "Undo")}
+                          </Button>
+                        )}
                       </span>
                     ) : (
                       dirty && <span className="df-status-unsaved">{t("dockerfileWorkbench.status.unsaved", "Unsaved changes")}</span>
@@ -726,6 +759,13 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
                   setSelected(id);
                   setTab("findings");
                   openPanel();
+                  // The explanation and its row come into view, in a short panel too, where they sit under the list.
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => {
+                      document.querySelector(".df-finding-row[data-selected]")?.scrollIntoView({ block: "nearest" });
+                      document.querySelector(".df-detail")?.scrollIntoView({ block: "nearest" });
+                    }),
+                  );
                 }}
                 onAnnounce={announce}
                 onSnapshot={(snapshot) => {
@@ -769,7 +809,7 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
                     {t("dockerfileChecks.findings.review", { one: "Review {{count}} Fix…", other: "Review {{count}} Fixes…" }, { count: tabFixes.length })}
                   </Button>
                 )}
-                {panelOpen && maxOpen > minOpen && (
+                {canMaximize && (
                   <IconButton
                     size="sm"
                     icon={tallest ? Minimize2 : Maximize2}

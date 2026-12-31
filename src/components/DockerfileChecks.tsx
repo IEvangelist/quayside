@@ -8,6 +8,7 @@ import { INSTRUCTIONS, LEARN } from "../lib/dockerfileDocs";
 import { editorApi, type TextFix } from "../lib/dockerfileEditorCalls";
 import { formatBytes } from "../lib/format";
 import { useT, type Translate } from "../lib/i18n";
+import { formatList } from "../lib/lists";
 import { DiffView } from "./ai/DiffView";
 import { CopyButton } from "./DetailLayout";
 import { Lamp, type LampSpec } from "./status";
@@ -171,7 +172,8 @@ export function StagesStrip({ check, selected, onSelect, always = false }: { che
   const t = useT();
   const hint = useId();
   if (check.stages.length < (always ? 1 : 2)) return null;
-  const label = (i: number) => check.stages[i].name ?? t("dockerfileChecks.stages.index", "stage {{index}}", { index: String(i) });
+  // An unnamed stage goes by its index, as `COPY --from=0` names it.
+  const label = (i: number) => check.stages[i].name ?? t("dockerfileChecks.stages.index", "Stage {{index}}", { index: String(i) });
   return (
     <>
       {onSelect && (
@@ -186,7 +188,7 @@ export function StagesStrip({ check, selected, onSelect, always = false }: { che
             <span className="df-stage-head">
               <Layers size={14} aria-hidden="true" />
               <span className={s.name ? "df-stage-name mono" : "df-stage-name"} translate={s.name ? "no" : undefined}>
-                {s.name ?? (s.isFinal && check.stages.length > 1 ? t("dockerfileChecks.stages.finalImage", "Final image") : t("dockerfileChecks.stages.index", "stage {{index}}", { index: String(s.index) }))}
+                {s.name ?? (s.isFinal && check.stages.length > 1 ? t("dockerfileChecks.stages.finalImage", "Final image") : label(s.index))}
               </span>
               {s.isFinal && s.name && <span className="tag">{t("dockerfileChecks.stages.finalImage", "Final image")}</span>}
             </span>
@@ -195,7 +197,7 @@ export function StagesStrip({ check, selected, onSelect, always = false }: { che
             </span>
             {s.copiesFrom.length > 0 && (
               <span className="df-stage-copies subtle">
-                <MoveRight size={12} aria-hidden="true" /> {t("dockerfileChecks.stages.copiesFrom", "copies from {{stages}}", { stages: s.copiesFrom.map(label).join(", ") })}
+                <MoveRight size={12} aria-hidden="true" /> {t("dockerfileChecks.stages.copiesFrom", "copies from {{stages}}", { stages: formatList(s.copiesFrom.map(label)) })}
               </span>
             )}
           </>

@@ -16,7 +16,7 @@ import { CopyButton } from "./DetailLayout";
 import { BaseAdvicePanel, severityLamps } from "./DockerfileChecks";
 import { SCANNERS, SeverityCounts, scanRuns, scannedWith, useScanners, useSecurityActions } from "./Security";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, SkeletonRows } from "./ui";
+import { Banner, Button, IconButton, SkeletonRows } from "./ui";
 
 /**
  * The Dockerfile editor's Optimize, Security and Validate panels (docs/specs/dockerfile-editor.md,
@@ -62,7 +62,7 @@ function JumpButton({ line, label, onJump }: { line: number; label: string; onJu
  * One line a finding or a warning takes in the short panel: its lamp and title, which open what it is
  * and how to fix it, then where it is and its fix at the end of the line.
  */
-function InsightRow({ severity, title, mono, tag, jump, fix, children }: { severity: keyof ReturnType<typeof severityLamps>; title: string; mono?: boolean; tag?: ReactNode; jump: ReactNode; fix?: ReactNode; children: ReactNode }) {
+function InsightRow({ severity, title, mono, meta, tag, jump, fix, children }: { severity: keyof ReturnType<typeof severityLamps>; title: string; mono?: boolean; meta?: ReactNode; tag?: ReactNode; jump: ReactNode; fix?: ReactNode; children: ReactNode }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -74,6 +74,7 @@ function InsightRow({ severity, title, mono, tag, jump, fix, children }: { sever
         <span className={mono ? "dfi-row-title mono" : "dfi-row-title"} title={title} translate={mono ? "no" : undefined}>
           {title}
         </span>
+        {meta}
         {tag}
       </RowButton>
       <span className="dfi-row-jump">{jump}</span>
@@ -96,9 +97,7 @@ function InsightFinding({ finding, onJump, onFix }: { finding: DockerfileFinding
       jump={<JumpButton line={finding.line} label={finding.title} onJump={onJump} />}
       fix={
         finding.fixable && (
-          <Button size="sm" icon={Wand} aria-label={t("dockerfileInsights.finding.fixThat", "Fix: {{title}}", { title: finding.title })} onPress={() => onFix([finding.id])}>
-            {t("dockerfileInsights.finding.fix", "Fix")}
-          </Button>
+          <IconButton size="sm" icon={Wand} label={t("dockerfileInsights.finding.fixThat", "Fix: {{title}}", { title: finding.title })} tooltip={t("dockerfileChecks.finding.fixThis", "Fix This")} onPress={() => onFix([finding.id])} />
         )
       }
     >
@@ -149,8 +148,8 @@ export function OptimizePanel({ check, text, onJump, onFix }: InsightProps) {
     <div className="dfi dfi-split">
       <div className="dfi-main">
         {cache.length + size.length === 0 ? (
-          <Banner tone="ok" icon={Lightbulb} title={t("dockerfileInsights.optimize.none.title", "Nothing to optimize")}>
-            {t("dockerfileInsights.optimize.none.body", "Quayside's checks found nothing that slows builds down or makes the image bigger than it needs to be.")}
+          <Banner tone="ok" icon={Lightbulb} title={t("dockerfileInsights.optimize.none.title", "No cache or size findings")}>
+            {t("dockerfileInsights.optimize.none.body", "Quayside's checks found nothing in the build steps that slows builds down or makes the image bigger.")}
           </Banner>
         ) : (
           <>
@@ -296,14 +295,21 @@ export function SecurityPanel({ check, engine, onJump, onFix }: InsightProps) {
 /** Today as endoflife.date writes days, to tell a Debian release in LTS from one still in regular support. */
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** A day as endoflife.date writes it ("2026-08-31"), in the reader's date format. Noon keeps it the same day in every time zone. */
+function calendarDay(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return year && month && date ? formatDate(new Date(year, month - 1, date, 12).getTime() / 1000) : day;
+}
+
 function lifecycleLamp(t: Translate, part: Lifecycle): { spec: LampSpec; text: string } {
+  const until = part.until ? calendarDay(part.until) : "";
   if (part.ended)
-    return { spec: { tone: "danger", label: t("dockerfileInsights.eol.ended", "Ended"), icon: CircleX }, text: t("dockerfileInsights.eol.endedText", "{{release}}: security fixes ended on {{until}}", { release: part.release, until: part.until ?? "" }) };
+    return { spec: { tone: "danger", label: t("dockerfileInsights.eol.ended", "Ended"), icon: CircleX }, text: t("dockerfileInsights.eol.endedText", "{{release}}: security fixes ended on {{until}}", { release: part.release, until }) };
   if (part.regularUntil && part.regularUntil < today())
-    return { spec: { tone: "warn", label: t("dockerfileInsights.eol.lts", "LTS only"), icon: TriangleExclamationPoint }, text: t("dockerfileInsights.eol.ltsText", "{{release}}: only Debian LTS fixes it, until {{until}}", { release: part.release, until: part.until ?? "" }) };
+    return { spec: { tone: "warn", label: t("dockerfileInsights.eol.lts", "LTS only"), icon: TriangleExclamationPoint }, text: t("dockerfileInsights.eol.ltsText", "{{release}}: only Debian LTS fixes it, until {{until}}", { release: part.release, until }) };
   return {
     spec: { tone: "ok", label: t("dockerfileInsights.eol.supported", "Supported"), icon: CircleCheck },
-    text: part.until ? t("dockerfileInsights.eol.supportedText", "{{release}}: security fixes until {{until}}", { release: part.release, until: part.until }) : t("dockerfileInsights.eol.supportedOpen", "{{release}}: supported, with no end announced yet", { release: part.release }),
+    text: part.until ? t("dockerfileInsights.eol.supportedText", "{{release}}: security fixes until {{until}}", { release: part.release, until }) : t("dockerfileInsights.eol.supportedOpen", "{{release}}: supported, with no end announced yet", { release: part.release }),
   };
 }
 
@@ -372,7 +378,7 @@ function BaseSecurity({ image, line, check, engine, onFix }: { image: string; li
           )}
         </div>
       )}
-      {lifecycle.data && <p className="dfi-source subtle">{t("dockerfileInsights.eol.source", "End-of-life dates from endoflife.date, as of {{date}}.", { date: lifecycle.data.taken })}</p>}
+      {lifecycle.data && <p className="dfi-source subtle">{t("dockerfileInsights.eol.source", "End-of-life dates from endoflife.date, as of {{date}}.", { date: calendarDay(lifecycle.data.taken) })}</p>}
       {engine ? (
         <BaseVulnerabilities image={image} engine={engine} />
       ) : (
@@ -627,8 +633,15 @@ function BuildKitWarning({ warning, agrees, onJump }: { warning: BuildCheck; agr
   return (
     <InsightRow
       severity="warning"
-      title={warning.rule}
-      mono
+      title={warning.detail || warning.rule}
+      meta={
+        warning.detail ? (
+          <span className="dfi-row-meta subtle mono" translate="no">
+            {warning.rule}
+          </span>
+        ) : undefined
+      }
+      mono={!warning.detail}
       tag={
         agrees && (
           <span className="tag dfi-agree" title={t("dockerfileInsights.validate.agreesTitle", "Quayside's {{rule}} check found this too.", { rule: agrees.rule })}>
@@ -646,7 +659,6 @@ function BuildKitWarning({ warning, agrees, onJump }: { warning: BuildCheck; agr
         )
       }
     >
-      <p>{warning.detail}</p>
       {warning.description && warning.description !== warning.detail && <p className="subtle">{warning.description}</p>}
       {warning.url && (
         <span>

@@ -29,6 +29,16 @@ import { formatList } from "../lib/lists";
 /** A file in a folder, with the folder's own separator. */
 const inFolder = (folder: string, name: string) => `${folder.replace(/[\\/]+$/, "")}${folder.includes("\\") ? "\\" : "/"}${name}`;
 const sameFolder = (a: string | null, b: string | null) => !!a && !!b && a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
+/** An image reference that wraps only after a slash or a colon, never inside a name or a tag. */
+const breakable = (image: string) =>
+  image.split(/(?<=[/:])/).flatMap((part, i) => {
+    const segment = (
+      <span key={i} className="nd-image-part">
+        {part}
+      </span>
+    );
+    return i ? [<wbr key={`b${i}`} />, segment] : [segment];
+  });
 /** The .dockerignore's name, set as code. */
 const IGNORE_FILE = (
   <span className="mono" translate="no">
@@ -334,7 +344,7 @@ export function NewDockerfileDialog({
                           </span>
                           {detected.image && (
                             <span className="nd-starter-image mono" translate="no">
-                              {detected.image}
+                              {breakable(detected.image)}
                             </span>
                           )}
                           {report && report.evidence.length > 0 && (
@@ -356,7 +366,7 @@ export function NewDockerfileDialog({
                             <span className="nd-starter-name">{starterName(t, s, report)}</span>
                             {s.image ? (
                               <span className="nd-starter-image mono" translate="no" title={s.image}>
-                                {s.image}
+                                {breakable(s.image)}
                               </span>
                             ) : (
                               <span className="nd-starter-image subtle">{t("newDockerfile.starter.emptyDetail", "Write it yourself")}</span>

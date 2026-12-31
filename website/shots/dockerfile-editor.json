@@ -1,7 +1,7 @@
 [
   {
     "id": "dockerfile-editor",
-    "alt": "The Dockerfile editor for api/Dockerfile. Instructions, the base image and its tag are colored, and a wavy line underlines each problem and warning, with a red circle, amber triangles and a blue square in the gutter. The card for the RUN instruction on lines 5 and 6 lists two warnings, apt-get installs recommended packages too and apt's package lists stay in the image, each with Fix and Explain. The status row under the text says 1 problem, 7 warnings, LF and the cursor's line and column, and the Findings, Optimize, Security, Validate and Learn tabs are beside the editor.",
+    "alt": "The Dockerfile editor for api/Dockerfile. Instructions, the base image and its tag are colored, each finding puts its icon in the gutter, and the keyword of each problem and warning is underlined. The card for the RUN instruction on lines 5 and 6 lists two warnings, apt-get installs recommended packages too and apt's package lists stay in the image, each with Fix and Explain. Under the editor, the Findings tab lists the file's 11 findings one a row, with the chosen one, API_TOKEN looks like a secret in ENV, explained beside the list.",
     "route": "#/builds/dockerfile?path=C%3A%5Csrc%5Cstorefront%5Capi%5CDockerfile",
     "steps": [{ "waitFor": ".cm-lintRange" }, { "wait": 800 }, { "hover": ".detail-crumbs" }, { "hover": ".cm-line:has-text('apt-get update') .cm-lintRange" }, { "wait": 1000 }],
     "settle": 700

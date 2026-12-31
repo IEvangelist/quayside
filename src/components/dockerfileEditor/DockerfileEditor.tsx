@@ -1,9 +1,10 @@
-import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { bracketMatching, foldEffect, foldGutter, foldKeymap, foldedRanges, indentUnit, unfoldEffect } from "@codemirror/language";
 import { forEachDiagnostic, lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, StateEffect, StateField, type ChangeSpec, type Extension, type Text } from "@codemirror/state";
 import {
+  closeHoverTooltips,
   crosshairCursor,
   Decoration,
   drawSelection,
@@ -48,6 +49,9 @@ export interface DockerfileEditorHandle {
   /** Adds a BuildKit check to the file's `# check=skip=` directive, as one change. */
   skip(check: string): void;
   focus(): void;
+  /** Undo and Redo in the editor's history, for the page's own Ctrl+Z when focus is elsewhere. */
+  undo(): void;
+  redo(): void;
   /** The text now. */
   text(): string;
 }
@@ -165,11 +169,24 @@ function toDiagnostics(doc: Text, findings: readonly DockerfileFinding[], handle
     const first = doc.line(Math.min(Math.max(f.line, 1), doc.lines));
     const indent = Math.min(/^\s*/.exec(first.text)![0].length, first.length);
     const keyword = /^\S+/.exec(first.text.slice(indent))?.[0].length ?? 0;
-    const actions: { name: string; run: (view: EditorView) => void }[] = [];
-    if (f.fixable) actions.push({ name: t("dockerfileEditor.action.fix", "Fix"), run: () => handlers.fix([f.id]) });
-    actions.push({ name: t("dockerfileEditor.action.explain", "Explain"), run: () => handlers.explain(f.id) });
+    const actions: { name: string; label: string; run: (view: EditorView) => void }[] = [];
+    if (f.fixable) actions.push({ name: t("dockerfileEditor.action.fix", "Fix"), label: t("dockerfileEditor.findings.fixNamed", "Fix: {{title}}", { title: f.title }), run: () => handlers.fix([f.id]) });
+    actions.push({
+      name: t("dockerfileEditor.action.explain", "Explain"),
+      label: t("dockerfileEditor.action.explainNamed", "Explain: {{title}}", { title: f.title }),
+      // The explanation opens in the panel, so no card stays over the code.
+      run: (view) => {
+        view.dispatch({ effects: [setCard.of(null), closeHoverTooltips] });
+        handlers.explain(f.id);
+      },
+    });
     const check = f.dockerCheck;
-    if (check) actions.push({ name: t("dockerfileEditor.action.skipCheck", "Skip This Check"), run: (view) => skipInFile(view, check, handlers.announce) });
+    if (check)
+      actions.push({
+        name: t("dockerfileEditor.action.skipCheck", "Skip This Check"),
+        label: t("dockerfileEditor.action.skipCheckNamed", "Skip This Check: {{title}}", { title: f.title }),
+        run: (view) => skipInFile(view, check, handlers.announce),
+      });
     const diagnostic: Diagnostic = {
       from: first.from + indent,
       to: keyword ? first.from + indent + keyword : first.to,
@@ -188,6 +205,7 @@ function toDiagnostics(doc: Text, findings: readonly DockerfileFinding[], handle
         for (const action of actions) {
           const button = el("button", "cm-diagnosticAction");
           button.append(el("span", "btn-label", action.name));
+          button.setAttribute("aria-label", action.label);
           button.type = "button";
           // The editor keeps focus, so the change lands where the cursor is, and an action taken from
           // the keyboard in the card F8 opened gives focus back to it.
@@ -247,10 +265,25 @@ function cardDom(view: EditorView, pos: number): HTMLElement {
     list.append(item);
   }
   list.addEventListener("keydown", (e) => {
+    // Tab and Shift+Tab go round the card's buttons rather than out to the window's chrome.
+    if (e.key === "Tab") {
+      const buttons = [...list.querySelectorAll<HTMLElement>("button")];
+      const at = buttons.indexOf(document.activeElement as HTMLElement);
+      if (at < 0 || buttons.length === 0) return;
+      e.preventDefault();
+      buttons[(at + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length].focus();
+      return;
+    }
     if (e.key !== "Escape") return; // i18n-ignore: a key name
     e.preventDefault();
     view.dispatch({ effects: setCard.of(null) });
     view.focus();
+  });
+  // Focus that leaves the card for anywhere but the editor closes it.
+  list.addEventListener("focusout", (e) => {
+    const to = e.relatedTarget as Node | null;
+    if (to && (list.contains(to) || view.dom.contains(to))) return;
+    if (view.state.field(cardField) != null) view.dispatch({ effects: setCard.of(null) });
   });
   return list;
 }
@@ -666,6 +699,8 @@ export function DockerfileEditor({ ref, label, initial, findings, checked, lineN
         format: () => void (view.current && formatDocument(view.current, handlers.announce)),
         skip: (check) => void (view.current && skipInFile(view.current, check, handlers.announce)),
         focus: () => view.current?.focus(),
+        undo: () => void (view.current && undo(view.current)),
+        redo: () => void (view.current && redo(view.current)),
         text: () => view.current?.state.doc.toString() ?? initial.text,
       };
     },

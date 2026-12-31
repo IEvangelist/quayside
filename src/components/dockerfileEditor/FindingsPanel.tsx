@@ -44,6 +44,10 @@ function FindingDetail({ finding, onOpen, onFix, onSkip }: { finding: Dockerfile
           <CopyButton value={finding.snippet} label={t("dockerfileChecks.finding.copySnippet", "Copy the snippet")} copied={t("dockerfileChecks.finding.copiedSnippet", "Copied the snippet")} />
         </div>
       )}
+      <p className="df-detail-rule subtle mono" translate="no">
+        {finding.rule}
+        {finding.dockerCheck ? ` · ${t("dockerfileChecks.finding.dockerCheck", "Docker check {{name}}", { name: finding.dockerCheck })}` : ""}
+      </p>
       <div className="df-detail-foot">
         <div className="df-detail-actions">
           {finding.fixable && (
@@ -60,10 +64,6 @@ function FindingDetail({ finding, onOpen, onFix, onSkip }: { finding: Dockerfile
             </Button>
           )}
         </div>
-        <span className="df-detail-rule subtle mono" translate="no">
-          {finding.rule}
-          {finding.dockerCheck ? ` · ${t("dockerfileChecks.finding.dockerCheck", "Docker check {{name}}", { name: finding.dockerCheck })}` : ""}
-        </span>
       </div>
     </section>
   );

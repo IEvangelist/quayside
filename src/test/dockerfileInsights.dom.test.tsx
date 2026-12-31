@@ -168,7 +168,7 @@ describe("Optimize", () => {
     ipc.handlers.builds_list = () => [];
     ipc.handlers.craft_base_advice = () => ({ image: "node:16-bullseye-slim", size: null, platform: null, candidates: [], note: null });
     show(<OptimizePanel {...p} />);
-    expect(screen.getByText("Nothing to optimize")).toBeTruthy();
+    expect(screen.getByText("No cache or size findings")).toBeTruthy();
     expect(await screen.findByText(/No build of this Dockerfile yet/)).toBeTruthy();
     expect(insightCounts(check("x", FINDINGS))).toEqual({ optimize: 3, security: 2 });
   });
@@ -197,9 +197,9 @@ describe("Security", () => {
     show(<SecurityPanel {...p} />);
     const cards = within(screen.getByRole("region", { name: "Security" })).getAllByRole("listitem");
     expect(cards[0].textContent).toContain("COPY puts .npmrc in the image");
-    expect(await screen.findByText("Node.js 16: security fixes ended on 2023-09-11")).toBeTruthy();
-    expect(screen.getByText("Debian 11 (bullseye): security fixes ended on 2026-08-31")).toBeTruthy();
-    expect(screen.getByText("End-of-life dates from endoflife.date, as of 2026-12-31.")).toBeTruthy();
+    expect(await screen.findByText("Node.js 16: security fixes ended on Sep 11, 2023")).toBeTruthy();
+    expect(screen.getByText("Debian 11 (bullseye): security fixes ended on Aug 31, 2026")).toBeTruthy();
+    expect(screen.getByText("End-of-life dates from endoflife.date, as of Dec 31, 2026.")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Fix: Node.js 16 is past its end of life" })[0]);
     expect(p.onFix).toHaveBeenCalledWith(["base-end-of-life:3"]);
     fireEvent.click(screen.getByRole("button", { name: "Pin to Digest" }));

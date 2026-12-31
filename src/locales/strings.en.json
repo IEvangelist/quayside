@@ -5412,7 +5412,7 @@
 			"finalImage": "Final image",
 			"foldOthers": "Pressed, the editor folds the other stages.",
 			"from": "from {{base}}",
-			"index": "stage {{index}}",
+			"index": "Stage {{index}}",
 			"label": "Build stages"
 		}
 	},
@@ -5802,8 +5802,10 @@
 	"dockerfileEditor": {
 		"action": {
 			"explain": "Explain",
+			"explainNamed": "Explain: {{title}}",
 			"fix": "Fix",
-			"skipCheck": "Skip This Check"
+			"skipCheck": "Skip This Check",
+			"skipCheckNamed": "Skip This Check: {{title}}"
 		},
 		"card": {
 			"label": "Findings on this line"
@@ -5943,8 +5945,8 @@
 		},
 		"optimize": {
 			"none": {
-				"body": "Quayside's checks found nothing that slows builds down or makes the image bigger than it needs to be.",
-				"title": "Nothing to optimize"
+				"body": "Quayside's checks found nothing in the build steps that slows builds down or makes the image bigger.",
+				"title": "No cache or size findings"
 			},
 			"smaller": "Smaller base images"
 		},
@@ -6053,6 +6055,10 @@
 		},
 		"learn": "Learn",
 		"noProblemsWarnings": "No problems or warnings",
+		"notes": {
+			"one": "{{count}} note",
+			"other": "{{count}} notes"
+		},
 		"openDockerfileBuildsPage": "Open a Dockerfile from the Builds page to check it.",
 		"openVsCode": "Open in VS Code",
 		"optimize": "Optimize",
@@ -6094,8 +6100,9 @@
 		"status": {
 			"checkFailed": "Couldn't check the text",
 			"checking": "Checking the text…",
-			"fixed": "Fixed. {{keys}} takes it back.",
+			"fixed": "Fixed",
 			"saved": "Saved",
+			"undo": "Undo",
 			"unsaved": "Unsaved changes"
 		},
 		"tryAgain": "Try Again",
@@ -9123,7 +9130,7 @@
 			"mssql": "SQL Server on Linux",
 			"mysql": "MySQL",
 			"nanoserver": "Nano Server, the smallest Windows base",
-			"nginx": "nginx, to serve files or pass requests on",
+			"nginx": "nginx, a web server and reverse proxy",
 			"node": "Node.js, on Debian or Alpine",
 			"perl": "Perl, with cpanm",
 			"php": "PHP, with FPM and Apache variants",
