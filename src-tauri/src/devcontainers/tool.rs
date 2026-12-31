@@ -481,6 +481,7 @@ async fn kill_tree(pid: Option<u32>) {
 /// Runs the CLI for a rebuild, reporting steps and lines through `on_event` in batches. Returns the
 /// new container's ID when the CLI says it.
 pub async fn run(
+    engine: &Backend,
     cli: &Cli,
     route: &Route,
     args: Vec<String>,
@@ -491,6 +492,8 @@ pub async fn run(
     use tokio::io::BufReader;
 
     let _live = crate::streams::live();
+    // The CLI makes and removes `engine`'s containers with docker commands of its own.
+    let _changing = crate::engine::shared::Changing::of(engine);
     let now = crate::engine::build::now_ms;
     let mut command = crate::engine::cli::command(&cli.program, &args);
     command.envs(route.env.iter().map(|(k, v)| (k.as_str(), v.as_str())));

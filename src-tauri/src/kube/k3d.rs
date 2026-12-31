@@ -207,6 +207,12 @@ pub async fn runner(backend: &Backend, data_dir: &Path, token: &CancellationToke
     Ok(Runner { exe: k3d, prefix: Vec::new(), env, engine: backend.kind, rootless })
 }
 
+/// Whether a k3d command may make, start, stop or remove containers: all but `version` and the
+/// `list` or `get` of clusters, nodes and kubeconfigs.
+fn changes(args: &[String]) -> bool {
+    !(args.first().is_some_and(|a| a == "version") || args.get(1).is_some_and(|a| matches!(a.as_str(), "list" | "ls" | "get")))
+}
+
 impl Runner {
     fn argv(&self, args: &[String]) -> Vec<String> {
         let mut all = self.prefix.clone();
@@ -224,6 +230,7 @@ impl Runner {
 
     /// Runs k3d and returns what it printed, recorded like any engine call.
     pub async fn run(&self, args: &[String], timeout: Duration) -> EngineResult<String> {
+        let _changing = changes(args).then(crate::engine::shared::Changing::every);
         let argv = self.argv(args);
         let started = crate::telemetry::start();
         let kind = crate::telemetry::CallKind::Command;
@@ -248,6 +255,7 @@ impl Runner {
 
     /// Runs k3d, passing each line it prints to `log` as it comes. Cancelling stops it.
     pub async fn stream(&self, args: &[String], timeout: Duration, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+        let _changing = changes(args).then(crate::engine::shared::Changing::every);
         let argv = self.argv(args);
         let started = crate::telemetry::start();
         let result = self.stream_untimed(args, timeout, token, log).await;
@@ -827,6 +835,16 @@ mod tests {
         assert_eq!(save_args(EngineKind::Docker, "web:dev", None), strings(&["save", "web:dev"]), "an older Docker Engine");
         assert_eq!(save_args(EngineKind::Podman, "web:dev", Some("linux/amd64")), strings(&["save", "web:dev"]), "Podman saves its own platform");
         assert!(matches!(node_platform(), "linux/amd64" | "linux/arm64"));
+    }
+
+    #[test]
+    fn commands_that_make_or_remove_nodes_end_the_shared_container_lists_reuse() {
+        for read in [&["version"][..], &["cluster", "list", "-o", "json"], &["node", "ls"], &["kubeconfig", "get", NAME]] {
+            assert!(!changes(&strings(read)), "{read:?}");
+        }
+        for change in [&["cluster", "create", NAME][..], &["cluster", "stop", NAME], &["cluster", "delete", NAME], &["image", "import", "web:dev"]] {
+            assert!(changes(&strings(change)), "{change:?}");
+        }
     }
 
     #[test]

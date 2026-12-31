@@ -317,12 +317,13 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
 
     // A minute on Containers: a list every 15 s and a stats sample every 3 s. Through the
     // endpoint's kept connections that's a session or two; as a command over SSH each, 24, and on
-    // Windows each of those signs in. Each minute gives the containers its last sample read.
+    // Windows each of those signs in. Each minute gives the containers its last sample read. The
+    // lists are 15 s apart in a real minute, so here each one is fresh rather than shared.
     let minute = |b: Backend| async move {
         let mut sampled = Vec::new();
         for i in 0..20 {
             if i % 5 == 0 {
-                let list = b.containers().await.unwrap_or_else(|e| panic!("a list: {e:?}"));
+                let list = b.fresh_containers().await.unwrap_or_else(|e| panic!("a list: {e:?}"));
                 assert!(list.iter().any(|c| c.state == crate::engine::model::ContainerState::Running), "the running container in {list:?}");
             }
             sampled = b.stats().await.unwrap_or_else(|e| panic!("a stats sample: {e:?}")).into_iter().map(|s| s.name).collect::<Vec<_>>();

@@ -127,7 +127,7 @@ async fn lifecycle(b: Backend, cli: Cli, route: Route, folder: String, data: Pat
     let mut events = Vec::new();
     let mut tracker = Tracker::new(tool::plan(None, false));
     let target = tool::Target { folder: &folder, config: &config, has_container: false };
-    let built = tool::run(&cli, &route, tool::up_args(&cli, &route, &target, false), &mut tracker, &token, &mut |e| events.push(e)).await;
+    let built = tool::run(&b, &cli, &route, tool::up_args(&cli, &route, &target, false), &mut tracker, &token, &mut |e| events.push(e)).await;
     let first = built.unwrap_or_else(|e| panic!("devcontainer up: {e:?}\n{}", tracker.tail())).expect("the CLI names its container");
     crate::live::made(crate::live::Made::Container(first.clone()));
     eprintln!("built in {:.1} s", started.elapsed().as_secs_f64());

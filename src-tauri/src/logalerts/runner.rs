@@ -1140,7 +1140,7 @@ mod live {
         let config = paths::join(&folder, &[".devcontainer", "devcontainer.json"]);
         let mut tracker = Tracker::new(tool::plan(None, false));
         let target = Target { folder: &folder, config: &config, has_container: false };
-        let built = tool::run(&cli, &route, tool::up_args(&cli, &route, &target, false), &mut tracker, &token, &mut |_| {}).await;
+        let built = tool::run(&b, &cli, &route, tool::up_args(&cli, &route, &target, false), &mut tracker, &token, &mut |_| {}).await;
         let first = built.unwrap_or_else(|e| panic!("devcontainer up: {e:?}\n{}", tracker.tail())).expect("the CLI names its container");
         // The engine names the CLI's containers: they go with the rest, however the test ends.
         crate::live::made(crate::live::Made::Container(first.clone()));

@@ -86,7 +86,7 @@ pub async fn run(
         let args = tool::up_args(cli, route, &target, op.no_cache);
         let mut tracker = Tracker::new(tool::plan(info.config.as_ref(), target.has_container));
         let acting = timeline::acting(engine, Target::app(&info.timeline_app), Expect::Recreate, who.actor.clone());
-        let result = tool::run(cli, route, args, &mut tracker, token, on_event).await;
+        let result = tool::run(backend, cli, route, args, &mut tracker, token, on_event).await;
         // The container it left, by name, for the timeline.
         let left = match &result {
             Ok(Some(id)) => crate::apps::containers(backend).await.ok().and_then(|all| all.into_iter().find(|c| timeline::same_id(&c.id, id)).map(|c| c.name)),

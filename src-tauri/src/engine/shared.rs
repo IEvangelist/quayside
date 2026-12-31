@@ -118,6 +118,34 @@ pub fn changed(backend: &Backend) {
     }
 }
 
+/// Ends the reuse of engines' lists when dropped. A program Quayside starts that changes an engine
+/// with docker commands of its own, which `ran` doesn't see (the Dev Container CLI, k3d), holds one
+/// while it runs, so a list taken after it sees what it did, however it ended.
+#[must_use]
+pub struct Changing(Option<Key>);
+
+impl Changing {
+    /// For a program that changes `backend`'s engine.
+    pub fn of(backend: &Backend) -> Changing {
+        Changing(Some(Key::of(backend)))
+    }
+
+    /// For a program that reaches its engine a way of its own, so any engine may have changed.
+    pub fn every() -> Changing {
+        Changing(None)
+    }
+}
+
+impl Drop for Changing {
+    fn drop(&mut self) {
+        for (key, engine) in ENGINES.lock_safe().iter_mut() {
+            if self.0.as_ref().is_none_or(|changed| changed == key) {
+                engine.generation += 1;
+            }
+        }
+    }
+}
+
 /// A command finished: `exe` with `args`, its engine's prefix included. One that may have changed
 /// an engine's containers ends the reuse of that engine's list; one that only read leaves it.
 pub fn ran(exe: &Path, args: &[String]) {
@@ -322,6 +350,25 @@ mod tests {
         ran(&b.exe, &argv(&["stop", "web"]));
         containers(&b, false, list(&count, "web", Duration::ZERO)).await.unwrap();
         assert_eq!(count.load(Ordering::SeqCst), 2, "a stop ends it");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_program_that_changes_an_engine_with_commands_of_its_own_ends_its_reuse_when_it_finishes() {
+        let (docker, podman, count) = (backend("outside-docker"), backend("outside-podman"), AtomicUsize::new(0));
+        for b in [&docker, &podman] {
+            containers(b, false, list(&count, "web", Duration::ZERO)).await.unwrap();
+        }
+        {
+            let _running = Changing::of(&docker);
+            for b in [&docker, &podman] {
+                containers(b, false, list(&count, "web", Duration::ZERO)).await.unwrap();
+            }
+            assert_eq!(count.load(Ordering::SeqCst), 2, "while it runs, the lists are shared as before");
+        }
+        for b in [&docker, &podman] {
+            containers(b, false, list(&count, "web", Duration::ZERO)).await.unwrap();
+        }
+        assert_eq!(count.load(Ordering::SeqCst), 3, "once it's done, its engine lists again and the other's list still answers");
     }
 
     #[test]
