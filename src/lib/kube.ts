@@ -97,28 +97,38 @@ export const KUBE_CLUSTER_KEY = ["kube", "cluster"] as const;
 export const CLUSTER_STALE = 5 * 60_000;
 
 /**
+ * What every read of Quayside's cluster's status shares. Once read, the status stays for the session,
+ * so the palette and an image's menus still have it after the page that read it closes.
+ */
+export const KUBE_CLUSTER_QUERY = { queryKey: KUBE_CLUSTER_KEY, queryFn: kubeApi.clusterStatus, gcTime: Infinity };
+
+/**
  * Quayside's cluster. Read when something first shows it and kept: Quayside's own start, stop,
  * setup, reset, removal and recovery set it as they finish. With `poll` (Settings), it's read every
  * 2 s while the cluster starts, which can happen without Quayside (Start with Quayside, `quayside cluster start`).
  */
 export function useKubeCluster({ poll = false }: { poll?: boolean } = {}) {
   return useQuery<KubeClusterStatus>({
-    queryKey: KUBE_CLUSTER_KEY,
-    queryFn: kubeApi.clusterStatus,
+    ...KUBE_CLUSTER_QUERY,
     staleTime: CLUSTER_STALE,
     refetchOnWindowFocus: false,
     refetchInterval: poll ? (q) => (q.state.data?.state === "starting" ? 2_000 : false) : false,
   });
 }
 
-/** The cluster's status as last read, for a menu or the palette, which read nothing themselves. */
+/** The cluster's status as last read, for an image's menus, which read it only as they open (`refreshKubeCluster`). */
 export function useKnownKubeCluster() {
-  return useQuery<KubeClusterStatus>({ queryKey: KUBE_CLUSTER_KEY, queryFn: kubeApi.clusterStatus, enabled: false }).data;
+  return useQuery<KubeClusterStatus>({ ...KUBE_CLUSTER_QUERY, enabled: false }).data;
+}
+
+/** The cluster's status for the palette: what a page read, or, when nothing has this session, read once as the palette opens. */
+export function useKubeClusterOnce() {
+  return useQuery<KubeClusterStatus>({ ...KUBE_CLUSTER_QUERY, staleTime: Infinity }).data;
 }
 
 /** Reads the cluster's status if it's older than `CLUSTER_STALE`: what a menu that offers something for it calls as it opens. */
 export function refreshKubeCluster(client: ReturnType<typeof useQueryClient>) {
-  void client.prefetchQuery({ queryKey: KUBE_CLUSTER_KEY, queryFn: kubeApi.clusterStatus, staleTime: CLUSTER_STALE });
+  void client.prefetchQuery({ ...KUBE_CLUSTER_QUERY, staleTime: CLUSTER_STALE });
 }
 
 export const KUBE_STATUS_KEY = ["kube", "status"] as const;

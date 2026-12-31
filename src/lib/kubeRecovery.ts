@@ -6,7 +6,7 @@ import { useActivity } from "./activity";
 import { clusterRuns, runStepLine, type ClusterRun, type SetupEvent } from "./clusterSetup";
 import { useActiveKind } from "./engine";
 import { useT, type Translate } from "./i18n";
-import { KUBE_CLUSTER_KEY, KUBE_STATUS_KEY, kubeApi } from "./kube";
+import { KUBE_CLUSTER_KEY, KUBE_CLUSTER_QUERY, KUBE_STATUS_KEY } from "./kube";
 
 /**
  * A cluster kubectl can't reach (docs/specs/kube-recovery.md): why, from kubectl's error as the
@@ -120,7 +120,7 @@ export function canStart(s: Pick<KubeClusterStatus, "state" | "damage">): boolea
  * without polling. A run's result, or Settings', lands in the same cache entry.
  */
 export function useClusterWhenUnreachable(enabled: boolean) {
-  return useQuery<KubeClusterStatus>({ queryKey: KUBE_CLUSTER_KEY, queryFn: kubeApi.clusterStatus, staleTime: 5_000, refetchInterval: false, enabled });
+  return useQuery<KubeClusterStatus>({ ...KUBE_CLUSTER_QUERY, staleTime: 5_000, refetchInterval: false, enabled });
 }
 
 /** Which recovery each run is, by its job, so the page names what's happening. */
