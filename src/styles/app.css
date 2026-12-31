@@ -721,12 +721,13 @@ textarea {
 }
 
 /* While a toast shows, keyboard focus scrolls clear of it instead of landing underneath (WCAG 2.4.11).
-   Diagnostics' short tabs get the same room at their end, so their last controls can scroll clear too. */
-:root:has(.toast-region .toast) .main {
+   Diagnostics' short tabs get the same room at their end, so their last controls can scroll clear too,
+   and so does an Inspect summary, which scrolls inside its tab rather than with the page. */
+:root:has(.toast-region .toast) :is(.main, .summary) {
   scroll-padding-bottom: 7rem;
 }
 
-:root:has(.toast-region .toast) .page.diag {
+:root:has(.toast-region .toast) :is(.page.diag, .summary) {
   padding-bottom: 7rem;
 }
 
