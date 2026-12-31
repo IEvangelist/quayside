@@ -13,6 +13,7 @@ import { fetchContributors } from "./contributors.mjs";
 import { evidenceBlocks, toGitHub } from "./evidence.mjs";
 import { htmlText } from "./html-text.mjs";
 import { loadShots } from "./shot-manifest.mjs";
+import { classify } from "./support.mjs";
 import { REPO, summarize } from "../src/release-summary.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,28 +34,6 @@ mkdirSync(join(pub, "schemas"), { recursive: true });
 copyFileSync(join(repo, "packages", "extension-sdk", "schema", "quayside-extension.schema.json"), join(pub, "schemas", "quayside-extension.json"));
 
 // --- Engine compatibility (docs/compatibility.md) ---------------------------------------------
-export function classify(text) {
-  const t = text.trim().replace(/`/g, "");
-  const m = /^([^(]+?)\s*(?:\((.*)\))?$/.exec(t);
-  const word = (m?.[1] ?? t).trim();
-  const note = m?.[2]?.trim() ?? "";
-  const w = word.toLowerCase();
-  const status =
-    w.startsWith("yes") || w.startsWith("not needed") || w.startsWith("polled")
-      ? "yes"
-      : w.startsWith("built")
-        ? "built"
-        : w.startsWith("unverified") || w.startsWith("not run")
-          ? "unverified"
-          : w.startsWith("not yet")
-            ? "planned"
-            : w.startsWith("no")
-              ? "no"
-              : "built";
-  const label = status === "yes" && /^yes$/i.test(word) ? "Verified" : /^no$/i.test(word) ? "Not supported" : /^not yet$/i.test(word) ? "Planned" : word;
-  return { word, label, note, status };
-}
-
 // The site page shows only the matrix, so in-page links point at the full document on GitHub.
 
 

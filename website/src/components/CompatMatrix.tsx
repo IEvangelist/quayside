@@ -164,7 +164,7 @@ export function CompatMatrix() {
       </p>
 
       <div className="table-wrap compat-wrap" role="region" aria-label="Engine compatibility">
-        <table className="compat-table stack-table" data-engine={filters.engine ?? undefined}>
+        <table className="compat-table" data-engine={filters.engine ?? undefined}>
           <thead>
             <tr>
               <th scope="col">Workflow</th>

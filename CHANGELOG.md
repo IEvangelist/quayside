@@ -27,6 +27,7 @@ A sandbox's flight recorder can now go back to any moment of a run, while the sa
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5.
 - Diagnostics and Tests offer Open in Dashboard only while Quayside's Aspire dashboard is running. Before, the button showed after the dashboard stopped and opened a page that wouldn't load.
 - The Aspire dashboard template runs Aspire 17.0.1 (`mcr.microsoft.com/aspire/dashboard:17.0.1`) instead of 13.6.5, and shows the Aspire logo.
+- The docs site's engine compatibility matrix fits its column at every window size. A link written into a cell no longer stretches the table past the page, and when the column is too narrow for six columns, each workflow shows as a card. A cell with two notes, such as Windows Containers' **Yes (CI) (its service, which your account may start)**, shows both instead of a stray parenthesis.
 
 ## [0.13.0] - 2026-12-30
 
