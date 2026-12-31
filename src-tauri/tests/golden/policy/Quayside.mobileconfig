@@ -259,6 +259,13 @@
           <key>locked</key>
           <false/>
         </dict>
+        <key>imageSuggestions</key>
+        <dict>
+          <key>value</key>
+          <false/>
+          <key>locked</key>
+          <false/>
+        </dict>
       </dict>
       <key>updates</key>
       <dict>

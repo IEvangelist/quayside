@@ -160,6 +160,8 @@
       <string id="settings_flightEventsShown_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.flightEventsShown.</string>
       <string id="settings_flightStepSeconds">Setting: flightStepSeconds</string>
       <string id="settings_flightStepSeconds_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.flightStepSeconds.</string>
+      <string id="settings_imageSuggestions">Setting: imageSuggestions</string>
+      <string id="settings_imageSuggestions_Help">Sets this setting. With Locked, people can't change it; without, it's where new installs start and where Reset goes back to. JSON key: settings.imageSuggestions.</string>
       <string id="updates_channel">Update channel</string>
       <string id="updates_channel_Help">Locks the update channel. JSON key: updates.channel.</string>
       <string id="updates_channel_stable">stable</string>
@@ -276,6 +278,7 @@
       <presentation id="settings_flightRecordMb"><decimalTextBox refId="Value" defaultValue="4">Value</decimalTextBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
       <presentation id="settings_flightEventsShown"><decimalTextBox refId="Value" defaultValue="2000">Value</decimalTextBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
       <presentation id="settings_flightStepSeconds"><decimalTextBox refId="Value" defaultValue="30">Value</decimalTextBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
+      <presentation id="settings_imageSuggestions"><checkBox refId="Value">On</checkBox><checkBox refId="Locked" defaultChecked="true">Locked</checkBox></presentation>
       <presentation id="updates_channel"><dropdownList refId="Value" noSort="true">Value</dropdownList></presentation>
       <presentation id="updates_mode"><dropdownList refId="Value" noSort="true">Value</dropdownList></presentation>
       <presentation id="ai_allowedProviders"><multiTextBox refId="Value">One per line</multiTextBox></presentation>

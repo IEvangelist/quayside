@@ -5413,6 +5413,236 @@
 			"label": "Build stages"
 		}
 	},
+	"dockerfileCompletion": {
+		"arg": {
+			"buildArch": "The architecture of the computer that builds",
+			"buildOs": "The OS of the computer that builds",
+			"buildPlatform": "The platform of the computer that builds, such as linux/amd64",
+			"buildVariant": "The architecture's variant of the computer that builds",
+			"proxy": "A proxy setting the build passes to RUN without an ARG",
+			"targetArch": "The architecture being built for, such as arm64",
+			"targetOs": "The OS being built for, such as linux",
+			"targetPlatform": "The platform being built for, such as linux/arm64",
+			"targetVariant": "The architecture's variant being built for, such as v7"
+		},
+		"cacheTarget": "{{tool}}'s cache",
+		"check": {
+			"all": "Every check",
+			"consistentInstructionCasing": "Instructions written in mixed case",
+			"copyIgnoredFile": "COPY or ADD of a file .dockerignore leaves out",
+			"duplicateStageName": "Two stages with the same name",
+			"exposeInvalidFormat": "EXPOSE with an IP address or a host port",
+			"exposeProtoCasing": "EXPOSE with a protocol in upper case",
+			"fromAsCasing": "FROM and AS in different cases",
+			"fromPlatformFlagConstDisallowed": "FROM --platform set to a fixed platform",
+			"invalidBaseImagePlatform": "A base image without the platform being built",
+			"invalidDefaultArgInFrom": "An ARG default that leaves FROM without an image",
+			"invalidDefinitionDescription": "A comment above a stage or ARG that doesn't start with its name",
+			"jsonArgsRecommended": "CMD or ENTRYPOINT in shell form",
+			"legacyKeyValueFormat": "ENV or LABEL written as key value instead of key=value",
+			"maintainerDeprecated": "MAINTAINER, which LABEL replaced",
+			"multipleInstructionsDisallowed": "More than one CMD, ENTRYPOINT or HEALTHCHECK in a stage",
+			"noEmptyContinuation": "An empty line inside a continued instruction",
+			"redundantTargetPlatform": "FROM --platform=$TARGETPLATFORM, which FROM does anyway",
+			"reservedStageName": "A stage named scratch or context",
+			"secretsUsedInArgOrEnv": "A secret in an ARG or ENV, where the image keeps it",
+			"stageNameCasing": "A stage name with upper-case letters",
+			"undefinedArgInFrom": "FROM using an ARG that isn't declared above it",
+			"undefinedVar": "A variable that isn't declared",
+			"workdirRelativePath": "WORKDIR with a relative path and no WORKDIR before it"
+		},
+		"checkOption": {
+			"error": "A check's warning fails the build",
+			"skip": "Checks to skip, separated by commas, or all"
+		},
+		"checksum": {
+			"sha256": "A SHA-256 checksum, in hex"
+		},
+		"chmod": {
+			"everyoneReads": "Everyone reads, the owner writes",
+			"everyoneRuns": "Everyone reads and runs, the owner writes",
+			"ownerOnly": "Only the owner reads and writes"
+		},
+		"detail": {
+			"arg": "ARG, line {{line}}",
+			"buildkit": "BuildKit",
+			"declareFirst": "BuildKit, after ARG {{name}}",
+			"digest": "{{tag}}, every platform",
+			"env": "ENV, line {{line}}",
+			"globalArg": "ARG before FROM, line {{line}}",
+			"ignored": "Left out by .dockerignore",
+			"local": "On this engine",
+			"official": "Official image",
+			"platformDigest": "{{tag}}, {{platform}} only",
+			"registry": "Registry",
+			"signedIn": "Signed in",
+			"stage": "Stage, line {{line}}",
+			"tag": "{{when}} · {{size}}"
+		},
+		"directive": {
+			"check": "Build checks to skip, and whether a warning fails the build",
+			"escape": "The escape character: a backtick suits Windows paths",
+			"syntax": "Which Dockerfile syntax the builder reads the file with"
+		},
+		"escape": {
+			"backslash": "The usual escape character",
+			"backtick": "Lets Windows paths keep their backslashes"
+		},
+		"flag": {
+			"checksum": "The checksum a downloaded file must match, such as sha256:…",
+			"chmod": "The permissions of the copied files, such as 755",
+			"chown": "The user and group that own the copied files, such as node:node",
+			"exclude": "Leaves out files that match a pattern",
+			"from": "Copies from an earlier stage or an image instead of the build context",
+			"fromPlatform": "The platform of the image to start from, such as linux/arm64",
+			"interval": "How long between checks. 30s unless you say",
+			"keepGitDir": "Keeps the .git folder when adding a Git repository",
+			"link": "Copies into a layer of its own, so a change to an earlier layer doesn't rebuild it",
+			"mount": "Mounts a cache, a secret, an SSH agent, files from the build context or another stage, or a tmpfs while the command runs",
+			"network": "The network the command gets: default, none or host",
+			"parents": "Keeps the sources' parent folders under the destination",
+			"retries": "How many failures in a row make the container unhealthy. 3 unless you say",
+			"security": "insecure runs the command with elevated privileges, when the builder allows it",
+			"startInterval": "How long between checks during the start period. 5s unless you say",
+			"startPeriod": "How long a starting container has before failures count. 0s unless you say",
+			"timeout": "How long a check may take before it counts as failed. 30s unless you say"
+		},
+		"footer": {
+			"failed": {
+				"one": "{{registries}} couldn't be reached or refused, so it adds nothing here.",
+				"other": "{{registries}} couldn't be reached or refused, so they add nothing here."
+			},
+			"pending": "Asking {{registries}}…"
+		},
+		"healthcheck": {
+			"cmd": "Runs a command to check the container: exit 0 means healthy",
+			"none": "Turns off the health check the base image has"
+		},
+		"hover": {
+			"argDeclared": "ARG on line {{line}}",
+			"critical": {
+				"one": "{{count}} critical",
+				"other": "{{count}} critical"
+			},
+			"declareFirst": "BuildKit sets it, but this stage needs ARG {{name}} before it can use it.",
+			"default": "Default",
+			"envDeclared": "ENV on line {{line}}",
+			"high": {
+				"one": "{{count}} high",
+				"other": "{{count}} high"
+			},
+			"lastScan": "Last scan",
+			"low": {
+				"one": "{{count}} low",
+				"other": "{{count}} low"
+			},
+			"medium": {
+				"one": "{{count}} medium",
+				"other": "{{count}} medium"
+			},
+			"noDefault": "No default: it's empty unless the build passes --build-arg {{name}}=…",
+			"notPulled": "Not pulled yet",
+			"offline": "Turn on registry suggestions in Settings > Builds to see when it was pushed and what it runs on.",
+			"onEngine": "On this engine",
+			"pinned": "Pinned to",
+			"scan": "{{counts}}, scanned {{when}}",
+			"scanClean": "Nothing known, scanned {{when}}",
+			"stage": "The stage named on line {{line}}",
+			"undeclared": "Not declared above this line. The base image may set it; otherwise it's empty.",
+			"value": "Value"
+		},
+		"info": {
+			"as": "Names the stage, so later stages can start FROM it or COPY --from it",
+			"built": "Built",
+			"digest": "Pins {{tag}} as it is now: a later push to the tag won't change what this builds from.",
+			"otherPlatform": "Not built for this computer's platform",
+			"platformDigest": "Pins one platform's image, so the build can't run on another.",
+			"platforms": "Platforms",
+			"pulls": "Pulls",
+			"pushed": "Pushed",
+			"redeclare": "An ARG declared before the first FROM only reaches FROM lines. Declaring it again here lets this stage use it.",
+			"size": "Size",
+			"value": "Set to:"
+		},
+		"mount": {
+			"env": "Puts the secret in an environment variable instead of a file",
+			"from": "The stage or image a bind or cache mount comes from",
+			"gid": "The group ID that owns the mount",
+			"id": "The cache's name, or the secret's or SSH agent's ID",
+			"mode": "The permissions of the mount, such as 0755",
+			"required": "Fails the build when the secret or SSH agent isn't given",
+			"rw": "Lets the command write to the mount; what it writes isn't kept",
+			"sharing": "How builds share the cache: shared, private or locked",
+			"size": "The most the tmpfs holds, in bytes",
+			"source": "The path to mount from the build context, the stage or the image",
+			"target": "Where it's mounted while the command runs",
+			"type": "bind, cache, tmpfs, secret or ssh. bind unless you say",
+			"uid": "The user ID that owns the mount"
+		},
+		"mountType": {
+			"bind": "Files from the build context, a stage or an image, without copying them",
+			"cache": "A cache kept between builds, for package managers",
+			"secret": "A secret given to the build, such as a token, kept out of the image",
+			"ssh": "The SSH agent, to clone private repositories",
+			"tmpfs": "A folder in memory"
+		},
+		"network": {
+			"default": "The build's usual network",
+			"host": "The host's network, when the builder allows it",
+			"none": "No network at all"
+		},
+		"platform": {
+			"build": "The platform of the computer that builds, so the stage runs natively",
+			"target": "The platform being built for"
+		},
+		"protocol": {
+			"tcp": "TCP, what EXPOSE means without a protocol",
+			"udp": "UDP"
+		},
+		"security": {
+			"insecure": "Elevated privileges, when the builder allows them",
+			"sandbox": "The usual sandbox"
+		},
+		"sharing": {
+			"locked": "Builds take turns with the cache",
+			"private": "A build gets a cache of its own while another uses it",
+			"shared": "Builds use the cache at the same time. The usual choice"
+		},
+		"shell": {
+			"bash": "Bash, failing a pipe when any command in it fails",
+			"cmd": "The usual shell on Windows",
+			"powershell": "Windows PowerShell, stopping at the first error",
+			"pwsh": "PowerShell 7",
+			"sh": "The usual shell on Linux"
+		},
+		"signal": {
+			"hup": "Many servers read their configuration again",
+			"int": "What Ctrl+C sends",
+			"kill": "Stops the process at once, with no chance to clean up",
+			"quit": "nginx finishes the requests it's serving before it stops",
+			"term": "Asks the process to stop. What docker stop sends unless you say",
+			"usr": "Means what the program says it means",
+			"winch": "Apache httpd stops gracefully"
+		},
+		"snippet": {
+			"cacheRun": "Keeps {{tool}}'s downloads between builds",
+			"exec": "Exec form: no shell, and signals reach the app",
+			"healthcheck": "Checks that the app answers",
+			"multiStage": "A multi-stage build",
+			"user": "Runs as a user that isn't root"
+		},
+		"syntax": {
+			"labs": "The newest 1.x syntax with labs features",
+			"stable": "The newest stable 1.x syntax"
+		},
+		"user": {
+			"app": "The user .NET 8 and later images include",
+			"appUid": "The ID of the app user .NET 8 and later images include",
+			"node": "The user Node.js images include, ID 1000",
+			"nonroot": "The user this image runs as when you say so, ID 65532",
+			"numeric": "A user ID that needs no entry in /etc/passwd, as distroless images use"
+		}
+	},
 	"dockerfileDocs": {
 		"form": {
 			"entrypointArgs": "{{form}} (arguments for ENTRYPOINT)",
@@ -8662,6 +8892,72 @@
 		},
 		"table": {
 			"label": "Vulnerabilities in {{image}}"
+		}
+	},
+	"imageSuggest": {
+		"builtin": {
+			"almalinux": "AlmaLinux, built from Red Hat Enterprise Linux's sources",
+			"alpine": "Alpine Linux, about 5 MB, with apk",
+			"amazonlinux": "Amazon Linux, as AWS runs it",
+			"azurelinux": "Azure Linux, Microsoft's Linux distribution",
+			"bash": "Bash on Alpine",
+			"buildpackDeps": "Debian with the usual build tools",
+			"busybox": "BusyBox's Unix tools in a few MB",
+			"caddy": "Caddy, a web server that gets its own certificates",
+			"chainguardGo": "Chainguard's minimal Go toolchain",
+			"chainguardNode": "Chainguard's minimal Node.js",
+			"chainguardPython": "Chainguard's minimal Python",
+			"chainguardStatic": "Chainguard's minimal base for static binaries",
+			"composer": "Composer, PHP's package manager",
+			"corretto": "Java from Amazon Corretto",
+			"debian": "Debian Linux, with apt",
+			"devcontainers": "Dev container bases, with common tools",
+			"distrolessBase": "Distroless with glibc and OpenSSL",
+			"distrolessCc": "Distroless with the C++ runtime, for Rust and C++",
+			"distrolessJava": "Distroless with Java 21",
+			"distrolessNode": "Distroless with Node.js 22",
+			"distrolessPython": "Distroless with Python 3",
+			"distrolessStatic": "Distroless: only what a static binary needs",
+			"docker": "Docker in Docker, to build images inside a container",
+			"dotnetAspnet": "The ASP.NET Core runtime, to run web apps",
+			"dotnetRuntime": "The .NET runtime, to run console apps",
+			"dotnetRuntimeDeps": "What a self-contained .NET app needs, without .NET",
+			"dotnetSdk": "The .NET SDK, to build .NET apps",
+			"elixir": "Elixir on Erlang/OTP",
+			"erlang": "Erlang/OTP",
+			"fedora": "Fedora Linux, with dnf",
+			"gcc": "The GNU C and C++ compilers",
+			"golang": "Go's compiler and tools",
+			"gradle": "Gradle with a JDK",
+			"haproxy": "HAProxy, a load balancer",
+			"httpd": "Apache HTTP Server",
+			"mariadb": "MariaDB",
+			"maven": "Apache Maven with a JDK",
+			"memcached": "Memcached",
+			"mongo": "MongoDB",
+			"msOpenjdk": "The Microsoft Build of OpenJDK",
+			"mssql": "SQL Server on Linux",
+			"mysql": "MySQL",
+			"nanoserver": "Nano Server, the smallest Windows base",
+			"nginx": "nginx, to serve files or pass requests on",
+			"node": "Node.js, on Debian or Alpine",
+			"perl": "Perl, with cpanm",
+			"php": "PHP, with FPM and Apache variants",
+			"postgres": "PostgreSQL",
+			"powershell": "PowerShell, on Linux or Windows",
+			"python": "Python, on Debian or Alpine",
+			"rabbitmq": "RabbitMQ, a message broker",
+			"redis": "Redis, an in-memory data store",
+			"ruby": "Ruby, with Bundler",
+			"rust": "Rust's compiler and Cargo",
+			"scratch": "An empty image, for a static binary and nothing else",
+			"servercore": "Windows Server Core, for Windows containers",
+			"swift": "Swift's compiler and tools",
+			"temurin": "Java from Eclipse Temurin, as a JDK or a JRE",
+			"tomcat": "Apache Tomcat, for Java web apps",
+			"traefik": "Traefik, a reverse proxy",
+			"ubuntu": "Ubuntu Linux, with apt",
+			"wolfi": "Wolfi, Chainguard's minimal Linux, with apk"
 		}
 	},
 	"imageUpdates": {
@@ -17547,6 +17843,14 @@
 				"label": "Copy or import settings"
 			},
 			"title": "Backup"
+		},
+		"builds": {
+			"imageSuggestions": {
+				"hint": "The Dockerfile editor asks registries for images, tags and digests that match the name you're typing: Docker Hub, Quay, Microsoft Artifact Registry, GitHub and the registries you signed in to. Each registry gets only the name, and only when the name is on it. Off, the editor suggests the engine's images, Quayside's own list of official images and the file's stages.",
+				"keywords": "dockerfile editor completion autocomplete suggestions intellisense image tag digest registry docker hub quay mcr ghcr privacy network",
+				"label": "Suggest images from registries while you type"
+			},
+			"title": "Builds"
 		},
 		"commandLine": {
 			"completion": {

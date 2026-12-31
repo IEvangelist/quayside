@@ -68,6 +68,12 @@ export interface Preferences {
   flightEventsShown: number;
   /** How far Shift+Left and Shift+Right move the flight recorder's playhead, in seconds. */
   flightStepSeconds: number;
+  /**
+   * The Dockerfile editor suggests images, tags and digests from registries while you type. Off, it
+   * suggests only the engine's images, its own list of official images and the file's stages, and
+   * asks no registry anything.
+   */
+  imageSuggestions: boolean;
 }
 
 export const LOG_LINE_PRESETS = [10_000, 50_000, 100_000, 250_000] as const;
@@ -111,6 +117,7 @@ export const defaultPreferences: Preferences = {
   flightRecordMb: 4,
   flightEventsShown: 2_000,
   flightStepSeconds: 30,
+  imageSuggestions: true,
 };
 
 /** A choice whose name, and hint if it has one, are read in the window's language each time. */
@@ -219,6 +226,14 @@ function load(): Preferences {
   return { ...defaultPreferences, ...sanitizePreferences(readJson<unknown>(PREFERENCES_KEY, null)) };
 }
 
+/** The preferences in effect, for code that runs outside React; null until the provider has rendered. */
+let inEffect: Preferences | null = null;
+
+/** One preference in effect now, policy locks included, for code outside React such as an editor extension. */
+export function preferenceNow<K extends keyof Preferences>(key: K): Preferences[K] {
+  return (inEffect ?? load())[key];
+}
+
 /** What an organization's policy does to preferences: values it locks, and values a new install starts with and Reset goes back to. */
 export interface ManagedPreferences {
   locked: Partial<Preferences>;
@@ -295,6 +310,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     writeJson(PREFERENCES_KEY, stored);
   }, [stored]);
   useEffect(() => {
+    inEffect = preferences;
     applyAppearance(preferences);
   }, [preferences]);
 

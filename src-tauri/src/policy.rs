@@ -88,6 +88,7 @@ pub const SETTINGS: &[&str] = &[
     "flightRecordMb",
     "flightEventsShown",
     "flightStepSeconds",
+    "imageSuggestions",
 ];
 
 /// The AI providers a policy can allow, by the names `ai.json` uses.

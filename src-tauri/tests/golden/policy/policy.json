@@ -141,6 +141,10 @@
     "flightStepSeconds": {
       "value": 30,
       "locked": false
+    },
+    "imageSuggestions": {
+      "value": false,
+      "locked": false
     }
   },
   "updates": {

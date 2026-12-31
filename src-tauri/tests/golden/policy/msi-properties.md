@@ -47,6 +47,7 @@
 | `QUAYSIDE_SETTING_FLIGHT_RECORD_MB` | `settings.flightRecordMb` | A number from 1 to 1024 |
 | `QUAYSIDE_SETTING_FLIGHT_EVENTS_SHOWN` | `settings.flightEventsShown` | A number from 500 to 50000 |
 | `QUAYSIDE_SETTING_FLIGHT_STEP_SECONDS` | `settings.flightStepSeconds` | A number from 1 to 3600 |
+| `QUAYSIDE_SETTING_IMAGE_SUGGESTIONS` | `settings.imageSuggestions` | `1` or `0` |
 | `QUAYSIDE_UPDATES_CHANNEL` | `updates.channel` | `stable`, `preview` |
 | `QUAYSIDE_UPDATES_MODE` | `updates.mode` | `auto`, `notify`, `manual` |
 | `QUAYSIDE_AI_OFF` | `ai.off` | `1` or `0` |
