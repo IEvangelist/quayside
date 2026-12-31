@@ -10,7 +10,7 @@ import { useDeferredValue, useMemo } from "react";
 import { call, type BuildRecord, type BuildStep, type EngineKind } from "./api";
 import type { DockerfileFinding } from "./craft";
 import { formatRelative } from "./format";
-import { t } from "./i18n";
+import { t, useT } from "./i18n";
 
 export interface LineNote {
   line: number;
@@ -222,7 +222,8 @@ export function mapSteps(text: string, build: Pick<BuildRecord, "progress">): Ma
     } else {
       const want = comparable(step.instruction);
       const candidates = ins.filter((i) => i.keyword === keyword && !taken.has(i.line) && (stage == null || i.stage === stage));
-      found = candidates.find((i) => comparable(i.text) === want) ?? candidates.find((i) => comparable(i.text).startsWith(want) || want.startsWith(comparable(i.text)));
+      // A heredoc's step can name more than its first line; anything else has to read the same.
+      found = candidates.find((i) => comparable(i.text) === want) ?? candidates.find((i) => i.text.includes("<<") && want.startsWith(comparable(i.text)));
     }
     if (found) taken.add(found.line);
     return { step, line: found?.line ?? null, ms: stepMs(step) };
@@ -262,7 +263,9 @@ export function useLineNotes(path: string | null, text: string): LineNote[] {
   const { build } = useLastBuild(path);
   // Typing stays ahead of the mapping, which waits for a pause.
   const settled = useDeferredValue(text);
-  return useMemo(() => (build ? lineNotes(settled, build) : NONE), [build, settled]);
+  // The notes' words follow the language, so a change of language writes them again.
+  const language = useT();
+  return useMemo(() => (build ? lineNotes(settled, build) : NONE), [build, settled, language]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // ───────────── BuildKit and Quayside ─────────────

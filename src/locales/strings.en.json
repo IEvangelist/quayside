@@ -5461,6 +5461,7 @@
 			},
 			"from": {
 				"argScope": "ARGs declared before the first FROM can only be used in FROM lines.",
+				"endOfLife": "A base past its end of life gets no more security fixes. The Security tab says when yours ends.",
 				"freshStage": "Each FROM starts fresh: files, ENV and ARG from earlier stages don't carry over unless you COPY --from them.",
 				"summary": "Starts a build stage from an image, or from an earlier stage by its name. The last stage is the image you get.",
 				"untagged": "Without a tag you get :latest, which changes when the publisher releases."
@@ -5516,6 +5517,11 @@
 				"scope": "An ARG before the first FROM is visible only to FROM lines. Declare it again in a stage to use it there. Neither is a place for secrets: use RUN --mount=type=secret.",
 				"title": "ARG and ENV"
 			},
+			"buildkitChecks": {
+				"skip": "Turn a check off for one Dockerfile with # check=skip=<Name> at the top, or make every warning stop the build with # check=error=true.",
+				"title": "BuildKit's checks",
+				"what": "Docker's builder has checks of its own, which docker build --check runs without building. The Validate tab runs them on the text in the editor and marks the ones Quayside's checks find too."
+			},
 			"cmdEntrypoint": {
 				"override": "docker run image extra replaces CMD with extra and keeps ENTRYPOINT. Use ENTRYPOINT for a program that always runs, and CMD for what people may want to change.",
 				"roles": "ENTRYPOINT is the program a container always runs. CMD is the default: a whole command when there's no ENTRYPOINT, or the default arguments when there is one.",
@@ -5524,6 +5530,16 @@
 			"copyAdd": {
 				"title": "COPY and ADD",
 				"which": "COPY copies files and folders. ADD also unpacks tar archives and downloads URLs. Use COPY unless you want one of those, and give a URL --checksum."
+			},
+			"downloads": {
+				"check": "A download that skips its certificate check (curl -k, wget --no-check-certificate) or uses plain http:// can be swapped by anyone on the network path, and the build runs whatever arrives. Download over https, and check scripts and archives against a known SHA-256.",
+				"title": "Downloads during a build"
+			},
+			"endOfLife": {
+				"debian": "Debian keeps fixing a release through Debian LTS for about two years after its regular support ends, and the official images get those fixes. Quayside notes a Debian base in that time and warns once LTS ends too.",
+				"move": "Move to a supported release, test the image, then pin its digest so every build starts from what you tested.",
+				"title": "Base images at their end of life",
+				"what": "Each release of a runtime or a Linux distribution gets security fixes until a published date. After it, problems found in that release stay in every image built on it."
 			},
 			"execShell": {
 				"exec": "Exec form ([\"program\", \"arg\"]) starts your program directly, so it is process 1 and receives SIGTERM when the container stops.",
@@ -5542,6 +5558,11 @@
 			"multiStage": {
 				"how": "Build in a stage that has compilers and SDKs, then start a new stage from a small runtime image and COPY --from only what runs. The final image is the last stage.",
 				"title": "Multi-stage builds"
+			},
+			"secrets": {
+				"mount": "RUN --mount=type=secret hands a secret to the one step that needs it, and BuildKit never saves it in a layer. For SSH keys, RUN --mount=type=ssh forwards your agent instead of copying a key.",
+				"title": "Secrets in a build",
+				"where": "ARG and ENV values, and every file COPY adds, stay in the image, where anyone who can pull it can read them. A token written into the Dockerfile is in its repository as well, so revoke it once it's been shared."
 			}
 		}
 	},
@@ -5607,6 +5628,149 @@
 		"status": {
 			"position": "Ln {{line}}, Col {{column}}",
 			"selections": "{{count}} selections"
+		}
+	},
+	"dockerfileInsights": {
+		"base": {
+			"facts": "What Quayside knows about {{image}}",
+			"none": "The final image doesn't start from a registry image Quayside can look up: it's scratch, a variable or another stage.",
+			"title": "Base image"
+		},
+		"build": {
+			"allCached": "Every step came from the build cache.",
+			"changed": "Changed",
+			"changedTitle": "This line isn't in the editor as it was built.",
+			"facts": "{{when}} on {{engine}}, {{time}}, {{cached}} of {{steps}} steps from the cache",
+			"failed": "Failed",
+			"none": "No build of this Dockerfile yet. After one, this shows how long each step took, and the editor shows it at the end of the line that ran it.",
+			"open": "Open Build",
+			"reading": "Reading the build history",
+			"slowest": "Slowest steps",
+			"stopped": "Stopped",
+			"succeeded": "Succeeded",
+			"title": "Last build"
+		},
+		"category": {
+			"cache": "Build cache",
+			"security": "Security",
+			"size": "Image size"
+		},
+		"eol": {
+			"ended": "Ended",
+			"endedText": "{{release}}: security fixes ended on {{until}}",
+			"lts": "LTS only",
+			"ltsText": "{{release}}: only Debian LTS fixes it, until {{until}}",
+			"notCovered": "Quayside's end-of-life table doesn't cover this image.",
+			"reading": "Reading when its support ends…",
+			"source": "End-of-life dates from endoflife.date, as of {{date}}.",
+			"supported": "Supported",
+			"supportedOpen": "{{release}}: supported, with no end announced yet",
+			"supportedText": "{{release}}: security fixes until {{until}}",
+			"unknown": "Not tracked"
+		},
+		"finding": {
+			"copiedSnippet": "Copied the snippet",
+			"copySnippet": "Copy the snippet",
+			"fix": "Fix",
+			"fixLabel": "Fix:",
+			"fixThat": "Fix: {{title}}"
+		},
+		"fixAll": {
+			"one": "Fix {{count}}",
+			"other": "Fix All {{count}}"
+		},
+		"jump": {
+			"label": "Line {{line}}: {{what}}",
+			"line": "Line {{line}}"
+		},
+		"note": {
+			"cached": "cached",
+			"cachedTitle": "This step came from the build cache in the last build, {{when}}.",
+			"failed": "failed",
+			"failedTitle": "This step failed in the last build, {{when}}.",
+			"tookTitle": "This step took {{time}} in the last build, {{when}}."
+		},
+		"optimize": {
+			"none": {
+				"body": "Quayside's checks found nothing that slows builds down or makes the image bigger than it needs to be.",
+				"title": "Nothing to optimize"
+			},
+			"smaller": "Smaller base images",
+			"summary": {
+				"one": "{{count}} way to build faster or ship a smaller image",
+				"other": "{{count}} ways to build faster or ship a smaller image"
+			}
+		},
+		"pin": {
+			"action": "Pin to Digest",
+			"failed": "Couldn't look up the digest: {{message}}",
+			"notPinned": "Not pinned",
+			"notPinnedText": "The tag can move to a different image between builds",
+			"pinned": "Pinned",
+			"pinnedText": "Pinned to a digest, so every build gets the same image"
+		},
+		"scan": {
+			"again": "Scan Again",
+			"get": "Get {{name}}",
+			"howToInstall": "How to Install {{name}}",
+			"needsScanner": "Scanning for vulnerabilities needs Trivy or Grype, free scanners that run on this computer.",
+			"noEngine": "Choose an engine to scan the base image for vulnerabilities.",
+			"notScanned": "Not scanned yet. Scan pulls the image first when this engine doesn't have it.",
+			"open": "Open Report",
+			"reading": "Reading the last scan",
+			"scan": "Scan Base Image",
+			"scanned": "Scanned {{date}} with {{scanners}}"
+		},
+		"security": {
+			"none": {
+				"body": "Quayside's checks found no secrets, keys, unchecked downloads or risky steps in this Dockerfile.",
+				"title": "No security findings"
+			},
+			"summary": {
+				"one": "{{count}} finding",
+				"other": "{{count}} findings"
+			},
+			"summaryProblems": {
+				"one": "{{count}} finding, {{problems}} of them problems",
+				"other": "{{count}} findings, {{problems}} of them problems"
+			}
+		},
+		"time": {
+			"instant": "<0.1 s",
+			"minutes": "{{minutes}} min {{seconds}} s",
+			"seconds": "{{seconds}} s"
+		},
+		"validate": {
+			"again": "Validate Again",
+			"agrees": "Quayside agrees",
+			"agreesTitle": "Quayside's {{rule}} check found this too.",
+			"allAgree": "Quayside's checks found each one too.",
+			"cancel": "Cancel",
+			"cancelled": "The check was cancelled.",
+			"clean": "BuildKit found nothing to warn about",
+			"cleanBody": "Checked in {{time}}.",
+			"docs": "Docker's Page",
+			"docsFor": "Docker's page on {{rule}}",
+			"failed": "BuildKit couldn't check the Dockerfile",
+			"found": {
+				"one": "BuildKit found {{count}} warning in {{time}}.",
+				"other": "BuildKit found {{count}} warnings in {{time}}."
+			},
+			"intro": "Runs BuildKit's own checks on the text in the editor without building anything, as docker build --check does.",
+			"job": "Check {{name}} with BuildKit",
+			"list": "BuildKit's warnings",
+			"noEngine": "Choose an engine to run BuildKit's checks.",
+			"noneAgree": "Quayside's checks look for other things.",
+			"run": "Validate",
+			"running": "BuildKit is checking the text. It looks up each base image in its registry.",
+			"someAgree": {
+				"one": "Quayside's checks found {{agreed}} of them too.",
+				"other": "Quayside's checks found {{agreed}} of them too."
+			},
+			"stale": "The text changed since this check.",
+			"stop": "BuildKit can't read this Dockerfile",
+			"unsupported": "{{engine}} can't run BuildKit's checks",
+			"wholeBuild": "The whole build"
 		}
 	},
 	"dockerfileWorkbench": {

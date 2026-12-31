@@ -533,7 +533,7 @@ export function ValidatePanel({ check, text, engine, onJump }: InsightProps) {
   return (
     <div className="dfi">
       <div className="dfi-bar">
-        <span className="dfi-summary">{t("dockerfileInsights.validate.intro", "Runs BuildKit's own checks on the text in the editor, as docker build --check does. Nothing is built.")}</span>
+        <span className="dfi-summary">{t("dockerfileInsights.validate.intro", "Runs BuildKit's own checks on the text in the editor without building anything, as docker build --check does.")}</span>
         <span className="dfi-actions">
           {running && run?.jobId && (
             <Button size="sm" icon={Square} onPress={() => cancel(run.jobId as string)}>

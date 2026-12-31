@@ -23578,6 +23578,265 @@ button.flight-row-head[data-focus-visible] {
   }
 }
 
+/* ───────────── Dockerfile insights: Optimize, Security and Validate ───────────── */
+
+/* A panel beside the editor: a summary line with its action, then groups under small headings. */
+.dfi {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.dfi-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.dfi-summary {
+  flex: 1 1 14rem;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.dfi-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.dfi-status {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.dfi-status:empty {
+  display: none;
+}
+
+.dfi-group {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+/* A finding or a BuildKit warning: what it is, why, then where it is and its fix. */
+.dfi-cards {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dfi-card {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+}
+
+.dfi-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.dfi-card-title {
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.dfi-card-body {
+  display: grid;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.dfi-card-body p {
+  margin: 0;
+}
+
+.dfi-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  font-size: var(--text-xs);
+}
+
+.dfi-card-foot > .mono {
+  min-width: 0;
+}
+
+.dfi-agree {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--ok);
+}
+
+.dfi-link {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* The last build: its lamp and facts, then the slowest steps as bars against the slowest one. */
+.dfi-build-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  font-size: var(--text-sm);
+}
+
+.dfi-build-head > .subtle {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.dfi-steps {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dfi-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4rem auto auto;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--row);
+  font-size: var(--text-xs);
+}
+
+.dfi-step-track {
+  height: var(--s1);
+  border-radius: var(--r0);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+}
+
+.dfi-step-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r0);
+  background: var(--ink-3);
+}
+
+.dfi-step[data-slow] .dfi-step-fill {
+  background: var(--warn);
+}
+
+.dfi-step-time {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.dfi-step[data-slow] .dfi-step-time {
+  color: var(--warn);
+  font-weight: var(--weight-semibold);
+}
+
+.dfi-step-gone {
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .dfi-step-track {
+    border: var(--hairline) solid CanvasText;
+  }
+
+  .dfi-step-fill {
+    background: CanvasText;
+  }
+}
+
+/* The final stage's base image: its name, then a lamp line for each fact Quayside knows. */
+.dfi-base {
+  display: grid;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+}
+
+.dfi-base-image {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.dfi-facts {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dfi-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+
+.dfi-fact > span:not(.lamp) {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.dfi-eol-fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.dfi-eol-fix > p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.dfi-source,
+.dfi-error {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.dfi-error {
+  color: var(--danger);
+}
+
+.dfi-scan {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.dfi-scan > p {
+  margin: 0;
+}
+
 .build-checks .link {
   padding: 0;
   border: 0;
