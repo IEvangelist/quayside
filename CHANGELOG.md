@@ -13,6 +13,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - A microVM sandbox without an agent starts with 1 GB of memory instead of 2 GB, so an idle one holds about 82 MB of this computer's memory instead of about 102 MB. One made before this release whose memory you never set starts with 1 GB too. **Ports and Limits** still gives it more, and agents' sandboxes keep 4 GB.
 - A microVM's commands run through a small program of Quayside's own instead of a Perl script, which takes a few MB off an idle microVM of any size.
+- Portability checks a large app about three times as fast, with or without your remote engines' columns.
 
 ## [0.13.0] - 2026-12-30
 
