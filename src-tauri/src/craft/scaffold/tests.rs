@@ -384,6 +384,25 @@ fn a_refined_draft_says_how_it_changes_the_folder() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// Official Rust images reach Debian 13 at 1.88: a project that pins an older toolchain builds on
+/// Debian 12, and what it builds still runs on the final image's Debian 13.
+#[test]
+fn a_pinned_rust_toolchain_builds_on_a_debian_its_image_has() {
+    let root = temp("rust-pin");
+    copy_tree(&samples().join("rust"), &root);
+    for (channel, build) in
+        [("1.82", "FROM rust:1.82-bookworm AS build"), ("1.90", "FROM rust:1.90-trixie AS build"), ("1.88.0", "FROM rust:1.88.0-trixie AS build")]
+    {
+        fs::write(root.join("rust-toolchain.toml"), format!("[toolchain]\nchannel = \"{channel}\"\n")).unwrap();
+        let p = propose(&root, &Choices::default()).unwrap();
+        let dockerfile = &p.files[0].text;
+        assert!(dockerfile.contains(build) && dockerfile.contains("FROM debian:13-slim") && dockerfile.contains("libssl3t64"), "{channel}:\n{dockerfile}");
+        let left: Vec<&str> = p.review.as_ref().unwrap().findings.iter().filter(|f| f.severity != Severity::Note).map(|f| f.rule).collect();
+        assert!(left.is_empty(), "{channel}: {left:?}");
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
 /// The detection budget: under 300 ms on a 10,000-file repository in a release build. A debug
 /// build gets more room, so the test still catches a walk that stops honoring its limits.
 #[test]

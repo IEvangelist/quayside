@@ -57,7 +57,7 @@ pub fn bases(p: &Project) -> Vec<Base> {
             base(
                 "distroless",
                 "Distroless",
-                "gcr.io/distroless/static-debian12:nonroot".into(),
+                "gcr.io/distroless/static-debian13:nonroot".into(),
                 "Only the program, CA certificates and time zones, as a non-root user. No shell, so no health check.",
             ),
             base("alpine", "Alpine", format!("alpine:{ALPINE}"), "A small image with a shell, for docker exec and a health check."),
@@ -80,11 +80,11 @@ pub fn bases(p: &Project) -> Vec<Base> {
             base("alpine", "Alpine JRE", format!("eclipse-temurin:{v}-jre-alpine"), "Smaller, with musl libc."),
         ],
         App::Rust(_) => vec![
-            base("debian", "Debian slim", "debian:12-slim".into(), "The Debian release the build stage uses, so the binary finds its libraries."),
+            base("debian", "Debian slim", "debian:13-slim".into(), "Debian with glibc and OpenSSL, so the binary finds the libraries it links to."),
             base(
                 "distroless",
                 "Distroless",
-                "gcr.io/distroless/cc-debian12:nonroot".into(),
+                "gcr.io/distroless/cc-debian13:nonroot".into(),
                 "Only glibc, OpenSSL and CA certificates, as a non-root user. No shell.",
             ),
         ],
@@ -624,14 +624,26 @@ fn java(df: &mut Df, p: &Project, base: &Base, port: Option<u16>) {
 
 // ───────────── Rust ─────────────
 
+/// The first Rust release whose official image has a Debian 13 (trixie) variant.
+const RUST_ON_TRIXIE: (u32, u32) = (1, 88);
+
 fn rust(df: &mut Df, p: &Project, base: &Base, port: Option<u16>) {
     let App::Rust(app) = &p.app else { return };
-    let image = match &app.toolchain {
-        Some(t) => format!("rust:{t}-bookworm"),
-        None => "rust:1-bookworm".into(),
-    };
-    df.line("# Compile on the same Debian release the final image uses; the registry and target folders are cached.");
-    df.line(format!("FROM {image} AS build"));
+    let pinned = app.toolchain.as_deref().map(|t| {
+        let mut parts = t.split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+        (t, (parts.next().unwrap_or(0), parts.next().unwrap_or(u32::MAX)))
+    });
+    match pinned {
+        // Images of older toolchains are on Debian 12; glibc and libssl.so.3 keep what they build running on Debian 13.
+        Some((t, version)) if version < RUST_ON_TRIXIE => {
+            df.line(format!("# Rust {t}'s image is on Debian 12; what it builds also runs on Debian 13. The registry and target folders are cached."));
+            df.line(format!("FROM rust:{t}-bookworm AS build"));
+        }
+        _ => {
+            df.line("# Compile on the same Debian release the final image uses; the registry and target folders are cached.");
+            df.line(format!("FROM rust:{}-trixie AS build", pinned.map_or("1", |(t, _)| t)));
+        }
+    }
     df.line("WORKDIR /src");
     df.line("COPY . .");
     df.run(
@@ -649,7 +661,7 @@ fn rust(df: &mut Df, p: &Project, base: &Base, port: Option<u16>) {
             &[],
             &[
                 "apt-get update".into(),
-                "apt-get install -y --no-install-recommends ca-certificates libssl3".into(),
+                "apt-get install -y --no-install-recommends ca-certificates libssl3t64".into(),
                 "rm -rf /var/lib/apt/lists/*".into(),
                 "useradd --system --uid 10001 --no-create-home app".into(),
             ],
