@@ -100,7 +100,8 @@ export const flows = [
       { expectIpc: { command: "engine_select", args: { kind: "docker" } } },
       // The Apps page lists Docker Engine's apps, which the next switch reads.
       { expectIpc: { command: "apps_list", args: { engine: "docker" } } },
-      { expect: { role: "alertdialog" }, count: 0 },
+      // No question before the switch. Docker Engine's update notice may show: a toast, which is an alertdialog too.
+      { expect: { role: "alertdialog", name: /^Switch to / }, count: 0 },
       { expect: switcher, attr: { "aria-label": /^Engine Docker Engine/ } },
       { click: switcher },
       { click: { role: "button", name: /Use WSL Containers/ } },
