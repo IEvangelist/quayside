@@ -102,7 +102,7 @@ describe("completion at the start of a line", () => {
   });
 
   it("stays closed on a bare space unless asked", async () => {
-    expect(await complete(local, "FROM node\n|")).toBeNull();
+    expect(labels(await complete(local, "FROM node\n|"))).toEqual([]);
     expect(labels(await complete(local, "FROM node\n|", true))).toContain("RUN");
   });
 
@@ -137,7 +137,7 @@ describe("parser directives", () => {
   it("offers directives on the first lines only", async () => {
     expect(labels(await complete(local, "# |"))).toEqual(["syntax=", "escape=", "check="]);
     expect(labels(await complete(local, "# syntax=docker/dockerfile:1\n# |"))).toContain("check=");
-    expect(await complete(local, "FROM node\n# |")).toBeNull();
+    expect(labels(await complete(local, "FROM node\n# |"))).toEqual([]);
     expect(labels(await complete(local, "# syntax=|"))).toEqual(["docker/dockerfile:1", "docker/dockerfile:1-labs"]);
     expect(labels(await complete(local, "# escape=|"))).toEqual(["`", "\\"]);
   });
@@ -159,7 +159,7 @@ describe("flags", () => {
     expect(labels(await complete(local, "ADD --|"))).toEqual(["--checksum=", "--keep-git-dir", "--chown=", "--chmod=", "--link", "--exclude="]);
     expect(labels(await complete(local, "RUN --mount=type=cache,target=/root/.npm --|"))).toEqual(["--mount=", "--network=", "--security="]);
     expect(labels(await complete(local, "HEALTHCHECK --interval=30s --|"))).toEqual(["--timeout=", "--start-period=", "--start-interval=", "--retries="]);
-    expect(await complete(local, "RUN npm --|")).toBeNull();
+    expect(labels(await complete(local, "RUN npm --|"))).toEqual([]);
   });
 
   it("offers platforms, networks and security modes", async () => {
@@ -177,7 +177,7 @@ describe("flags", () => {
     expect(cacheKeys).not.toContain("required=");
     expect(labels(await complete(local, "RUN --mount=type=cache,sharing=|"))).toEqual(["locked", "shared", "private"]);
     expect(labels(await complete(local, "FROM python:3.13\nRUN --mount=type=cache,target=|"))[0]).toBe("/root/.cache/pip");
-    expect(await complete(local, "RUN --mount=type=bind,target=|")).toBeNull();
+    expect(labels(await complete(local, "RUN --mount=type=bind,target=|"))).toEqual([]);
   });
 });
 
@@ -225,8 +225,9 @@ describe("images on FROM and --from", () => {
     queryClient.setQueryData(["docker", "images"], Array.from({ length: 120 }, (_, i) => image(`team/app-${i}`, "1")));
     expect((await complete(local, "FROM |", true))!.options.length).toBe(50);
     const typed = labels(await complete(local, "FROM app-11|", true));
-    expect(typed.slice(0, 11)).toEqual(["team/app-11", "team/app-110", "team/app-111", "team/app-112", "team/app-113", "team/app-114", "team/app-115", "team/app-116", "team/app-117", "team/app-118", "team/app-119"]);
-    expect(typed.slice(11)).toContain("team/app-101");
+    // Names that only hold the letters somewhere ("team/app-101") drop out when real matches exist.
+    expect(typed).toEqual(["team/app-11", "team/app-110", "team/app-111", "team/app-112", "team/app-113", "team/app-114", "team/app-115", "team/app-116", "team/app-117", "team/app-118", "team/app-119"]);
+    expect(labels(await complete(local, "FROM tmap1|", true))).toContain("team/app-1");
   });
 
   it("reads the engine's images once when the app hasn't", async () => {
@@ -242,7 +243,7 @@ describe("images on FROM and --from", () => {
     expect(labels(r)).toEqual(["22-alpine"]);
     expect(r!.options[0].detail).toBe("On this engine");
     expect(labels(await complete(local, "FROM node:22 a|"))).toEqual(["AS"]);
-    expect(await complete(local, "FROM node:22 |")).toBeNull();
+    expect(labels(await complete(local, "FROM node:22 |"))).toEqual([]);
     expect(spotAt(state("FROM localhost:5000/app:|").state, 24)).toMatchObject({ kind: "tag", repository: "localhost:5000/app" });
     expect(spotAt(state("FROM localhost:50|").state, 17)).toMatchObject({ kind: "image" });
   });
@@ -290,8 +291,8 @@ describe("files in the build folder", () => {
   });
 
   it("lists nothing for --from, URLs, container paths and without a build folder", async () => {
-    for (const doc of ["COPY --from=build |", "ADD https://example.com/a.tgz|", "COPY . /app/|", "COPY $HOME/|"]) expect(await complete(paths, doc)).toBeNull();
-    expect(await complete(pathSource({ context: () => null }), "COPY |")).toBeNull();
+    for (const doc of ["COPY --from=build |", "ADD https://example.com/a.tgz|", "COPY . /app/|", "COPY $HOME/|"]) expect(labels(await complete(paths, doc))).toEqual([]);
+    expect(labels(await complete(pathSource({ context: () => null }), "COPY |"))).toEqual([]);
     expect(invoke).not.toHaveBeenCalled();
   });
 
@@ -348,7 +349,7 @@ describe("images, tags and digests from registries", () => {
     expect(signedIn!.options[0].detail).toBe("Signed in");
     expect(labels(await complete(registry(), "FROM ghcr.io/contoso-dev/|"))).toEqual(["ghcr.io/contoso-dev/runtime"]);
     expect(invoke).toHaveBeenCalledWith("ghcr_browse", { owner: "contoso-dev" });
-    expect(await complete(registry(), "FROM registry.example.com/|")).toBeNull();
+    expect(labels(await complete(registry(), "FROM registry.example.com/|"))).toEqual([]);
     expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(["image_search", "registry_catalog", "ghcr_browse"]);
   });
 
@@ -380,7 +381,7 @@ describe("images, tags and digests from registries", () => {
   });
 
   it("asks no registry with the setting off", async () => {
-    for (const doc of ["FROM ngi|", "FROM nginx:|", "FROM nginx:1.29@|", "FROM contoso.azurecr.io/|"]) expect(await complete(registry(false), doc)).toBeNull();
+    for (const doc of ["FROM ngi|", "FROM nginx:|", "FROM nginx:1.29@|", "FROM contoso.azurecr.io/|"]) expect(labels(await complete(registry(false), doc))).toEqual([]);
     expect(invoke).not.toHaveBeenCalled();
   });
 
@@ -399,8 +400,8 @@ describe("images, tags and digests from registries", () => {
       if (cmd === "image_search") throw { code: "command", message: "Couldn't reach Docker Hub.", detail: null };
       return null;
     });
-    expect(await complete(registry(), "FROM ngi|")).toBeNull();
-    expect(await complete(registry(), "FROM ngin|")).toBeNull();
+    expect(labels(await complete(registry(), "FROM ngi|"))).toEqual([]);
+    expect(labels(await complete(registry(), "FROM ngin|"))).toEqual([]);
     expect(invoke.mock.calls.filter(([cmd]) => cmd === "image_search")).toHaveLength(1);
     expect(suggest.cachedImages(suggest.registryPlan("nginx", []))?.failed).toEqual(["Docker Hub"]);
     expect(noticeText({ pending: [], failed: ["Docker Hub"] })).toBe("Docker Hub couldn't be reached or refused, so it adds nothing here.");

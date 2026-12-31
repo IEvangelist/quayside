@@ -4,7 +4,7 @@
  * tokens so light, dark, forced colors and the text size follow the app.
  */
 import { completionStatus, type Completion } from "@codemirror/autocomplete";
-import { EditorState, StateEffect, StateField } from "@codemirror/state";
+import { StateEffect, StateField } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { formatBytes, formatCompact, formatRelative } from "../format";
 import { t } from "../i18n";
@@ -291,7 +291,7 @@ const theme = EditorView.theme({
   ".cm-tooltip.cm-tooltip-hover": {
     background: "var(--surface-2)",
     border: "var(--hairline) solid var(--line)",
-    borderRadius: "var(--r3)",
+    borderRadius: "var(--r2)",
     boxShadow: "var(--shadow-pop)",
     color: "var(--ink-2)",
   },
@@ -314,7 +314,5 @@ const theme = EditorView.theme({
   },
 });
 
-/** What CodeMirror says itself in the completion list, in the window's language. */
-const phrases = () => EditorState.phrases.of({ Completions: t("dockerfileCompletion.phrase.completions", "Completions") });
-
-export const completionUi = () => [noticeField, footer, theme, phrases()];
+/** The editor's own phrases name the list ("Completions") in the window's language, so completion adds none. */
+export const completionUi = () => [noticeField, footer, theme];

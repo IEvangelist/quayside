@@ -11,6 +11,7 @@ import { INSTRUCTIONS } from "../dockerfileDocs";
 import { t } from "../i18n";
 import { builtInImages, engineImages, engineImagesNow, localImages, localTags, matchTags, rankImages, type ImageSuggestion } from "../imageSuggest";
 import { baseImageOf, declsInScope, modelOf, stageAt, type DocModel } from "./model";
+import { live, type Sync } from "./live";
 import { spotAt, type Spot } from "./spot";
 import { imageOption, info, reopen, tagOption } from "./ui";
 import {
@@ -42,13 +43,21 @@ const NEEDS_TEXT = new Set<Spot["kind"]>(["keyword", "as"]);
 
 const IDENT = /^[\w-]*$/;
 
-function words(list: Word[], from: number, opts: { apply?: (w: Word) => string; validFor?: RegExp; detail?: string; reopen?: boolean } = {}): CompletionResult {
+function words(list: Word[], from: number, opts: { apply?: (w: Word) => string; validFor?: RegExp; detail?: string; reopen?: boolean; inline?: boolean } = {}): CompletionResult {
   return {
     from,
     validFor: opts.validFor,
-    options: list.map((w) => {
+    options: list.map((w, i) => {
       const about = w.about();
-      const option: Completion = { label: w.name, type: "constant", detail: opts.detail, info: about || undefined, apply: opts.apply?.(w) };
+      // The list's own order (most likely first) holds among suggestions that match equally well.
+      const option: Completion = {
+        label: w.name,
+        type: "constant",
+        detail: opts.inline ? about || undefined : opts.detail,
+        info: !opts.inline && about ? about : undefined,
+        apply: opts.apply?.(w),
+        sortText: String(i).padStart(3, "0"),
+      };
       if (opts.reopen) reopen.add(option);
       return option;
     }),
@@ -111,16 +120,20 @@ const CACHE_RUN: Record<Manager, { tool: string; template: (esc: string) => stri
 };
 // i18n-ignore-end
 
-/** The package manager the stage at `line` uses: from its RUN lines, then the whole file's, then its base image. */
+/** The package manager the stage at `line` uses: from its own RUN lines, then its base image, then the rest of the file's RUN lines. */
 export function packageManager(model: DocModel, line: number): Manager | null {
   const stage = stageAt(model, line);
   const runs = model.instructions.filter((i) => i.keyword === "RUN");
-  for (const scope of [runs.filter((i) => i.stage === stage), runs]) {
+  const used = (scope: typeof runs) => {
     for (const run of scope) for (const [re, manager] of USES) if (re.test(run.args)) return manager;
-  }
+    return null;
+  };
   const base = (stage >= 0 ? baseImageOf(model, stage) : null)?.toLowerCase() ?? "";
-  for (const [re, manager] of BASES) if (re.test(base)) return manager;
-  return null;
+  const fromBase = () => {
+    for (const [re, manager] of BASES) if (re.test(base)) return manager;
+    return null;
+  };
+  return used(runs.filter((i) => i.stage === stage)) ?? fromBase() ?? used(runs);
 }
 
 /** The instruction that makes a stage run as a user that isn't root, for its base image. */
@@ -327,7 +340,7 @@ export function localResult(spot: Spot, context: CompletionContext, imageList: I
       return mountKeys(spot);
     case "mountValue": {
       const list = mountValueList(spot, model, line);
-      return list.length ? words(list, spot.from, { validFor: /^[\w/.-]*$/ }) : null;
+      return list.length ? words(list, spot.from, { validFor: /^[\w/.-]*$/, inline: spot.key === "target" || spot.key === "dst" || spot.key === "destination" }) : null;
     }
     case "variable":
       return variables(spot, context, model);
@@ -375,19 +388,24 @@ export function localResult(spot: Spot, context: CompletionContext, imageList: I
 
 /**
  * The synchronous source. The first image or tag completion on an engine whose images the app
- * hasn't read waits for that one read; every other answer is immediate.
+ * hasn't read waits for that one read; every other answer is immediate, and typing re-answers
+ * through `live` without asking again.
  */
 export function localSource(deps: LocalDeps) {
-  return (context: CompletionContext): CompletionResult | null | Promise<CompletionResult | null> => {
+  const sync: Sync = (context) => {
     const spot = spotAt(context.state, context.pos);
     if (!spot || (!context.explicit && NEEDS_TEXT.has(spot.kind) && !spot.typed && !(spot.kind === "keyword" && spot.onbuild))) return null;
     const engine = deps.engine();
     if ((spot.kind === "image" || spot.kind === "tag") && engine) {
       const held = engineImagesNow(engine);
-      if (!held) return engineImages(engine).then((list) => (context.aborted ? null : localResult(spot, context, list, engine)));
-      return localResult(spot, context, held, engine);
+      return held ? localResult(spot, context, held, engine) : undefined;
     }
     return localResult(spot, context, [], engine);
+  };
+  return (context: CompletionContext): CompletionResult | Promise<CompletionResult | null> => {
+    const now = sync(context);
+    if (now !== undefined) return live(now, context.pos, sync);
+    return engineImages(deps.engine()!).then(() => (context.aborted ? null : live(sync(context) ?? null, context.pos, sync)));
   };
 }
 

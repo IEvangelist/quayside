@@ -114,6 +114,22 @@ describe("completion in an editor", () => {
     expect(shown(v)).toContain("node");
   });
 
+  it("takes the suggestion when Enter comes right after a keystroke", async () => {
+    const v = editor("FROM node AS build\nFROM alpine\n|");
+    type(v, "COPY --");
+    await settled(v);
+    type(v, "fr");
+    // No other source is being asked, so the list stays usable and Enter takes --from= at once.
+    expect(completionStatus(v.state)).toBe("active");
+    expect(acceptCompletion(v)).toBe(true);
+    expect(v.state.doc.line(3).text).toBe("COPY --from=");
+    await settled(v);
+    expect(shown(v)[0]).toBe("build");
+    type(v, "b");
+    expect(acceptCompletion(v)).toBe(true);
+    expect(v.state.doc.line(3).text).toBe("COPY --from=build");
+  });
+
   it("adds Docker Hub's answers after the local ones, without repeating them", async () => {
     const v = editor("FROM |");
     type(v, "ngi");

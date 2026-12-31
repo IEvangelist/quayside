@@ -31,6 +31,10 @@ export function dockerfileCompletion(deps: CompletionDeps): Extension {
     autocompletion({
       override: [localSource(deps), pathSource(deps), registrySource({ engine: deps.engine, enabled, lastEdit })],
       activateOnCompletion: (completion: Completion) => reopen.has(completion),
+      // Sources answer in well under a millisecond; a registry waits its own 150 ms. Shorter than
+      // CodeMirror's 100 ms each, so the list is usable sooner while a registry is being asked.
+      activateOnTypingDelay: 40,
+      updateSyncTime: 40,
       icons: false,
       tooltipClass: () => "cm-df-completion",
     }),

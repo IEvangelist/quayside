@@ -6,7 +6,8 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { call } from "../api";
 import { t } from "../i18n";
-import { spotAt } from "./spot";
+import { live, type Sync } from "./live";
+import { spotAt, type Spot } from "./spot";
 import { reopen } from "./ui";
 
 export interface ContextEntry {
@@ -23,7 +24,7 @@ export interface ContextListing {
 }
 
 const LISTING_MS = 5_000;
-const listings = new Map<string, { at: number; value: Promise<ContextListing> }>();
+const listings = new Map<string, { at: number; value: Promise<ContextListing>; settled?: ContextListing }>();
 
 /** One level of the build folder `context`, at `dir` inside it. A folder that can't be read lists nothing. */
 export function contextPaths(context: string, dir: string): Promise<ContextListing> {
@@ -31,33 +32,49 @@ export function contextPaths(context: string, dir: string): Promise<ContextListi
   const hit = listings.get(key);
   if (hit && Date.now() - hit.at < LISTING_MS) return hit.value;
   const value = call<ContextListing>("craft_context_paths", { context, dir }).catch((): ContextListing => ({ entries: [], truncated: false }));
-  listings.set(key, { at: Date.now(), value });
+  const entry: { at: number; value: Promise<ContextListing>; settled?: ContextListing } = { at: Date.now(), value };
+  void value.then((listing) => (entry.settled = listing));
+  listings.set(key, entry);
   return value;
+}
+
+/** The listing `contextPaths` already has for `dir`, without asking. */
+export function cachedPaths(context: string, dir: string): ContextListing | undefined {
+  const hit = listings.get(`${context}\u0000${dir}`);
+  return hit && Date.now() - hit.at < LISTING_MS ? hit.settled : undefined;
 }
 
 export function clearPathCache() {
   listings.clear();
 }
 
+function pathResult(from: number, listing: ContextListing): CompletionResult | null {
+  const left = t("dockerfileCompletion.detail.ignored", "Left out by .dockerignore");
+  const options = listing.entries.map((e) => {
+    const option: Completion = {
+      label: e.dir ? `${e.name}/` : e.name,
+      type: e.dir ? "namespace" : "text",
+      detail: e.ignored ? left : undefined,
+      boost: (e.dir ? 5 : 0) - (e.ignored ? 40 : 0),
+    };
+    if (e.dir) reopen.add(option);
+    return option;
+  });
+  return options.length ? { from, options, validFor: /^[^/\s"']*$/ } : null;
+}
+
 export function pathSource(deps: { context: () => string | null }) {
-  return async (context: CompletionContext): Promise<CompletionResult | null> => {
+  const sync: Sync = (context) => {
     const spot = spotAt(context.state, context.pos);
-    if (spot?.kind !== "path") return null;
     const root = deps.context();
-    if (!root) return null;
-    const listing = await contextPaths(root, spot.dir);
-    if (context.aborted) return null;
-    const left = t("dockerfileCompletion.detail.ignored", "Left out by .dockerignore");
-    const options = listing.entries.map((e) => {
-      const option: Completion = {
-        label: e.dir ? `${e.name}/` : e.name,
-        type: e.dir ? "namespace" : "text",
-        detail: e.ignored ? left : undefined,
-        boost: (e.dir ? 5 : 0) - (e.ignored ? 40 : 0),
-      };
-      if (e.dir) reopen.add(option);
-      return option;
-    });
-    return options.length ? { from: spot.from, options, validFor: /^[^/\s"']*$/ } : null;
+    if (spot?.kind !== "path" || !root) return null;
+    const listing = cachedPaths(root, spot.dir);
+    return listing ? pathResult(spot.from, listing) : undefined;
+  };
+  return (context: CompletionContext): CompletionResult | Promise<CompletionResult | null> => {
+    const now = sync(context);
+    if (now !== undefined) return live(now, context.pos, sync);
+    const spot = spotAt(context.state, context.pos) as Extract<Spot, { kind: "path" }>;
+    return contextPaths(deps.context()!, spot.dir).then((listing) => (context.aborted ? null : live(pathResult(spot.from, listing), context.pos, sync)));
   };
 }

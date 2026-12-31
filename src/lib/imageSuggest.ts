@@ -227,7 +227,12 @@ export function rankImages(list: ImageSuggestion[], typed: string, limit = MAX_I
     scored.push({ s, score, tier: tierOf(s) });
   }
   scored.sort((a, b) => b.score - a.score || b.tier - a.tier || (b.s.pulls ?? 0) - (a.s.pulls ?? 0));
-  return scored.slice(0, limit).map((x) => x.s);
+  // Letters scattered through a name only count when nothing matches better.
+  const best = scored.length ? scored[0].score : 0;
+  return scored
+    .filter((x) => best < 40 || x.score >= 40)
+    .slice(0, limit)
+    .map((x) => x.s);
 }
 
 // ───────────── Tags ─────────────
@@ -346,6 +351,7 @@ export function clearSuggestCache() {
   cache.clear();
   queues.clear();
   down.clear();
+  unreadable.clear();
 }
 
 function errorText(error: unknown): string {
@@ -405,14 +411,26 @@ export function quiet(lastEdit: number, signal?: AbortSignal): Promise<boolean> 
 
 // ───────────── What the app already holds ─────────────
 
+/** Engines whose images couldn't be read in the last minute, so completion doesn't ask on every keystroke. */
+const unreadable = new Map<EngineKind, number>();
+
 /** The engine's images, from the list the app holds; read once if it hasn't been. */
 export function engineImages(engine: EngineKind): Promise<Image[]> {
-  return queryClient.ensureQueryData({ queryKey: [engine, "images"], queryFn: () => api.images(engine) }).then((list) => list ?? [], () => []);
+  return queryClient.ensureQueryData({ queryKey: [engine, "images"], queryFn: () => api.images(engine) }).then(
+    (list) => list ?? [],
+    () => {
+      unreadable.set(engine, Date.now());
+      return [];
+    },
+  );
 }
 
-/** The engine's images if the app holds them now, without asking. */
+/** The engine's images if the app holds them now, without asking; none after a read that failed in the last minute. */
 export function engineImagesNow(engine: EngineKind): Image[] | undefined {
-  return queryClient.getQueryData<Image[]>([engine, "images"]);
+  const held = queryClient.getQueryData<Image[]>([engine, "images"]);
+  if (held) return held;
+  const failed = unreadable.get(engine);
+  return failed !== undefined && Date.now() - failed <= FAILURE_MS ? [] : undefined;
 }
 
 /** The registries the engine signed in to, from the list the app holds; read once if it hasn't been. */
@@ -430,13 +448,15 @@ export function scanReports(engine: EngineKind): Promise<ScanReport[]> {
   return queryClient.ensureQueryData({ queryKey: [engine, "security"], queryFn: () => api.securityReports(engine) }).then((list) => list ?? [], () => []);
 }
 
-/** Repository names on the engine, each once, as FROM writes them, with what the newest of them says. */
+/** Repository names on the engine, each once, as FROM writes them; one in the built-in list keeps its line. */
 export function localImages(images: Image[]): ImageSuggestion[] {
   const seen = new Map<string, ImageSuggestion>();
   for (const image of images) {
     if (!image.repository || image.repository === "<none>") continue;
     const name = shortName(image.repository);
-    if (!seen.has(name)) seen.set(name, { name, source: "local", about: "", official: false, pulls: null });
+    if (seen.has(name)) continue;
+    const about = builtInAbout(name);
+    seen.set(name, { name, source: "local", about: about ?? "", official: about !== null, pulls: null });
   }
   return [...seen.values()];
 }

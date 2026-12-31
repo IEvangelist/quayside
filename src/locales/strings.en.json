@@ -5591,9 +5591,6 @@
 			"host": "The host's network, when the builder allows it",
 			"none": "No network at all"
 		},
-		"phrase": {
-			"completions": "Completions"
-		},
 		"platform": {
 			"build": "The platform of the computer that builds, so the stage runs natively",
 			"target": "The platform being built for"

@@ -144,7 +144,7 @@ export const CACHE_TARGETS: { path: string; tool: string }[] = [
   { path: "/usr/local/cargo/registry", tool: "Cargo" },
   { path: "/root/.m2", tool: "Maven" },
   { path: "/root/.gradle", tool: "Gradle" },
-  { path: "/root/.gem", tool: "RubyGems" },
+  { path: "/root/.gem", tool: "Bundler" },
   { path: "/tmp/cache", tool: "Composer" },
 ];
 // i18n-ignore-end
