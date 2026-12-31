@@ -2,7 +2,8 @@ import { Building2, RefreshCw, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useT } from "../lib/i18n";
-import { loadPolicy, policyGroups, policyValue, scopeText, usePolicy, type PolicyIssue } from "../lib/policy";
+import { loadPolicy, usePolicy, type PolicyIssue } from "../lib/policy";
+import { policyGroups, policyValue, scopeText } from "../lib/policyView";
 import { Button, DialogBody } from "./ui";
 
 function Skipped({ issues }: { issues: PolicyIssue[] }) {

@@ -9,7 +9,7 @@ import { buildkitApi, unsupportedReason } from "../lib/buildkit";
 import { useEngine } from "../lib/engine";
 import { formatBytes, formatRelative } from "../lib/format";
 import { t, useT } from "../lib/i18n";
-import { useDiskUsage } from "../lib/queries";
+import { useDiskUsage } from "../lib/detailQueries";
 import { useCleanup } from "../lib/cleanup";
 import { useUi } from "../lib/ui";
 import { Lamp, type LampSpec } from "./status";

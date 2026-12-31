@@ -10,7 +10,8 @@ import { BREAKDOWN_KEY, CONFIG_KEY, changeOf, draftOf, listText, memoryText, onW
 import { Choice, NumberChoice } from "../settings/controls";
 import type { SettingRow } from "../settings/types";
 import { DiffView } from "./ai/DiffView";
-import { Button, DialogBody, SkeletonRows, SwitchControl } from "./ui";
+import { Button, DialogBody, SkeletonRows } from "./ui";
+import { SwitchControl } from "./pageControls";
 
 const GIB = 2 ** 30;
 

@@ -29,8 +29,10 @@ import { useKubeStatus } from "../lib/kube";
 import { sandboxesKey } from "../lib/sandboxes";
 import { Snippet } from "./Snippet";
 import { LockTag } from "./LockTag";
-import { mcpDefault, usePolicy } from "../lib/policy";
-import { Button, Segmented, SwitchControl } from "./ui";
+import { usePolicy } from "../lib/policy";
+import { mcpDefault } from "../lib/policyView";
+import { Button, Segmented } from "./ui";
+import { SwitchControl } from "./pageControls";
 
 export function McpSwitch() {
   const t = useT();

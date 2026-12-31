@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import type { AssistRequest, InsightFacts } from "./ai";
+import type { InsightFacts } from "./ai";
 import type { EngineKind } from "./api";
 import { useActiveKind } from "./engine";
 import { t } from "./i18n";
@@ -9,7 +9,8 @@ import { isRecord, readJson, writeJson } from "./storage";
  * Insights: patterns Quayside notices on its own, with what to do about them (docs/ai.md). The
  * detectors live in the backend (src-tauri/src/insights) and only see what the app already has:
  * the lists every page keeps, disk use and app checks once they've been read, and stats sampled
- * while the window shows. Nothing is polled for insights and nothing leaves this PC.
+ * while the window shows. Nothing is polled for insights and nothing leaves this PC. What the rows
+ * and the AI page do with an insight is in insightActions.ts, which loads with them.
  */
 
 export type InsightSeverity = "info" | "warning" | "problem";
@@ -131,15 +132,6 @@ const subscribe = (l: Listener) => (listeners.add(l), () => void listeners.delet
 const snapshot = () => current;
 export const insightsNow = snapshot;
 
-const rerun = new Set<Listener>();
-
-/** Asks the detectors to run again though nothing they're sent changed, as when an alert rule fires. */
-export function requestInsights() {
-  rerun.forEach((l) => l());
-}
-
-export const onInsightsRequest = (l: Listener) => (rerun.add(l), () => void rerun.delete(l));
-
 // ───────────── Dismissed and snoozed ─────────────
 
 export const DISMISSED_KEY = "quayside.insights.dismissed.v1";
@@ -239,36 +231,6 @@ export function topInsightFor(shown: Insight[], subject: { container?: string; a
         (subject.app != null && i.subject.kind === "app" && i.subject.id === subject.app)),
   );
   return matches.sort((a, b) => RANK[b.severity] - RANK[a.severity])[0] ?? null;
-}
-
-// ───────────── Fix with AI ─────────────
-
-export function insightFacts(i: Insight): InsightFacts {
-  return { id: i.id, kind: i.kind, severity: i.severity, subject: i.subject, title: i.title, detail: i.detail, recommendation: i.recommendation, evidence: i.evidence };
-}
-
-export function insightRequest(engine: EngineKind, i: Insight): AssistRequest {
-  return { label: t("ai.assist.fixWithAi", "Fix with AI"), subject: i.title, input: () => ({ assist: "insight", engine, insight: insightFacts(i) }) };
-}
-
-/** Where an insight's subject lives in Quayside. */
-export function subjectHref(i: Insight): string | null {
-  const s = i.subject;
-  switch (s.kind) {
-    case "container":
-      return `/containers/${encodeURIComponent(s.id)}`;
-    case "app":
-      // Kubernetes apps' ids are `k8s/<namespace>/<name>` and dev containers' `devcontainer/<key>`, which are their routes too.
-      return s.id.includes("/") ? `/apps/${s.id.split("/").map(encodeURIComponent).join("/")}` : `/apps/${encodeURIComponent(s.id)}`;
-    case "pod":
-      return `/pods/${encodeURIComponent(s.id)}`;
-    case "image":
-      return `/images/${encodeURIComponent(s.id)}`;
-    case "volume":
-      return "/volumes";
-    default:
-      return "/storage";
-  }
 }
 
 export const insightHref = (i: Insight) => `/ai?insight=${encodeURIComponent(i.id)}`;

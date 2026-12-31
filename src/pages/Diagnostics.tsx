@@ -25,7 +25,8 @@ import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo,
 import { useNavigate, useSearchParams } from "react-router";
 import { Cell, Column, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key, type SortDescriptor } from "react-aria-components";
 import { CopyButton } from "../components/DetailLayout";
-import { Banner, Button, SearchFilter, Segmented, SkeletonRows, SwitchControl } from "../components/ui";
+import { Banner, Button, SearchFilter, Segmented, SkeletonRows } from "../components/ui";
+import { SwitchControl } from "../components/pageControls";
 import { api } from "../lib/api";
 import { CALL_LOG_INTERVAL, formatDuration, LIVE_INTERVAL, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
 import { callFacts, callIssue, operationKey, operationStats, operationTrends, traceFamily, waterfall, type Trend } from "../lib/callLog";

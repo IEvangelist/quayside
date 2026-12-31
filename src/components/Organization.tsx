@@ -60,7 +60,8 @@ import { useUi } from "../lib/ui";
 import { JsonView } from "./Inspect";
 import { LockTag } from "./LockTag";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, DialogBody, FormDialog } from "./ui";
+import { Banner, Button, DialogBody } from "./ui";
+import { FormDialog } from "./pageControls";
 
 // ───────────── Registries ─────────────
 

@@ -7,7 +7,6 @@ import {
   attention,
   dismissInsight,
   DISMISSED_KEY,
-  insightRequest,
   insightsNow,
   isInsight,
   partition,
@@ -19,6 +18,7 @@ import {
   topInsightFor,
   type Insight,
 } from "../lib/insights";
+import { insightRequest } from "../lib/insightActions";
 import { observe } from "../lib/insightsRunner";
 
 const openAssist = vi.hoisted(() => vi.fn());

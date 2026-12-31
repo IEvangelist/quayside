@@ -10,7 +10,8 @@ import { formatDateTime } from "../lib/format";
 import { useT, type Translate } from "../lib/i18n";
 import { dashboardQueryKey, OTEL_QUERY_KEY, useOtelStatus } from "../lib/otel";
 import { Section } from "./Section";
-import { Banner, Button, SwitchControl } from "./ui";
+import { Banner, Button } from "./ui";
+import { SwitchControl } from "./pageControls";
 
 const signals = (t: Translate): { key: "traces" | "metrics" | "logs"; label: string }[] => [
   { key: "traces", label: t("otelSection.signals.traces", "Traces") },

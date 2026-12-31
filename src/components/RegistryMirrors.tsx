@@ -29,7 +29,8 @@ import { formatFingerprint, type TestStepStatus } from "../lib/network";
 import { useUi } from "../lib/ui";
 import { LockNote } from "./NetworkSettings";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, FormDialog, IconButton } from "./ui";
+import { Banner, Button, IconButton } from "./ui";
+import { FormDialog } from "./pageControls";
 
 /** A mirror's lamp, per the Lamp Rule: a shape and a word. */
 export function mirrorLamp(health: MirrorHealth | undefined, checking: boolean, t: Translate = translate): LampSpec {

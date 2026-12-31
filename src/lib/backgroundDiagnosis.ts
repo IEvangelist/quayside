@@ -1,12 +1,14 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { useEffect, useRef, useState } from "react";
 import { useActivity } from "./activity";
-import { aiApi, useAi, visibleAnswer, type AiView, type AssistInput } from "./ai";
+import { aiApi, useAi, type AiView, type AssistInput } from "./ai";
+import { visibleAnswer } from "./aiAssist";
 import { backgroundTitle, recordExplanation } from "./aiHistory";
 import type { EngineKind } from "./api";
 import { useActiveKind } from "./engine";
 import { t } from "./i18n";
-import { insightFacts, insightHref, isHidden, useDismissed, useInsights, type Dismissal, type Insight } from "./insights";
+import { insightHref, isHidden, useDismissed, useInsights, type Dismissal, type Insight } from "./insights";
+import { insightFacts } from "./insightActions";
 import { usePreferences } from "./preferences";
 import { isRecord, readJson, writeJson } from "./storage";
 

@@ -5,7 +5,8 @@ import { imageReference, matchesImage, type CompareRef } from "../lib/compare";
 import { formatBytes, shortId } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { useImages } from "../lib/queries";
-import { FormDialog, Segmented } from "./ui";
+import { Segmented } from "./ui";
+import { FormDialog } from "./pageControls";
 
 type Where = "local" | "remote";
 

@@ -68,7 +68,8 @@ import {
 import { triggerText } from "../lib/savePointBridge";
 import { useUi } from "../lib/ui";
 import { Lamp } from "./status";
-import { ActionMenu, Banner, Button, ButtonGroup, DialogBody, EmptyState, FormDialog, IconButton, Segmented, SkeletonRows } from "./ui";
+import { ActionMenu, Banner, Button, DialogBody, EmptyState, IconButton, Segmented, SkeletonRows } from "./ui";
+import { ButtonGroup, FormDialog } from "./pageControls";
 
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 const seconds = (ms: number) => Math.round(ms / 1000);

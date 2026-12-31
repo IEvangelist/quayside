@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { containerTrouble, explainablesNow, jobFacts, registerExplainable, subscribeExplainables, visibleAnswer } from "../lib/ai";
+import { containerTrouble, explainablesNow, registerExplainable, subscribeExplainables } from "../lib/ai";
+import { jobFacts, visibleAnswer } from "../lib/aiAssist";
 
 describe("AI assists", () => {
   it("shows a fix's prose while it streams, and holds back its edit blocks", () => {

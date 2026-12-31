@@ -52,7 +52,7 @@ import { compareHref } from "../lib/compare";
 import { previousBuild } from "../lib/efficiency";
 import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/Assist";
-import { buildFailureRequest } from "../lib/ai";
+import { buildFailureRequest } from "../lib/aiAssist";
 import { DockerfileCode, FindingsList, useDockerfileCheck } from "../components/DockerfileChecks";
 import { findingCounts, forgetDockerfile, recentDockerfiles, workbenchHref, type RecentDockerfile } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";

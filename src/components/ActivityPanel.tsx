@@ -8,7 +8,7 @@ import { doctorHref, imageTarget, isNetworkError, transferReference } from "../l
 import { formatBytes, formatRelative } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { formatLocale } from "../lib/locale";
-import { jobFacts } from "../lib/ai";
+import { jobFacts } from "../lib/aiAssist";
 import { useAssist } from "./ai/Assist";
 import { buildSummary, jobSummary, pullSummary } from "./Activity";
 import { Button, IconButton } from "./ui";

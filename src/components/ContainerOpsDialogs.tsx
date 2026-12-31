@@ -58,7 +58,8 @@ import { useT, type Translate } from "../lib/i18n";
 import { restartPolicyLabel } from "../lib/inspect";
 import { useContainers, useImages, useVolumes } from "../lib/queries";
 import { validateNewReference } from "./ImageActions";
-import { Banner, Button, DialogBody, FormDialog, Segmented, SkeletonRows } from "./ui";
+import { Banner, Button, DialogBody, Segmented, SkeletonRows } from "./ui";
+import { FormDialog } from "./pageControls";
 
 /**
  * The Rename, Duplicate and Commit dialogs (docs/specs/w1-container-ops.md), loaded the first time

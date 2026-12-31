@@ -45,7 +45,8 @@ import {
 } from "../lib/network";
 import { CopyButton } from "./DetailLayout";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, ConfirmDialog, FormDialog, IconButton } from "./ui";
+import { Banner, Button, ConfirmDialog, IconButton } from "./ui";
+import { FormDialog } from "./pageControls";
 
 /** Shows a new status everywhere that reads it, and checks HTTPS inspection again under it. */
 function useApply() {

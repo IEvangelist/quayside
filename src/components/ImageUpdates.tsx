@@ -57,7 +57,8 @@ import {
 import { CopyButton, Fact, Facts } from "./DetailLayout";
 import { Section } from "./Section";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, DialogBody, EmptyState, FormDialog, Segmented, SkeletonRows } from "./ui";
+import { Banner, Button, DialogBody, EmptyState, Segmented, SkeletonRows } from "./ui";
+import { FormDialog } from "./pageControls";
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"] as const;
 

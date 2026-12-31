@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { SAMPLE_FLAGS, policyView } from "../../demo/fixtures/features/w0-flags-policy";
 import { managedProviders } from "../components/ai/AiSettings";
 import { changeable, featureCommands, hiddenCount, isOn, labsFeatures, lockLabel, type Feature, type FeaturesView } from "../lib/features";
-import { mcpDefault, policyGroups, policyValue, type PolicyView } from "../lib/policy";
+import { type PolicyView } from "../lib/policy";
+import { mcpDefault, policyGroups, policyValue } from "../lib/policyView";
 import { defaultPreferences, managedPreferences } from "../lib/preferences";
 
 const rust = import.meta.glob<string>(["../../src-tauri/src/features.rs", "../../src-tauri/src/policy.rs"], { query: "?raw", import: "default", eager: true });

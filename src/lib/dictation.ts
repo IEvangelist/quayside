@@ -1,7 +1,7 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useActivity, useJobs } from "./activity";
-import { aiApi, useAi, useVoice, VOICE_KEY, type Dictation, type VoiceStatus } from "./ai";
+import { aiApi, useAi, type Dictation, type VoiceStatus } from "./ai";
 import { api, type EngineErrorPayload } from "./api";
 import { useEngine } from "./engine";
 import { formatBytes } from "./format";
@@ -17,6 +17,13 @@ import { useUi } from "./ui";
  */
 
 export type DictationEngine = "windows" | "webkit" | "model";
+
+export const VOICE_KEY = ["ai", "voice"] as const;
+
+/** What this computer offers for dictation. */
+export function useVoice(enabled = true) {
+  return useQuery({ queryKey: VOICE_KEY, queryFn: aiApi.voiceStatus, staleTime: 5 * 60_000, enabled });
+}
 
 /** What the mic does here: which engine it uses, or that the model needs downloading first. */
 export interface DictationPlan {

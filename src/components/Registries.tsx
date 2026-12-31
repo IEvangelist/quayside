@@ -11,7 +11,8 @@ import { T, t, useT, type Translate } from "../lib/i18n";
 import { useReducedMotion } from "../lib/preferences";
 import { requestSignIn } from "../lib/registry";
 import { GitHubMark } from "./art";
-import { Banner, Button, FormDialog } from "./ui";
+import { Banner, Button } from "./ui";
+import { FormDialog } from "./pageControls";
 
 // i18n-ignore-start: provider names
 /** Registry families, for pickers. Fixed hosts fill the server in; the rest give an example to follow. */

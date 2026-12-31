@@ -27,7 +27,8 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Button as AriaButton, Dialog, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Popover, Radio, RadioGroup, Select, SelectValue, Text, TextField } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, DialogBody, IconButton, Segmented, SwitchControl } from "./ui";
+import { Banner, Button, DialogBody, IconButton, Segmented } from "./ui";
+import { SwitchControl } from "./pageControls";
 import { useActivity } from "../lib/activity";
 import { api, engineNames, type EngineErrorPayload, type KubeClusterStatus, type KubeStatus } from "../lib/api";
 import {

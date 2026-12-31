@@ -8,14 +8,16 @@ import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFo
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { JsonView } from "../components/Inspect";
 import { Lamp } from "../components/status";
-import { Banner, Button, EmptyState, FormDialog, IconButton, SkeletonRows } from "../components/ui";
+import { Banner, Button, EmptyState, IconButton, SkeletonRows } from "../components/ui";
+import { FormDialog } from "../components/pageControls";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatDateTime, formatRelative } from "../lib/format";
 import { useT } from "../lib/i18n";
 import { summarizeNetwork } from "../lib/inspect";
-import { useContainers, useInspect, useNetworks, useRemove } from "../lib/queries";
+import { useContainers, useNetworks, useRemove } from "../lib/queries";
+import { useInspect } from "../lib/detailQueries";
 import { useUi } from "../lib/ui";
 import { OriginNote, clusterWarning } from "../components/ResourceOrigin";
 import { networkOrigin } from "../lib/leftovers";

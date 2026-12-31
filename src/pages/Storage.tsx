@@ -9,7 +9,7 @@ import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { T, useT, type Translate } from "../lib/i18n";
 import { formatBytes } from "../lib/format";
-import { useDiskUsage } from "../lib/queries";
+import { useDiskUsage } from "../lib/detailQueries";
 import { useCleanup } from "../lib/cleanup";
 import { BREAKDOWN_KEY, onWindows } from "../lib/wsldoctor";
 import { PageHeading } from "../components/PageHeading";

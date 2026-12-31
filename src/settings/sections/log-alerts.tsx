@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { Lamp } from "../../components/status";
-import { Button, SwitchControl } from "../../components/ui";
+import { Button } from "../../components/ui";
+import { SwitchControl } from "../../components/pageControls";
 import { isOn, useFeatures, type FeatureId } from "../../lib/features";
 import { formatRelative } from "../../lib/format";
 import { T, useT, type Translate } from "../../lib/i18n";

@@ -3,7 +3,8 @@ import { ArrowUp, ChevronDown, Download, LoaderCircle, Mic, Square } from "lucid
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button as AriaButton, ListBox, ListBoxItem, Popover, Select, SelectValue, TextArea, TextField, type Key } from "react-aria-components";
 import { useActivity } from "../../lib/activity";
-import { aiApi, useAi, useAiUpdate, type AiSettings, type ProviderKind } from "../../lib/ai";
+import { aiApi, useAi, type AiSettings, type ProviderKind } from "../../lib/ai";
+import { useAiUpdate } from "../../lib/aiAssist";
 import type { EngineErrorPayload } from "../../lib/api";
 import { useDictation } from "../../lib/dictation";
 import { useT } from "../../lib/i18n";

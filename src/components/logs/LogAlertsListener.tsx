@@ -3,7 +3,7 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useActivity } from "../../lib/activity";
-import { requestInsights } from "../../lib/insights";
+import { requestInsights } from "../../lib/insightActions";
 import { t } from "../../lib/i18n";
 import { bindListener } from "../../lib/listen";
 import { ALERTS_FIRED, ALERTS_KEY, firingHref, firingPlace, firingSentence, type AlertFiring } from "../../lib/logalerts";

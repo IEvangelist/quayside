@@ -1,6 +1,7 @@
 import { CircleX, TriangleExclamationPoint } from "lucide-react";
 import { containerLamp, statusText, type LampSpec } from "../components/status";
-import { buildFailureRequest, buildName, containerTrouble, jobFacts, TROUBLE_LABEL, type AssistRequest } from "./ai";
+import { containerTrouble, TROUBLE_LABEL, type AssistRequest } from "./ai";
+import { buildFailureRequest, buildName, jobFacts } from "./aiAssist";
 import type { Job } from "./activity";
 import { OLD_TITLES, type AnswerQuestion, type AssistKind } from "./aiHistory";
 import type { AppModel, BuildRecord, Container, EngineKind, Preflight, ScanReport, Severity, Vulnerability } from "./api";

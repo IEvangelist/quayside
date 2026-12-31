@@ -25,7 +25,8 @@ import { DiffView } from "./ai/DiffView";
 import { CopyButton } from "./DetailLayout";
 import { LockNote } from "./NetworkSettings";
 import { Lamp, type LampSpec } from "./status";
-import { Button, ConfirmDialog, DialogBody, IconButton, SwitchControl } from "./ui";
+import { Button, ConfirmDialog, DialogBody, IconButton } from "./ui";
+import { SwitchControl } from "./pageControls";
 
 /** An engine's lamp, per the Lamp Rule: a shape and a word. */
 export function engineLamp(row: ApplyRow | undefined, checking: boolean): LampSpec {

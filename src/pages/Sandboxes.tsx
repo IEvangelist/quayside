@@ -23,7 +23,8 @@ import { formatList } from "../lib/lists";
 import { useMcpStatus } from "../lib/mcp";
 import { MCP_AGENTS, MCP_POLICIES_KEY, MCP_POLICY_LEVELS, mcpPolicyLevel, useMcpPolicies } from "../lib/mcpSetup";
 import { isMicrovm, machineSummary, MICROVM_DEFAULTS, useMicrovmSetup, type MicrovmSetup } from "../lib/microvm";
-import { mcpDefault, usePolicy } from "../lib/policy";
+import { usePolicy } from "../lib/policy";
+import { mcpDefault } from "../lib/policyView";
 import { platform } from "../lib/platform";
 import { useUi } from "../lib/ui";
 import {

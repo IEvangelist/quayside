@@ -6,7 +6,7 @@ import { Button as AriaButton, Switch } from "react-aria-components";
 import { LockTag } from "../components/LockTag";
 import { Button, IconButton, SearchFilter } from "../components/ui";
 import { usePreferences, type Preferences } from "../lib/preferences";
-import { SettingLocked } from "../lib/policy";
+import { SettingLocked } from "../lib/policyView";
 import { Section } from "../components/Section";
 import { useNavigate, useSearchParams } from "react-router";
 import { PageHeading } from "../components/PageHeading";

@@ -8,7 +8,8 @@ vi.mock("../lib/api", async (original) => {
   return { ...actual, api: { ...actual.api, stats } };
 });
 
-const { missingState, recordStats, statsHistoryFor, statsQuery, statsSnapshot, subscribeStats } = await import("../lib/queries");
+const { recordStats, statsHistoryFor, statsQuery, statsSnapshot, subscribeStats } = await import("../lib/queries");
+const { missingState } = await import("../lib/detailQueries");
 
 const reading = (id: string, cpu = 0.1): ContainerStats =>
   ({ id, name: id, cpuPercent: cpu, memoryUsedBytes: 1024, memoryLimitBytes: 4096, netRxBytes: 10, netTxBytes: 20, pids: 1 }) as ContainerStats;

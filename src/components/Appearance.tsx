@@ -1,9 +1,10 @@
 import { useContext, useEffect } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button as AriaButton, Label, ListBox, ListBoxItem, Popover, Radio, RadioGroup, Select, SelectValue } from "react-aria-components";
-import { fontChoices, fontStack, type FontRole } from "../lib/fonts";
+import { fontStack, type FontRole } from "../lib/fonts";
+import { fontChoices } from "../lib/fontChoices";
 import { t, useT } from "../lib/i18n";
-import { SettingLocked } from "../lib/policy";
+import { SettingLocked } from "../lib/policyView";
 import { palettes, type Palette } from "../lib/preferences";
 
 /** A tiny Quayside window drawn with whatever palette tokens are in scope. */

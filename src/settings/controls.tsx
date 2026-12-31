@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import { Input, Radio, RadioGroup, TextField } from "react-aria-components";
 import { formatCount } from "../lib/format";
 import { useT } from "../lib/i18n";
-import { SettingLocked } from "../lib/policy";
+import { SettingLocked } from "../lib/policyView";
 import type { Preferences } from "../lib/preferences";
 import type { SettingRow } from "./types";
 

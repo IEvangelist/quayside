@@ -15,8 +15,8 @@ const actions = { download: vi.fn(), remove: vi.fn(), cancelDownload: vi.fn() };
 vi.mock("../lib/ai", () => ({
   aiApi: { save: vi.fn() },
   useAi: () => ({ data: { settings: aiSettings } }),
-  useAiUpdate: () => vi.fn(),
 }));
+vi.mock("../lib/aiAssist", () => ({ useAiUpdate: () => vi.fn() }));
 vi.mock("../lib/activity", () => ({ useActivity: () => ({ notify: vi.fn() }) }));
 vi.mock("../lib/dictation", async (actual) => ({
   ...(await actual<typeof import("../lib/dictation")>()),

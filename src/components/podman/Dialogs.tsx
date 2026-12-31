@@ -71,7 +71,8 @@ import { useContainers } from "../../lib/queries";
 import { useUi } from "../../lib/ui";
 import { CodeView, textHash } from "../FilePreview";
 import { containerLamp, Lamp } from "../status";
-import { Banner, Button, cx, DialogBody, type DialogSize, FormDialog, IconButton, modalClass, Segmented, SkeletonRows } from "../ui";
+import { Banner, Button, cx, DialogBody, type DialogSize, IconButton, modalClass, Segmented, SkeletonRows } from "../ui";
+import { FormDialog } from "../pageControls";
 
 /**
  * Podman's dialogs (docs/specs/w2-podman-extras.md), loaded the first time one opens. Each reads

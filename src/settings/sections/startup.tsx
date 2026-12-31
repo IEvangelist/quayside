@@ -1,7 +1,7 @@
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { SwitchControl } from "../../components/ui";
+import { SwitchControl } from "../../components/pageControls";
 import { useActivity } from "../../lib/activity";
 import { toEngineError } from "../../lib/api";
 import { FLATPAK_STARTUP_KEY, flatpakStartupApi, useFlatpakStartup, type FlatpakStartup } from "../../lib/flatpakStartup";

@@ -12,15 +12,14 @@ import { t, useT, type Translate } from "../lib/i18n";
 import {
   dismissInsight,
   INSIGHT_WORD,
-  insightRequest,
   restoreInsight,
   snoozeInsight,
-  subjectHref,
   useInsights,
   type Insight,
   type InsightAction,
   type InsightSeverity,
 } from "../lib/insights";
+import { insightRequest, subjectHref } from "../lib/insightActions";
 import { useContainerAction } from "../lib/queries";
 import { useCleanup } from "../lib/cleanup";
 import { Section } from "./Section";

@@ -11,7 +11,8 @@ import { useUi } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
 import { CopyFor } from "./DockerClients";
 import { Lamp, type LampSpec } from "./status";
-import { Button, SwitchControl } from "./ui";
+import { Button } from "./ui";
+import { SwitchControl } from "./pageControls";
 
 // i18n-ignore-start: commands and a config.json key, typed as they are.
 const COMPOSE = "docker compose";

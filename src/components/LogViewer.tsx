@@ -58,7 +58,8 @@ import { QueryField } from "./logs/QueryField";
 import { SavedQueries } from "./logs/SavedQueries";
 import { NoResults } from "./NoResults";
 import { Lamp, type LampSpec, type Tone } from "./status";
-import { Button, ButtonGroup, IconButton } from "./ui";
+import { Button, IconButton } from "./ui";
+import { ButtonGroup } from "./pageControls";
 
 /** The summary and the rules load the first time they open. */
 const LogSummary = lazy(() => import("./logs/LogSummary"));

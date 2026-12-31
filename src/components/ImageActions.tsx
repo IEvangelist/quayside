@@ -11,7 +11,8 @@ import { T, t, useT } from "../lib/i18n";
 import { kubeApi, refreshKubeCluster, useKnownKubeCluster } from "../lib/kube";
 import { registryOf } from "../lib/registry";
 import { useUi } from "../lib/ui";
-import { Banner, FormDialog, type MenuAction } from "./ui";
+import { Banner, type MenuAction } from "./ui";
+import { FormDialog } from "./pageControls";
 
 const basename = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const fileSafe = (reference: string) => reference.replace(/[\\/:*?"<>|@]+/g, "-");

@@ -10,7 +10,8 @@ import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover } f
 import { engineNames } from "../lib/api";
 import { batteryShare, busyOnBattery, formatCpus, formatWatts, idleMinutes, sharedNote, sourceSentence, useEnergyStatus, type EngineEnergy, type EnergyView } from "../lib/energy";
 import { useT, type Translate } from "../lib/i18n";
-import { insightHref, requestInsights, useInsights } from "../lib/insights";
+import { insightHref, useInsights } from "../lib/insights";
+import { requestInsights } from "../lib/insightActions";
 import { Sparkline } from "./Sparkline";
 import { Lamp, type LampSpec } from "./status";
 

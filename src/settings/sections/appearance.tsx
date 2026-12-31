@@ -6,7 +6,7 @@ import { LanguagePicker, LanguageStatus } from "../../components/LanguagePicker"
 import type { FontRole } from "../../lib/fonts";
 import { LANGUAGES, useLanguage, useT, type Translate } from "../../lib/i18n";
 import { osName, platform } from "../../lib/platform";
-import { SettingLocked } from "../../lib/policy";
+import { SettingLocked } from "../../lib/policyView";
 import { accents, usePreferences, type Accent, type Preferences } from "../../lib/preferences";
 import { Choice, switchRow } from "../controls";
 import type { SettingsSection, SettingsGroupId } from "../types";

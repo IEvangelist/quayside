@@ -15,7 +15,8 @@ import { CopyButton } from "./DetailLayout";
 import { ResetBody, ResetMenu } from "./EngineReset";
 import { ClusterSetupDialog, ClusterUpgradeDialog, showCluster, supportLamp } from "./KubeClusterSetup";
 import { Lamp } from "./status";
-import { Banner, Button, SwitchControl } from "./ui";
+import { Banner, Button } from "./ui";
+import { SwitchControl } from "./pageControls";
 
 /** Where a running cluster runs and its address: "Running in containers on Docker Engine on https://127.0.0.1:6443, 1 server." */
 function runningLine(s: KubeClusterStatus, disk: string | null): string {

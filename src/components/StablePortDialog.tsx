@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { FieldError, Input, Label, Text, TextField } from "react-aria-components";
-import { FormDialog } from "./ui";
+import { FormDialog } from "./pageControls";
 import { useActivity } from "../lib/activity";
 import type { EngineErrorPayload } from "../lib/api";
 import { useT } from "../lib/i18n";

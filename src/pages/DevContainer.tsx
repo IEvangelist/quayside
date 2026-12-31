@@ -35,7 +35,8 @@ import { Logs } from "../components/LogViewer";
 import { Section } from "../components/Section";
 import { Lamp } from "../components/status";
 import { ContainerTerminal } from "../components/Terminal";
-import { Banner, Button, ButtonGroup, DialogBody, EmptyState, IconButton, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
+import { Banner, Button, DialogBody, EmptyState, IconButton, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
+import { ButtonGroup } from "../components/pageControls";
 import { useActivity } from "../lib/activity";
 import { engineNames, type AppContainer } from "../lib/api";
 import { appContainers, baseName } from "../lib/apps";
@@ -61,7 +62,7 @@ import { useFeature } from "../lib/features";
 import { T, useT, type Translate } from "../lib/i18n";
 import { formatList } from "../lib/lists";
 import type { AlertTarget } from "../lib/logalerts";
-import { useConfirmedMissing } from "../lib/queries";
+import { useConfirmedMissing } from "../lib/detailQueries";
 import { ServicesTable } from "./Apps";
 
 // Loaded on first open, so the page pays nothing for the change timeline until it's asked for.

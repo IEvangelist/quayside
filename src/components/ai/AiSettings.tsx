@@ -18,7 +18,8 @@ import {
 } from "react-aria-components";
 import { useActivity } from "../../lib/activity";
 import { credentialStore } from "../../lib/platform";
-import { aiApi, useAi, useAiUpdate, type AiSettings, type AiView, type ConnectionTest, type CopilotStatus, type LocalPreset, type ProviderKind, type WireApi } from "../../lib/ai";
+import { aiApi, useAi, type AiSettings, type AiView, type ConnectionTest, type CopilotStatus, type LocalPreset, type ProviderKind, type WireApi } from "../../lib/ai";
+import { useAiUpdate } from "../../lib/aiAssist";
 import type { EngineErrorPayload } from "../../lib/api";
 import { useEngine } from "../../lib/engine";
 import { useFeature } from "../../lib/features";
@@ -28,7 +29,8 @@ import { readString, writeString } from "../../lib/storage";
 import { useUi } from "../../lib/ui";
 import { LockTag } from "../LockTag";
 import { FoundModels } from "../models/FoundModels";
-import { Button, FormDialog, SwitchControl } from "../ui";
+import { Button } from "../ui";
+import { FormDialog, SwitchControl } from "../pageControls";
 
 /** A setup row on the AI page, in the same shape as a Settings row. */
 export interface AiRow {

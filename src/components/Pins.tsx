@@ -2,7 +2,7 @@ import { Pin, PinOff } from "lucide-react";
 import type { Image } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { t as translate, useT, type Translate } from "../lib/i18n";
-import { usePin } from "../lib/queries";
+import { usePin } from "../lib/detailQueries";
 import type { MenuAction } from "./ui";
 import { useUi } from "../lib/ui";
 

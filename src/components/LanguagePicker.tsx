@@ -9,7 +9,7 @@ import { Button as AriaButton, Header, Label, Link, ListBox, ListBoxItem, ListBo
 import { messages, translated } from "virtual:quayside/i18n-meta";
 import { DOCS_URL } from "../lib/docs";
 import { LANGUAGES, languageInfo, languageName, resolveLanguage, useLanguage, useT, type LanguageChoice, type LanguageId, type UiLanguage } from "../lib/i18n";
-import { SettingLocked } from "../lib/policy";
+import { SettingLocked } from "../lib/policyView";
 import { useSetting } from "../lib/preferences";
 import { showLanguage } from "./LanguageProvider";
 import { Button } from "./ui";

@@ -51,7 +51,8 @@ import { DiffView } from "./ai/DiffView";
 import { CodeView } from "./FilePreview";
 import { NoResults } from "./NoResults";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, DialogBody, IconButton, Segmented, SwitchControl } from "./ui";
+import { Banner, Button, DialogBody, IconButton, Segmented } from "./ui";
+import { SwitchControl } from "./pageControls";
 
 /**
  * Changing Helm releases (docs/kubernetes.md#helm): upgrading, rolling back and installing, each

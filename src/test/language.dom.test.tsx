@@ -7,7 +7,7 @@ import { installMocks } from "../../demo/fixtures/mock";
 import { LanguagePicker, LanguageStatus } from "../components/LanguagePicker";
 import { ariaLocale, LanguageProvider, prepareLanguage } from "../components/LanguageProvider";
 import { currentLanguage, flatten, switchLanguage, T, useT } from "../lib/i18n";
-import { SettingLocked } from "../lib/policy";
+import { SettingLocked } from "../lib/policyView";
 import { managedPreferences, PREFERENCES_KEY, PreferencesProvider } from "../lib/preferences";
 
 beforeAll(() => installMocks({ log: true }));

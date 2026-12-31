@@ -14,7 +14,8 @@ import { formatCount } from "../../lib/format";
 import { GATEWAY_KEY, gatewayApi, serverFacts, serverLamp, useGateway, type GatewayServer, type GatewayView } from "../../lib/gateway";
 import { T, useT } from "../../lib/i18n";
 import { Lamp } from "../status";
-import { Banner, Button, IconButton, PlayIcon, SkeletonRows, StopIcon, SwitchControl } from "../ui";
+import { Banner, Button, IconButton, PlayIcon, SkeletonRows, StopIcon } from "../ui";
+import { SwitchControl } from "../pageControls";
 
 const AddServerDialog = lazy(() => import("./AddServerDialog"));
 

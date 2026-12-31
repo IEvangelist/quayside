@@ -17,7 +17,8 @@ import { RemoteChip } from "./RemoteEngines";
 import { Section } from "./Section";
 import { Snippet } from "./Snippet";
 import { Lamp } from "./status";
-import { Banner, Button, EmptyState, FormDialog, SkeletonRows } from "./ui";
+import { Banner, Button, EmptyState, SkeletonRows } from "./ui";
+import { FormDialog } from "./pageControls";
 
 const fileName = (file: string) => file.split(/[\\/]/).pop() ?? file;
 

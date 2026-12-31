@@ -8,7 +8,8 @@ import { CircleStop, Lock, RotateCw, Sparkles, TriangleExclamationPoint } from "
 import { useEffect, useRef, useState } from "react";
 import { Dialog, FieldError, Heading, Input, Label, Modal, ModalOverlay, Radio, RadioGroup, Text, TextField } from "react-aria-components";
 import { useActivity } from "../../lib/activity";
-import { aiApi, useAi, useAiUpdate, type AiSettings } from "../../lib/ai";
+import { aiApi, useAi, type AiSettings } from "../../lib/ai";
+import { useAiUpdate } from "../../lib/aiAssist";
 import { api, type EngineErrorPayload } from "../../lib/api";
 import { useActiveKind } from "../../lib/engine";
 import { formatCount } from "../../lib/format";

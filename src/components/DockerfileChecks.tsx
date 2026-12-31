@@ -10,7 +10,8 @@ import { useT, type Translate } from "../lib/i18n";
 import { DiffView } from "./ai/DiffView";
 import { CopyButton } from "./DetailLayout";
 import { Lamp, type LampSpec } from "./status";
-import { Banner, Button, FormDialog, SkeletonRows } from "./ui";
+import { Banner, Button, SkeletonRows } from "./ui";
+import { FormDialog } from "./pageControls";
 
 export const severityLamps = (t: Translate): Record<FindingSeverity, LampSpec> => ({
   problem: { tone: "danger", label: t("dockerfileChecks.severity.problem", "Problem"), icon: CircleX },

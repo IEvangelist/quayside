@@ -1,12 +1,15 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { toEngineError, type EngineKind, type McpPrompt } from "./api";
 import { recordIpc } from "./diagnostics";
 import { t } from "./i18n";
-import type { TraceReport } from "./netdiag";
 
-/** AI in Quayside (docs/ai.md): settings, the assistant (its panel opens with `openAssist`), and Fix with AI's diff. */
+/**
+ * AI in Quayside (docs/ai.md): settings, the assistant (its panel opens with `openAssist`), and Fix
+ * with AI's diff. What settings, the assist panel and assists' facts use is in aiAssist.ts, which
+ * loads with them.
+ */
 
 export type ProviderKind = "off" | "copilot" | "openAi" | "local";
 export type LocalPreset = "ollama" | "foundryLocal" | "other";
@@ -372,13 +375,6 @@ export const aiApi = {
   },
 };
 
-export const VOICE_KEY = ["ai", "voice"] as const;
-
-/** What this computer offers for dictation. */
-export function useVoice(enabled = true) {
-  return useQuery({ queryKey: VOICE_KEY, queryFn: aiApi.voiceStatus, staleTime: 5 * 60_000, enabled });
-}
-
 export const AI_KEY = ["ai", "settings"] as const;
 
 /** AI settings and status, shared by Settings and every assist button. */
@@ -397,69 +393,6 @@ export function aiStateLine(view: AiView | undefined): { tone: "ok" | "warn" | "
   if (!view) return null;
   if (view.settings.provider === "off") return { tone: "idle", text: t("ai.stateLine.off", "Off") };
   return view.ready && view.runtime.installed ? { tone: "ok", text: t("ai.stateLine.ready", "Ready: {{provider}}", { provider: view.ready }) } : { tone: "warn", text: t("ai.stateLine.almostReady", "Almost ready") };
-}
-
-/** Saves a change and updates everything that reads the settings. */
-export function useAiUpdate() {
-  const queryClient = useQueryClient();
-  return useCallback(
-    async (change: AiView | Promise<AiView>) => {
-      const view = await change;
-      queryClient.setQueryData(AI_KEY, view);
-      void queryClient.invalidateQueries({ queryKey: ["ai"], predicate: (q) => q.queryKey[1] !== "settings" });
-      return view;
-    },
-    [queryClient],
-  );
-}
-
-/** The prose part of a Fix with AI answer while it streams: edit blocks are shown as a diff once done. */
-export function visibleAnswer(text: string, assist: AssistKind | AssistInput["assist"]): { text: string; editing: boolean } {
-  if (assist !== "fix" && assist !== "containerize") return { text, editing: false };
-  // Refine with AI names each file its blocks change on a `File:` line before them.
-  const at = text.search(assist === "containerize" ? /^\s*(?:<{7}|(?:\*\*)?File:)/m : /^\s*<{7}/m);
-  if (at < 0) return { text, editing: false };
-  const before = text.slice(0, at).replace(/\n\s*(```+|~~~+)[\w-]*\s*$/, "");
-  return { text: before.trimEnd(), editing: true };
-}
-
-/** A trace report's facts, as the trace panel has them. */
-export function traceFacts(report: TraceReport): TraceFacts {
-  return {
-    source: report.source,
-    target: report.target,
-    host: report.host,
-    port: report.port,
-    protocol: report.protocol,
-    url: report.url,
-    targetContainer: report.targetContainer,
-    steps: report.steps.map((s) => ({ title: s.title, status: s.status, summary: s.summary, explanation: s.explanation, evidence: s.evidence })),
-    verdict: report.verdict,
-  };
-}
-
-/** A failed job's facts, as the Activity panel has them. */
-export function jobFacts(job: {
-  kind: string;
-  title: string;
-  error?: { message: string; detail: string | null } | null;
-  output: string[];
-  startedAt: number;
-  endedAt?: number;
-  build?: { steps: { status: string; instruction: string; output: string[] }[] } | null;
-}): JobFacts {
-  const failed = job.build?.steps.find((s) => s.status === "failed");
-  return {
-    kind: job.kind,
-    title: job.title,
-    // i18n-ignore: a fact for the model, which the backend's English prompt (src-tauri/src/ai/context.rs) names "Error"
-    error: job.error?.message ?? "It failed without a message.",
-    detail: job.error?.detail ?? null,
-    output: job.output.slice(-60),
-    failedStep: failed ? { instruction: failed.instruction, output: failed.output.slice(-60) } : null,
-    startedMs: job.startedAt,
-    endedMs: job.endedAt,
-  };
 }
 
 /**
@@ -487,43 +420,6 @@ export const TROUBLE_LABEL: Record<ContainerTrouble, string> = {
     return t("ai.assist.diagnose", "Diagnose");
   },
 };
-
-/** What a build in the history is called: its first tag, or its folder. */
-export function buildName(record: { spec: { tags: string[]; context: string } }): string {
-  // i18n-ignore: part of a build's subject in the AI history, matched on later
-  return record.spec.tags[0] || record.spec.context.split(/[\\/]/).filter(Boolean).pop() || "image";
-}
-
-/** Diagnose for a failed build in the history, the same from its page and the AI page. */
-export function buildFailureRequest(record: {
-  engine: EngineKind;
-  spec: { tags: string[]; context: string };
-  error: string | null;
-  progress: { steps: { status: string; instruction: string; output: string[] }[]; error: string | null };
-  startedMs: number;
-  finishedMs: number | null;
-}): AssistRequest {
-  // i18n-ignore: the subject of its answer in the AI history, matched on later
-  const title = `Build ${buildName(record)}`;
-  return {
-    label: t("ai.assist.diagnose", "Diagnose"),
-    subject: title,
-    input: () => ({
-      assist: "failure",
-      engine: record.engine,
-      job: jobFacts({
-        kind: "build",
-        title,
-        // i18n-ignore: a fact for the model, in the backend's English prompt
-        error: { message: record.error ?? "The build failed.", detail: record.progress.error },
-        output: [],
-        startedAt: record.startedMs,
-        endedAt: record.finishedMs ?? undefined,
-        build: record.progress,
-      }),
-    }),
-  };
-}
 
 /**
  * An assist someone can ask for: the button's label ("Diagnose", "Explain", "Fix with AI"), what it's

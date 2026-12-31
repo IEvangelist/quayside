@@ -7,7 +7,8 @@ import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { t, useT } from "../lib/i18n";
 import { useUi } from "../lib/ui";
-import { Button, FormDialog } from "./ui";
+import { Button } from "./ui";
+import { FormDialog } from "./pageControls";
 
 const KEY = ["data-disks"];
 const GIB = 2 ** 30;

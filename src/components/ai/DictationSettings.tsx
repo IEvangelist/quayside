@@ -1,7 +1,8 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { AudioLines, Download, FolderOpen, Trash2, X } from "lucide-react";
 import { useId } from "react";
-import { aiApi, useAi, useAiUpdate, type Dictation } from "../../lib/ai";
+import { aiApi, useAi, type Dictation } from "../../lib/ai";
+import { useAiUpdate } from "../../lib/aiAssist";
 import { useActivity } from "../../lib/activity";
 import type { EngineErrorPayload } from "../../lib/api";
 import { hasWebkitSpeech, pickEngine, useVoiceModel } from "../../lib/dictation";

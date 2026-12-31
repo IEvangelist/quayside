@@ -12,7 +12,8 @@ import { ReviewDialog, useAgentName, useStartSandbox, useStopSandbox } from "../
 import { Section } from "../components/Section";
 import { Lamp, type LampSpec } from "../components/status";
 import { ContainerTerminal } from "../components/Terminal";
-import { ActionMenu, Banner, Button, EmptyState, FormDialog, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
+import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
+import { FormDialog } from "../components/pageControls";
 import { api, engineNames, type EngineErrorPayload, type Sandbox, type SandboxLimits } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
