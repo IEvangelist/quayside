@@ -17,7 +17,7 @@ Where your containers come ashore. A fast, good-looking desktop app for running 
 [![Linux](https://img.shields.io/badge/Linux-x64%20%C2%B7%20arm64%20%C2%B7%20preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
 [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/IEvangelist/quayside?style=flat-square&label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/IEvangelist/quayside)
 
-### [Download &rarr;](https://github.com/IEvangelist/quayside/releases/latest) &nbsp;·&nbsp; [Read the docs &rarr;](https://ievangelist.github.io/quayside/)
+### [Download &rarr;](https://github.com/IEvangelist/quayside/releases/latest) &nbsp;·&nbsp; [Microsoft Store &rarr;](https://apps.microsoft.com/detail/9NGZ6NBPP5SG) &nbsp;·&nbsp; [Read the docs &rarr;](https://ievangelist.github.io/quayside/)
 
 </div>
 
@@ -214,7 +214,9 @@ Quayside runs on Windows, macOS and Linux from one codebase. OS-specific pieces 
 
 ## Install
 
-Grab `Quayside_x.y.z_x64-setup.exe` (or `arm64`) from the [latest release](https://github.com/IEvangelist/quayside/releases/latest). The setup.exe installs per user with no admin prompt; the `.msi` installs per machine for managed deployments. Either one updates itself from then on.
+Get Quayside from the [Microsoft Store](https://apps.microsoft.com/detail/9NGZ6NBPP5SG), which installs and updates it with no SmartScreen prompt, or with `winget install 9NGZ6NBPP5SG --source msstore`.
+
+Or grab `Quayside_x.y.z_x64-setup.exe` (or `arm64`) from the [latest release](https://github.com/IEvangelist/quayside/releases/latest). The setup.exe installs per user with no admin prompt; the `.msi` installs per machine for managed deployments. Either one updates itself from then on.
 
 > [!NOTE]
 > The installers aren't code-signed yet, so SmartScreen may warn on first run. Choose **More info**, then **Run anyway**. Updates are signed and verified by the app.

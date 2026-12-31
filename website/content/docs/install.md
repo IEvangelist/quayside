@@ -4,9 +4,21 @@ description: Download Quayside for Windows (x64 or Arm64), macOS or Linux, choos
 share: Quayside on your PC in one download
 ---
 
-Quayside runs on Windows (x64 and Arm64), with preview builds for macOS (Apple silicon and Intel) and Linux (x64 and Arm64). Download it from the [latest release](https://github.com/IEvangelist/quayside/releases/latest) on GitHub; on Windows, run the installer and open Quayside from the Start menu. The first time it opens, Quayside looks for a container engine and asks you to choose one.
+Quayside runs on Windows (x64 and Arm64), with preview builds for macOS (Apple silicon and Intel) and Linux (x64 and Arm64). On Windows, get it from the [Microsoft Store](https://apps.microsoft.com/detail/9NGZ6NBPP5SG) or download an installer from the [latest release](https://github.com/IEvangelist/quayside/releases/latest) on GitHub, then open Quayside from the Start menu. The first time it opens, Quayside looks for a container engine and asks you to choose one.
 
 ::shot welcome | The first-run screen, asking you to choose a container engine
+
+## Microsoft Store
+
+[Quayside in the Microsoft Store](https://apps.microsoft.com/detail/9NGZ6NBPP5SG) installs for your Windows account with no SmartScreen prompt, and the Store installs its updates. From a terminal, `winget install 9NGZ6NBPP5SG --source msstore` installs the same copy. It's an x64 package; Arm64 PCs run it through emulation until the Store has an Arm64 one.
+
+The Store's copy works like the installers', with a few differences:
+
+- When a new version is out, **Settings** > **Updates** says so and the Store installs it, sometimes a day after the release.
+- `quayside` works in a new terminal as soon as it's installed. To turn it off, turn off `quayside.exe` in Windows **Settings** > **Apps** > **Advanced app settings** > **App execution aliases**.
+- Starting Quayside when you sign in is a Windows startup app, so you can also turn it off in Task Manager's **Startup apps**. Once you do, only Task Manager turns it on again.
+
+It keeps its settings in the same `.quayside` folder as the installers, so switching between them keeps your settings. Uninstall one before you install the other.
 
 ## Pick an installer
 

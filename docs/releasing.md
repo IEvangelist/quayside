@@ -447,7 +447,7 @@ Submitting every Stable release is optional, since installed copies update thems
 
 ## Microsoft Store
 
-Quayside's first Microsoft Store submission (0.13.0, x64) went to certification on December 30, 2026, and the Store refused the `unvirtualizedResources` capability it asked for, so the package no longer asks for it. The name is reserved in Partner Center as `DavidPine.Quayside` (Store ID `9NGZ6NBPP5SG`, <https://apps.microsoft.com/detail/9NGZ6NBPP5SG>, under David Pine's individual developer account). No release job builds the package yet; it's built by hand with the script below.
+Quayside is in the Microsoft Store as `DavidPine.Quayside` (Store ID `9NGZ6NBPP5SG`, <https://apps.microsoft.com/detail/9NGZ6NBPP5SG>, under David Pine's individual developer account), published December 31, 2026 from 0.14.0, x64 only. The first submission asked for the `unvirtualizedResources` capability and the Store refused it, so the package doesn't ask for it. No release job builds the package yet; it's built by hand with the script below and uploaded in Partner Center.
 
 The Store copy is an MSIX package, built from the same `quayside.exe` as the installers by [`scripts/msix.ps1`](../scripts/msix.ps1) with [`packaging/msix/AppxManifest.xml`](../packaging/msix/AppxManifest.xml). The Store signs the package when it accepts it, so it needs no SignPath certificate, and the Store installs its updates. Differences from an installer's copy, all in [`src-tauri/src/msix.rs`](../src-tauri/src/msix.rs) and the manifest:
 
@@ -481,9 +481,8 @@ Quit any other Quayside first, or single-instance hands every launch to it. Star
 
 ### Still to do
 
-1. Build an x64 and an ARM64 package in `release.yml` and upload both as an `.msixupload`, by hand at first, then with the Store's submission API.
-2. Check the elevated actions (WSL doctor, usbipd) and the WSL relay's bridge, which starts `quayside.exe` by its path from inside a distro, in a Store install.
-3. Add the Store to [Install](../website/content/docs/install.md) and the README once the listing is live.
+1. Build an x64 and an ARM64 package in `release.yml` and upload both as an `.msixupload`, by hand at first, then with the Store's submission API. Until then, each release needs a package built and uploaded by hand, or the Store's copy stays on the version before.
+2. Check the elevated actions (WSL doctor, usbipd) and Docker in WSL distros, whose relay starts the bridge through the `quayside` execution alias, in a Store install.
 
 ## Testing an update locally
 
