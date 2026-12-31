@@ -5873,7 +5873,6 @@
 			"allCached": "每个步骤都来自构建缓存。",
 			"changed": "已更改",
 			"changedTitle": "编辑器中已没有构建时的这一行。",
-			"facts": "{{when}}，在 {{engine}} 上，用时 {{time}}，{{steps}} 个步骤中有 {{cached}} 个来自缓存",
 			"failed": "失败",
 			"none": "此 Dockerfile 尚未构建过。构建一次后，此处会显示每个步骤的用时，编辑器也会在运行该步骤的行末显示用时。",
 			"open": "打开构建",
@@ -5924,11 +5923,7 @@
 				"body": "Quayside 的检查未发现任何会拖慢构建或使镜像超出所需大小的内容。",
 				"title": "无需优化"
 			},
-			"smaller": "更小的基础镜像",
-			"summary": {
-				"one": "{{count}} 种方法可加快构建或交付更小的镜像",
-				"other": "{{count}} 种方法可加快构建或交付更小的镜像"
-			}
+			"smaller": "更小的基础镜像"
 		},
 		"pin": {
 			"action": "固定到摘要",
@@ -5937,10 +5932,6 @@
 			"notPinnedText": "标记可能在两次构建之间指向不同的镜像",
 			"pinned": "已固定",
 			"pinnedText": "已固定到摘要，因此每次构建都会得到相同的镜像"
-		},
-		"reviewFixes": {
-			"one": "查看 {{count}} 项修复…",
-			"other": "查看 {{count}} 项修复…"
 		},
 		"scan": {
 			"again": "重新扫描",
@@ -5958,14 +5949,6 @@
 			"none": {
 				"body": "Quayside 的检查未在此 Dockerfile 中发现机密、密钥、未经校验的下载或有风险的步骤。",
 				"title": "没有安全检查结果"
-			},
-			"summary": {
-				"one": "{{count}} 项检查结果",
-				"other": "{{count}} 项检查结果"
-			},
-			"summaryProblems": {
-				"one": "{{count}} 项检查结果，其中 {{problems}} 项是问题",
-				"other": "{{count}} 项检查结果，其中 {{problems}} 项是问题"
 			}
 		},
 		"time": {
@@ -5996,10 +5979,6 @@
 			"noneAgree": "Quayside 的检查查找的是其他内容。",
 			"run": "验证",
 			"running": "BuildKit 正在检查文本。它会在各自的注册表中查找每个基础镜像。",
-			"someAgree": {
-				"one": "Quayside 的检查也发现了其中 {{agreed}} 个。",
-				"other": "Quayside 的检查也发现了其中 {{agreed}} 个。"
-			},
 			"stale": "自此次检查以来，文本已更改。",
 			"stop": "BuildKit 无法读取此 Dockerfile",
 			"unsupported": "{{engine}} 无法运行 BuildKit 的检查",

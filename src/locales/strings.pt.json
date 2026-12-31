@@ -5873,7 +5873,6 @@
 			"allCached": "Todas as etapas vieram do cache de build.",
 			"changed": "Alterada",
 			"changedTitle": "Esta linha não está no editor como estava no build.",
-			"facts": "{{when}} em {{engine}}, {{time}}, {{cached}} de {{steps}} etapas do cache",
 			"failed": "Falhou",
 			"none": "Ainda não há build deste Dockerfile. Depois do primeiro, esta seção mostra quanto tempo cada etapa levou, e o editor mostra o tempo no fim da linha que a executou.",
 			"open": "Abrir build",
@@ -5924,11 +5923,7 @@
 				"body": "As verificações do Quayside não encontraram nada que deixe os builds mais lentos ou a imagem maior do que precisa ser.",
 				"title": "Nada a otimizar"
 			},
-			"smaller": "Imagens base menores",
-			"summary": {
-				"one": "{{count}} forma de compilar mais rápido ou entregar uma imagem menor",
-				"other": "{{count}} formas de compilar mais rápido ou entregar uma imagem menor"
-			}
+			"smaller": "Imagens base menores"
 		},
 		"pin": {
 			"action": "Fixar no resumo",
@@ -5937,10 +5932,6 @@
 			"notPinnedText": "A marca pode passar a apontar para outra imagem entre builds",
 			"pinned": "Fixada",
 			"pinnedText": "Fixada em um resumo, então todo build recebe a mesma imagem"
-		},
-		"reviewFixes": {
-			"one": "Revisar {{count}} correção…",
-			"other": "Revisar {{count}} correções…"
 		},
 		"scan": {
 			"again": "Verificar novamente",
@@ -5958,14 +5949,6 @@
 			"none": {
 				"body": "As verificações do Quayside não encontraram segredos, chaves, downloads não verificados nem etapas arriscadas neste Dockerfile.",
 				"title": "Nenhuma descoberta de segurança"
-			},
-			"summary": {
-				"one": "{{count}} descoberta",
-				"other": "{{count}} descobertas"
-			},
-			"summaryProblems": {
-				"one": "{{count}} descoberta; problemas: {{problems}}",
-				"other": "{{count}} descobertas; problemas: {{problems}}"
 			}
 		},
 		"time": {
@@ -5996,10 +5979,6 @@
 			"noneAgree": "As verificações do Quayside procuram outras coisas.",
 			"run": "Validar",
 			"running": "O BuildKit está verificando o texto. Ele consulta cada imagem base no registro dela.",
-			"someAgree": {
-				"one": "As verificações do Quayside também encontraram {{agreed}} deles.",
-				"other": "As verificações do Quayside também encontraram {{agreed}} deles."
-			},
 			"stale": "O texto mudou desde esta verificação.",
 			"stop": "O BuildKit não consegue ler este Dockerfile",
 			"unsupported": "{{engine}} não consegue executar as verificações do BuildKit",

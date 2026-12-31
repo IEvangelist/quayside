@@ -5873,7 +5873,6 @@
 			"allCached": "Alle Schritte kamen aus dem Build-Cache.",
 			"changed": "Geändert",
 			"changedTitle": "Diese Zeile steht nicht so im Editor, wie sie gebaut wurde.",
-			"facts": "{{when}} auf {{engine}}, {{time}}, {{cached}} von {{steps}} Schritten aus dem Cache",
 			"failed": "Fehlgeschlagen",
 			"none": "Noch kein Build für dieses Dockerfile. Nach einem Build steht hier, wie lange jeder Schritt gedauert hat, und der Editor zeigt die Dauer am Ende der Zeile an, die den Schritt ausgeführt hat.",
 			"open": "Build öffnen",
@@ -5924,11 +5923,7 @@
 				"body": "Die Prüfungen von Quayside haben nichts gefunden, was Builds verlangsamt oder das Image unnötig vergrößert.",
 				"title": "Nichts zu optimieren"
 			},
-			"smaller": "Kleinere Basisimages",
-			"summary": {
-				"one": "{{count}} Möglichkeit, schneller zu bauen oder ein kleineres Image auszuliefern",
-				"other": "{{count}} Möglichkeiten, schneller zu bauen oder ein kleineres Image auszuliefern"
-			}
+			"smaller": "Kleinere Basisimages"
 		},
 		"pin": {
 			"action": "Per Digest fixieren",
@@ -5937,10 +5932,6 @@
 			"notPinnedText": "Der Tag kann zwischen Builds auf ein anderes Image wechseln",
 			"pinned": "Fixiert",
 			"pinnedText": "Per Digest fixiert, daher erhält jeder Build dasselbe Image"
-		},
-		"reviewFixes": {
-			"one": "{{count}} Korrektur prüfen…",
-			"other": "{{count}} Korrekturen prüfen…"
 		},
 		"scan": {
 			"again": "Erneut scannen",
@@ -5958,14 +5949,6 @@
 			"none": {
 				"body": "Die Prüfungen von Quayside haben in diesem Dockerfile keine Geheimnisse, Schlüssel, ungeprüften Downloads oder riskanten Schritte gefunden.",
 				"title": "Keine Sicherheitsbefunde"
-			},
-			"summary": {
-				"one": "{{count}} Befund",
-				"other": "{{count}} Befunde"
-			},
-			"summaryProblems": {
-				"one": "{{count}} Befund, davon {{problems}} als Problem eingestuft",
-				"other": "{{count}} Befunde, davon {{problems}} als Problem eingestuft"
 			}
 		},
 		"time": {
@@ -5996,10 +5979,6 @@
 			"noneAgree": "Die Prüfungen von Quayside suchen nach anderen Dingen.",
 			"run": "Validieren",
 			"running": "BuildKit prüft den Text. Dabei schlägt es jedes Basisimage in der jeweiligen Registry nach.",
-			"someAgree": {
-				"one": "Die Prüfungen von Quayside haben {{agreed}} davon ebenfalls gefunden.",
-				"other": "Die Prüfungen von Quayside haben {{agreed}} davon ebenfalls gefunden."
-			},
 			"stale": "Der Text hat sich seit dieser Prüfung geändert.",
 			"stop": "BuildKit kann dieses Dockerfile nicht lesen",
 			"unsupported": "{{engine}} kann die BuildKit-Prüfungen nicht ausführen",

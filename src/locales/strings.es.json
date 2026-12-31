@@ -5873,7 +5873,6 @@
 			"allCached": "Todos los pasos salieron de la caché de compilación.",
 			"changed": "Cambiado",
 			"changedTitle": "Esta línea no está en el editor tal como se compiló.",
-			"facts": "{{when}} en {{engine}}, {{time}}, {{cached}} de {{steps}} pasos en caché",
 			"failed": "Fallida",
 			"none": "Aún no hay compilaciones de este Dockerfile. Tras la primera, aquí se muestra cuánto tardó cada paso, y el editor lo muestra al final de la línea que lo ejecutó.",
 			"open": "Abrir compilación",
@@ -5924,11 +5923,7 @@
 				"body": "Las comprobaciones de Quayside no encontraron nada que ralentice las compilaciones ni que haga la imagen más grande de lo necesario.",
 				"title": "Nada que optimizar"
 			},
-			"smaller": "Imágenes base más pequeñas",
-			"summary": {
-				"one": "{{count}} forma de compilar más rápido o distribuir una imagen más pequeña",
-				"other": "{{count}} formas de compilar más rápido o distribuir una imagen más pequeña"
-			}
+			"smaller": "Imágenes base más pequeñas"
 		},
 		"pin": {
 			"action": "Fijar por resumen",
@@ -5937,10 +5932,6 @@
 			"notPinnedText": "La etiqueta puede cambiar de imagen entre compilaciones",
 			"pinned": "Fijada",
 			"pinnedText": "Fijada por resumen, así que todas las compilaciones obtienen la misma imagen"
-		},
-		"reviewFixes": {
-			"one": "Revisar {{count}} corrección…",
-			"other": "Revisar {{count}} correcciones…"
 		},
 		"scan": {
 			"again": "Volver a examinar",
@@ -5958,14 +5949,6 @@
 			"none": {
 				"body": "Las comprobaciones de Quayside no encontraron secretos, claves, descargas sin comprobar ni pasos arriesgados en este Dockerfile.",
 				"title": "Sin hallazgos de seguridad"
-			},
-			"summary": {
-				"one": "{{count}} hallazgo",
-				"other": "{{count}} hallazgos"
-			},
-			"summaryProblems": {
-				"one": "{{count}} hallazgo; problemas: {{problems}}",
-				"other": "{{count}} hallazgos; problemas: {{problems}}"
 			}
 		},
 		"time": {
@@ -5996,10 +5979,6 @@
 			"noneAgree": "Las comprobaciones de Quayside buscan otras cosas.",
 			"run": "Validar",
 			"running": "BuildKit está comprobando el texto. Busca cada imagen base en su registro.",
-			"someAgree": {
-				"one": "Las comprobaciones de Quayside también encontraron {{agreed}} de ellas.",
-				"other": "Las comprobaciones de Quayside también encontraron {{agreed}} de ellas."
-			},
 			"stale": "El texto cambió desde esta comprobación.",
 			"stop": "BuildKit no puede leer este Dockerfile",
 			"unsupported": "{{engine}} no puede ejecutar las comprobaciones de BuildKit",
