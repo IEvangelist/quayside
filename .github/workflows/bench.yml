@@ -1,0 +1,69 @@
+name: Benches
+
+# The criterion benches (src-tauri/benches, docs/performance.md), against main's last run. For
+# reading only: shared runners vary too much for a number to fail a change, so nothing requires this
+# check. A workflow of its own, so the 20 minutes they hold a runner don't hold CI's run open and keep
+# the next push to main waiting for it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src-tauri/**"
+      - "scripts/bench-summary.mjs"
+      - ".github/workflows/bench.yml"
+  pull_request:
+    paths:
+      - "src-tauri/**"
+      - "scripts/bench-summary.mjs"
+      - ".github/workflows/bench.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CRITERION_HOME: ${{ github.workspace }}/.criterion
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      # No Rust cache: a release build's is 1.6 GB, and the repo's 10 GB cache limit is better spent
+      # on the checks that gate a change. Nobody waits on this job, so it builds from scratch.
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Main's last run
+        if: github.event_name != 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .criterion-main
+          key: bench-baseline-${{ github.event.pull_request.base.sha }}
+          restore-keys: bench-baseline-
+      - name: Benches
+        run: cargo bench --manifest-path src-tauri/Cargo.toml --bench hot_paths
+      - name: Summary
+        if: always()
+        run: node scripts/bench-summary.mjs .criterion .criterion-main
+      - name: Keep this run as main's
+        if: github.event_name == 'push'
+        run: rm -rf .criterion-main && cp -r .criterion .criterion-main
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .criterion-main
+          key: bench-baseline-${{ github.sha }}

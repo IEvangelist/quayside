@@ -2,19 +2,14 @@ name: CI
 
 # Pull requests only run the jobs their changes need; pushes to main run everything, which keeps
 # the caches PRs restore from warm. A manual run (gh workflow run ci.yml --ref <branch>) also runs
-# everything but the benches, which take about 20 minutes of a runner (add -f perf=true for them),
-# so a branch can be checked in full before it lands. Require the "CI passed" check in branch
-# protection: it reports on every run, and skipped jobs count as passing.
+# everything, so a branch can be checked in full before it lands. The benches run in bench.yml.
+# Require the "CI passed" check in branch protection: it reports on every run, and skipped jobs
+# count as passing.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      perf:
-        description: Run the benches too (about 20 minutes; every push to main runs them)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -39,7 +34,6 @@ jobs:
       smoke: ${{ github.event_name != 'pull_request' || steps.filter.outputs.smoke == 'true' }}
       a11y: ${{ github.event_name != 'pull_request' || steps.filter.outputs.a11y == 'true' }}
       flows: ${{ github.event_name != 'pull_request' || steps.filter.outputs.flows == 'true' }}
-      perf: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.perf) || steps.filter.outputs.perf == 'true' }}
       wsl_relay: ${{ github.event_name != 'pull_request' || steps.filter.outputs.wsl_relay == 'true' }}
       # A pull request that changes it, or a manual run; not every push to main, as it downloads
       # NVX's release and the kernel's source.
@@ -200,11 +194,6 @@ jobs:
               - "src-tauri/src/extensions/quayside/sdk.js"
               # The docs' links into the app, which the docs-links flows open one by one.
               - "website/src/app-links.mjs"
-            # The benches and the code they measure.
-            perf:
-              - "src-tauri/**"
-              - "scripts/bench-summary.mjs"
-              - ".github/workflows/ci.yml"
             # The relay Quayside copies into WSL distros, built the way release.yml builds it.
             wsl_relay:
               - "src-tauri/wsl-relay/**"
@@ -235,9 +224,6 @@ jobs:
         id: lockfile
         run: node scripts/lockfile-registry.mjs
       - run: pnpm install --frozen-lockfile
-      - name: Unit tests
-        id: tests
-        run: pnpm test --reporter=default --reporter=json --outputFile.json=vitest-report.json
       - name: Type check and build
         id: build
         run: pnpm build
@@ -273,10 +259,42 @@ jobs:
         run: node scripts/ci-summary.mjs web
         env:
           LOCKFILE: ${{ steps.lockfile.outcome }}
-          TESTS: ${{ steps.tests.outcome }}
           BUILD: ${{ steps.build.outcome }}
           BUNDLE: ${{ steps.bundle.outcome }}
           AUDIT: ${{ steps.audit.outcome }}
+
+  # The unit and DOM tests (pnpm test), in shards side by side: on one runner they took about 4 of the
+  # web job's minutes.
+  web-tests:
+    name: web (tests ${{ matrix.shard }}/2)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Unit tests
+        id: tests
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: pnpm test --shard "$SHARD/2" --reporter=default --reporter=json --outputFile.json=vitest-report.json
+      - name: Summary
+        if: always()
+        env:
+          PART: tests ${{ matrix.shard }}/2
+          TESTS: ${{ steps.tests.outcome }}
+        run: node scripts/ci-summary.mjs web
 
   # The DOM tests on macOS. Release builds run pnpm test on every platform, and on macOS that caught a
   # race in the Ask dock that the web job missed on Linux; here it shows before a release does.
@@ -372,16 +390,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Each OS compiles its own platform code (cfg(windows), cfg(unix), cfg(target_os = ...)), so every
-  # OS builds, lints and tests. macOS, the slowest by far, runs its checks side by side in
-  # native-macos.
+  # OS builds, lints and tests. Windows and macOS, the slowest, run their checks as parts side by side
+  # in native-windows and native-macos.
   native:
+    name: native (ubuntu-latest)
     needs: changes
     if: needs.changes.outputs.native == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     env:
       # Line numbers for panics and backtraces without full debug info, which is most of the link
       # time and cache size.
@@ -407,12 +422,10 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # WebKitGTK, the tray's AppIndicator and the rest of what Tauri links on Linux.
       - name: Linux build dependencies
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
-        if: runner.os == 'Linux'
         with:
           tool: cargo-audit
       - name: Clippy
@@ -426,13 +439,11 @@ jobs:
       # portal on a private dbus-daemon the tests start (src-tauri/src/flatpak/portal.rs). Nothing
       # reaches a desktop session: dbus-run-session gives the run a bus of its own as well.
       - name: Background portal stand-in
-        if: runner.os == 'Linux'
         run: |
           dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "flatpak::" --test-threads=1
       # The lockfile is the same on every OS, so one audit covers them all.
       - name: Audit Rust dependencies
         id: audit
-        if: runner.os == 'Linux'
         run: cargo audit --file src-tauri/Cargo.lock
       - name: Summary
         if: always()
@@ -440,13 +451,73 @@ jobs:
         env:
           CLIPPY: ${{ steps.clippy.outcome }}
           TESTS: ${{ steps.tests.outcome }}
-          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+          AUDIT: ${{ steps.audit.outcome }}
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            export AUDIT="$AUDIT_OUTCOME"
-            cargo audit --file src-tauri/Cargo.lock --json > cargo-audit.json 2>/dev/null || true
-          fi
+          cargo audit --file src-tauri/Cargo.lock --json > cargo-audit.json 2>/dev/null || true
           node scripts/ci-summary.mjs native
+
+  # Windows: clippy took 4 of the job's 13 minutes before the tests could start building, so it runs
+  # beside them. Both build in a copy of the checkout on a Dev Drive (ReFS), mounted beside the
+  # workspace at a fixed path so the Rust cache restores to the same place every run. Mounted inside
+  # the checkout instead, rust-cache can't read the mount point and loses the cache.
+  native-windows:
+    name: native (windows-latest, ${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [clippy, tests]
+    runs-on: windows-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
+        with:
+          drive-size: 40GB
+          mount-path: ../devdrive
+          workspace-copy: true
+          # Trusted, so no filter driver (Defender) scans the build's files. The runner is thrown away
+          # after the job.
+          trusted-dev-drive: true
+      # Only for the summary script.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: clippy
+      # The tests part keeps the cache Windows had as a native job; clippy's checks share no build
+      # output with it and keep their own. Only main saves.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ${{ env.DEV_DRIVE_WORKSPACE }}/src-tauri
+          shared-key: ${{ matrix.part == 'clippy' && 'native-windows-clippy' || 'native' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Clippy
+        id: clippy
+        if: matrix.part == 'clippy'
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Rust tests
+        id: tests
+        if: matrix.part == 'tests'
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}
+        shell: bash
+        run: cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log
+      - name: Summary
+        if: always()
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+          CLIPPY: ${{ matrix.part == 'clippy' && steps.clippy.outcome || '' }}
+          TESTS: ${{ matrix.part == 'tests' && steps.tests.outcome || '' }}
+        run: node scripts/ci-summary.mjs native
 
   # macOS builds Quayside slowest by far: on its 3-core runner, cargo test compiled the main crate for
   # the unit tests and for the app at the same time, which took about 30 of the job's 40 minutes. So
@@ -543,6 +614,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Builds and runs in a copy of the checkout on a Dev Drive (ReFS), as native-windows does.
+      - uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
+        with:
+          drive-size: 40GB
+          mount-path: ../devdrive
+          workspace-copy: true
+          trusted-dev-drive: true
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -555,18 +633,21 @@ jobs:
       # native job's debug build. Only main saves.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: src-tauri
+          workspaces: ${{ env.DEV_DRIVE_WORKSPACE }}/src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}
       # The release profile as shipped, LTO included, so the binary under test is the one users get.
       # No bundle, so no installer and no updater signature.
       - name: Build the app
         timeout-minutes: 35
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}
         env:
           COPILOT_SKIP_CLI_DOWNLOAD: "1"
         run: pnpm tauri build --no-bundle
       - name: Smoke test
         timeout-minutes: 10
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}
         shell: pwsh
         run: |
           # The runner's Docker runs Windows containers. Hiding it leaves no engine, like a fresh machine.
@@ -576,6 +657,7 @@ jobs:
       # Again with every shipped Labs flag on, so work behind a flag can't break a page.
       - name: Smoke test with every Labs flag on
         timeout-minutes: 10
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}
         shell: pwsh
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -like "$env:SystemRoot*" -or -not (Test-Path (Join-Path $_ 'docker.exe'))) }) -join ';'
@@ -585,14 +667,15 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-screenshots
-          path: smoke-shots/
+          path: ${{ env.DEV_DRIVE_WORKSPACE }}/smoke-shots/
           retention-days: 7
           if-no-files-found: ignore
 
   # Accessibility and layout on every route of the demo app (e2e/a11y-demo.mjs): axe, focus, pointer
   # cursors, and nothing overlapping, cut off or spilling out of its box, down to the 960x640 window,
-  # at 200% text and in the pseudo-locale's longer text. A job per mode and half of the routes, so
-  # they run side by side: a mode on one runner took up to 29 minutes.
+  # at 200% text and in the pseudo-locale's longer text. A job per mode and share of the routes, so
+  # they run side by side. Modes take different times on one runner (light about 27 minutes, reduced
+  # about 13), so each gets the shares that bring it near 7 minutes, about what flows take.
   a11y:
     needs: changes
     if: needs.changes.outputs.a11y == 'true'
@@ -601,8 +684,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [light, dark, forced, reduced, text200, narrow, pseudo]
-        part: [1, 2]
+        include:
+          - { mode: light, part: 1, of: 4 }
+          - { mode: light, part: 2, of: 4 }
+          - { mode: light, part: 3, of: 4 }
+          - { mode: light, part: 4, of: 4 }
+          - { mode: forced, part: 1, of: 3 }
+          - { mode: forced, part: 2, of: 3 }
+          - { mode: forced, part: 3, of: 3 }
+          - { mode: narrow, part: 1, of: 3 }
+          - { mode: narrow, part: 2, of: 3 }
+          - { mode: narrow, part: 3, of: 3 }
+          - { mode: dark, part: 1, of: 3 }
+          - { mode: dark, part: 2, of: 3 }
+          - { mode: dark, part: 3, of: 3 }
+          - { mode: text200, part: 1, of: 2 }
+          - { mode: text200, part: 2, of: 2 }
+          - { mode: pseudo, part: 1, of: 2 }
+          - { mode: pseudo, part: 2, of: 2 }
+          - { mode: reduced, part: 1, of: 2 }
+          - { mode: reduced, part: 2, of: 2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -620,7 +721,8 @@ jobs:
         env:
           MODE: ${{ matrix.mode }}
           PART: ${{ matrix.part }}
-        run: node e2e/a11y-demo.mjs --modes "$MODE" --shard "$PART/2" --shots a11y-shots
+          OF: ${{ matrix.of }}
+        run: node e2e/a11y-demo.mjs --modes "$MODE" --shard "$PART/$OF" --shots a11y-shots
       - name: Keep the report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -672,57 +774,6 @@ jobs:
           path: e2e/_flows/
           retention-days: 7
           if-no-files-found: ignore
-
-  # The criterion benches (src-tauri/benches, docs/performance.md), against main's last run. For
-  # reading only: shared runners vary too much for a number to fail a change, so this job isn't part
-  # of "CI passed".
-  perf:
-    needs: changes
-    if: needs.changes.outputs.perf == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    continue-on-error: true
-    env:
-      CRITERION_HOME: ${{ github.workspace }}/.criterion
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
-      # Its own cache: benches build with the release profile. Only main saves.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-      - name: Main's last run
-        if: github.event_name != 'push'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .criterion-main
-          key: bench-baseline-${{ github.event.pull_request.base.sha }}
-          restore-keys: bench-baseline-
-      - name: Benches
-        run: cargo bench --manifest-path src-tauri/Cargo.toml --bench hot_paths
-      - name: Summary
-        if: always()
-        run: node scripts/bench-summary.mjs .criterion .criterion-main
-      - name: Keep this run as main's
-        if: github.event_name == 'push'
-        run: rm -rf .criterion-main && cp -r .criterion .criterion-main
-      - if: github.event_name == 'push'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .criterion-main
-          key: bench-baseline-${{ github.sha }}
 
   # The relay Quayside copies into WSL distros (src-tauri/wsl-relay), built as release.yml builds it
   # for the Windows installers: a static Linux binary per architecture, optimized for size, with its
@@ -809,7 +860,7 @@ jobs:
 
   ci:
     name: CI passed
-    needs: [changes, web, web-macos, site, changelog, native, native-macos, smoke, a11y, flows, wsl-relay, microvm]
+    needs: [changes, web, web-tests, web-macos, site, changelog, native, native-windows, native-macos, smoke, a11y, flows, wsl-relay, microvm]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -817,10 +868,12 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           WEB: ${{ needs.web.result }}
+          WEB_TESTS: ${{ needs.web-tests.result }}
           WEB_MACOS: ${{ needs.web-macos.result }}
           SITE: ${{ needs.site.result }}
           CHANGELOG: ${{ needs.changelog.result }}
           NATIVE: ${{ needs.native.result }}
+          NATIVE_WINDOWS: ${{ needs.native-windows.result }}
           NATIVE_MACOS: ${{ needs.native-macos.result }}
           SMOKE: ${{ needs.smoke.result }}
           A11Y: ${{ needs.a11y.result }}
@@ -853,14 +906,16 @@ jobs:
             echo
             echo "| Job | Result | Why |"
             echo "|---|---|---|"
-            echo "| Web | $(icon "$WEB") | $(why "$WEB_COUNT" "in the app frontend") |"
+            echo "| Web (build, bundle, audit) | $(icon "$WEB") | $(why "$WEB_COUNT" "in the app frontend") |"
+            echo "| Web unit tests (two shards) | $(icon "$WEB_TESTS") | $(why "$WEB_COUNT" "in the app frontend") |"
             echo "| Web on macOS (DOM tests) | $(icon "$WEB_MACOS") | $(why "$WEB_MACOS_COUNT" "in the app frontend or demo") |"
             echo "| Docs site | $(icon "$SITE") | $(why "$SITE_COUNT" "in the site, docs or app UI") |"
             echo "| Changelog (released notes, fragments) | $(icon "$CHANGELOG") | $(why "$CHANGELOG_COUNT" "in the changelog or changes/") |"
-            echo "| Native (Windows, Linux) | $(icon "$NATIVE") | $(why "$NATIVE_COUNT" "in src-tauri") |"
+            echo "| Native on Linux | $(icon "$NATIVE") | $(why "$NATIVE_COUNT" "in src-tauri") |"
+            echo "| Native on Windows (clippy, tests) | $(icon "$NATIVE_WINDOWS") | $(why "$NATIVE_COUNT" "in src-tauri") |"
             echo "| Native on macOS (clippy, tests, launch) | $(icon "$NATIVE_MACOS") | $(why "$NATIVE_COUNT" "in src-tauri") |"
             echo "| Smoke test (Windows release build) | $(icon "$SMOKE") | $(why "$SMOKE_COUNT" "in the app") |"
-            echo "| Accessibility (demo app, seven modes, two runners each) | $(icon "$A11Y") | $(why "$A11Y_COUNT" "in the app UI or demo") |"
+            echo "| Accessibility (demo app, seven modes, 19 runners) | $(icon "$A11Y") | $(why "$A11Y_COUNT" "in the app UI or demo") |"
             echo "| Flows (demo app, four shards) | $(icon "$FLOWS") | $(why "$FLOWS_COUNT" "in the app UI, demo or flows") |"
             echo "| WSL relay (Linux x64 and Arm64) | $(icon "$WSL_RELAY") | $(why "$WSL_RELAY_COUNT" "in the relay") |"
             echo "| microVM runtime's release files | $(icon "$MICROVM") | $microvm_why |"

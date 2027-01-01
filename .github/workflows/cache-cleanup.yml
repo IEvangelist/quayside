@@ -1,0 +1,47 @@
+name: Cache cleanup
+
+# The repo has 10 GB of Actions cache, and the Rust caches CI restores take about 6 of it. Caches
+# keyed by run or commit (docs-shots-<run>, og-cards-*-<run>, codeql-trap-*-<sha>, bundle-size-<sha>)
+# and caches for an older Cargo.lock pile up until GitHub evicts the least recently used, which can be
+# a Rust cache pull requests need. This keeps the newest cache of each family on main (its key without
+# the last part, or the last two for a Rust cache's environment and lockfile hashes), drops main's
+# caches nobody has read for a week, and drops other branches' caches a day after their last use.
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete stale caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/actions/caches?per_page=100" --jq '.actions_caches[]' \
+            | jq -rs '
+                def family: .key | if startswith("v0-rust-") then sub("-[^-]+-[^-]+$"; "") else sub("-[^-]+$"; "") end;
+                def age: (.last_accessed_at | sub("\\.[0-9]+"; "") | fromdateiso8601) as $t | now - $t;
+                ( [ .[] | select(.ref == "refs/heads/main") ]
+                  | group_by(family)
+                  | map(sort_by(.created_at) | reverse | (.[1:][]), (.[0] | select(age > 7 * 86400)))
+                  | .[] )
+                , ( .[] | select(.ref != "refs/heads/main" and age > 86400) )
+                | "\(.id)\t\(.size_in_bytes)\t\(.ref)\t\(.key)"' > stale.tsv
+          count=0
+          bytes=0
+          while IFS=$'\t' read -r id size ref key; do
+            echo "Deleting $key ($ref, $((size / 1048576)) MB)"
+            gh api -X DELETE "repos/$REPO/actions/caches/$id" --silent || echo "::warning::Couldn't delete $key"
+            count=$((count + 1))
+            bytes=$((bytes + size))
+          done < stale.tsv
+          echo "Deleted $count caches, $((bytes / 1048576)) MB." >> "$GITHUB_STEP_SUMMARY"

@@ -93,7 +93,7 @@ The automatic image update check is a setting, off by default, rather than a fla
 | Workflows | `actionlint`, `zizmor .` |
 | Changelog fragments | `node scripts/changelog.mjs check` |
 
-A branch can run the full CI suite before it lands with `gh workflow run ci.yml --ref <branch>`; add `-f perf=true` to run the benches too, which a change to a hot path should.
+A branch can run the full CI suite before it lands with `gh workflow run ci.yml --ref <branch>`, and the benches with `gh workflow run bench.yml --ref <branch>`, which a change to a hot path should.
 
 ## Docs and screenshots
 

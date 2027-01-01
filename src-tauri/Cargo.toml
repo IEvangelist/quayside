@@ -21,7 +21,9 @@ default-members = [".", "macros", "wsl-relay"]
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "quayside_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Only the rlib the app links. Tauri's template adds staticlib and cdylib for Android and iOS, which
+# Quayside doesn't build; each one linked the whole crate again in every build and test run.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

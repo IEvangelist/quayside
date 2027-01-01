@@ -115,15 +115,18 @@ function cargoAudit(file) {
 
 const section = process.argv[2];
 if (section === "web") {
-  out("## Web");
-  checks([
-    ["Lockfile registry", env.LOCKFILE],
-    ["Unit tests", env.TESTS],
-    ["Type check and build", env.BUILD],
-    ["Startup bundle budget", env.BUNDLE],
-    ["pnpm audit (production)", env.AUDIT],
-  ]);
-  vitest("vitest-report.json");
+  // The unit tests run in shards of their own (ci.yml, web-tests), so a job shows only the checks it ran.
+  out(`## Web${env.PART ? ` (${env.PART})` : ""}`);
+  checks(
+    [
+      ["Lockfile registry", env.LOCKFILE],
+      ["Unit tests", env.TESTS],
+      ["Type check and build", env.BUILD],
+      ["Startup bundle budget", env.BUNDLE],
+      ["pnpm audit (production)", env.AUDIT],
+    ].filter(([, value]) => value),
+  );
+  if (env.TESTS) vitest("vitest-report.json");
   bundle("bundle.json", ".bundle-baseline/bundle.json");
 } else if (section === "native") {
   // The macOS runner splits the checks into parts that run side by side (ci.yml, native-macos), so a
