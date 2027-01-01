@@ -124,7 +124,7 @@ $run = gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0]
 gh run watch $run --exit-status
 ```
 
-`release.yml` checks that the tag matches `tauri.conf.json`, that the changelog has the section and that no fragment is left in `changes/`, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles and publishes. Each build runs `pnpm test` again and tries it once more when it fails; a warning titled **Flaky test** in the run means a test failed once and needs fixing on main. For a Stable release its **Package managers** job then installs and publishes the Homebrew, Scoop and Chocolatey packages; one whose secret isn't set yet is skipped with a notice, which isn't a failure. Its **mcp-registry** job lists the version in the official MCP Registry. A failed listing doesn't fail the run: that job alone shows as failed, with the command that lists it again in its summary. Never move a tag after the release is published.
+`release.yml` checks that the tag matches `tauri.conf.json`, that the changelog has the section and that no fragment is left in `changes/`, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles and publishes. Each build runs `pnpm test` again and tries it once more when it fails; a warning titled **Flaky test** in the run means a test failed once and needs fixing on main. For a Stable release its **Package managers** job then installs and publishes the Homebrew, Scoop and Chocolatey packages; one whose secret isn't set yet is skipped with a notice, which isn't a failure. Its **mcp-registry** job lists the version in the official MCP Registry. A failed listing doesn't fail the run: that job alone shows as failed, with the command that lists it again in its summary. Its **store** job bundles the x64 and Arm64 MSIX packages and submits them to the Microsoft Store; while the Store's secrets aren't set it's skipped with a notice. Never move a tag after the release is published.
 
 Code signing works the same way: a platform whose secrets aren't set is skipped with a notice. When SignPath is set up, the run stops at **sign-windows** until the maintainer approves the signing request in SignPath, so tell them it's waiting ([docs/releasing.md](../../../docs/releasing.md#approve-a-release)). If **check** fails because signing is only partly set up, its error names the missing secret or variable; only the maintainer can set it.
 
@@ -143,6 +143,7 @@ gh release view "v$v" --json isDraft,isPrerelease,url,assets --jq '{url, isDraft
 - `/docs/release-notes` on the site has the new section, and the blog post (if any) is live.
 - For a Stable release, the **mcp-registry / Publish** job's summary says `Listed:` and this prints `$v`: `(Invoke-RestMethod "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.IEvangelist%2Fquayside/versions/latest").server.version`. If the summary says **Not listed**, fix the failed step ([docs/releasing.md](../../../docs/releasing.md#mcp-registry)) and run the command it gives.
 - The **install-checks** jobs pass: each installer was installed, upgraded from the release before, started and removed on a clean runner ([docs/releasing.md](../../../docs/releasing.md#install-checks)). A failure there doesn't touch the published release. Read the failed job's summary and its `install-check-<kind>` artifact, fix the problem on main and ship a patch release.
+- For a Stable release, the **store** job's summary says **Submitted**. The Store certifies it and publishes it on its own, usually within a day; `msstore submission status 9NGZ6NBPP5SG` says where it is. If the job was skipped or failed, tell the maintainer to upload the run's `msixbundle` artifact in Partner Center ([docs/releasing.md](../../../docs/releasing.md#microsoft-store)).
 
 ## 12. Submit to WinGet (Stable releases, ask first)
 
@@ -159,4 +160,4 @@ The run submits the release marked Latest, so wait until step 11 shows this rele
 
 ## 13. Report back
 
-Give the maintainer the release URL, the version, first-time contributors by name, the winget-pkgs pull request if there is one, and anything that needs a person: a draft left behind, a failed check, a version the MCP Registry didn't list, or an announcement to post.
+Give the maintainer the release URL, the version, first-time contributors by name, the winget-pkgs pull request if there is one, and anything that needs a person: a draft left behind, a failed check, a version the MCP Registry didn't list, a Store submission that was skipped or failed, or an announcement to post.

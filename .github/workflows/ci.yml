@@ -163,6 +163,9 @@ jobs:
               - "templates/**"
               - "e2e/smoke.mjs"
               - "e2e/in-job.ps1"
+              # The Store's MSIX, packed and registered from the build smoke tests.
+              - "packaging/msix/**"
+              - "scripts/msix.ps1"
             # The demo app the accessibility audit drives: the app's UI over mocked IPC. Features add
             # audit routes in e2e/flows/<id>.mjs.
             a11y:
@@ -662,6 +665,24 @@ jobs:
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -like "$env:SystemRoot*" -or -not (Test-Path (Join-Path $_ 'docker.exe'))) }) -join ';'
           ./e2e/in-job.ps1 -Minutes 9 -- node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe --features all --shots smoke-shots/features-all
+      # The Microsoft Store's MSIX from the same build (scripts/msix.ps1). Registering it, with
+      # Developer Mode turned on for this runner, has Windows check the manifest the way the Store
+      # does; then `quayside` has to run through the package's execution alias as a console app.
+      - name: Microsoft Store package
+        timeout-minutes: 5
+        working-directory: ${{ env.DEV_DRIVE_WORKSPACE }}
+        shell: pwsh
+        run: |
+          $unlock = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
+          New-Item $unlock -Force | Out-Null
+          Set-ItemProperty $unlock -Name AllowDevelopmentWithoutDevLicense -Value 1 -Type DWord
+          ./scripts/msix.ps1 -Exe src-tauri/target/release/quayside.exe -Register
+          $alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\quayside.exe'
+          $version = & $alias --version
+          if ("$version" -notmatch '^quayside \d+\.\d+\.\d+') { throw "quayside --version through the package's alias printed '$version'." }
+          Write-Host "The package's alias runs $version"
+          Get-AppxPackage DavidPine.Quayside | Remove-AppxPackage
+          ./scripts/msix.ps1 -Exe src-tauri/target/release/quayside.exe
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

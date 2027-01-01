@@ -2,9 +2,9 @@ name: Release
 
 # Push a tag like v0.2.0 (Stable) or v0.2.0-preview.1 (Preview) to build installers for Windows,
 # macOS and Linux, the Flatpak bundles and the updater manifest. A Stable release then goes to the
-# package managers and the MCP Registry. Windows installers are signed through SignPath and the Mac
-# app is signed and notarized once their secrets are set; until then each is skipped with a
-# notice. See docs/releasing.md.
+# package managers, the MCP Registry and the Microsoft Store. Windows installers are signed through
+# SignPath and the Mac app is signed and notarized once their secrets are set; until then each is
+# skipped with a notice. See docs/releasing.md.
 on:
   push:
     tags: ["v*"]
@@ -388,6 +388,26 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: bash scripts/verify-macos-signature.sh "src-tauri/target/$TARGET/release/bundle"
+      # The Microsoft Store's MSIX, from the app this job just built and the relay beside it
+      # (scripts/msix.ps1). No second build: it packs what's there. The store job joins both
+      # architectures into one bundle and submits it for a Stable release.
+      - name: MSIX for the Microsoft Store
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          $arch = if ($env:TARGET -like 'aarch64-*') { 'arm64' } else { 'x64' }
+          ./scripts/msix.ps1 -Exe "src-tauri/target/$env:TARGET/release/quayside.exe" -Relay src-tauri/wsl-relay/dist/quayside-wsl-relay -Arch $arch -Version $env:VERSION -Output target/msix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: msix-${{ matrix.target }}
+          path: target/msix/*.msix
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
       # The installers that didn't go to the release: a dry run's, and the unsigned Windows
       # installers sign-windows sends to SignPath.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -793,6 +813,114 @@ jobs:
             for f in sbom/*.cdx.json; do
               echo "- \`$(basename "$f")\`: $(jq '.components | length' "$f") components"
             done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The Microsoft Store (docs/releasing.md, "Microsoft Store"), for Stable releases once they're
+  # published: both architectures' MSIX in one bundle, submitted with the Microsoft Store Developer
+  # CLI. The Store certifies it and publishes it on its own, usually within a day. Skipped with a
+  # notice while its secrets aren't set, and stops the job when only some are. A dry run builds the
+  # bundle and submits nothing.
+  store:
+    needs: [check, build, publish]
+    if: >-
+      !cancelled() && needs.check.outputs.prerelease == 'false' && needs.build.result == 'success' &&
+      (needs.publish.result == 'success' || (needs.check.outputs.dry_run == 'true' && needs.publish.result == 'skipped'))
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      # Quayside's Store ID (Partner Center > Quayside > Product identity).
+      PRODUCT_ID: 9NGZ6NBPP5SG
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: msix-*
+          path: msix
+          merge-multiple: true
+      - name: Bundle x64 and Arm64
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: ./scripts/msix.ps1 -Bundle msix -Version $env:VERSION -Output bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: msixbundle
+          path: bundle/*.msixbundle
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+      - id: credentials
+        name: Microsoft Store credentials
+        shell: bash
+        env:
+          DRY_RUN: ${{ needs.check.outputs.dry_run }}
+          # Only whether each one is set; the values stay out of this step.
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID != '' }}
+          STORE_SELLER_ID: ${{ secrets.STORE_SELLER_ID != '' }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID != '' }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET != '' }}
+        run: |
+          set=() missing=()
+          for name in STORE_TENANT_ID STORE_SELLER_ID STORE_CLIENT_ID STORE_CLIENT_SECRET; do
+            if [ "${!name}" = true ]; then set+=("$name"); else missing+=("$name"); fi
+          done
+          docs='See docs/releasing.md ("Microsoft Store").'
+          submit=false
+          if [ "$DRY_RUN" = true ]; then
+            echo "::notice title=Microsoft Store::A dry run submits nothing. ${#missing[@]} of the Store's 4 secrets aren't set. $docs"
+          elif [ ${#missing[@]} -eq 0 ]; then
+            submit=true
+          elif [ ${#set[@]} -eq 0 ]; then
+            echo "::notice title=Microsoft Store::Skipped: the Store's secrets aren't set, so the Store keeps the version it has. Upload bundle/*.msixbundle from this run's msixbundle artifact in Partner Center instead. $docs"
+          else
+            echo "::error title=Microsoft Store::Only part of it is set up: ${missing[*]} missing. $docs"
+            exit 1
+          fi
+          echo "submit=$submit" >> "$GITHUB_OUTPUT"
+      - name: Microsoft Store Developer CLI
+        if: steps.credentials.outputs.submit == 'true'
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+      # A new submission from the last published one, with this bundle in place of its packages and
+      # the listing as it is. The Store certifies it, then publishes it.
+      - name: Submit to the Microsoft Store
+        if: steps.credentials.outputs.submit == 'true'
+        shell: pwsh
+        env:
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_SELLER_ID: ${{ secrets.STORE_SELLER_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: |
+          msstore settings --enableTelemetry false
+          msstore reconfigure --tenantId $env:STORE_TENANT_ID --sellerId $env:STORE_SELLER_ID --clientId $env:STORE_CLIENT_ID --clientSecret $env:STORE_CLIENT_SECRET
+          $bundle = (Get-ChildItem bundle -Filter *.msixbundle | Select-Object -First 1).FullName
+          msstore publish $bundle --appId $env:PRODUCT_ID --replacePackages
+          msstore submission status $env:PRODUCT_ID
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          DRY_RUN: ${{ needs.check.outputs.dry_run }}
+          SUBMIT: ${{ steps.credentials.outputs.submit }}
+          OUTCOME: ${{ job.status }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          bundles=(bundle/*.msixbundle)
+          {
+            echo "### Microsoft Store"
+            echo
+            if [ "$DRY_RUN" = true ]; then
+              echo "Built \`$(basename "${bundles[0]}")\` for x64 and Arm64. A dry run submits nothing."
+            elif [ "$SUBMIT" = true ] && [ "$OUTCOME" = success ]; then
+              echo "Submitted $VERSION for x64 and Arm64. The Store certifies it, then publishes it: [Partner Center](https://partner.microsoft.com/dashboard/products/$PRODUCT_ID/overview)."
+            elif [ "$SUBMIT" = true ]; then
+              echo "❌ The submission failed; the log above says why. Upload the msixbundle artifact in [Partner Center](https://partner.microsoft.com/dashboard/products/$PRODUCT_ID/overview) instead."
+            else
+              echo "⏭️ Not submitted: the Store's secrets aren't set. Upload the msixbundle artifact in [Partner Center](https://partner.microsoft.com/dashboard/products/$PRODUCT_ID/overview)."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Homebrew, Scoop and Chocolatey, for Stable releases once they're published: each package is
