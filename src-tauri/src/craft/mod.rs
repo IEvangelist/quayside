@@ -12,7 +12,7 @@ pub mod eol;
 pub mod readiness;
 pub mod rules;
 pub mod scaffold;
-pub mod starters;
+pub mod new_dockerfile;
 pub mod validate;
 
 use std::{

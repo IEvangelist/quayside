@@ -215,7 +215,7 @@ export function PaletteBody({ close, typedEarly = "" }: { close: () => void; typ
         id: "new-dockerfile",
         label: t("palette.actions.newDockerfile", "New Dockerfile…"),
         icon: FilePlus,
-        keywords: words(t("palette.keywords.newDockerfile", "create, add, write, starter, template"), ...CLI.newDockerfile),
+        keywords: words(t("palette.keywords.newDockerfile", "create, add, write, empty, blank"), ...CLI.newDockerfile),
         run: () => navigate("/builds?new=1"),
       },
       ...(active ? [{ id: "sign-in", label: t("palette.actions.signIn", "Sign In to a Registry…"), icon: KeyRound, keywords: [CLI.login], run: () => openSignIn() }] : []),

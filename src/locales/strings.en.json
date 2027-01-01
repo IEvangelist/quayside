@@ -2345,6 +2345,9 @@
 		},
 		"moreActions": "More actions for {{name}}",
 		"newDockerfile": "New Dockerfile",
+		"newDockerfileExists": "{{folder}} has {{name}} already, so Quayside opened it",
+		"newDockerfileFailed": "Couldn't create {{name}}",
+		"newDockerfilePicker": "Save the new Dockerfile",
 		"noBuildsYet": "No builds yet",
 		"openBake": "Open in Bake",
 		"problems": {
@@ -13848,99 +13851,6 @@
 			}
 		}
 	},
-	"newDockerfile": {
-		"cancel": "Cancel",
-		"check": {
-			"alone": "Checked on its own. Choose a folder to check it with what's in it.",
-			"clean": "No problems or warnings",
-			"inFolder": "Checked with what's in {{folder}}.",
-			"line": "Line {{line}}",
-			"notes": {
-				"one": "{{count}} note",
-				"other": "{{count}} notes"
-			},
-			"problems": {
-				"one": "{{count}} problem",
-				"other": "{{count}} problems"
-			},
-			"warnings": {
-				"one": "{{count}} warning",
-				"other": "{{count}} warnings"
-			}
-		},
-		"create": "Create",
-		"created": {
-			"title": "Created {{name}} in {{folder}}",
-			"withIgnore": "Created {{name}} and .dockerignore in {{folder}}"
-		},
-		"failed": "Couldn't create the Dockerfile",
-		"folder": {
-			"choose": "Choose Folder…",
-			"fullPath": "Type the folder's full path, or choose it with Choose Folder….",
-			"label": "Folder",
-			"picker": "Choose a folder for the new Dockerfile",
-			"reading": "Reading {{folder}}…",
-			"recent": "Recent folders",
-			"use": "{{name}}, {{path}}"
-		},
-		"found": {
-			"none": "Quayside found no project it knows in {{folder}}. Choose a starter below.",
-			"subfolder": "{{folder}} ({{stack}})",
-			"subfolders": "Quayside found no project in {{folder}} itself, but found these in its subfolders:"
-		},
-		"ignore": {
-			"kept": "The folder's {{file}} stays as it is.",
-			"write": "Add a {{file}} too, so the build leaves out what the image doesn't need"
-		},
-		"lede": "Start from what Quayside finds in the folder, from a language, or from an empty file. Create writes it and opens it in the editor.",
-		"name": {
-			"characters": "Use letters, numbers, dots, dashes and underscores.",
-			"device": "Windows keeps {{name}} for a device. Choose another name.",
-			"empty": "Name the file.",
-			"exists": "{{folder}} already has a file named {{name}}.",
-			"form": "Name it Dockerfile or Containerfile, or add to that name, as in Dockerfile.dev or api.Dockerfile.",
-			"hintTaken": "The folder has {{names}} already.",
-			"label": "File name",
-			"open": "Open It",
-			"runnable": "A file ending in .{{ending}} can run as a program. Choose another ending."
-		},
-		"preview": {
-			"choose": "Choose a starter to see the Dockerfile it writes.",
-			"empty": "The file starts empty. Quayside checks it as you write it, once it has a FROM line.",
-			"none": "Preview",
-			"title": "Preview of {{starter}}"
-		},
-		"starter": {
-			"detected": "{{framework}} on {{stack}}",
-			"empty": "Empty file",
-			"emptyDetail": "Write it yourself",
-			"evidence": "From {{files}}",
-			"found": "Found in {{folder}}",
-			"multistage": "Multi-stage build",
-			"port": "port {{port}}",
-			"static": "Static site"
-		},
-		"starters": {
-			"failed": "Couldn't load the starters",
-			"label": "Starter",
-			"loading": "Loading starters…",
-			"or": "Or start from",
-			"title": "Start from"
-		},
-		"status": {
-			"file": "Creates {{name}} in {{folder}}.",
-			"withIgnore": "Creates {{name}} and .dockerignore in {{folder}}."
-		},
-		"title": "New Dockerfile",
-		"why": {
-			"fullPath": "Type the folder's full path",
-			"name": "Change the file name first",
-			"noFolder": "Choose a folder first",
-			"noStarter": "Choose a starter",
-			"reading": "Reading the folder…",
-			"unreadable": "Choose a folder Quayside can read"
-		}
-	},
 	"noResults": {
 		"clear": "Clear Filter",
 		"quip": {
@@ -14467,7 +14377,7 @@
 		"keywords": {
 			"cleanup": "clean, clean up, delete, free up space, disk",
 			"labs": "experimental, preview, features, flags",
-			"newDockerfile": "create, add, write, starter, template",
+			"newDockerfile": "create, add, write, empty, blank",
 			"pull": "download, fetch, get",
 			"run": "start, new, launch, create",
 			"settings": "preferences, options",

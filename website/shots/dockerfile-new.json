@@ -1,23 +1,9 @@
 [
   {
-    "id": "dockerfile-new",
-    "alt": "New Dockerfile over the Builds page, for the folder C:\\src\\catalog and the file name Dockerfile, with api and worker under Recent folders. The first starter, chosen, is Express on Node.js, found in catalog from package.json, yarn.lock and bin/www, on node:26-slim. Under it, Or start from lists Node.js, Python, Go, .NET, Java, Rust, PHP, Ruby, Static site and Multi-stage build, each with its base image. Beside them is the preview of Express on Node.js: Yarn 1, node ./bin/www, port 3000, then the Dockerfile, which installs production dependencies in a deps stage and copies them into a final node:26-slim stage that runs as the node user. Under the preview: no problems or warnings, 2 notes, and checked with what's in catalog. The body fades out at its foot, where it scrolls on to Empty file and the box to add a .dockerignore too. The footer reads Creates Dockerfile and .dockerignore in catalog.",
-    "route": "#/builds?new=1&folder=C%3A%5Csrc%5Ccatalog",
-    "steps": [{ "waitFor": ".nd-check" }, { "wait": 500 }],
-    "settle": 700
-  },
-  {
-    "id": "dockerfile-new-language",
-    "alt": "New Dockerfile for C:\\src\\landing, where Quayside found no project it knows and asks for a starter. Static site is chosen, and its preview serves the files in public/ from nginxinc/nginx-unprivileged:1.30-alpine as user 101 on port 8080, with a health check. Under it: no problems or warnings, 1 note, checked with what's in landing, and a ticked box to add a .dockerignore too.",
-    "route": "?scenario=dockerfile-new-unknown#/builds?new=1&folder=C%3A%5Csrc%5Clanding",
-    "steps": [{ "waitFor": ".nd-none" }, { "click": { "selector": ".nd-starter:has-text('Static site')" } }, { "waitFor": ".nd-check" }, { "wait": 500 }],
-    "settle": 700
-  },
-  {
-    "id": "dockerfile-new-existing",
-    "alt": "New Dockerfile for C:\\src\\catalog with Dockerfile typed as the file name. Under the name, in red: catalog already has a file named Dockerfile, with an Open It button. The Express on Node.js starter is chosen with its preview beside it, and Create is unavailable.",
-    "route": "?scenario=dockerfile-new-existing#/builds?new=1&folder=C%3A%5Csrc%5Ccatalog",
-    "steps": [{ "waitFor": ".nd-check" }, { "fill": { "role": "textbox", "name": "File name", "value": "Dockerfile" } }, { "wait": 500 }],
-    "settle": 700
+    "id": "dockerfile-new-editor",
+    "alt": "The Dockerfile editor on a new, empty C:\\src\\landing\\Dockerfile, opened from New Dockerfile. Line 1 reads FRO, and completion offers FROM … AS build, a multi-stage build whose skeleton shows beside the list, then FROM. The status row says No problems or warnings.",
+    "route": "#/builds?new=1",
+    "steps": [{ "waitFor": ".cm-content" }, { "wait": 600 }, { "type": "FRO" }, { "wait": 900 }],
+    "settle": 600
   }
 ]

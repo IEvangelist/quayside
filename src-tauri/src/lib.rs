@@ -603,8 +603,7 @@ pub fn run() {
             craft::scaffold::craft_containerize_propose,
             craft::scaffold::craft_containerize_write,
             // df-new's commands
-            craft::starters::craft_dockerfile_starters,
-            craft::starters::craft_dockerfile_create,
+            craft::new_dockerfile::craft_dockerfile_create,
             commands::build_delete,
             commands::builds_clear,
             commands::image_tag,

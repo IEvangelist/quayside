@@ -1,6 +1,6 @@
 import { NoResults } from "../components/NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   ChevronRight,
   CircleCheck,
@@ -56,7 +56,8 @@ import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/useAssist";
 import { buildFailureRequest } from "../lib/aiAssist";
 import { DockerfileCode, FindingsList, useDockerfileCheck } from "../components/DockerfileChecks";
-import { findingCounts, forgetDockerfile, recentDockerfiles, workbenchHref, type RecentDockerfile } from "../lib/craft";
+import { findingCounts, forgetDockerfile, recentDockerfiles, rememberDockerfile, workbenchHref, type RecentDockerfile } from "../lib/craft";
+import { lastFolder, newDockerfileApi, rememberFolder, splitPath, suggestedPath } from "../lib/newDockerfile";
 import { useUnsavedDockerfiles } from "../lib/dockerfileEditor";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
 import { bakeHref, bakeRuns, baseName, buildDuration, buildkitApi, folderOf, isBakeFile, rebakeRequest, sourceKey, useStartBake } from "../lib/buildkit";
@@ -66,8 +67,6 @@ import { DocsButton } from "../components/DocsButton";
 
 /** The efficiency card loads with the first finished build you open. */
 const BuildEfficiencyCard = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.BuildEfficiencyCard })));
-/** New Dockerfile loads when it's first opened. */
-const NewDockerfileDialog = lazy(() => import("../components/NewDockerfileDialog").then((m) => ({ default: m.NewDockerfileDialog })));
 
 const BUILD_COLUMNS: (ColumnSpec & { id: string; className: string })[] = [
   { id: "name", className: "", min: 160, max: 380, grow: 1 },
@@ -229,19 +228,34 @@ export function BuildsPage() {
   const list = useListState<"status" | "name" | "steps" | "duration" | "started">({ sort: "started", direction: "descending" });
   const startBuild = (spec?: BuildSpec) => openBuild(spec, (id) => navigate(`/builds/${id}`));
 
-  // New Dockerfile opens with ?new=1 (the command palette's), in ?folder= when it's given.
-  const [params, setParams] = useSearchParams();
-  const [creating, setCreating] = useState<{ folder: string | null } | null>(null);
-  useEffect(() => {
-    if (params.get("new") !== "1") return;
-    setCreating({ folder: params.get("folder") });
-    setParams((p) => (p.delete("new"), p.delete("folder"), p), { replace: true });
-  }, [params, setParams]);
-  const newDockerfile = () => setCreating({ folder: null });
-  const openFile = (path: string) => {
-    setCreating(null);
-    navigate(workbenchHref(path));
+  // New Dockerfile asks where with the system's Save dialog, writes an empty file there and opens
+  // it in the editor. The command palette's opens Builds with ?new=1.
+  const newDockerfile = async () => {
+    const picked = await save({ title: t("builds.newDockerfilePicker", "Save the new Dockerfile"), defaultPath: suggestedPath(lastFolder()) });
+    if (!picked) return;
+    const { folder, name } = splitPath(picked);
+    try {
+      const created = await newDockerfileApi.create(folder, name);
+      rememberFolder(folder);
+      if (created.kind === "exists") {
+        notify({ tone: "info", title: t("builds.newDockerfileExists", "{{folder}} has {{name}} already, so Quayside opened it", { folder: folderName(folder), name }) }, "info");
+        return navigate(workbenchHref(created.path));
+      }
+      rememberDockerfile(created.check);
+      navigate(workbenchHref(created.check.path));
+    } catch (e) {
+      notify({ tone: "danger", title: t("builds.newDockerfileFailed", "Couldn't create {{name}}", { name }), description: (e as { message: string }).message }, "failure");
+    }
   };
+  const [params, setParams] = useSearchParams();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (params.get("new") !== "1") return void (asked.current = false);
+    setParams((p) => (p.delete("new"), p), { replace: true });
+    if (asked.current) return;
+    asked.current = true;
+    void newDockerfile();
+  }, [params, setParams]);
 
   // Drop (or choose) a Dockerfile or a project folder to open it in the Dockerfile workbench. A
   // folder without one can be containerized instead, or baked when it has a Bake file.
@@ -330,7 +344,7 @@ export function BuildsPage() {
           <Button variant="quiet" icon={Eraser} isDisabled={!all.some((b) => b.status !== "running")} onPress={() => void clearHistory()}>
             {t("builds.clearHistory", "Clear History")}
           </Button>
-          <IconButton variant="default" icon={Plus} label={t("builds.newDockerfile", "New Dockerfile")} onPress={newDockerfile} />
+          <IconButton variant="default" icon={Plus} label={t("builds.newDockerfile", "New Dockerfile")} onPress={() => void newDockerfile()} />
           <Button icon={PackageOpen} onPress={containerize}>
             {t("builds.containerizeAFolder", "Containerize a Folder…")}
           </Button>
@@ -340,12 +354,7 @@ export function BuildsPage() {
         </div>
       </header>
 
-      <RecentDockerfiles onOpen={(r) => navigate(workbenchHref(r.path, r.context))} onChoose={(dir) => void choose(dir)} onNew={newDockerfile} />
-      {creating && (
-        <Suspense fallback={null}>
-          <NewDockerfileDialog folder={creating.folder} onClose={() => setCreating(null)} onCreated={(check) => openFile(check.path)} onOpen={openFile} />
-        </Suspense>
-      )}
+      <RecentDockerfiles onOpen={(r) => navigate(workbenchHref(r.path, r.context))} onChoose={(dir) => void choose(dir)} onNew={() => void newDockerfile()} />
       <BakeFiles />
 
       {all.length > 0 && (

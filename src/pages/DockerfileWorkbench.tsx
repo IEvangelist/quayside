@@ -407,6 +407,10 @@ function Workbench({ path, context }: { path: string; context: string | null }) 
     performance.mark("df-editor:check");
     setOpened(next);
   }, [file.data, file.error, opened, path, checker]);
+  // A new, empty Dockerfile opens ready to type in.
+  useEffect(() => {
+    if (opened?.text === "") editor.current?.focus();
+  }, [opened]);
 
   // The window came back: read the file again, so a change made elsewhere shows.
   const refetchFile = file.refetch;
