@@ -220,6 +220,9 @@ describe("Settings > Engines > GPUs", () => {
       "See what WSL Containers can give containers",
       "Look for DirectX 12 where WSL Containers runs",
     ]);
+    // The banner shows with the last step, a beat before the check's job ends, and Check again stays off
+    // until it has. Waiting for that keeps its result from landing in the next test's checks.
+    await waitFor(() => expect(list.getByRole("button", { name: "Check GPUs on WSL Containers again" }).hasAttribute("disabled")).toBe(false), { timeout: 10_000 });
   }, 30_000);
 
   it("shows the CUDA image's size before pulling it, and pulls only when asked", async () => {
