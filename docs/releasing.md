@@ -1,6 +1,6 @@
 # Releasing Quayside
 
-Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (`.AppImage`, `.deb` and `.rpm`, x64 and Arm64, and a Flatpak bundle for each), a signed `latest.json` that the app's updater reads, a CycloneDX SBOM per Windows architecture, and the sources and notices of the [microVM runtime](#the-microvm-runtime). Once their secrets are set, SignPath signs the Windows installers and the microVM runtime's OpenVMM, and the Mac app is signed and notarized ([Signing](#signing)). A Stable release then updates the Homebrew tap, the Scoop bucket and the Chocolatey package, once each is set up ([Package managers](#package-managers)), and its version in the [MCP Registry](#mcp-registry).
+Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (`.AppImage`, `.deb` and `.rpm`, x64 and Arm64, and a Flatpak bundle for each), a signed `latest.json` that the app's updater reads, a CycloneDX SBOM per Windows architecture, and the sources and notices of the [microVM runtime](#the-microvm-runtime). Once their secrets are set, SignPath signs the Windows installers and the microVM runtime's OpenVMM, and the Mac app is signed and notarized ([Signing](#signing)). A Stable release then updates the Homebrew tap, the Scoop bucket and the Chocolatey package, once each is set up ([Package managers](#package-managers)), its version in the [MCP Registry](#mcp-registry), and the [Microsoft Store](#microsoft-store).
 
 ## Cut a release
 
@@ -22,7 +22,7 @@ The full checklist, in order, is [.github/skills/release/SKILL.md](../.github/sk
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version, that the changelog has a section for it and that no fragment is left in `changes/`, runs the tests (once more when they fail, with a **Flaky test** warning), builds every platform and the Flatpak bundles, signs the installers it has secrets for, attaches the SBOMs and the bundles, and publishes the release. When SignPath signs the Windows installers, the run waits for you to [approve the signing request](#approve-a-release). For a Stable release it then runs the [package managers](#package-managers) workflow and lists the version in the [MCP Registry](#mcp-registry). Every published release then gets the [install checks](#install-checks) on its own installers. The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
+The workflow checks that the tag matches the app version, that the changelog has a section for it and that no fragment is left in `changes/`, runs the tests (once more when they fail, with a **Flaky test** warning), builds every platform and the Flatpak bundles, signs the installers it has secrets for, attaches the SBOMs and the bundles, and publishes the release. When SignPath signs the Windows installers, the run waits for you to [approve the signing request](#approve-a-release). For a Stable release it then runs the [package managers](#package-managers) workflow, lists the version in the [MCP Registry](#mcp-registry) and submits it to the [Microsoft Store](#microsoft-store). Every published release then gets the [install checks](#install-checks) on its own installers. The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
 
 ### Dry run
 
@@ -447,7 +447,7 @@ Submitting every Stable release is optional, since installed copies update thems
 
 ## Microsoft Store
 
-Quayside is in the Microsoft Store as `DavidPine.Quayside` (Store ID `9NGZ6NBPP5SG`, <https://apps.microsoft.com/detail/9NGZ6NBPP5SG>, under David Pine's individual developer account), published December 31, 2026 from 0.14.0, x64 only. The first submission asked for the `unvirtualizedResources` capability and the Store refused it, so the package doesn't ask for it. No release job builds the package yet; it's built by hand with the script below and uploaded in Partner Center.
+Quayside is in the Microsoft Store as `DavidPine.Quayside` (Store ID `9NGZ6NBPP5SG`, <https://apps.microsoft.com/detail/9NGZ6NBPP5SG>, under David Pine's individual developer account), first published December 31, 2026 from 0.14.0. The first submission asked for the `unvirtualizedResources` capability and the Store refused it, so the package doesn't ask for it. Each Stable release submits itself once the [Store's secrets](#set-up-store-publishing) are set.
 
 The Store copy is an MSIX package, built from the same `quayside.exe` as the installers by [`scripts/msix.ps1`](../scripts/msix.ps1) with [`packaging/msix/AppxManifest.xml`](../packaging/msix/AppxManifest.xml). The Store signs the package when it accepts it, so it needs no SignPath certificate, and the Store installs its updates. Differences from an installer's copy, all in [`src-tauri/src/msix.rs`](../src-tauri/src/msix.rs) and the manifest:
 
@@ -479,10 +479,38 @@ pwsh -File scripts\msix.ps1 -Exe src-tauri\target\release\quayside.exe -Register
 
 Quit any other Quayside first, or single-instance hands every launch to it. Start the package from Start, as Quayside. `Get-AppxPackage DavidPine.Quayside | Remove-AppxPackage` removes it. Without `-Register`, the script packs `target\msix\Quayside_<version>_<arch>.msix` with MakeAppx from the Windows SDK. Pass `-Relay` with the WSL relay to include Docker in WSL distros. The identity defaults to the one Partner Center gives Quayside (**Product management** > **Product identity**), which the Store checks on upload.
 
+### On a release
+
+1. Each Windows build packs its `quayside.exe` and WSL relay into an MSIX with the script, as `Quayside_<version>_<arch>.msix`, and keeps it as a `msix-<target>` artifact. Nothing is built twice.
+2. For a Stable release, once it's published, the **store** job joins the x64 and Arm64 packages into `Quayside_<version>.msixbundle` with MakeAppx, keeps it as the `msixbundle` artifact for 30 days, and submits it with the [Microsoft Store Developer CLI](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/overview) (`msstore publish --replacePackages`). That makes a new submission from the last published one, with the bundle in place of its packages and the listing as it was.
+3. The Store certifies the submission and publishes it on its own, usually within a day. Partner Center emails the account when it passes or fails, and `msstore submission status 9NGZ6NBPP5SG` says where it is.
+
+Preview releases don't go to the Store. A dry run builds both packages and the bundle and submits nothing, so it checks that the packages build. CI's **smoke** job packs the MSIX from its own build, registers it with Developer Mode on the runner and runs `quayside --version` through the alias, so a manifest Windows would refuse fails the pull request.
+
+The job is skipped with a notice while none of the four secrets is set; then upload the `msixbundle` artifact in Partner Center (**Packages**, then **Submit to the Store**). With only some set, it fails. A submission the Store refuses, or one the job couldn't send, leaves the GitHub release published: fix what the Store's report asks for and upload the artifact by hand, or submit it again from a checkout with `msstore publish`.
+
+### Set up Store publishing
+
+The CLI signs in to Partner Center as an app in a Microsoft Entra tenant, so the account needs a tenant and an app with the Manager role. [Microsoft's guide](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/github-actions) has the same steps with screenshots.
+
+1. In [Partner Center](https://partner.microsoft.com/dashboard), open **Account settings** (the gear) > **Tenants**, and choose **Create** to make a new Microsoft Entra tenant for the account, or **Associate** to use one you have. An individual developer account has none until you do this.
+2. Still in **Account settings**, open **User management** > **Microsoft Entra applications** and choose **Create Microsoft Entra application** (or **Add Microsoft Entra application** for one you registered in the [Entra admin center](https://entra.microsoft.com)). Give it the **Manager** role.
+3. Open the app and choose **Add new key**. Copy the **Client ID**, the **Key** (shown once) and the **Tenant ID**.
+4. Copy the **Seller ID** from **Account settings** > **Legal info** > **Developer** (or **Identifiers**).
+5. Save all four in the repository:
+
+   ```powershell
+   gh secret set STORE_TENANT_ID --repo IEvangelist/quayside
+   gh secret set STORE_SELLER_ID --repo IEvangelist/quayside
+   gh secret set STORE_CLIENT_ID --repo IEvangelist/quayside
+   gh secret set STORE_CLIENT_SECRET --repo IEvangelist/quayside
+   ```
+
+6. Partner Center's keys expire after one or two years. Put a reminder in your calendar to add a new key and update `STORE_CLIENT_SECRET` before then; a release with an expired key fails its **store** job and leaves the rest of the release as it is.
+
 ### Still to do
 
-1. Build an x64 and an ARM64 package in `release.yml` and upload both as an `.msixupload`, by hand at first, then with the Store's submission API. Until then, each release needs a package built and uploaded by hand, or the Store's copy stays on the version before.
-2. Check the elevated actions (WSL doctor, usbipd) and Docker in WSL distros, whose relay starts the bridge through the `quayside` execution alias, in a Store install.
+1. Check the elevated actions (WSL doctor, usbipd) and Docker in WSL distros, whose relay starts the bridge through the `quayside` execution alias, in a Store install.
 
 ## Testing an update locally
 
