@@ -438,6 +438,10 @@ describe("the Templates page's filters", () => {
   }, 30_000);
 });
 
+/** A launch that finishes at once, for tests about the request it's sent. The demo's own takes seconds,
+ * and its timers would outlive the test file's window. */
+const postgresLaunched = quickLaunch((r) => ({ id: "f00d", template: r.template, templateName: "PostgreSQL", icon: "database", name: r.name, engine: "wslc", kind: "container", containerId: null, bind: "127.0.0.1", ports: [], volumes: [], values: [], connections: [], open: null, auth: true, createdMs: Date.now(), ready: true }));
+
 describe("newer versions of the templates' images", () => {
   const PREFS = "quayside.preferences.v1";
   afterEach(() => localStorage.removeItem(PREFS));
@@ -446,7 +450,7 @@ describe("newer versions of the templates' images", () => {
   it("reads no registry until asked when automatic checks are off, then marks the card and launches the newer tag", async () => {
     localStorage.setItem(PREFS, JSON.stringify({ imageUpdateChecks: "off" }));
     const check = answer("templates_newer_tags", () => found);
-    const launch = answer("templates_launch", original.templates_launch);
+    const launch = answer("templates_launch", postgresLaunched);
     await renderTemplates();
     const user = userEvent.setup();
     expect(check).not.toHaveBeenCalled();
@@ -469,7 +473,7 @@ describe("newer versions of the templates' images", () => {
 
   it("launches the tested tag unless the newer one is picked", async () => {
     answer("templates_newer_tags", () => found);
-    const launch = answer("templates_launch", original.templates_launch);
+    const launch = answer("templates_launch", postgresLaunched);
     await renderTemplates();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Check for Newer Versions" }));
