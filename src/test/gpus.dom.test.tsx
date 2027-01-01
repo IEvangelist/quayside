@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handlers, type Handler } from "../../demo/fixtures/handlers";
 import { installMocks } from "../../demo/fixtures/mock";
+import { job, sender } from "../../demo/fixtures/plumbing";
 import { GpuStats } from "../components/GpuStats";
 import { RunDialog, type EditTarget } from "../components/RunDialog";
 import { ActivityProvider } from "../lib/activity";
@@ -246,6 +247,12 @@ describe("Settings > Engines > GPUs", () => {
   }, 30_000);
 
   it("cancels a running check", async () => {
+    // The demo's check finishes in about a second and a half; on a busy runner Cancel came after it
+    // had. This one runs until it's cancelled.
+    answer("gpu_check", (a) => {
+      sender(a.onReport)({ engine: a.engine, name: "Docker", startedMs: Date.now(), steps: [{ id: "gpus", title: "Find this computer's GPUs", status: "running", summary: "", explanation: null, evidence: [], elapsedMs: null }], verdict: null, cuda: null });
+      return job(a.jobId as string | undefined, () => () => undefined);
+    });
     const cancel = vi.spyOn(handlers, "job_cancel");
     const { list } = await renderEngines();
     await waitFor(() => expect(list.getAllByRole("button", { name: "Check GPU" }).length).toBeGreaterThan(0));
