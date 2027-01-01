@@ -159,6 +159,7 @@ fn activated_by_startup_task() -> bool {
 /// turn it off in Task Manager's Startup apps, and an organization can set it by policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum SignIn {
     On,
     Off,

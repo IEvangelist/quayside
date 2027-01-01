@@ -33,9 +33,6 @@ The Dockerfile workbench is an editor now: opening a Dockerfile from the Builds 
 - A base image past its end of life gets a warning, from endoflife.date's dates for Node.js, Python, Go, .NET, Java, PHP, Ruby, Debian, Ubuntu and Alpine, and Fix moves it to the newest supported version of the same variant. A Debian release that only Debian LTS still fixes gets a note ([d86fa5ce](https://github.com/IEvangelist/quayside/commit/d86fa5ce)).
 - The Security tab shows whether the base image is pinned, with Pin to Digest, and its last vulnerability scan, with a button that pulls and scans it ([a35a828a](https://github.com/IEvangelist/quayside/commit/a35a828a)).
 - The Validate tab runs BuildKit's own checks on the text in the editor, as `docker build --check` does, and marks the warnings Quayside's checks find too. It needs Docker with Buildx 0.15 or later ([d86fa5ce](https://github.com/IEvangelist/quayside/commit/d86fa5ce), [a35a828a](https://github.com/IEvangelist/quayside/commit/a35a828a)).
-### In the Microsoft Store
-
-Quayside is in the [Microsoft Store](https://apps.microsoft.com/detail/9NGZ6NBPP5SG). The Store's copy installs with no SmartScreen prompt, and the Store keeps it up to date; `winget install 9NGZ6NBPP5SG --source msstore` installs it from a terminal. It keeps its settings in the same `.quayside` folder as the installers, and `quayside` works in a terminal as soon as it's installed. [Install](https://ievangelist.github.io/quayside/docs/install#microsoft-store) lists what's different about it.
 
 ### See what a container talks to
 
