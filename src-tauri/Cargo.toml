@@ -145,7 +145,7 @@ windows = { version = "0.62", features = ["ApplicationModel", "ApplicationModel_
 webview2-com = "0.39"
 windows-core = "0.62"
 # Reads which program opens quayside:// links (links.rs). Same version tauri-plugin-deep-link uses.
-windows-registry = "0.6"
+windows-registry = "0.101"
 # microVM sandboxes (src/sandbox/microvm): launches OpenVMM and talks to NVX's guest agent. Pinned
 # exactly: it must match the NVX release Quayside downloads (sandbox/microvm/release.rs).
 nvx = { version = "=0.2.0-alpha.30", default-features = false, features = ["agent"] }
