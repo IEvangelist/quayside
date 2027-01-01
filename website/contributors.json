@@ -55,14 +55,14 @@
       "name": "GitHub Copilot",
       "href": "https://github.com/apps/copilot-swe-agent",
       "avatar": "https://avatars.githubusercontent.com/in/1143301?s=128",
-      "pullRequests": 38,
+      "pullRequests": 39,
       "issues": 0
     },
     {
       "name": "Dependabot",
       "href": "https://github.com/apps/dependabot",
       "avatar": "https://avatars.githubusercontent.com/in/29110?s=128",
-      "pullRequests": 14,
+      "pullRequests": 23,
       "issues": 0
     },
     {

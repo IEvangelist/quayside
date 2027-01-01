@@ -4,6 +4,28 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+## [0.15.1] - 2027-01-01
+
+Quayside 0.15.1 is the first release that goes to the Microsoft Store on its own, for x64 and Arm64 PCs, alongside the installers. It also moves the Documentation button into each page's header, puts a language menu in the title bar, and fixes a D-Bus deadlock on Linux.
+
+### In the Microsoft Store
+
+Quayside is in the [Microsoft Store](https://apps.microsoft.com/detail/9NGZ6NBPP5SG) ([44357ff](https://github.com/IEvangelist/quayside/commit/44357ffc), [3ecf03a](https://github.com/IEvangelist/quayside/commit/3ecf03ac)).
+
+- The Store's copy installs with no SmartScreen prompt, and the Store keeps it up to date. `winget install 9NGZ6NBPP5SG --source msstore` installs it from a terminal. From this release on, Arm64 PCs get a package of their own instead of running the x64 one.
+- It keeps its settings in the same `.quayside` folder as the installers, and `quayside` works in a terminal as soon as it's installed. [Install](https://ievangelist.github.io/quayside/docs/install#microsoft-store) lists what's different about it.
+
+### Other changes
+
+- The Documentation button moved from the title bar to each page's header, beside Refresh, so the docs link sits with the page it's about ([075ed10](https://github.com/IEvangelist/quayside/commit/075ed10f)).
+- The title bar has a language button in its place. It shows the current language's short code, such as EN or DE, and opens the language list from any page ([075ed10](https://github.com/IEvangelist/quayside/commit/075ed10f)).
+- Searching Settings for "lang" and then picking a language no longer hides the Language setting. A row a search found stays while the search is the same, even after its words change language ([075ed10](https://github.com/IEvangelist/quayside/commit/075ed10f)).
+- **New Dockerfile** on the Builds page and in the command palette now asks where to save the file, then opens an empty Dockerfile in the editor, ready to type in with completion. The dialog of starters is gone ([d6ef1d5](https://github.com/IEvangelist/quayside/commit/d6ef1d5d)).
+
+### Other fixes
+
+- On Linux, Quayside uses zbus 5.19.3 and 6.12.0, which fix a deadlock that could stop it answering on D-Bus ([RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752.html), [0c125f0](https://github.com/IEvangelist/quayside/commit/0c125f08)).
+
 ## [0.15.0] - 2026-12-31
 
 Quayside 0.15.0 is about writing Dockerfiles. The Dockerfile workbench becomes an editor that completes base images and tags from the registries you use and checks the file as you type, with a panel under it that optimizes, secures and validates the Dockerfile before you build, and **+** on the Builds page starts a new one from what's in your project's folder. A container's Network tab also shows what the container talks to.
