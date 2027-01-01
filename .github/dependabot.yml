@@ -35,6 +35,14 @@ updates:
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: windows-core
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Keep these on the versions used by Tauri's plugins.
+      - dependency-name: windows-registry
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: zbus
+        update-types: ["version-update:semver-major"]
+      # Update the SDK and its pinned runtime version and package hashes together.
+      - dependency-name: copilot-sdk
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
 
   # Testcontainers samples (samples/testcontainers), one ecosystem per client.
   - package-ecosystem: nuget
