@@ -19,7 +19,8 @@ concurrency:
 
 jobs:
   # Pull requests only analyze the languages they touch (Rust alone takes about 10 minutes); pushes to
-  # main and the weekly run analyze everything.
+  # main and the weekly run analyze everything. A pull request that touches none of them still analyzes
+  # the workflows, the quickest language, so every merged commit has a CodeQL result (Scorecard's SAST check).
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -46,8 +47,10 @@ jobs:
           EVENT: ${{ github.event_name }}
           CHANGED: ${{ steps.filter.outputs.changes }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            echo "languages=${CHANGED:-[]}" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = pull_request ] && [ -n "$CHANGED" ] && [ "$CHANGED" != "[]" ]; then
+            echo "languages=$CHANGED" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = pull_request ]; then
+            echo 'languages=["actions"]' >> "$GITHUB_OUTPUT"
           else
             echo 'languages=["actions","javascript-typescript","rust"]' >> "$GITHUB_OUTPUT"
           fi
@@ -55,7 +58,6 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: changes
-    if: needs.changes.outputs.languages != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
